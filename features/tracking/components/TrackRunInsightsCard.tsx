@@ -115,12 +115,14 @@ export function TrackRunInsightsCard({ insights }: { insights: RunInsights }) {
       label: t(a.sharp ? 'sharpAngleLabel' : 'angleLabel', { n: a.index, side: t(`side.${a.side}`) }),
       detail: a.quality === 'overshoot' && a.overshootM != null ? t('overshootDetail', { m: fmt(a.overshootM) })
         : a.settleSec != null && a.quality !== 'clean' ? t('settleDetail', { s: fmt(a.settleSec) }) : null,
+      note: a.objectDwellSec != null ? t('objectDwellDetail', { s: a.objectDwellSec }) : null,
       icon: (a.side === 'links' ? 'return-up-back' : 'return-up-forward') as IconName,
     })),
     ...insights.arcs.map(b => ({
       key: `b${b.index}`, atM: b.startM, quality: b.quality,
       label: t('arcLabel', { n: b.index, side: t(`side.${b.side}`), deg: b.turnDeg }),
       detail: b.meanOffsetM != null ? t('arcOffsetDetail', { m: fmt(b.meanOffsetM) }) : null,
+      note: null as string | null,
       icon: 'sync' as IconName,
     })),
   ].sort((x, y) => x.atM - y.atM);
@@ -178,6 +180,12 @@ export function TrackRunInsightsCard({ insights }: { insights: RunInsights }) {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.elementLabel} numberOfLines={1}>{e.label}</Text>
             {e.detail && <Text style={s.muted}>{e.detail}</Text>}
+            {e.note && (
+              <View style={s.noteRow} testID="run-insights-object-dwell">
+                <Ionicons name="cube-outline" size={12} color={C.trackTextMut} />
+                <Text style={s.hint}>{e.note}</Text>
+              </View>
+            )}
           </View>
           <QualityChip quality={e.quality} />
         </View>
@@ -260,5 +268,6 @@ const s = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: C.trackCardAlt, overflow: 'hidden' },
   trackFill: { height: 8, borderRadius: 4, backgroundColor: C.trackPrimary },
   muted: { fontSize: 12, color: C.trackTextSec, fontWeight: '600', lineHeight: 17 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   hint: { fontSize: 10.5, color: C.trackTextMut, fontWeight: '600', lineHeight: 15 },
 });
