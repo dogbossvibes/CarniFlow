@@ -364,8 +364,25 @@ export function buildQaTrackExport(
     ...(search ? { searchDiagnostics: search } : {}),
     ...(capture?.startupDiagnostics ? { startupDiagnostics: capture.startupDiagnostics } : {}),
     ...(capture?.startupMovementDiagnostics ? { startupMovementDiagnostics: capture.startupMovementDiagnostics } : {}),
-    ...(capture?.manualAngleGeometryDiagnostics ? { manualAngleGeometryDiagnostics: capture.manualAngleGeometryDiagnostics } : {}),
+    ...(capture?.manualAngleGeometryDiagnostics ? { manualAngleGeometryDiagnostics: anonymizeManualAngleGeometry(capture.manualAngleGeometryDiagnostics) } : {}),
     ...(capture?.voiceDiagnostics ? { voiceDiagnostics: capture.voiceDiagnostics } : {}),
+  };
+}
+
+/**
+ * Der gespeicherte `markerKey` (Winkelart:Breite:Länge:Distanz) bleibt in der
+ * App unverändert; im QA-Export wird er weggelassen, weil er die echte Position
+ * enthält. Die Marker behalten ihre Reihenfolge, die Zuordnung bleibt per Index.
+ */
+function anonymizeManualAngleGeometry(
+  d: NonNullable<QaSessionCapture['manualAngleGeometryDiagnostics']>,
+): NonNullable<QaSessionCapture['manualAngleGeometryDiagnostics']> {
+  return {
+    ...d,
+    markers: d.markers.map(m => {
+      const { markerKey: _markerKey, ...rest } = m as typeof m & { markerKey?: unknown };
+      return rest;
+    }),
   };
 }
 
@@ -426,8 +443,10 @@ export function assertNoAbsoluteData(e: QaTrackExport): void {
     };
     visit(e.backgroundLayDiagnostics);
   }
+  if (e.manualAngleGeometryDiagnostics?.markers.some(m => 'markerKey' in m))
+    throw new Error('QA-Export enthält einen Marker-Schlüssel mit absoluter Position.');
   const json = JSON.stringify(e);
-  for (const forbidden of ['latitude', 'longitude', 'lat"', 'lng"']) {
+  for (const forbidden of ['latitude', 'longitude', 'lat"', 'lng"', '"markerKey"']) {
     if (json.includes(forbidden)) throw new Error(`QA-Export enthält unerlaubtes Feld: ${forbidden}`);
   }
   // Absolute Unix-Zeitstempel (ms) wären >= 1e12; relative Zeiten einer Fährte
