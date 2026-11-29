@@ -15,6 +15,8 @@ export interface FeedItem extends TrainingUnit {
   place?: { lat: number; lng: number } | null;
   /** Nur GPS-Fährten: frei eingegebener Ortsname, falls vorhanden. */
   location_name?: string | null;
+  /** Nur GPS-Fährten: liegt nur auf diesem Gerät, Upload ausstehend oder fehlgeschlagen. */
+  localOnly?: boolean;
 }
 
 export function sessionToFeedItem(s: TrainingSession): FeedItem {
@@ -100,6 +102,7 @@ export function trackRowToFeedItem(t: any): FeedItem {
     distance_meters: t.distance_meters ?? null,
     place: typeof t.latitude === 'number' && typeof t.longitude === 'number' ? { lat: t.latitude, lng: t.longitude } : null,
     location_name: typeof t.location_name === 'string' ? t.location_name : null,
+    ...(t.localOnly === true ? { localOnly: true } : {}),
   };
 }
 

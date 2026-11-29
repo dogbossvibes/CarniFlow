@@ -892,6 +892,10 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "journal.deleteTrackTitle": "Supprimer la piste ?",
   "journal.deleteTrackBody":  "Cette piste sera définitivement supprimée de ton journal d’entraînement.",
   "journal.deleteTrackA11y":  "Supprimer la piste",
+  "journal.notUploadedTitle": "{n} entrées pas encore envoyées",
+  "journal.notUploadedSafe": "Enregistrées en sécurité sur cet appareil",
+  "journal.openSyncCenter": "Centre de synchro",
+  "journal.localOnly": "Uniquement sur cet appareil · pas encore envoyée",
   "journal.deleteError":      "Impossible de supprimer la piste. Réessaie plus tard.",
 
   // Essai ACTIVE de 4 jours via le store (après le premier entraînement)
