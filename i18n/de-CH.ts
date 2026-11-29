@@ -2463,6 +2463,11 @@ export const deCH = {
   'journal.deleteTrackTitle': 'Fährte löschen?',
   'journal.deleteTrackBody':  'Diese Fährte wird dauerhaft aus deinem Trainingsjournal gelöscht.',
   'journal.deleteTrackA11y':  'Fährte löschen',
+  'journal.notUploadedTitle': '{n} Einträge noch nicht hochgeladen',
+  'journal.notUploadedTitleOne': '1 Eintrag noch nicht hochgeladen',
+  'journal.notUploadedSafe': 'Sicher auf diesem Gerät gespeichert',
+  'journal.openSyncCenter': 'Sync-Center',
+  'journal.localOnly': 'Nur auf diesem Gerät · noch nicht hochgeladen',
   'journal.deleteError':      'Die Fährte konnte nicht gelöscht werden. Bitte versuche es erneut.',
 
   // ACTIVE 4-Tage-Store-Trial (nach dem ersten Training)
