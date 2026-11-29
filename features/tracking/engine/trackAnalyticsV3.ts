@@ -428,7 +428,7 @@ function contiguousReliableRuns(items: readonly ClassifiedAnalyticsSample[]): Cl
   return runs;
 }
 
-interface TimeInterval { startSec: number; endSec: number }
+interface TimeInterval { startSec: number; endSec: number; objectAtM: number }
 
 /**
  * Stillstand an gefundenen Gegenständen am Winkel (Verweisen). Betrachtet alle nicht
@@ -454,11 +454,24 @@ function objectDwellIntervalsAtCorner(
         && item.sample.atM >= object.atM - beforeRadius && item.sample.atM <= object.atM + T.objectWindowAfterM)
       .sort((a, b) => a.sample.tSec - b.sample.tSec);
     let run: ClassifiedAnalyticsSample[] = [];
+    let runStartIndex = 0;
+    // Zwischen dem letzten Gehen- und dem ersten Stand-Messpunkt (und umgekehrt) ist unbekannt,
+    // wann genau der Stand begann bzw. endete: die Lücke wird je zur Hälfte zugeschlagen.
+    const neighbourMid = (edge: ClassifiedAnalyticsSample, neighbour: ClassifiedAnalyticsSample | undefined) =>
+      neighbour && neighbour.continuitySection === edge.continuitySection
+        && Math.abs(neighbour.sample.tSec - edge.sample.tSec) <= T.maxContinuousSampleGapSec
+        ? (neighbour.sample.tSec + edge.sample.tSec) / 2 : edge.sample.tSec;
     const flush = () => {
       if (run.length >= 2) {
-        const startSec = run[0].sample.tSec;
-        const endSec = run[run.length - 1].sample.tSec;
-        if (endSec - startSec >= T.objectStableStopMinSec) intervals.push({ startSec, endSec });
+        const first = run[0];
+        const last = run[run.length - 1];
+        if (last.sample.tSec - first.sample.tSec >= T.objectStableStopMinSec) {
+          intervals.push({
+            startSec: neighbourMid(first, window[runStartIndex - 1]),
+            endSec: neighbourMid(last, window[runStartIndex + run.length]),
+            objectAtM: object.atM,
+          });
+        }
       }
       run = [];
     };
@@ -472,8 +485,10 @@ function objectDwellIntervalsAtCorner(
       const speed = item.sample.speedMps != null && Number.isFinite(item.sample.speedMps)
         ? Math.max(0, item.sample.speedMps)
         : continuous ? Math.max(0, item.sample.atM - previous.sample.atM) / dt : 0;
-      if (speed <= T.objectStopSpeedMps) run.push(item);
-      else flush();
+      if (speed <= T.objectStopSpeedMps) {
+        if (!run.length) runStartIndex = index;
+        run.push(item);
+      } else flush();
     }
     flush();
   }
@@ -481,7 +496,10 @@ function objectDwellIntervalsAtCorner(
   const merged: TimeInterval[] = [];
   for (const interval of intervals) {
     const last = merged[merged.length - 1];
-    if (last && interval.startSec <= last.endSec) last.endSec = Math.max(last.endSec, interval.endSec);
+    if (last && interval.startSec <= last.endSec) {
+      last.endSec = Math.max(last.endSec, interval.endSec);
+      last.objectAtM = Math.max(last.objectAtM, interval.objectAtM);
+    }
     else merged.push({ ...interval });
   }
   return merged;
@@ -576,6 +594,7 @@ export function analyzeCornersV3(
 
     let stableRun: ClassifiedAnalyticsSample[] = [];
     let stabilizedAt: ClassifiedAnalyticsSample | null = null;
+    let stableRunStart: ClassifiedAnalyticsSample | null = null;
     stableRun = [];
     previousAfter = null;
     for (const item of after) {
@@ -587,21 +606,30 @@ export function analyzeCornersV3(
         stableRun.push(item);
         if (stableRun.length >= TRACK_ANALYSIS_THRESHOLDS.cornerStableConsecutiveSamples) {
           stabilizedAt = item;
+          stableRunStart = stableRun[0];
           break;
         }
       } else stableRun = [];
     }
     const arrivalSec = nearest.item.sample.tSec;
     const dwellInStabilizationSec = stabilizedAt ? overlapSec(dwell, arrivalSec, stabilizedAt.sample.tSec) : 0;
-    const stabilizationTimeSec = stabilizedAt
-      ? round1(Math.max(0, stabilizedAt.sample.tSec - arrivalSec - dwellInStabilizationSec)) : null;
+    // Mit Verweilen am Winkel endet die Suchzeit beim ersten Messpunkt des bestätigten Laufs
+    // auf der Linie: die weiteren Bestätigungspunkte nach dem Stand sind nur Messabstand.
+    // Die Strecke zählt ab dem Gegenstand, wenn er nach dem Winkel liegt. Ohne Verweilen
+    // (auch an Winkeln ohne Gegenstand) bleibt die bisherige Messung unverändert.
+    const dwellCorner = dwellInStabilizationSec > 0 && stableRunStart != null;
+    const returnedAt = dwellCorner ? stableRunStart : stabilizedAt;
+    const dwellAnchorM = Math.max(corner.atM, ...dwell.filter(interval => interval.endSec > arrivalSec).map(interval => interval.objectAtM));
+    const stabilizationTimeSec = stabilizedAt && returnedAt
+      ? round1(Math.max(0, returnedAt.sample.tSec - arrivalSec - overlapSec(dwell, arrivalSec, returnedAt.sample.tSec))) : null;
     const reacquisitionRawSec = confirmedExcursion && recoveredAt
       ? recoveredAt.sample.tSec - confirmedExcursion[0].sample.tSec : null;
     const dwellInReacquisitionSec = confirmedExcursion && recoveredAt
       ? overlapSec(dwell, confirmedExcursion[0].sample.tSec, recoveredAt.sample.tSec) : 0;
     const reacquisitionSec = reacquisitionRawSec == null ? null : Math.max(0, reacquisitionRawSec - dwellInReacquisitionSec);
     const objectDwellExcludedSec = round1(Math.max(dwellInStabilizationSec, dwellInReacquisitionSec));
-    const stabilizationDistanceM = stabilizedAt ? round1(Math.max(0, stabilizedAt.sample.atM - corner.atM)) : null;
+    const stabilizationDistanceM = stabilizedAt && returnedAt
+      ? round1(Math.max(0, returnedAt.sample.atM - (dwellCorner ? dwellAnchorM : corner.atM))) : null;
     const confidence = round2(clamp01(mean(reliable.map(item => item.sample.confidence)) * Math.min(1, reliable.length / 6)));
     let interpretation: CornerInterpretation = 'clean';
     if (!stabilizedAt || confidence < TRACK_ANALYSIS_THRESHOLDS.reliableConfidenceMin) interpretation = 'not_reliably_assessable';
