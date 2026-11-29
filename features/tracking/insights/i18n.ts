@@ -32,6 +32,7 @@ const de = {
   'quality.unknown': 'Nicht bewertbar',
   overshootDetail: '{m} m überschossen',
   settleDetail: 'nach {s} s wieder auf der Linie',
+  objectDwellDetail: 'Gegenstand am Winkel · {s} s Verweisen nicht gezählt',
   arcOffsetDetail: 'Ø {m} m neben der Linie',
   findTitle: 'Fundquote',
   findDetail: '{found} von {total} Gegenständen gefunden',
@@ -86,6 +87,7 @@ const gsw: Dict = {
   'level.work': 'Lauf mit Baustelle',
   strengths: 'Das isch guet gloffe',
   tips: 'Tipps fürs nächschte Training',
+  objectDwellDetail: 'Gegestand am Winkel · {s} s Verwiise nöd zellt',
 };
 
 const en: Dict = {
@@ -120,6 +122,7 @@ const en: Dict = {
   'quality.unknown': 'Not assessable',
   overshootDetail: 'overshot by {m} m',
   settleDetail: 'back on the line after {s} s',
+  objectDwellDetail: 'Article at the corner · {s} s of indicating not counted',
   arcOffsetDetail: 'avg {m} m off the line',
   findTitle: 'Find rate',
   findDetail: '{found} of {total} articles found',
@@ -184,6 +187,7 @@ const fr: Dict = {
   'quality.clean': 'Propre',
   'quality.overshoot': 'Dépassé',
   'quality.long_search': 'Longue recherche',
+  objectDwellDetail: 'Objet à l’angle · {s} s d’indication non comptées',
   findTitle: 'Objets trouvés',
   findDetail: '{found} objets trouvés sur {total}',
   paceTitle: 'Allure',
@@ -209,6 +213,7 @@ const it: Dict = {
   'quality.clean': 'Pulito',
   'quality.overshoot': 'Superato',
   'quality.long_search': 'Ricerca lunga',
+  objectDwellDetail: 'Oggetto all’angolo · {s} s di segnalazione non conteggiati',
   findTitle: 'Oggetti trovati',
   findDetail: '{found} oggetti trovati su {total}',
   paceTitle: 'Ritmo',

@@ -53,6 +53,8 @@ export interface AngleInsight {
   quality: ElementQuality;
   overshootM: number | null;
   settleSec: number | null;
+  /** Verweilen an einem Gegenstand am Winkel, das nicht als Suchzeit zählt (s); sonst null. */
+  objectDwellSec: number | null;
 }
 
 export interface ArcInsight {
@@ -265,6 +267,7 @@ function angleInsights(analytics: TrackAnalytics | TrackAnalyticsV3): AngleInsig
       quality,
       overshootM: c.overshootM != null && c.overshootM > 0 ? round1(c.overshootM) : null,
       settleSec: v3?.stabilizationTimeSec != null ? round1(v3.stabilizationTimeSec) : null,
+      objectDwellSec: v3?.objectDwellExcludedSec != null && v3.objectDwellExcludedSec > 0 ? Math.round(v3.objectDwellExcludedSec) : null,
     };
   });
 }
