@@ -2310,6 +2310,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "journal.deleteTrackBody": "This track will be permanently deleted from your training journal.",
   "journal.deleteTrackA11y": "track delete",
   "journal.notUploadedTitle": "{n} entries not uploaded yet",
+  "journal.notUploadedTitleOne": "1 entry not uploaded yet",
   "journal.notUploadedSafe": "Safely stored on this device",
   "journal.openSyncCenter": "Sync center",
   "journal.localOnly": "Only on this device · not uploaded yet",

@@ -893,6 +893,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "journal.deleteTrackBody":  "Cette piste sera définitivement supprimée de ton journal d’entraînement.",
   "journal.deleteTrackA11y":  "Supprimer la piste",
   "journal.notUploadedTitle": "{n} entrées pas encore envoyées",
+  "journal.notUploadedTitleOne": "1 entrée pas encore envoyée",
   "journal.notUploadedSafe": "Enregistrées en sécurité sur cet appareil",
   "journal.openSyncCenter": "Centre de synchro",
   "journal.localOnly": "Uniquement sur cet appareil · pas encore envoyée",

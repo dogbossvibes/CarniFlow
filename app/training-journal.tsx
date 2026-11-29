@@ -264,10 +264,10 @@ export default function TrainingJournalScreen() {
           <Text style={s.subtitle}>{t('journal.subtitle')}</Text>
           {notUploaded > 0 ? (
             <TouchableOpacity testID="journal-not-uploaded" style={s.pendingBanner} onPress={() => router.push('/sync' as never)} activeOpacity={0.85}
-              accessibilityRole="button" accessibilityLabel={`${t('journal.notUploadedTitle', { n: notUploaded })}. ${t('journal.notUploadedSafe')}. ${t('journal.openSyncCenter')}`}>
+              accessibilityRole="button" accessibilityLabel={`${t(notUploaded === 1 ? 'journal.notUploadedTitleOne' : 'journal.notUploadedTitle', { n: notUploaded })}. ${t('journal.notUploadedSafe')}. ${t('journal.openSyncCenter')}`}>
               <Ionicons name="cloud-offline-outline" size={20} color={C.trackWarning} />
               <View style={{ flex: 1 }}>
-                <Text style={s.pendingTitle}>{t('journal.notUploadedTitle', { n: notUploaded })}</Text>
+                <Text style={s.pendingTitle}>{t(notUploaded === 1 ? 'journal.notUploadedTitleOne' : 'journal.notUploadedTitle', { n: notUploaded })}</Text>
                 <Text style={s.pendingSub}>{t('journal.notUploadedSafe')}</Text>
               </View>
               <Text style={s.pendingLink}>{t('journal.openSyncCenter')} ›</Text>
@@ -638,7 +638,8 @@ const s = StyleSheet.create({
 
   groupLabel:{ fontSize: 11, color: C.trackTextMut, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 8, marginTop: 4 },
 
-  card:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.trackCard, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, paddingHorizontal: 13, paddingVertical: 12 },
+  // borderStyle ausdrücklich: Android behält sonst «dashed» nach dem Upload (cardLocal fällt weg).
+  card:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.trackCard, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, borderStyle: 'solid', paddingHorizontal: 13, paddingVertical: 12 },
   cardIcon:  { width: 38, height: 38, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 14.5, color: C.trackText, fontWeight: '800' },
   cardLocal: { borderColor: C.trackWarning, borderStyle: 'dashed' },

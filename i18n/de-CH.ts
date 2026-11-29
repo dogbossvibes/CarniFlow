@@ -2464,6 +2464,7 @@ export const deCH = {
   'journal.deleteTrackBody':  'Diese Fährte wird dauerhaft aus deinem Trainingsjournal gelöscht.',
   'journal.deleteTrackA11y':  'Fährte löschen',
   'journal.notUploadedTitle': '{n} Einträge noch nicht hochgeladen',
+  'journal.notUploadedTitleOne': '1 Eintrag noch nicht hochgeladen',
   'journal.notUploadedSafe': 'Sicher auf diesem Gerät gespeichert',
   'journal.openSyncCenter': 'Sync-Center',
   'journal.localOnly': 'Nur auf diesem Gerät · noch nicht hochgeladen',

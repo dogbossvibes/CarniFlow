@@ -2340,6 +2340,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "journal.deleteTrackBody": "Questa pista verrà eliminata definitivamente dal tuo diario di allenamento.",
   "journal.deleteTrackA11y": "pista eliminare",
   "journal.notUploadedTitle": "{n} voci non ancora caricate",
+  "journal.notUploadedTitleOne": "1 voce non ancora caricata",
   "journal.notUploadedSafe": "Salvate in sicurezza su questo dispositivo",
   "journal.openSyncCenter": "Centro sync",
   "journal.localOnly": "Solo su questo dispositivo · non ancora caricata",
