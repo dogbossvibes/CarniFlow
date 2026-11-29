@@ -1,5 +1,6 @@
 import { buildRunInsights, detectArcs, elevationProfile, type InsightLayPoint } from '@/features/tracking/insights/runInsights';
 import type { TrackAnalytics } from '@/features/tracking/engine/trackAnalytics';
+import type { CornerAnalysisV3 } from '@/features/tracking/engine/trackAnalyticsV3';
 import { runInsightsResources } from '@/features/tracking/insights/i18n';
 
 const LAT0 = 47.4, LNG0 = 8.5;
@@ -158,6 +159,36 @@ describe('buildRunInsights', () => {
     const r = buildRunInsights({ analytics: analytics({ analysisConfidenceBand: 'unreliable' }) })!;
     expect(r.verdict.level).toBe('uncertain');
     expect(r.verdict.tips[0].key).toBe('tip.gps');
+  });
+
+  it('Gegenstand am Winkel: Badge aus bereinigter Zeit, Verweilen separat ausgewiesen', () => {
+    const v3Corner: CornerAnalysisV3 = {
+      atM: 50, side: 'rechts', sharpness: 'rechtwinklig', arrivalTSec: 60,
+      speedBeforeMps: 0.8, speedAfterMps: 0.8, speedChangePercent: 0, minDistanceM: 0.5,
+      maxLateralDeviationM: 1.2, overshootM: 0, reacquisitionSec: null,
+      stabilizationTimeSec: 3, stabilizationDistanceM: 2, confidence: 0.9,
+      interpretation: 'short_control_phase',
+    };
+    const withDwell = buildRunInsights({
+      analytics: analytics({ corners: [{ ...v3Corner, objectDwellExcludedSec: 99.4 }] as unknown as TrackAnalytics['corners'] }),
+    })!;
+    expect(withDwell.angles[0]).toMatchObject({ quality: 'checked', settleSec: 3, objectDwellSec: 99 });
+    // Gespeicherte Auswertungen ohne das neue Feld laden unverändert.
+    const legacy = buildRunInsights({ analytics: analytics({ corners: [v3Corner] as unknown as TrackAnalytics['corners'] }) })!;
+    expect(legacy.angles[0]).toMatchObject({ quality: 'checked', settleSec: 3, objectDwellSec: null });
+    const v1 = buildRunInsights({
+      analytics: analytics({ corners: [{ atM: 50, side: 'rechts', sharpness: 'rechtwinklig', arrivalTSec: 60, speedBeforeMps: 0.8, minDistanceM: 0.5, maxLateralDeviationM: 1.2, overshootM: 0.5, reacquisitionSec: null }] }),
+    })!;
+    expect(v1.angles[0].objectDwellSec).toBeNull();
+  });
+
+  it('Zusatz «Gegenstand am Winkel» ist in allen Sprachen übersetzt', () => {
+    for (const dict of Object.values(runInsightsResources)) {
+      expect((dict as Record<string, string>).objectDwellDetail).toContain('{s}');
+    }
+    expect(runInsightsResources.de.objectDwellDetail).toBe('Gegenstand am Winkel · {s} s Verweisen nicht gezählt');
+    expect(runInsightsResources.fr.objectDwellDetail).not.toBe(runInsightsResources.en.objectDwellDetail);
+    expect(runInsightsResources.it.objectDwellDetail).not.toBe(runInsightsResources.en.objectDwellDetail);
   });
 
   it('übersetzt jeden erzeugten Text in allen Sprachen', () => {
