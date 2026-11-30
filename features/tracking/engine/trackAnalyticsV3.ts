@@ -612,14 +612,20 @@ export function analyzeCornersV3(
       } else stableRun = [];
     }
     const arrivalSec = nearest.item.sample.tSec;
-    const dwellInStabilizationSec = stabilizedAt ? overlapSec(dwell, arrivalSec, stabilizedAt.sample.tSec) : 0;
+    // Im Stand bleibt die Position eingefroren: Der nächstgelegene Messpunkt («Ankunft») kann
+    // deshalb erst NACH dem Verweilen liegen, während der bestätigte Lauf auf der Linie schon
+    // davor beginnt und über das Verweilen hinweg zählt. Das Verweilen wird darum ab dem
+    // früheren der beiden Zeitpunkte erfasst, damit ein Abzug nie ohne Hinweis wirkt.
+    const spanStartSec = stableRunStart ? Math.min(arrivalSec, stableRunStart.sample.tSec) : arrivalSec;
+    const dwellInStabilizationSec = stabilizedAt ? overlapSec(dwell, spanStartSec, stabilizedAt.sample.tSec) : 0;
     // Mit Verweilen am Winkel endet die Suchzeit beim ersten Messpunkt des bestätigten Laufs
     // auf der Linie: die weiteren Bestätigungspunkte nach dem Stand sind nur Messabstand.
     // Die Strecke zählt ab dem Gegenstand, wenn er nach dem Winkel liegt. Ohne Verweilen
     // (auch an Winkeln ohne Gegenstand) bleibt die bisherige Messung unverändert.
-    const dwellCorner = dwellInStabilizationSec > 0 && stableRunStart != null;
+    // Gleiche Schwelle wie der ausgewiesene Wert: wirkt der Abzug, steht er auch im Ergebnis.
+    const dwellCorner = round1(dwellInStabilizationSec) > 0 && stableRunStart != null;
     const returnedAt = dwellCorner ? stableRunStart : stabilizedAt;
-    const dwellAnchorM = Math.max(corner.atM, ...dwell.filter(interval => interval.endSec > arrivalSec).map(interval => interval.objectAtM));
+    const dwellAnchorM = Math.max(corner.atM, ...dwell.filter(interval => interval.endSec > spanStartSec).map(interval => interval.objectAtM));
     const stabilizationTimeSec = stabilizedAt && returnedAt
       ? round1(Math.max(0, returnedAt.sample.tSec - arrivalSec - overlapSec(dwell, arrivalSec, returnedAt.sample.tSec))) : null;
     const reacquisitionRawSec = confirmedExcursion && recoveredAt
