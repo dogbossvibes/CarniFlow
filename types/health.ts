@@ -26,6 +26,7 @@ export type HealthPermission =
   | 'can_view_lab_results'
   | 'can_view_health_documents'
   | 'can_view_emergency_info'
+  | 'can_view_care_profile'
   | 'can_edit_health'
   | 'can_add_vet_notes';
 
@@ -127,6 +128,8 @@ export interface HealthAccessGrant {
   can_view_lab_results: boolean;
   can_view_health_documents: boolean;
   can_view_emergency_info: boolean;
+  /** Neu ab 20261130120000; fehlt bei Zeilen vor der Migration. */
+  can_view_care_profile?: boolean;
   can_edit_health: boolean;
   can_add_vet_notes: boolean;
   created_at: string;
@@ -146,6 +149,7 @@ export const HEALTH_PERMISSIONS: readonly HealthPermission[] = [
   'can_view_lab_results',
   'can_view_health_documents',
   'can_view_emergency_info',
+  'can_view_care_profile',
   'can_edit_health',
   'can_add_vet_notes',
 ];
