@@ -12,6 +12,7 @@ Ende des Specs.
 | 3 | [Sprachsteuerung](03-sprachsteuerung.md) | Vorher | V1 nein; Stufe 2 (gesperrter Bildschirm) ja |
 | 4 | [Vereins- und Hundeplatzmodus](04-vereinsmodus.md) | Vorher | nein |
 | 5 | [Coach: Wochenvorschlag](05-ki-trainingscoach.md) | Vorher (Übernehmen), Anzeige allein Nachher | nein |
+| 6 | [Vereins-Abo «Verein»](06-vereins-abo.md) (Entwurf 2026-11-30) | Vorher | nein (Store-Produkte nötig) |
 
 Gemeinsame Regeln für die Umsetzung:
 
