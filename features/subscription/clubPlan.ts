@@ -27,3 +27,45 @@ export async function getMyClubStatus(): Promise<ClubStatus> {
     return NO_CLUB;
   }
 }
+
+// Gruppen-Anzeige (Spec 6): Vereins-Abo einer Gruppe. Zahlen und Plätze
+// liefert der Server nur an Besitzer:in/Organisator:innen.
+export interface GroupClub {
+  tier: 'club' | 'club_plus';
+  mySeat: boolean;
+  seatLimit?: number;
+  seatsUsed?: number;
+  activeUntilMs?: number;
+  seatUserIds?: string[];
+}
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+export function parseGroupClub(data: unknown): GroupClub | null {
+  if (!data || typeof data !== 'object') return null;
+  const club = (data as Record<string, unknown>).club;
+  if (!club || typeof club !== 'object') return null;
+  const c = club as Record<string, unknown>;
+  if (c.tier !== 'club' && c.tier !== 'club_plus') return null;
+  const ids = Array.isArray(c.seatUserIds) ? c.seatUserIds.filter((x): x is string => typeof x === 'string') : undefined;
+  return {
+    tier: c.tier,
+    mySeat: c.mySeat === true,
+    seatLimit: num(c.seatLimit),
+    seatsUsed: num(c.seatsUsed),
+    activeUntilMs: num(c.activeUntilMs),
+    seatUserIds: ids,
+  };
+}
+
+// Ohne Migration, ohne Netz oder ohne Mitgliedschaft: kein Vereins-Abo anzeigen.
+export async function getGroupClub(groupId: string): Promise<GroupClub | null> {
+  if (!groupId) return null;
+  try {
+    const { data, error } = await supabase.rpc('club_plan_v1', { p_action: 'group_status', p_request: { groupId } });
+    if (error) return null;
+    return parseGroupClub(data);
+  } catch {
+    return null;
+  }
+}
