@@ -7,7 +7,7 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
 ## Entscheide der Nutzerin (2026-11-30)
 
 - Eigenes Abo «Verein», **Active ist enthalten**. Niemand braucht vorher Active.
-- Die Käufer:in hat Platz 1. **Organisator-Plätze ohne feste Stückzahl im Angebot** (Nutzerin 30.11.), technisch bis 15 (Fair Use, siehe Risiken): Jede Person,
+- Die Käufer:in hat Platz 1. **6 Organisator-Plätze inklusive, mehr gegen Aufpreis** (Nutzerin 30.11.). Umsetzung als Stufen im Store (siehe unten): Jede Person,
   die in der Gruppe Organisator:in ist, hat Active, solange das Abo läuft. Mitglieder zahlen nichts.
 - Das Abo hängt an einer **bestehenden Gruppe** (Verein = Gruppe, wie Spec 4).
   Keine Daten werden kopiert oder verschoben.
@@ -53,7 +53,7 @@ Alle Tabellen für die App gesperrt (RLS ohne Client-Policies), Zugriff nur übe
 wie bei `training_private_*`.
 
 - `club_plans`: `id`, `group_id` (FK `training_private_groups`, unique solange aktiv),
-  `owner_user_id`, `source` (`store` | `grant`), `seat_limit` (Standard 15),
+  `owner_user_id`, `source` (`store` | `grant`), `seat_limit` (aus Produkt: 6 / 12 / 20),
   `active_until` (aus Store-Abo bzw. Grant), `created_at`, `ended_at`.
 - Keine eigene Platz-Tabelle: Platz = bestehende Rolle Organisator:in bzw. Besitz in
   `training_private_members` der Gruppe.
@@ -67,7 +67,12 @@ wie bei `training_private_*`.
 - `is_pro_member(uuid)` (Quotas) erkennt zusätzlich `club_seat_active`.
 - RPC `club_plan_v1(action, request)`: `status`, `start_grant` (nur service_role, für die
   Gratis-Aktion). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
-- Store: Produkt-IDs `anyvo_club_monthly`, `anyvo_club_yearly` (Namen vorläufig) im Normalizer
+- **Platzstufen statt Einzelplätze:** Apple kennt keine Abos mit Stückzahl. Darum drei Stufen in derselben
+  Abo-Gruppe wie Active (Upgrade/Downgrade macht der Store): **Verein 6**, **Verein 12**, **Verein 20**
+  (Preisvorschlag CHF 29 / 39 / 49 pro Monat, Jahrespreise analog). Über 20 auf Anfrage (Grant durch MASTER II).
+  Downgrade unter die belegten Plätze: Store-Wechsel gilt erst zum Periodenende; danach behalten die zuletzt
+  ernannten Organisator:innen ihre Rolle, verlieren aber Active, bis die Besitzer:in Plätze neu verteilt. Keine Daten gehen verloren.
+- Store: Produkt-IDs je Stufe monatlich/jährlich, z. B. `anyvo_club6_monthly` (Namen vorläufig) im Normalizer
   (`supabase/functions/_shared/normalizer.ts`) als Plan `club` (Rang wie `active`), Webhook setzt
   `club_plans.active_until` für die Gruppe der Käufer:in. Gruppen-Zuordnung beim Kauf über
   RevenueCat-Attribut `club_group_id`, serverseitig gegen Gruppenbesitz geprüft.
@@ -97,9 +102,8 @@ ohne Store. PR B erst nach Store-Produkten und nach Klärung von Issue #7.
 - `subscription_verified_initiator_v1` ist nur in Production definiert; lokale Tests stubben ihn
   (wie bestehende `supabase/local/*_cases.sql`).
 - Migrationsreihenfolge: Vereins-Abo `20261130…`, Prüfungsplaner PR 2 ab `20261201120000`.
-- **Missbrauch / Fair Use** (Vorschlag 30.11., Nutzerin hat nicht widersprochen): bis **15 Organisator:innen**
-  mit Active automatisch, serverseitig durchgesetzt (`club_plans.seat_limit`, Standard 15). Mehr nur auf Anfrage,
-  von MASTER II pro Verein erhöht. Keine Ausweis- oder Verbandsprüfung (kein zentrales Register, Datenschutz).
+- **Missbrauch:** durch die Platzstufen begrenzt (`club_plans.seat_limit` serverseitig aus dem gekauften Produkt).
+  Keine Ausweis- oder Verbandsprüfung (kein zentrales Register, Datenschutz).
 - Store-Upgrade-Verhalten (Abo-Gruppe Founder/Active/Trainer/Verein, Google-Ersetzungsmodus)
   vor PR B prüfen.
 
