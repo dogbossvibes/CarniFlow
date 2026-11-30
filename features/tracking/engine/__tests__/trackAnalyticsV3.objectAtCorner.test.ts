@@ -152,6 +152,52 @@ describe('Gegenstand am Winkel – Verweilen zählt nicht als Suchzeit', () => {
     expect(result.stabilizationTimeSec).toBeGreaterThanOrEqual(15);
   });
 
+  /**
+   * Simulatorbefund (#343): Im Stand ist die Position eingefroren. Der erste Messpunkt NACH dem
+   * Stand liegt dem Winkel am nächsten und wird zur «Ankunft», der bestätigte Lauf auf der Linie
+   * beginnt aber schon vor dem Stand. Früher änderte sich dadurch das Badge ohne Hinweis.
+   */
+  function lateArrivalRun(): AnalyticsSample[] {
+    const points: AnalyticsSample[] = [];
+    for (let t = 0; t <= 14; t += 2) points.push(sample(t, t));
+    points.push(sample(16.5, 16, 2.4, 1));                  // 4,2 m vom Winkel
+    points.push(sample(22.7, 18, 1.6, 0.9));                // 3,1 m vom Winkel, letzter Punkt vor dem Stand
+    for (let t = 19; t <= 84; t++) points.push(stationary(22.7, t));
+    points.push(sample(23, 86, 0, 0.7));                    // 3,0 m: wird zur «Ankunft»
+    for (let k = 1; k <= 10; k++) points.push(sample(23 + k * 2, 86 + k * 2, 0.4, 1));
+    return points;
+  }
+
+  it('späte «Ankunft» nach dem Stand: Abzug wird ausgewiesen, Hinweis erscheint', () => {
+    const classified = classifyAnalyticsSamples(lateArrivalRun());
+    const without = analyzeCornersV3(classified, corner)[0];
+    const withObject = analyzeCornersV3(classified, corner, [object({ atM: 21.5 })])[0];
+    expect(withObject.arrivalTSec).toBe(86);
+    expect(withObject.interpretation).not.toBe(without.interpretation);
+    expect(withObject.objectDwellExcludedSec).toBeGreaterThanOrEqual(60);
+  });
+
+  it('Regel: Hinweis genau dann, wenn der Gegenstand das Ergebnis ändert', () => {
+    const scenarios: { points: AnalyticsSample[]; objects: AnalyticsObjectInput[] }[] = [
+      { points: lateArrivalRun(), objects: [object({ atM: 21.5 })] },
+      { points: fieldRun(60), objects: [object()] },
+      { points: fieldRun(100), objects: [object()] },
+      { points: fieldRun(60), objects: [object({ found: false })] },
+      { points: fieldRun(60), objects: [object({ atM: CORNER_AT + 9 })] },
+      { points: fieldRun(3), objects: [object()] },
+      { points: fieldRun(0), objects: [object()] },
+    ];
+    for (const { points, objects } of scenarios) {
+      const classified = classifyAnalyticsSamples(points);
+      const without = analyzeCornersV3(classified, corner)[0];
+      const withObject = analyzeCornersV3(classified, corner, objects)[0];
+      const { objectDwellExcludedSec, ...rest } = withObject;
+      const changed = JSON.stringify(rest) !== JSON.stringify(without);
+      expect({ changed, hint: objectDwellExcludedSec != null && objectDwellExcludedSec > 0 })
+        .toEqual({ changed, hint: changed });
+    }
+  });
+
   it('Punktzahl straft das Verweisen am Winkel nicht mehr ab', () => {
     const points = fieldRun(60);
     const without = computeTrackAnalyticsV3(input(points, []));

@@ -173,6 +173,10 @@ describe('buildRunInsights', () => {
       analytics: analytics({ corners: [{ ...v3Corner, objectDwellExcludedSec: 99.4 }] as unknown as TrackAnalytics['corners'] }),
     })!;
     expect(withDwell.angles[0]).toMatchObject({ quality: 'checked', settleSec: 3, objectDwellSec: 99 });
+    const tiny = buildRunInsights({
+      analytics: analytics({ corners: [{ ...v3Corner, objectDwellExcludedSec: 0.3 }] as unknown as TrackAnalytics['corners'] }),
+    })!;
+    expect(tiny.angles[0].objectDwellSec).toBe(1);
     // Gespeicherte Auswertungen ohne das neue Feld laden unverändert.
     const legacy = buildRunInsights({ analytics: analytics({ corners: [v3Corner] as unknown as TrackAnalytics['corners'] }) })!;
     expect(legacy.angles[0]).toMatchObject({ quality: 'checked', settleSec: 3, objectDwellSec: null });
