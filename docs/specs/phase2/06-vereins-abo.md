@@ -7,8 +7,8 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
 ## Entscheide der Nutzerin (2026-11-30)
 
 - Eigenes Abo «Verein», **Active ist enthalten**. Niemand braucht vorher Active.
-- Die Käufer:in hat Platz 1. Bis zu **5 Plätze** gehen an Mitglieder der Gruppe.
-  Ein Platz = Active für dieses Konto, solange das Abo läuft. Mitglieder zahlen nichts.
+- Die Käufer:in hat Platz 1. **Unbegrenzte Organisator-Plätze** (Nutzerin 30.11.): Jede Person,
+  die in der Gruppe Organisator:in ist, hat Active, solange das Abo läuft. Mitglieder zahlen nichts.
 - Das Abo hängt an einer **bestehenden Gruppe** (Verein = Gruppe, wie Spec 4).
   Keine Daten werden kopiert oder verschoben.
 - Wer schon Active hat, wechselt per Store-Upgrade (gleiche Abo-Gruppe), ohne doppelt zu zahlen.
@@ -16,7 +16,7 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
   ausserhalb der App beworben (Store-Regeln geprüft 30.11., siehe Konzept).
 - Prüfungsplaner PR 2 (Vereinsprüfungen) nutzt `gd_active()` und zählt Vereinsplätze automatisch.
 
-Offen: Preis (Vorschlag CHF 29/Mt. oder 249/Jahr), Gratis-Aktion (6 Monate für die ersten 10 Vereine).
+Offen: Preis (Vorschlag CHF 29/Mt. oder 249/Jahr, bei unbegrenzten Plätzen evtl. höher), Gratis-Aktion (6 Monate für die ersten 10 Vereine).
 
 ## Warum
 
@@ -28,9 +28,9 @@ einmal für mehrere Leute. Mitglieder bleiben gratis.
 1. **Abo-Seite** (`app/premium.tsx`): Karte «Verein» neben Newbie, Active, Trainer.
    Kauf startet aus der **Gruppe** («Vereins-Abo starten»), damit klar ist, zu welcher Gruppe es gehört.
    Ohne eigene Gruppe: Hinweis «Erstelle zuerst eine Gruppe».
-2. **Platzverwaltung in der Gruppe** (nur Käufer:in): «3 von 5 belegt», bei Mitgliedern
-   «Platz geben» / «Platz entziehen». Bestehende Organisator:innen bekommen beim Start
-   automatisch Plätze (bis 5).
+2. **Platzverwaltung in der Gruppe** (nur Käufer:in): Ein Platz = Rolle Organisator:in.
+   «Zur Organisator:in machen» gibt Active, «Rolle entfernen» nimmt es. Anzeige «4 Organisator:innen
+   mit Active». Bestehende Organisator:innen haben beim Start automatisch Active.
 3. **Wirkung eines Platzes:** alle ACTIVE-Funktionen (Client-Capabilities, Quotas, `gd_active`).
 4. **Ende:** Abo läuft aus oder Platz wird entzogen → Konto ist wieder Newbie (oder behält
    eigenes Abo / Entitlement). **Keine Daten werden gelöscht oder verändert.**
@@ -43,7 +43,6 @@ einmal für mehrere Leute. Mitglieder bleiben gratis.
 
 - Kein Kauf per Rechnung in der App, kein Link dorthin.
 - Keine Trainer-Funktionen (Kundenverwaltung, Trainer-Code) im Vereins-Abo.
-- Keine zusätzlichen Plätze über 5 (später möglich).
 - Kein eigenes Objekt «Verein», keine Vereinsverwaltung (Beiträge, Kasse).
 - Keine Änderung an Aufzeichnung, Fährtenlogik, Gruppenrechten ausser «hat ACTIVE».
 - Vereinslogo (Upload) erst in einer späteren Version.
@@ -54,21 +53,20 @@ Alle Tabellen für die App gesperrt (RLS ohne Client-Policies), Zugriff nur übe
 wie bei `training_private_*`.
 
 - `club_plans`: `id`, `group_id` (FK `training_private_groups`, unique solange aktiv),
-  `owner_user_id`, `source` (`store` | `grant`), `seat_limit` (Standard 5),
+  `owner_user_id`, `source` (`store` | `grant`),
   `active_until` (aus Store-Abo bzw. Grant), `created_at`, `ended_at`.
-- `club_seats`: `club_plan_id`, `user_id`, `granted_at`, `revoked_at`.
-  Ein Konto hat höchstens einen aktiven Platz. Platz 1 = Käufer:in, nicht entziehbar.
+- Keine eigene Platz-Tabelle: Platz = bestehende Rolle Organisator:in bzw. Besitz in
+  `training_private_members` der Gruppe.
 - Helfer `public.club_seat_active(user uuid) returns boolean` (security definer):
-  aktiver Platz in einem `club_plans` mit `active_until > now()` und Mitgliedschaft in der Gruppe.
+  Konto ist aktive:r Besitzer:in oder Organisator:in einer Gruppe mit `club_plans.active_until > now()`.
 
 ## Server-Änderungen
 
 - `tracking_private_active_initiator()` → `subscription_verified_initiator_v1() or club_seat_active(auth.uid())`.
   `subscription_verified_initiator_v1` bleibt unverändert (Definition nur in Production).
 - `is_pro_member(uuid)` (Quotas) erkennt zusätzlich `club_seat_active`.
-- RPC `club_plan_v1(action, request)`: `status`, `seat_grant`, `seat_revoke`, `start_grant`
-  (nur service_role, für die Gratis-Aktion). Rechte: nur Owner verteilt Plätze; Ziel muss aktives
-  Gruppenmitglied sein; Limit serverseitig.
+- RPC `club_plan_v1(action, request)`: `status`, `start_grant` (nur service_role, für die
+  Gratis-Aktion). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
 - Store: Produkt-IDs `anyvo_club_monthly`, `anyvo_club_yearly` (Namen vorläufig) im Normalizer
   (`supabase/functions/_shared/normalizer.ts`) als Plan `club` (Rang wie `active`), Webhook setzt
   `club_plans.active_until` für die Gruppe der Käufer:in. Gruppen-Zuordnung beim Kauf über
@@ -86,7 +84,7 @@ wie bei `training_private_*`.
 
 | PR | Inhalt | Migration | OTA | Testweg |
 |---|---|---|---|---|
-| A | Tabellen, `club_seat_active`, Erkennung in `gd_active`-Kette und `is_pro_member`, RPC inkl. `start_grant`, Client-Capability, Platzverwaltung in der Gruppe | ja | ja | Vorher |
+| A | Tabelle `club_plans`, `club_seat_active`, Erkennung in `gd_active`-Kette und `is_pro_member`, RPC inkl. `start_grant`, Client-Capability, Anzeige in der Gruppe | ja | ja | Vorher |
 | B | Store-Abo: Plan `club`, Normalizer/Webhook, Kauf aus der Gruppe, Karte auf der Abo-Seite | evtl. klein | ja, nach Store-Einrichtung | Vorher |
 
 PR A ist allein nützlich: Die Gratis-Aktion läuft über `start_grant` (MASTER II, Freigabe),
@@ -99,15 +97,17 @@ ohne Store. PR B erst nach Store-Produkten und nach Klärung von Issue #7.
 - `subscription_verified_initiator_v1` ist nur in Production definiert; lokale Tests stubben ihn
   (wie bestehende `supabase/local/*_cases.sql`).
 - Migrationsreihenfolge: Vereins-Abo `20261130…`, Prüfungsplaner PR 2 ab `20261201120000`.
+- **Missbrauch:** Mit unbegrenzten Plätzen könnte eine «Gruppe» aus Freund:innen alle zu
+  Organisator:innen machen und so Active teilen. Vorschlag: Zahl der Organisator:innen intern
+  beobachten (keine Sperre), bei Auffälligkeit Fair-Use-Grenze nachziehen. Entscheid der Nutzerin offen.
 - Store-Upgrade-Verhalten (Abo-Gruppe Founder/Active/Trainer/Verein, Google-Ersetzungsmodus)
   vor PR B prüfen.
 
 ## Abnahmekriterien
 
-- Platz geben → Mitglied kann sofort Gruppe erstellen, Gruppentraining starten, Trainingstag
-  planen und hat ACTIVE-Quotas; Platz entziehen → wieder Newbie, alle Daten unverändert.
-- Höchstens 5 aktive Plätze, auch bei gleichzeitigen Anfragen (serverseitig).
-- Nur Owner verteilt Plätze; Nicht-Mitglieder bekommen keinen Platz; verlässt ein Mitglied die
+- Zur Organisator:in machen → Mitglied kann sofort Gruppe erstellen, Gruppentraining starten, Trainingstag
+  planen und hat ACTIVE-Quotas; Rolle entfernen → wieder Newbie, alle Daten unverändert.
+- Nur die Besitzer:in vergibt die Rolle; Nicht-Mitglieder haben keinen Platz; verlässt ein Mitglied die
   Gruppe, endet sein Platz.
 - Abo abgelaufen → alle Plätze wirkungslos, keine Daten gelöscht.
 - Eigenes Active / Founder / Lifetime eines Platzinhabers bleibt unberührt.
