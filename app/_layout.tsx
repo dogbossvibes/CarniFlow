@@ -30,6 +30,7 @@ import { DiagnosticsAccessSync } from '@/components/DiagnosticsAccessSync';
 import { DailyWidgetSync } from '@/features/widgets/DailyWidgetSync';
 import { OtaStartGate } from '@/components/OtaStartGate';
 import { UndoToastHost } from '@/components/ui/UndoToast';
+import { registerCareCommandsSync } from '@/features/dogs/careCommandsSync';
 import { useT } from '@/i18n';
 
 // Crash-/Error-Reporting initialisieren (no-op ohne DSN oder bei Opt-out).
@@ -43,6 +44,9 @@ void useActiveFaehrten.getState().hydrate();
 
 // Ersten App-Start merken (Bewertungsabfrage frühestens 7 Tage danach). Rein lokal.
 void noteFirstLaunch();
+
+// Kommando-Kopie im Betreuungs-Steckbrief nach lokalen Änderungen nachführen.
+registerCareCommandsSync();
 
 // Globaler Fehler-Fallback: fängt Render-Fehler im gesamten Baum ab,
 // meldet sie und bietet einen Neustart-Button (statt Blank-Crash).

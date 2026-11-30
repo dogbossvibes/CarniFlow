@@ -13,6 +13,11 @@ describe('health access grant presets', () => {
     expect(HEALTH_PRESET_PERMISSIONS.family).toContain('can_view_medications');
   });
 
+  it('keeps the care preset to what a sitter needs', () => {
+    expect([...permissionsForPreset('caregiver')].sort()).toEqual(['can_view_allergies', 'can_view_care_profile', 'can_view_emergency_info', 'can_view_medications']);
+    expect(permissionsForPreset('family')).not.toContain('can_view_care_profile');
+  });
+
   it('reports active, future, expired and revoked states from timestamps', () => {
     const now = new Date('2026-09-23T12:00:00Z');
     expect(healthGrantStatus({ starts_at: '2026-09-23T11:00:00Z', expires_at: null, revoked_at: null }, now)).toBe('active');

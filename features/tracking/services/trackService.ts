@@ -5,6 +5,7 @@ import { mutateOwnTransfer } from '@/features/tracking-transfer/runtime';
 import { restoreLayContinuity } from '../utils/trackContinuity';
 import { supabase } from '@/lib/supabase';
 import { validSessionRating } from '@/features/tracking/utils/sessionRating';
+import { humidityPercent } from '@/features/tracking/utils/humidityPercent';
 import type { MarkerSample, TrackPointSample } from '@/features/tracking/store/trackingStore';
 import type { TrackSegment } from '@/features/tracking/utils/trackSegments';
 import { toISODate } from '@/features/dogs/dateInput';
@@ -66,7 +67,7 @@ export async function createTrackSession(ownerId: string, input: NewTrackSession
         wetter:             input.weatherCondition,
         location_name:      input.locationName,
         temperature:        input.temperature,
-        humidity:           input.humidity ?? null,
+        humidity:           humidityPercent(input.humidity),
         wind_speed:         input.windSpeed ?? null,
         weather_condition:  input.weatherCondition,
         latitude:           input.latitude,
