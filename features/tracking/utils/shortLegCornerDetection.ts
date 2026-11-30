@@ -145,6 +145,51 @@ export const ACCEPT_SCORE = 0.62;
  * Verhältnis ersetzt eine starre Winkel-Schwelle.
  */
 export const MIN_TURN_TO_NOISE = 2.2;
+/**
+ * RÜCKSCHRITT statt Winkel (Feldaufnahme 2026-11-29, ~55–61 m): Beim Ablegen
+ * eines Gegenstands trat die Legerin ~2,5 m zurück und ging dann auf derselben
+ * Linie weiter. Daraus entstehen ZWEI Beinahe-Umkehrungen (Innenwinkel 7,6° und
+ * 4°) mit einem gemeinsamen Schenkel von 2,46 m. Erkennungsmerkmal: der kurze
+ * Schenkel endet in einer Gegen-Umkehr, hinter der der Weg PARALLEL zum langen
+ * Schenkel weiterläuft, und sein Ende liegt praktisch auf dessen Linie (seitlich
+ * < REVERSAL_MAX_OFFSET_M). Ein Z aus zwei echten Spitzwinkeln mit kurzem
+ * Zwischenschenkel (Feldschema SR → SL, ~3,75 m) liegt seitlich deutlich daneben
+ * und bleibt erhalten. Ist hinter dem kurzen Schenkel noch kein Fenster messbar
+ * (Pufferende), wartet der Kandidat, bis der Schenkel REVERSAL_MIN_LEG_M lang ist
+ * oder der Weiterweg beurteilt werden kann — sonst würde die erste Umkehr eines
+ * Rückschritts gemeldet, bevor die zweite sichtbar ist. Am Pufferanfang (der kurze
+ * Schenkel kann dort nie wachsen) oder bei unruhigem Weiterweg gilt die Ecke wie bisher.
+ */
+export const REVERSAL_MAX_INTERIOR_DEG = 30;
+export const REVERSAL_MIN_LEG_M = 3.5;
+export const REVERSAL_MAX_OFFSET_M = 1.5;
+export const REVERSAL_PARALLEL_TOL_DEG = 35;
+
+/** 'back_step' = belegter Rückschritt, 'pending' = noch nicht beurteilbar, null = kein Rückschritt. */
+export function backStepVerdict(
+  points: readonly ShortLegPoint[], apexIndex: number, before: LegWindow, after: LegWindow, interior: number,
+): 'back_step' | 'pending' | null {
+  if (interior >= REVERSAL_MAX_INTERIOR_DEG) return null;
+  const shortAfter = after.lengthM <= before.lengthM;
+  const short = shortAfter ? after : before, long = shortAfter ? before : after;
+  if (short.lengthM >= REVERSAL_MIN_LEG_M) return null;
+  // Weiterweg hinter dem kurzen Schenkel, in derselben Laufrichtung gemessen.
+  const beyond = stableLegWindow(points, short.endIndex, shortAfter);
+  if (!beyond) {
+    // Warten nur, solange der Weiterweg schlicht noch nicht aufgezeichnet ist (Pufferende).
+    // Am Pufferanfang oder bei vorhandenem, aber unruhigem Weiterweg: kein Rückschritt-Beleg.
+    const tail = points[points.length - 1].cumDist - points[short.endIndex].cumDist;
+    return shortAfter && tail < MIN_LEG_M ? 'pending' : null;
+  }
+  if (Math.abs(normalizeDeg(beyond.bearingDeg - long.bearingDeg)) > REVERSAL_PARALLEL_TOL_DEG) return null;
+  // Seitlicher Versatz des Schenkelendes zur Linie des langen Schenkels.
+  const apex = points[apexIndex], far = points[short.endIndex];
+  const mPerLng = 111320 * Math.cos((apex.lat * Math.PI) / 180);
+  const dx = (far.lng - apex.lng) * mPerLng, dy = (far.lat - apex.lat) * 111320;
+  const r = (long.bearingDeg * Math.PI) / 180;
+  const offset = Math.abs(dx * Math.cos(r) - dy * Math.sin(r));
+  return offset < REVERSAL_MAX_OFFSET_M ? 'back_step' : null;
+}
 
 
 /**
@@ -380,7 +425,8 @@ export function spitzConsensus(
 
 export type ShortLegRejectReason =
   | 'no_window_before' | 'no_window_after' | 'too_close_to_previous'
-  | 'no_turn' | 'turn_below_noise' | 'turn_not_concentrated' | 'angle_unclear' | 'low_evidence';
+  | 'no_turn' | 'turn_below_noise' | 'turn_not_concentrated' | 'angle_unclear' | 'low_evidence'
+  | 'short_reversal';
 
 /** Vollständige QA-Diagnose je Kandidat (Punkt 12 der Vorgabe). */
 export interface ShortLegDiagnostics {
@@ -578,6 +624,11 @@ export function evaluateShortLegCorner(
   };
 
   if (magnitude < MIN_TURN_DEG) { diag.rejectReason = 'no_turn'; return { accepted: false, kind: null, apexIndex, diagnostics: diag }; }
+  // Hin-und-zurück mit kurzem Schenkel = Rückschritt, kein Winkel (siehe backStepVerdict).
+  if (backStepVerdict(points, apexIndex, before, after, interior) != null) {
+    diag.rejectReason = 'short_reversal';
+    return { accepted: false, kind: null, apexIndex, diagnostics: diag };
+  }
 
   // Signal-Rausch: Änderung muss die Schenkel-Streuung klar übersteigen.
   const noiseDeg = Math.max(before.spreadDeg, after.spreadDeg, 4);
