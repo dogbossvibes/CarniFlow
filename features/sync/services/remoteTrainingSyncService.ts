@@ -2,6 +2,7 @@ import { assertOrdinaryTrainingSyncAllowed } from '@/features/tracking-transfer/
 import { supabase } from '@/lib/supabase';
 import { uploadImage, uploadVideo, uploadAudio } from '@/services/mediaService';
 import { validSessionRating } from '@/features/tracking/utils/sessionRating';
+import { humidityPercent } from '@/features/tracking/utils/humidityPercent';
 import type { LocalTrainingSession, LocalTrackPoint, LocalTrackMarker, LocalMediaFile } from '@/features/sync/types/sync';
 import { localDayKey } from '@/features/dogs/dateInput';
 
@@ -37,7 +38,7 @@ export async function createRemoteTrainingSession(local: LocalTrainingSession): 
       laying_duration_seconds: local.duration_seconds,
       location_name: local.location_name, latitude: local.latitude, longitude: local.longitude,
       temperature: local.temperature, weather_condition: local.weather_condition,
-      wind_speed: local.wind_speed, humidity: local.humidity,
+      wind_speed: local.wind_speed, humidity: humidityPercent(local.humidity),
       surface_types: parseArr(local.surface_types), terrain_conditions: parseArr(local.terrain_conditions),
       distance_meters:     summary.distanceMeters ?? null,
       articles_total:      summary.articlesTotal ?? null,
