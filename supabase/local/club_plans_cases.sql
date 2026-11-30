@@ -1,5 +1,6 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
--- Verifies 20261130180000_club_plans.sql and 20261130190000_club_group_member_cap.sql on top of baseline and the training-group chain
+-- Verifies 20261130180000_club_plans.sql, 20261130190000_club_group_member_cap.sql and
+-- 20261130200000_club_group_status_seats.sql on top of baseline and the training-group chain
 -- (stage1 … plan_notify) plus user_entitlements / active_lifetime.
 -- Spec 06 Vereins-Abo, PR A: Vereinsrechte (Verein), Active für Mitglieder (Verein Plus).
 \set ON_ERROR_STOP on
@@ -107,6 +108,9 @@ select pg_temp.ok('Organisatorin kann Gruppentraining starten',
 select pg_temp.ok('Organisatorin sieht Plätze',
  (select (r->'club'->>'seatLimit')::int = 2 and (r->'club'->>'seatsUsed')::int = 2 and (r->'club'->>'mySeat')::boolean
   from (select pg_temp.c('group_status','{"groupId":"10000000-0000-4000-8000-000000000001"}') r) x));
+select pg_temp.ok('Organisatorin sieht, wer einen Platz hat',
+ (select r->'club'->'seatUserIds' = '["a1111111-1111-4111-8111-111111111111","b2222222-2222-4222-8222-222222222222"]'::jsonb
+  from (select pg_temp.c('group_status','{"groupId":"10000000-0000-4000-8000-000000000001"}') r) x));
 select pg_temp.as_user('a1111111-1111-4111-8111-111111111111');
 select pg_temp.ok('Inhaberin: eigener Plan im Status',
  (select (r->>'clubRights')::boolean and not (r->>'clubPlus')::boolean and jsonb_array_length(r->'ownedPlans') = 1
@@ -115,7 +119,7 @@ select pg_temp.ok('Platz gilt auch für eine weitere Gruppe',
  pg_temp.g('create','{"groupId":"10000000-0000-4000-8000-000000000002","title":"Fährtengruppe Samstag","displayName":"Anna"}') ? 'group');
 select pg_temp.as_user('c3333333-3333-4333-8333-333333333333');
 select pg_temp.ok('Mitglied sieht keine Zahlen',
- (select r->'club'->>'tier' = 'club' and not (r->'club'->>'mySeat')::boolean and not (r->'club' ? 'seatLimit')
+ (select r->'club'->>'tier' = 'club' and not (r->'club'->>'mySeat')::boolean and not (r->'club' ? 'seatLimit') and not (r->'club' ? 'seatUserIds')
   from (select pg_temp.c('group_status','{"groupId":"10000000-0000-4000-8000-000000000001"}') r) x));
 select pg_temp.fails('Mitglied ohne Platz startet kein Gruppentraining','GROUP_UNAVAILABLE', $$select pg_temp.start('30000000-0000-4000-8000-000000000003','c0000000-0000-4000-8000-00000000000c')$$);
 select pg_temp.as_user('e5555555-5555-4555-8555-555555555555');

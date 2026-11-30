@@ -22,8 +22,10 @@ import { parseSession } from '@/features/tracking-exchange/groups/groupModels';
 import type { EvaluationSummary } from '@/features/tracking-exchange/groups/evaluationService';
 import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
+import { GroupClubCard } from './GroupClubCard';
+import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 
-type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number };
+type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
 
 export default function GroupDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -57,14 +59,16 @@ export default function GroupDetailScreen() {
       const group = list.groups.find(g => g.groupId === groupId) ?? null;
       const manage = !!group && canManageGroup(group, services.userId);
       const evals = services.evaluations;
-      const [sessions, requests, evaluations] = await Promise.all([
+      const [sessions, requests, evaluations, club] = await Promise.all([
         group?.status === 'active' ? groups.sessions(groupId).then(r => r.sessions) : Promise.resolve([]),
         manage ? join.pending(groupId) : Promise.resolve([]),
         // Stufe 4a: geteilte Auswertungen; ohne Server-Stufe 4a einfach leer.
         group?.status === 'active' && evals ? evals.list(groupId).catch(() => [] as EvaluationSummary[]) : Promise.resolve([] as EvaluationSummary[]),
+        // Vereins-Abo (Spec 6): ohne Migration oder Plan einfach keine Anzeige.
+        group?.status === 'active' ? getGroupClub(groupId) : Promise.resolve(null),
       ]);
       if (token !== generation.current) return;
-      setData({ group, sessions, requests, evaluations, serverNowMs: list.serverNowMs });
+      setData({ group, sessions, requests, evaluations, serverNowMs: list.serverNowMs, club });
       setError(null);
     } catch (e) {
       if (token === generation.current) setError(groupErrorCode(e));
@@ -93,6 +97,8 @@ export default function GroupDetailScreen() {
   const manage = !!group && canManageGroup(group, userId);
   const isOwner = !!group && group.ownerUserId === userId;
   const me = group?.members.find(m => m.userId === userId) ?? null;
+  const club = group?.status === 'active' ? data?.club ?? null : null;
+  const seatIds = new Set(club?.seatUserIds ?? []);
   const errorKey = groupErrorText(error);
   const runningSessions = (data?.sessions ?? []).filter(s => s.status === 'active' && s.expiresAtMs > (data?.serverNowMs ?? 0));
   const memberIds = new Set(group?.members.map(m => m.userId) ?? []);
@@ -161,6 +167,8 @@ export default function GroupDetailScreen() {
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
           {!data && loading ? <Text style={cs.hint}>{t('groups.loading')}</Text> : null}
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
+
+          {club ? <GroupClubCard club={club} /> : null}
 
           {group?.status === 'active' && (
             <AnyvoCard>
@@ -308,7 +316,7 @@ export default function GroupDetailScreen() {
                       <View style={cs.avatar}><Text style={cs.avatarText}>{initial(member.displayName)}</Text></View>
                       <View style={cs.rowText}>
                         <Text style={cs.rowTitle}>{member.displayName}{member.userId === userId ? ` (${t('groups.you')})` : ''}</Text>
-                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}</Text>
+                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}{seatIds.has(member.userId) ? ` · ${t(club?.tier === 'club_plus' ? 'groups.clubMemberActive' : 'groups.clubSeat')}` : ''}</Text>
                       </View>
                       {actionable ? <Text style={cs.textButtonLabel} accessibilityElementsHidden importantForAccessibility="no">···</Text> : null}
                     </TouchableOpacity>
