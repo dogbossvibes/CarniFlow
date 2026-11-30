@@ -1,6 +1,6 @@
 import { rateMantrailHour, rateMantrailWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
 import { doesMantrailing, doesTracking } from '../trackingDogs';
-import { rateHour, type WeatherHour } from '../model';
+import { daylightLeftToday, rateHour, type WeatherHour } from '../model';
 
 const H = 3_600_000;
 const base: WeatherHour = {
@@ -108,5 +108,29 @@ describe('Mantrailing: eigene Regeln', () => {
     expect(doesMantrailing([], [{ source: 'session', session_date: '2026-11-20', exercises: [{ discipline: 'Mantrailing' }] }], now)).toBe(true);
     expect(doesMantrailing([{ discipline: 'IGP', titles: ['FH 2'] }], [], now)).toBe(false);
     expect(doesTracking([{ discipline: 'Mantrailing', titles: null }], [], now)).toBe(false);
+  });
+});
+
+describe('daylightLeftToday', () => {
+
+  // 28.11.2026 00:00 UTC; Ortszeit MEZ (+60 min)
+  const base = Date.UTC(2026, 10, 28, 0, 0);
+  const hourAt = (localHour: number, daylight: boolean) => ({ timeMs: base + (localHour - 1) * H, daylight });
+
+  it('am Abend: kein Tageslicht mehr heute, auch wenn morgen früh hell wird', () => {
+    const hours = [21, 22, 23, 24, 25, 32, 33].map(h => hourAt(h, h >= 32));
+    expect(daylightLeftToday(hours, 60)).toBe(false);
+  });
+
+  it('am Nachmittag: noch Tageslicht heute', () => {
+    expect(daylightLeftToday([hourAt(15, true), hourAt(16, true), hourAt(17, false)], 60)).toBe(true);
+  });
+
+  it('vor Sonnenaufgang: Tageslicht folgt heute noch', () => {
+    expect(daylightLeftToday([hourAt(5, false), hourAt(6, false), hourAt(8, true)], 60)).toBe(true);
+  });
+
+  it('ohne Stunden: alter Text bleibt', () => {
+    expect(daylightLeftToday([], 60)).toBe(true);
   });
 });
