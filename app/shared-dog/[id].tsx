@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -13,6 +13,8 @@ import { sharedRecordDate } from '@/features/dogs/sharing/date';
 import { buildHealthTimeline } from '@/features/dogs/healthTimeline';
 import { SharedDogAccess, styles } from '@/components/dogs/SharedDogsInbox';
 import { SharedHealthRecord } from '@/components/dogs/SharedHealthRecord';
+import { SharedDogCareCard } from '@/components/dogs/SharedDogCareCard';
+import { loadSharedDogCare, type SharedDogCare } from '@/services/dogCareService';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { useT } from '@/i18n';
@@ -48,6 +50,20 @@ function SharedDogDetail({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production 2f7a1e7f; Logik bewusst unverändert
     ++run.current; setHealth(null); setActivity(null);
   }, [accessKey, dogSignature]);
+  // Betreuung (30.11.2026): eigene, schmale RPC. Ohne aktive Betreuungs-/Notfallfreigabe
+  // (oder solange die Migration fehlt) bleibt der Bereich einfach unsichtbar.
+  const [care, setCare] = useState<{ key: string; signature: string; data: SharedDogCare } | null>(null);
+  const hasDog = !!dog;
+  useEffect(() => {
+    if (!hasDog || !id) return;
+    const key = accessKey;
+    const signature = dogSignature;
+    let active = true;
+    loadSharedDogCare(id)
+      .then(data => { if (active && alive.current && currentKey.current === key) setCare(data ? { key, signature, data } : null); })
+      .catch(() => { if (active && alive.current && currentKey.current === key) setCare(null); });
+    return () => { active = false; };
+  }, [hasDog, id, accessKey, dogSignature]);
   const actionCurrent = (request: number, key: string) => alive.current && request === run.current && currentKey.current === key && isCurrent(key);
   const freshDog = async (expected: SharedDog) => {
     const fresh = projectSharedDogs(await loadReceivedHealthDogs(id)).find(d => d.id === id);
@@ -104,13 +120,15 @@ function SharedDogDetail({ id }: { id: string }) {
   const documentsAllowed = dog?.permissions.some(p => DOCUMENT_PERMISSIONS.includes(p));
   const healthAllowed = dog?.permissions.some(p => RECORD_PERMISSIONS.includes(p));
   const currentActivity = activity?.key === accessKey ? activity : null;
+  const visibleCare = care && dog && care.key === accessKey && care.signature === dogSignature && isCurrent(accessKey) ? care.data : null;
   return <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top', 'bottom']}>
     <View style={[styles.row, { paddingHorizontal: 20 }]}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} style={{ padding: 14 }}><Ionicons name="chevron-back" size={24} color={C.white} /></TouchableOpacity><Text style={[styles.title, styles.flex]}>{t('sharing.withMe')}</Text></View>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={C.accent} />}>
       {loading ? <ActivityIndicator color={C.accent} /> : error || !dog ? <AnyvoCard><Text style={styles.text}>{t(error ? 'sharing.loadFailed' : 'sharing.accessUnavailable')}</Text><AnyvoButton label={t('connect.retry')} onPress={() => void reload()} /></AnyvoCard> : <>
         <AnyvoCard><Text style={styles.title}>{dog.name}</Text><SharedDogAccess dog={dog} /></AnyvoCard>
+        {visibleCare ? <SharedDogCareCard care={visibleCare} /> : null}
         <Text style={styles.muted}>{t('sharing.scopeHelp')}</Text>
-        {dog.permissions.some(p => p === 'can_view_health_summary' || p === 'can_view_emergency_info') ? <Text style={styles.muted}>{t('sharing.unavailableAreas')}</Text> : null}
+        {!visibleCare?.emergency && dog.permissions.some(p => p === 'can_view_health_summary' || p === 'can_view_emergency_info') ? <Text style={styles.muted}>{t('sharing.unavailableAreas')}</Text> : null}
         {!healthAllowed && !documentsAllowed ? <AnyvoCard><Text style={styles.muted}>{t('sharing.noDisplayableSections')}</Text></AnyvoCard> : null}
         {healthAllowed ? <AnyvoButton variant="secondary" icon="medkit-outline" label={t('health.uxOverviewTitle')} onPress={() => void openArea('health')} /> : null}
         {documentsAllowed ? <AnyvoButton variant="secondary" icon="document-text-outline" label={t('health.recordDocuments')} onPress={() => void openArea('documents')} /> : null}
