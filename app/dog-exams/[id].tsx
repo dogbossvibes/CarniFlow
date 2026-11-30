@@ -20,6 +20,7 @@ import { ExamPointsChart } from '@/features/exam-book/ui/ExamPointsChart';
 import { ExamShareSheet } from '@/features/exam-book/ui/ExamShareSheet';
 import { buildExamPdfModel, type ExamPdfLabels } from '@/features/exam-book/pdf';
 import { shareExamBookPdf } from '@/features/exam-book/pdfShare';
+import { PlannedExamsCard } from '@/features/exam-plan/ui/PlannedExamsCard';
 
 // Prüfungsbuch eines Hundes (Spec 01-pruefungsbuch.md).
 // Eigener Hund: lokal (offline) mit Bearbeiten. Geteilter Hund (?shared=1):
@@ -45,6 +46,8 @@ function OwnExams({ ownerId, dogId, dogName }: { ownerId: string; dogId: string;
   const [refreshing, setRefreshing] = useState(false);
 
   const openEdit = (examId?: string) => router.push({ pathname: '/dog-exam/edit', params: { dogId, ...(examId ? { examId } : {}) } } as never);
+  const openPlan = (planId?: string) => router.push({ pathname: '/dog-exam-plan/edit', params: { dogId, ...(planId ? { planId } : {}) } } as never);
+  const recordFromPlan = (planId: string) => router.push({ pathname: '/dog-exam/edit', params: { dogId, planId } } as never);
 
   const resolve = async (examId: string, keep: 'mine' | 'other') => {
     const remote = await fetchRemoteExam(examId);
@@ -114,6 +117,7 @@ function OwnExams({ ownerId, dogId, dogName }: { ownerId: string; dogId: string;
                 </AnyvoCard>
               );
             })}
+            <PlannedExamsCard ownerId={ownerId} dogId={dogId} onPlan={() => openPlan()} onEdit={openPlan} onRecord={plan => recordFromPlan(plan.id)} />
             <ExamOverview exams={exams} isPro={isPro} capabilitiesLoading={capabilitiesLoading} onUpgrade={() => router.push('/premium' as never)} />
             {exams.length === 0 ? (
               <AnyvoCard>

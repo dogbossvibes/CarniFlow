@@ -141,3 +141,22 @@ it('Kommastellen bei Abteilungspunkten: «85.» bleibt beim Tippen stehen, gespe
   const [saved] = await listExamsForDog('owner', 'dog-1');
   expect(saved.sections.slice(0, 2).map(s => s.points)).toEqual([85.5, 90]);
 });
+
+it('übernimmt eine geplante Prüfung als Vorlage und verknüpft das Ergebnis', async () => {
+  const { savePlan, loadPlans } = jest.requireActual('@/features/exam-plan/store') as typeof import('@/features/exam-plan/store');
+  const { defaultChecklist } = jest.requireActual('@/features/exam-plan/model') as typeof import('@/features/exam-plan/model');
+  const plan = await savePlan('owner', {
+    dog_id: 'dog-1', exam_date: '2027-01-02', exam_type: 'igp', exam_level: '2', location: 'Musterdorf', club: 'KV Muster',
+    status: 'confirmed', country: 'CH', org_id: 'ch_tkgs', own_url: null, checklist: defaultChecklist(), notes: null,
+  });
+  mockParams = { dogId: 'dog-1', planId: plan.id };
+  let r!: ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<ExamEditScreen />); });
+  await flush();
+  expect(input(r, 'exam.club').props.value).toBe('KV Muster');
+  await act(async () => { input(r, 'Fährte exam.points').props.onChangeText('92'); });
+  await press(r, 'exam.save');
+  const [saved] = await listExamsForDog('owner', 'dog-1');
+  expect(saved).toMatchObject({ exam_date: '2027-01-02', exam_type: 'igp', exam_level: '2', club: 'KV Muster', location: 'Musterdorf' });
+  expect((await loadPlans('owner')).plans[0].result_exam_id).toBe(saved.id);
+});

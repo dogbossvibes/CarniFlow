@@ -23,6 +23,8 @@ import {
   addExamLink, listExamLinks, listLinkCandidates, removeExamLink,
   type ExamLink, type ExamLinkCandidate, type ExamLinkKind,
 } from '@/features/exam-book/service';
+import { examInputFromPlan } from '@/features/exam-plan/model';
+import { getPlan, linkPlanResult } from '@/features/exam-plan/store';
 
 // Prüfung erfassen oder bearbeiten (Spec 01-pruefungsbuch.md).
 // Speichern wirkt sofort lokal (offline); der Upload läuft im Hintergrund.
@@ -51,16 +53,18 @@ export default function ExamEditScreen() {
   const { t } = useT();
   const { user } = useSession();
   const ownerId = user?.id ?? '';
-  const params = useLocalSearchParams<{ dogId: string; examId?: string }>();
+  const params = useLocalSearchParams<{ dogId: string; examId?: string; planId?: string }>();
   const dogId = typeof params.dogId === 'string' ? params.dogId : '';
   const examId = typeof params.examId === 'string' ? params.examId : null;
+  // Aus einer geplanten Prüfung: Formular vorbelegen, nach dem Speichern die Planung verknüpfen.
+  const planId = !examId && typeof params.planId === 'string' ? params.planId : null;
 
   const [form, setForm] = useState<ExamInput>(() => emptyInput(dogId));
   const [totalText, setTotalText] = useState('');
   const [placementText, setPlacementText] = useState('');
   // Eingabetext der Abteilungspunkte roh halten («85.» bleibt beim Tippen stehen); gerechnet wird mit der Zahl.
   const [pointsText, setPointsText] = useState<Record<number, string>>({});
-  const [loaded, setLoaded] = useState(!examId);
+  const [loaded, setLoaded] = useState(!examId && !planId);
   const [issues, setIssues] = useState<ExamIssue[]>([]);
   const [saving, setSaving] = useState(false);
   const [synced, setSynced] = useState(false);
@@ -88,6 +92,17 @@ export default function ExamEditScreen() {
     return () => { alive = false; };
   }, [examId, ownerId, dogId]);
 
+  useEffect(() => {
+    if (!planId) return;
+    let alive = true;
+    void getPlan(ownerId, planId).catch(() => null).then(plan => {
+      if (!alive) return;
+      if (plan && plan.dog_id === dogId) setForm(examInputFromPlan(plan));
+      setLoaded(true);
+    });
+    return () => { alive = false; };
+  }, [planId, ownerId, dogId]);
+
   const def = examTypeByKey(form.exam_type) ?? examTypeByKey('other')!;
   const sum = useMemo(() => sumSections(form.sections), [form.sections]);
   const suggestion = useMemo(() => suggestFromSections(form.exam_type, form.sections), [form.exam_type, form.sections]);
@@ -114,7 +129,9 @@ export default function ExamEditScreen() {
     if (found.length) return;
     savingRef.current = true; setSaving(true);
     try {
-      await saveExam(ownerId, input, examId);
+      const saved = await saveExam(ownerId, input, examId);
+      // Verknüpfen ist nur ein Hinweis an der Planung; scheitert es, bleibt der Eintrag trotzdem gespeichert.
+      if (planId) await linkPlanResult(ownerId, planId, saved.id).catch(() => null);
       void syncExamBook(ownerId);
       router.back();
     } catch {
