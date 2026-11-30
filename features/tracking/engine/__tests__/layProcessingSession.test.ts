@@ -11,7 +11,7 @@ import {
 } from '../layProcessingSession';
 import { MotionEvidenceBuffer } from '../../utils/motionTurnEvidence';
 import type { MarkerSample, TrackPointSample, AngleKind } from '../../store/trackingStore';
-import { scenarios, LAT0, LNG0, M_LAT, M_LNG, T0, type Scenario } from './helpers/layScenarios';
+import { scenarios, LAT0, LNG0, M_LAT, M_LNG, T0, type Scenario, type Step } from './helpers/layScenarios';
 import { LAY_GOLDEN_B6BC114 } from './helpers/layGolden';
 
 let mockEngine: 'current' | 'build40' = 'current';
@@ -383,5 +383,51 @@ describe('Paket A: Zeitordnung vor allen Live-Seiteneffekten', () => {
     expect(actual.storeLog).toEqual(control.storeLog);
     expect(actual.session.puckRef.current).toEqual(control.session.puckRef.current);
     expect(actual.session.detectPointsRef.current).toEqual(control.session.detectPointsRef.current);
+  });
+});
+
+// Feldaufnahme 2026-11-29: am Scheitel einer Haarnadel ~12 s Stillstand, dabei 8 s
+// ohne GPS-Fix (Versatz 0,4 m). Die Linie beginnt nach > 5 s weiterhin einen neuen
+// Abschnitt; der Winkel-Detektor darf über eine solche ortsfeste Lücke aber nicht
+// geteilt werden, sonst liegt der Scheitel auf der Grenze und ist nie messbar.
+describe('Lay continuity: stationary fix gap at a hairpin apex', () => {
+  const hairpin = (gapMs: number, resumeShiftM: number): Scenario => {
+    const steps: Step[] = [1, 2, 3, 4, 5].map(i => ({ k: 'fix' as const, t: T0 + i * 1000, x: (i % 2) * 0.2, y: 0, acc: 5 }));
+    let t = T0 + 6000;
+    const jitter = (i: number) => Math.sin(i * 1.3) * 0.15;
+    for (let i = 0; i <= 25; i++) steps.push({ k: 'fix', t: (t += 1000), x: jitter(i), y: i, acc: 5 });
+    // Rückweg Richtung (16, 0): Innenwinkel ~33° (Spitzwinkel), Rückweg 3–5 m neben dem Hinweg.
+    const ux = 16 / Math.hypot(16, 25), uy = -25 / Math.hypot(16, 25);
+    t += gapMs - 1000;
+    for (let k = 0; k <= 22; k++) {
+      const s = resumeShiftM + k;
+      steps.push({ k: 'fix', t: (t += 1000), x: 0.4 + ux * s + jitter(k + 40), y: 25 + uy * s, acc: 5 });
+    }
+    return { name: `hairpin gap ${gapMs} shift ${resumeShiftM}`, steps };
+  };
+  // Detektor-Meter beginnen erst nach der Startfreigabe; verglichen wird deshalb mit der
+  // ununterbrochenen Aufnahme derselben Fährte.
+  const angles = (run: Run) => run.markers.filter(m => m.type === 'winkel').map(m => ({ kind: m.angleKind, atM: m.distance_from_start ?? 0 }));
+
+  it('keeps one detector section over a short stationary gap and still reports the hairpin', () => {
+    const run = runScenario(hairpin(8000, 0));
+    expect(run.points.filter(p => p.breakBefore)).toHaveLength(1);   // Linie: unverändert neuer Abschnitt
+    expect(run.session.completedDetectorSectionsRef.current).toHaveLength(0);
+    const reference = angles(runScenario(hairpin(1000, 0)));
+    const got = angles(run);
+    expect(got.map(a => a.kind)).toEqual(['spitz_rechts']);
+    expect(Math.abs(got[0].atM - reference[0].atM)).toBeLessThan(1.5);
+  });
+
+  it('reports the same hairpin as an uninterrupted recording', () => {
+    const run = runScenario(hairpin(1000, 0));
+    expect(run.points.filter(p => p.breakBefore)).toHaveLength(0);
+    expect(angles(run).map(a => a.kind)).toEqual(['spitz_rechts']);
+  });
+
+  it.each([[8000, 5], [40_000, 0]])('still splits the detector after a gap of %i ms with %i m displacement', (gapMs, shift) => {
+    const run = runScenario(hairpin(gapMs, shift));
+    expect(run.points.filter(p => p.breakBefore)).toHaveLength(1);
+    expect(run.session.completedDetectorSectionsRef.current).toHaveLength(1);
   });
 });
