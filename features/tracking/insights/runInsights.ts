@@ -267,7 +267,8 @@ function angleInsights(analytics: TrackAnalytics | TrackAnalyticsV3): AngleInsig
       quality,
       overshootM: c.overshootM != null && c.overshootM > 0 ? round1(c.overshootM) : null,
       settleSec: v3?.stabilizationTimeSec != null ? round1(v3.stabilizationTimeSec) : null,
-      objectDwellSec: v3?.objectDwellExcludedSec != null && v3.objectDwellExcludedSec > 0 ? Math.round(v3.objectDwellExcludedSec) : null,
+      // Mindestens «1 s»: ein abgezogener Bruchteil wird nie als «0 s nicht gezählt» angezeigt.
+      objectDwellSec: v3?.objectDwellExcludedSec != null && v3.objectDwellExcludedSec > 0 ? Math.max(1, Math.round(v3.objectDwellExcludedSec)) : null,
     };
   });
 }
