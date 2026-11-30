@@ -3573,7 +3573,7 @@ export const deCH = {
   "health.shareCarePrivate": "Training, Fährten und deine Adresse bleiben privat.",
   "care.profileTitle": "Betreuungs-Steckbrief",
   "care.profileEdit": "Steckbrief bearbeiten",
-  "care.profileHint": "Einmal ausfüllen, bei jeder Betreuung wiederverwenden. Nur Personen mit aktiver Freigabe für den Steckbrief sehen ihn.",
+  "care.profileHint": "Einmal ausfüllen, bei jeder Betreuung wiederverwenden. Nur Personen mit aktiver Freigabe für den Steckbrief sehen ihn. Beim Speichern werden auch die Kommandos (Name, Hörzeichen, Sichtzeichen) mitgegeben.",
   "care.feeding": "Futter",
   "care.feedingPlaceholder": "z. B. morgens 120 g Trockenfutter, abends 150 g Nassfutter",
   "care.routine": "Tagesablauf",

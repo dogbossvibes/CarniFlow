@@ -3535,7 +3535,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "health.shareCarePrivate": "Training, Fährte und dini Adrässe bliibed privat.",
   "care.profileTitle": "Betreuigs-Steckbrief",
   "care.profileEdit": "Steckbrief bearbeite",
-  "care.profileHint": "Eimal usfülle, bi jeder Betreuig wiederverwände. Nur Persone mit aktiver Freigab für de Steckbrief gsehnd en.",
+  "care.profileHint": "Eimal usfülle, bi jeder Betreuig wiederverwände. Nur Persone mit aktiver Freigab für de Steckbrief gsehnd en. Bim Speichere wärded au d Kommandos (Name, Hörzeiche, Sichtzeiche) mitgä.",
   "care.feeding": "Fuetter",
   "care.feedingPlaceholder": "z. B. am Morge 120 g Trochefuetter, am Abig 150 g Nassfuetter",
   "care.routine": "Tagesablauf",

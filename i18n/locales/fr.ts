@@ -3548,7 +3548,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "health.shareCarePrivate": "L’entraînement, les pistes et ton adresse restent privés.",
   "care.profileTitle": "Fiche de garde",
   "care.profileEdit": "Modifier la fiche",
-  "care.profileHint": "À remplir une fois, réutilisable pour chaque garde. Seules les personnes avec un accès actif à la fiche la voient.",
+  "care.profileHint": "À remplir une fois, réutilisable pour chaque garde. Seules les personnes avec un accès actif à la fiche la voient. L’enregistrement partage aussi les ordres (nom, ordre vocal, signe de la main).",
   "care.feeding": "Alimentation",
   "care.feedingPlaceholder": "p. ex. 120 g de croquettes le matin, 150 g de pâtée le soir",
   "care.routine": "Routine quotidienne",

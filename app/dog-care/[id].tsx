@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useT, type TranslationKey } from '@/i18n';
 import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
+import { getCommands } from '@/features/dogs/dogCommands';
 import { CARE_FIELD_LIMITS, CARE_TEXT_FIELDS, loadDogCareProfile, normalizeCareInput, saveDogCareProfile, type CareTextField } from '@/services/dogCareService';
 
 const FIELDS: { key: CareTextField; label: TranslationKey; placeholder: TranslationKey }[] = [
@@ -62,7 +63,9 @@ export default function DogCareProfileRoute() {
   const save = async () => {
     if (state !== 'ready' || saving) return;
     setSaving(true);
-    const result = await saveDogCareProfile(dogId, normalizeCareInput(values));
+    // Kommandos nur lesen und als Kopie mitgeben; die lokale Liste bleibt unverändert.
+    const commands = await getCommands(dogId).catch(() => undefined);
+    const result = await saveDogCareProfile(dogId, normalizeCareInput(values), commands);
     setSaving(false);
     if (result.error) { showToast(t('care.saveFailed')); return; }
     showToast(t('care.saved'));

@@ -3527,7 +3527,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "health.shareCarePrivate": "Training, tracks and your address stay private.",
   "care.profileTitle": "Care sheet",
   "care.profileEdit": "Edit care sheet",
-  "care.profileHint": "Fill it in once and reuse it for every sitter. Only people with active access to the care sheet can see it.",
+  "care.profileHint": "Fill it in once and reuse it for every sitter. Only people with active access to the care sheet can see it. Saving also shares the commands (name, verbal cue, hand signal).",
   "care.feeding": "Feeding",
   "care.feedingPlaceholder": "e.g. 120 g dry food in the morning, 150 g wet food in the evening",
   "care.routine": "Daily routine",

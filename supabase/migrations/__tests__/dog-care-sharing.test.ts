@@ -40,4 +40,12 @@ describe('dog care sharing migration', () => {
     expect(code).toMatch(/if v_medications then[\s\S]*is_active[\s\S]*end if;/);
     expect(code).not.toMatch(/'(diagnosis|address|email|phone_number)'/);
   });
+
+  it('reads commands only from the care profile copy, never from a dog_commands table', () => {
+    expect(code).not.toMatch(/public\.dog_commands/);
+    expect(code).toContain("care_commands     jsonb not null default '[]'::jsonb");
+    expect(code).toContain("jsonb_typeof(care_commands) = 'array'");
+    expect(code).toContain('jsonb_array_length(care_commands) <= 30');
+    expect(code).toMatch(/if v_care then[\s\S]*v_profile\.care_commands[\s\S]*end if;/);
+  });
 });

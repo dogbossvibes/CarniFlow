@@ -3527,7 +3527,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "health.shareCarePrivate": "Allenamento, piste e il tuo indirizzo restano privati.",
   "care.profileTitle": "Scheda di custodia",
   "care.profileEdit": "Modifica scheda",
-  "care.profileHint": "Compilala una volta e riusala per ogni custodia. La vedono solo le persone con accesso attivo alla scheda.",
+  "care.profileHint": "Compilala una volta e riusala per ogni custodia. La vedono solo le persone con accesso attivo alla scheda. Salvando si condividono anche i comandi (nome, comando vocale, segnale con la mano).",
   "care.feeding": "Alimentazione",
   "care.feedingPlaceholder": "ad es. 120 g di crocchette al mattino, 150 g di umido la sera",
   "care.routine": "Routine quotidiana",

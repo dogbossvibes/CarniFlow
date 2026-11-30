@@ -49,7 +49,7 @@ it('loads the existing sheet and saves edits', async () => {
   expect(inputs[0].props.value).toBe('Bestehend');
   await act(async () => { inputs[1].props.onChangeText('Gassi 7:00'); });
   await act(async () => { buttons('care.save')[0].props.onPress(); });
-  expect(mockSave).toHaveBeenCalledWith('d', { feeding: 'Bestehend', daily_routine: 'Gassi 7:00', good_to_know: null, emergency_contact: null, emergency_vet: null });
+  expect(mockSave).toHaveBeenCalledWith('d', { feeding: 'Bestehend', daily_routine: 'Gassi 7:00', good_to_know: null, emergency_contact: null, emergency_vet: null }, []);
   expect(mockToast).toHaveBeenCalledWith('care.saved');
 });
 

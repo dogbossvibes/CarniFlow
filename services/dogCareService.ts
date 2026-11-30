@@ -46,14 +46,52 @@ export async function loadDogCareProfile(dogId: string): Promise<{ data: DogCare
   return { data: result.data ? normalizeCareInput(result.data as Record<CareTextField, string | null>) : null, error: null };
 }
 
-export async function saveDogCareProfile(dogId: string, input: DogCareProfileInput): Promise<{ error: { message: string } | null }> {
+// Kommandos liegen nur auf dem Gerät des Besitzers (features/dogs/dogCommands).
+// Für die Betreuung speichert der Steckbrief eine Lesekopie: Name, Hörzeichen,
+// Sichtzeichen, Favoriten zuerst, höchstens 30. Die Originalliste wird nur gelesen.
+export const CARE_COMMANDS_LIMIT = 30;
+const CARE_COMMAND_TEXT_LIMIT = 200;
+export interface CareCommandSource { name: string; verbalCue?: string | null; handSignal?: string | null; isFavorite?: boolean }
+
+const shortText = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim().slice(0, CARE_COMMAND_TEXT_LIMIT) : null;
+
+export function buildCareCommands(list: readonly CareCommandSource[]): SharedCareCommand[] {
+  return list
+    .filter(c => !!shortText(c?.name))
+    .map((c, index) => ({ c, index }))
+    .sort((a, b) => (a.c.isFavorite === b.c.isFavorite ? a.index - b.index : a.c.isFavorite ? -1 : 1))
+    .slice(0, CARE_COMMANDS_LIMIT)
+    .map(({ c }) => ({ name: shortText(c.name) as string, verbal_cue: shortText(c.verbalCue), hand_signal: shortText(c.handSignal) }));
+}
+
+export async function saveDogCareProfile(dogId: string, input: DogCareProfileInput, commands?: readonly CareCommandSource[]): Promise<{ error: { message: string } | null }> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: { message: 'Nicht eingeloggt' } };
   const values = normalizeCareInput(input);
   if (careInputTooLong(values)) return { error: { message: 'too_long' } };
   const result = await supabase.from('dog_care_profiles')
-    .upsert({ dog_id: dogId, owner_id: user.id, ...values, updated_at: new Date().toISOString() }, { onConflict: 'dog_id' });
+    .upsert({
+      dog_id: dogId, owner_id: user.id, ...values,
+      ...(commands ? { care_commands: buildCareCommands(commands) } : {}),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'dog_id' });
   return { error: result.error };
+}
+
+/**
+ * Aktualisiert nur die Kommando-Kopie eines bestehenden Steckbriefs (RLS: nur
+ * Besitzer). Ohne Steckbrief passiert nichts. Fehler (z. B. offline) werden
+ * geschluckt: die Kopie wird beim nächsten Speichern des Steckbriefs erneuert.
+ */
+export async function syncCareCommands(dogId: string, commands: readonly CareCommandSource[]): Promise<void> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || !dogId) return;
+    await supabase.from('dog_care_profiles')
+      .update({ care_commands: buildCareCommands(commands), updated_at: new Date().toISOString() })
+      .eq('dog_id', dogId)
+      .eq('owner_id', user.id);
+  } catch { /* nicht kritisch, siehe oben */ }
 }
 
 function parseList<T>(value: unknown, parse: (row: Record<string, unknown>) => T | null): T[] | null {

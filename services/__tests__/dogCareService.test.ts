@@ -1,13 +1,18 @@
 /* eslint-disable import/first */
 const mockRpc = jest.fn();
 const mockUpsert = jest.fn();
+const mockUpdate = jest.fn();
+const mockEq = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: {
   rpc: (...args: unknown[]) => mockRpc(...args),
   auth: { getUser: async () => ({ data: { user: { id: 'owner-1' } } }) },
-  from: () => ({ upsert: (...args: unknown[]) => mockUpsert(...args) }),
+  from: () => ({
+    upsert: (...args: unknown[]) => mockUpsert(...args),
+    update: (...args: unknown[]) => { mockUpdate(...args); const chain = { eq: (...e: unknown[]) => { mockEq(...e); return chain; }, then: (r: (v: unknown) => void) => r({ error: null }) }; return chain; },
+  }),
 } }));
 
-import { loadSharedDogCare, normalizeCareInput, parseSharedDogCare, saveDogCareProfile } from '@/services/dogCareService';
+import { buildCareCommands, loadSharedDogCare, normalizeCareInput, parseSharedDogCare, saveDogCareProfile, syncCareCommands } from '@/services/dogCareService';
 
 const full = {
   dog_id: 'd1', access_until: '2026-12-19T23:00:00Z',
@@ -19,7 +24,7 @@ const full = {
 };
 
 describe('dog care sharing', () => {
-  beforeEach(() => { mockRpc.mockReset(); mockUpsert.mockReset(); });
+  beforeEach(() => { mockRpc.mockReset(); mockUpsert.mockReset(); mockUpdate.mockReset(); mockEq.mockReset(); });
 
   it('returns null when no active care or emergency grant exists', () => {
     expect(parseSharedDogCare(null, 'd1')).toBeNull();
@@ -64,5 +69,38 @@ describe('dog care sharing', () => {
     const result = await saveDogCareProfile('d1', { feeding: 'x'.repeat(2001), daily_routine: null, good_to_know: null, emergency_contact: null, emergency_vet: null });
     expect(result.error?.message).toBe('too_long');
     expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it('builds a read-only command copy: favourites first, at most 30, only name and cues', () => {
+    const list = [
+      { name: 'Sitz', verbalCue: 'Sitz', handSignal: null, isFavorite: false, steps: ['geheim'] },
+      { name: '  ', verbalCue: 'leer', isFavorite: true },
+      { name: 'Platz', verbalCue: ' Platz ', handSignal: 'flach', isFavorite: true },
+    ];
+    const copy = buildCareCommands(list);
+    expect(copy).toEqual([
+      { name: 'Platz', verbal_cue: 'Platz', hand_signal: 'flach' },
+      { name: 'Sitz', verbal_cue: 'Sitz', hand_signal: null },
+    ]);
+    expect(list[0]).toEqual({ name: 'Sitz', verbalCue: 'Sitz', handSignal: null, isFavorite: false, steps: ['geheim'] });
+    expect(buildCareCommands(Array.from({ length: 40 }, (_, i) => ({ name: `K${i}` })))).toHaveLength(30);
+    expect(buildCareCommands([{ name: 'x'.repeat(500) }])[0].name).toHaveLength(200);
+  });
+
+  it('stores the command copy only when commands are passed', async () => {
+    const input = { feeding: null, daily_routine: null, good_to_know: null, emergency_contact: null, emergency_vet: null };
+    mockUpsert.mockResolvedValue({ error: null });
+    await saveDogCareProfile('d1', input);
+    expect(mockUpsert.mock.calls[0][0]).not.toHaveProperty('care_commands');
+    await saveDogCareProfile('d1', input, [{ name: 'Fuss', verbalCue: 'Fuss' }]);
+    expect(mockUpsert.mock.calls[1][0].care_commands).toEqual([{ name: 'Fuss', verbal_cue: 'Fuss', hand_signal: null }]);
+  });
+
+  it('syncs only the command copy of the own care profile', async () => {
+    await syncCareCommands('d1', [{ name: 'Hier' }]);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ care_commands: [{ name: 'Hier', verbal_cue: null, hand_signal: null }] }));
+    expect(Object.keys(mockUpdate.mock.calls[0][0]).sort()).toEqual(['care_commands', 'updated_at']);
+    expect(mockEq).toHaveBeenCalledWith('dog_id', 'd1');
+    expect(mockEq).toHaveBeenCalledWith('owner_id', 'owner-1');
   });
 });

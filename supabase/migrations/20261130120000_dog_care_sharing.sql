@@ -20,6 +20,10 @@ create table if not exists public.dog_care_profiles (
   good_to_know      text,
   emergency_contact text,
   emergency_vet     text,
+  -- Kopie der Kommandos (Name, Hörzeichen, Sichtzeichen) für die Betreuung.
+  -- Die Kommandoliste selbst bleibt auf dem Gerät des Besitzers (AsyncStorage);
+  -- die App schreibt hier nur eine Lesekopie, höchstens 30 Einträge.
+  care_commands     jsonb not null default '[]'::jsonb,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   constraint dog_care_profiles_length_check check (
@@ -28,6 +32,11 @@ create table if not exists public.dog_care_profiles (
     and char_length(coalesce(good_to_know, '')) <= 2000
     and char_length(coalesce(emergency_contact, '')) <= 500
     and char_length(coalesce(emergency_vet, '')) <= 500
+  ),
+  constraint dog_care_profiles_commands_check check (
+    jsonb_typeof(care_commands) = 'array'
+    and jsonb_array_length(care_commands) <= 30
+    and pg_column_size(care_commands) <= 32768
   )
 );
 
@@ -122,15 +131,11 @@ begin
         'daily_routine', v_profile.daily_routine,
         'good_to_know', v_profile.good_to_know
       ),
+      -- Lesekopie aus dem Steckbrief (Reihenfolge wie gespeichert); ohne Steckbrief leer.
       'commands', coalesce((
-        select jsonb_agg(jsonb_build_object('name', c.name, 'verbal_cue', c.verbal_cue, 'hand_signal', c.hand_signal) order by c.is_favorite desc, c.name)
-        from (
-          select name, verbal_cue, hand_signal, is_favorite
-          from public.dog_commands
-          where dog_id = p_dog_id and owner_id = v_owner
-          order by is_favorite desc, name
-          limit 30
-        ) c
+        select jsonb_agg(jsonb_build_object('name', c.value->>'name', 'verbal_cue', c.value->>'verbal_cue', 'hand_signal', c.value->>'hand_signal') order by c.ordinality)
+        from jsonb_array_elements(coalesce(v_profile.care_commands, '[]'::jsonb)) with ordinality c
+        where jsonb_typeof(c.value) = 'object' and coalesce(c.value->>'name', '') <> ''
       ), '[]'::jsonb)
     );
   end if;
