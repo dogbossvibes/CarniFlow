@@ -1,5 +1,5 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
--- Verifies 20261130180000_club_plans.sql on top of baseline and the training-group chain
+-- Verifies 20261130180000_club_plans.sql and 20261130190000_club_group_member_cap.sql on top of baseline and the training-group chain
 -- (stage1 … plan_notify) plus user_entitlements / active_lifetime.
 -- Spec 06 Vereins-Abo, PR A: Vereinsrechte (Verein), Active für Mitglieder (Verein Plus).
 \set ON_ERROR_STOP on
@@ -179,6 +179,40 @@ set local role authenticated;
 select pg_temp.as_user('e5555555-5555-4555-8555-555555555555');
 select pg_temp.ok('persönliches Active öffnet Gruppenfunktionen wie bisher',
  pg_temp.g('create','{"groupId":"10000000-0000-4000-8000-000000000003","title":"Eves Gruppe","displayName":"Eve"}') ? 'group');
+
+-- Gruppenlimit (20261130190000): 50 normal, bei Verein Plus bis zur Mitgliederzahl
+reset role;
+select public.club_plan_admin_v1('end','{"groupId":"10000000-0000-4000-8000-000000000001"}');
+insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+select gen_random_uuid(),'authenticated','authenticated','club-fill-'||n||'@local.test',now(),'{}','{}',now(),now(),false,false
+from generate_series(1, 50 - (select count(*) from public.training_private_members where group_id='10000000-0000-4000-8000-000000000001' and left_at is null)) n;
+insert into public.training_private_members(group_id,user_id,epoch,display_name)
+select '10000000-0000-4000-8000-000000000001', id, gen_random_uuid(), 'Fill' from auth.users where email like 'club-fill-%';
+select pg_temp.ok('Gruppe voll mit 50, Limit ohne Plus = 50',
+ (select count(*) from public.training_private_members where group_id='10000000-0000-4000-8000-000000000001' and left_at is null) = 50
+ and public.training_private_member_cap('10000000-0000-4000-8000-000000000001') = 50);
+set local role authenticated;
+select pg_temp.as_user('a1111111-1111-4111-8111-111111111111');
+create temporary table qa_code2 as select pg_temp.j('code_create','{"groupId":"10000000-0000-4000-8000-000000000001"}')->>'code' c;
+select pg_temp.as_user('e5555555-5555-4555-8555-555555555555');
+select pg_temp.fails('ohne Plus: 51. Beitritt abgelehnt','GROUP_LIMIT',
+ $$select pg_temp.j('request', jsonb_build_object('code',(select c from qa_code2),'requestId','20000000-0000-4000-8000-000000000051','displayName','Eve'))$$);
+reset role;
+select public.club_plan_admin_v1('grant','{"groupId":"10000000-0000-4000-8000-000000000001","tier":"club_plus","seatLimit":60,"activeUntil":"2099-01-01T00:00:00Z"}');
+select pg_temp.ok('Plus 60 hebt das Limit auf 60', public.training_private_member_cap('10000000-0000-4000-8000-000000000001') = 60);
+set local role authenticated;
+select pg_temp.as_user('e5555555-5555-4555-8555-555555555555');
+select pg_temp.j('request', jsonb_build_object('code',(select c from qa_code2),'requestId','20000000-0000-4000-8000-000000000051','displayName','Eve'));
+select pg_temp.as_user('a1111111-1111-4111-8111-111111111111');
+select pg_temp.ok('mit Plus 60: 51. Mitglied aufgenommen',
+ pg_temp.j('approve','{"groupId":"10000000-0000-4000-8000-000000000001","requestId":"20000000-0000-4000-8000-000000000051"}') ? 'approved');
+reset role;
+select public.club_plan_admin_v1('end','{"groupId":"10000000-0000-4000-8000-000000000001"}');
+select pg_temp.ok('Plan beendet: Limit wieder 50, niemand wird entfernt',
+ public.training_private_member_cap('10000000-0000-4000-8000-000000000001') = 50
+ and (select count(*) from public.training_private_members where group_id='10000000-0000-4000-8000-000000000001' and left_at is null) = 51);
+select pg_temp.ok('Limit-Helfer nicht für die App',
+ not has_function_privilege('authenticated','public.training_private_member_cap(uuid)','EXECUTE'));
 
 reset role;
 select count(*) as club_assertions from qa_assertions;

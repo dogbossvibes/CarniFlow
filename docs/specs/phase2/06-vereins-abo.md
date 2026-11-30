@@ -25,6 +25,9 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
   | Verein Plus 60 | 60 Mitglieder | 139 | 1390 |
 
   Grössere Vereine auf Anfrage (Grant durch MASTER II).
+- Gruppenlimit: normal 50 Mitglieder. Gruppen mit aktivem Verein Plus dürfen bis zur gekauften
+  Mitgliederzahl wachsen (z. B. Plus 60). Endet das Abo, bleibt niemand ausgeschlossen; nur neue Beitritte
+  über 50 sind dann gesperrt (Entscheid 30.11.).
 - Niemand braucht vorher Active. Mitglieder zahlen nichts. Die Käufer:in ist Besitzer:in der Gruppe.
 - Das Abo hängt an einer **bestehenden Gruppe** (Verein = Gruppe, wie Spec 4).
   Keine Daten werden kopiert oder verschoben.
