@@ -3,6 +3,7 @@ import type { UserCapabilities } from '@/types/capabilities';
 import { getActiveEntitlements } from '@/services/entitlementService';
 import { isTrialLapsed, resolveEffectiveCapabilities, type SubscriptionLike } from '@/features/subscription/plans';
 import { applyInternalTesterEntitlements, internalTesterStatusFromProfile } from '@/features/subscription/internalTester';
+import { getMyClubStatus } from '@/features/subscription/clubPlan';
 
 export async function getMyCapabilities(userId: string): Promise<UserCapabilities | null> {
   // Abo-Capabilities, Lifetime/manuelle Entitlements, das Abo (für den
@@ -12,11 +13,13 @@ export async function getMyCapabilities(userId: string): Promise<UserCapabilitie
   // Die Tester-Spalten separat + resilient laden: Ist INTERNAL_TESTER_SETUP.sql
   // noch nicht ausgeführt, existieren die Spalten nicht → der Select liefert
   // einen Fehler (data: null), ohne die restliche Berechtigungslogik zu stören.
-  const [{ data }, entitlements, { data: sub }, { data: testerRow }] = await Promise.all([
+  // Vereins-Abo (Spec 6): resilient, ohne Migration einfach «kein Verein».
+  const [{ data }, entitlements, { data: sub }, { data: testerRow }, club] = await Promise.all([
     supabase.from('user_capabilities').select('*').eq('user_id', userId).maybeSingle(),
     getActiveEntitlements(userId),
     supabase.from('subscriptions').select('plan, status, trial_ends_at').eq('user_id', userId).maybeSingle(),
     supabase.from('profiles').select('is_internal_tester, tester_level').eq('id', userId).maybeSingle(),
+    getMyClubStatus(),
   ]);
 
   let pro = false;
@@ -70,6 +73,12 @@ export async function getMyCapabilities(userId: string): Promise<UserCapabilitie
     have = true;
   }
 
+  // Verein Plus gibt dem Mitglied Active (serverseitig auch is_pro_member).
+  // Ein Vereinsplatz (Verein) gibt KEIN Active: nur Vereinsrechte, die der
+  // Server bei Gruppenaktionen selbst prüft.
+  if (club.clubPlus) { pro = true; have = true; }
+  if (club.clubRights) have = true;
+
   if (!have) return null;
   return {
     user_id: userId,
@@ -78,6 +87,8 @@ export async function getMyCapabilities(userId: string): Promise<UserCapabilitie
     hasLifetimeAccess: effective.hasLifetimeAccess,
     hasActiveLifetimeAccess: effective.hasActiveLifetimeAccess,
     entitlements: effective.activeEntitlements,
+    clubRights: club.clubRights,
+    clubPlus: club.clubPlus,
   };
 }
 

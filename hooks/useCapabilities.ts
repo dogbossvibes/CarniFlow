@@ -27,6 +27,8 @@ export function useCapabilities() {
   const hasLifetimeAccess = cap?.hasLifetimeAccess === true;
   const hasActiveLifetimeAccess = cap?.hasActiveLifetimeAccess === true;
   const entitlements = cap?.entitlements ?? [];
+  const hasClubRights = cap?.clubRights === true;
+  const isClubPlus = cap?.clubPlus === true;
 
   // Granulare Capability-Prüfung für einzelne UI-Bereiche (statt pauschaler isPro-
   // Sperre). Nutzt die bestehende Capability-Matrix (keine zweite Architektur).
@@ -43,6 +45,8 @@ export function useCapabilities() {
     hasLifetimeAccess,
     hasActiveLifetimeAccess,
     entitlements,
+    hasClubRights,
+    isClubPlus,
     plan,
     can,
     loading:         uid ? query.isPending : false,

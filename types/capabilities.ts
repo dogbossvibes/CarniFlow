@@ -7,6 +7,9 @@ export interface UserCapabilities {
   hasLifetimeAccess?: boolean;
   hasActiveLifetimeAccess?: boolean;
   entitlements?: UserEntitlement[];
+  // Vereins-Abo (Spec 6): Vereinsrechte bzw. Active über Verein Plus.
+  clubRights?: boolean;
+  clubPlus?: boolean;
   updated_at?:    string;
 }
 
