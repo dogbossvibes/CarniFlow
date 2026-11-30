@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { C } from '@/constants/colors';
-import { LEVEL_RANK, observedGroundFromCondition, type DayOutlook, type HourRating, type Reason, type TrackWeatherLevel, type TrackWeatherRating } from './model';
+import { LEVEL_RANK, daylightLeftToday, observedGroundFromCondition, type DayOutlook, type HourRating, type Reason, type TrackWeatherLevel, type TrackWeatherRating } from './model';
 import { TRACK_WEATHER_NS, dayKey, levelKey, nowKey, reasonKey } from './i18n';
 import { useTrackWeather } from './useTrackWeather';
 
@@ -157,6 +157,7 @@ function SportSection({ kind, rating, onOpen }: { kind: keyof typeof SPORT; rati
   const t = useWeatherT();
   const [open, setOpen] = useState(false);
   const w = rating.bestWindow;
+  const daylightLeft = daylightLeftToday(rating.hours, -new Date(rating.hours[0]?.timeMs ?? 0).getTimezoneOffset());
   const daysSummary = rating.days.map(d => (d.bestWindow
     ? t('dayShortWindow', { day: t(dayKey(d.offset)), from: formatClock(d.bestWindow.startMs), to: formatClock(d.bestWindow.endMs) })
     : t('dayShort', { day: t(dayKey(d.offset)), level: t(levelKey(d.level)) }))).join(' · ');
@@ -172,11 +173,11 @@ function SportSection({ kind, rating, onOpen }: { kind: keyof typeof SPORT; rati
         </View>
         {rating.reasons.length > 0 && <Text style={s.body}>{rating.reasons.map(r => reasonText(t, r)).join(' · ')}</Text>}
         <View style={[s.window, { backgroundColor: w ? LEVEL_DIM[w.level] : 'rgba(255,255,255,0.05)' }]}>
-          <Ionicons name="time-outline" size={15} color={w ? LEVEL_COLOR[w.level] : C.trackTextSec} />
+          <Ionicons name={w || daylightLeft ? 'time-outline' : 'moon-outline'} size={15} color={w ? LEVEL_COLOR[w.level] : C.trackTextSec} />
           <Text style={[s.windowTxt, { color: w ? LEVEL_COLOR[w.level] : C.trackTextSec }]}>
             {w
               ? `${w.startsNow ? t('windowNow', { to: formatClock(w.endMs) }) : t('window', { from: formatClock(w.startMs), to: formatClock(w.endMs) })} · ${t(levelKey(w.level))}`
-              : t('noWindow')}
+              : t(daylightLeft ? 'noWindow' : 'noDaylightLeft')}
           </Text>
         </View>
       </Pressable>

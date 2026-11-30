@@ -251,6 +251,17 @@ export function recentRain(hours: WeatherHour[], hourMs: number): number | null 
  * zusammenhängende Tagesstunden erreichen; davon das früheste, so lang wie die
  * Stufe hält.
  */
+/**
+ * Gibt es heute (Ortszeit) ab der ersten bewerteten Stunde noch Tageslicht?
+ * Am Abend nicht mehr: dann fehlt das Fenster wegen der Uhrzeit, nicht wegen des Wetters.
+ */
+export function daylightLeftToday(hours: Pick<HourRating, 'timeMs' | 'daylight'>[], timeZoneOffsetMin: number): boolean {
+  if (hours.length === 0) return true;
+  const day = (ms: number) => Math.floor((ms + timeZoneOffsetMin * 60_000) / (24 * HOUR_MS));
+  const today = day(hours[0].timeMs);
+  return hours.some(h => h.daylight && day(h.timeMs) === today);
+}
+
 export function findBestWindow(rated: HourRating[], currentHourMs: number, lookaheadHours = WINDOW_LOOKAHEAD_HOURS): TrackWeatherWindow | null {
   const span = rated.filter(r => r.timeMs >= currentHourMs && r.timeMs < currentHourMs + lookaheadHours * HOUR_MS);
   const runFor = (maxRank: number): { a: number; b: number } | null => {
