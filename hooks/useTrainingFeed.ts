@@ -6,16 +6,19 @@ import { getTrainingSessions } from '@/services/training';
 import { getUserTrackSessions } from '@/features/tracking/services/trackService';
 import { buildFeed, type FeedItem } from '@/services/trainingFeed';
 import { useSession } from '@/hooks/useSession';
+import { readPendingLocalTracks } from '@/features/training/journal/localPendingTracks';
 
 // Vereinheitlichte Trainings-Zeitleiste (alt + neu) für Verlauf, Stats, Dashboard.
 // Über React Query gecacht + dedupliziert (gleicher queryKey → ein Fetch für
-// alle Consumer).
-export function useTrainingFeed(dogId?: string) {
+// alle Consumer). `includeLocalPending` (nur Journal): zusätzlich abgeschlossene
+// Fährten, die nur auf diesem Gerät liegen (Upload ausstehend/fehlgeschlagen).
+export function useTrainingFeed(dogId?: string, opts: { includeLocalPending?: boolean } = {}) {
+  const includeLocal = opts.includeLocalPending === true;
   const { session } = useSession();
   const uid = session?.user.id;
 
   const query = useQuery({
-    queryKey: ['trainingFeed', uid, dogId ?? null],
+    queryKey: includeLocal ? ['trainingFeed', uid, dogId ?? null, 'withLocal'] : ['trainingFeed', uid, dogId ?? null],
     enabled:  !!uid,
     queryFn:  async (): Promise<FeedItem[]> => {
       const [u, s, t] = await Promise.all([
@@ -28,7 +31,11 @@ export function useTrainingFeed(dogId?: string) {
       const units    = (u.data as TrainingUnit[])    ?? [];
       const sessions = (s.data as TrainingSession[]) ?? [];
       // Aktive Fährten aus training_sessions(type='track'), abgeschlossen + ggf. nach Hund.
-      const tracks   = ((t.data ?? []) as any[]).filter(r => r.status === 'completed' && (!dogId || r.dog_id === dogId));
+      const serverTracks = (t.data ?? []) as any[];
+      const localTracks = includeLocal
+        ? (await readPendingLocalTracks(uid!, new Set(serverTracks.map(r => r.id)))).map(r => ({ ...r, localOnly: true }))
+        : [];
+      const tracks   = [...serverTracks, ...localTracks].filter(r => r.status === 'completed' && (!dogId || r.dog_id === dogId));
       return buildFeed(units, sessions, tracks);
     },
   });

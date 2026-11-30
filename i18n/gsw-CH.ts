@@ -2425,6 +2425,11 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'journal.deleteTrackTitle': 'Fährte lösche?',
   'journal.deleteTrackBody':  'Die Fährte wird für immer us dim Trainingsjournal glöscht.',
   'journal.deleteTrackA11y':  'Fährte lösche',
+  'journal.notUploadedTitle': '{n} Iiträg no nöd ufeglade',
+  'journal.notUploadedTitleOne': '1 Iitrag no nöd ufeglade',
+  'journal.notUploadedSafe': 'Sicher uf dem Grät gspeicheret',
+  'journal.openSyncCenter': 'Sync-Center',
+  'journal.localOnly': 'Nur uf dem Grät · no nöd ufeglade',
   'journal.deleteError':      'D Fährte het nöd chönne glöscht werde. Probier s bitte nomal.',
 
   // ACTIVE 4-Tage-Store-Trial (nach em erschte Training)

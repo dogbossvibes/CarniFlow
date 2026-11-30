@@ -122,6 +122,36 @@ describe('Gegenstand am Winkel – Verweilen zählt nicht als Suchzeit', () => {
     expect(withObject.overshootM).toBe(0);
   });
 
+  it('dünne Messfolge (alle 3 s): Bestätigungspunkte nach dem Stand zählen nicht als Suchzeit', () => {
+    // Wie im Fährten-Simulator: Hundeführer kommt 2 m vor dem Winkel an, steht 100 s beim Hund
+    // am Gegenstand 1 m nach dem Winkel und geht dann sauber auf dem neuen Schenkel weiter.
+    const points: AnalyticsSample[] = [];
+    for (let k = 0; k <= 6; k++) points.push(sample(k * 3, k * 3, 0.5, 1));        // bis 18 m, t 18
+    for (let t = 21; t <= 121; t++) points.push(stationary(18, t));
+    for (let k = 0; k < 10; k++) points.push(sample(22 + k * 2, 124 + k * 3, 1.5, 0.6));
+    const classified = classifyAnalyticsSamples(points);
+    const without = analyzeCornersV3(classified, corner)[0];
+    expect(without.interpretation).toBe('longer_search_phase');
+    const withObject = analyzeCornersV3(classified, corner, [object()])[0];
+    expect(withObject.objectDwellExcludedSec).toBeGreaterThanOrEqual(100);
+    expect(withObject.stabilizationTimeSec).toBeLessThan(6);
+    expect(withObject.stabilizationDistanceM).toBeLessThan(6);
+    expect(withObject.interpretation).not.toBe('longer_search_phase');
+  });
+
+  it('echte Suchphase nach dem Verweilen bleibt «Lange gesucht»', () => {
+    // Nach dem Stand pendelt der Hundeführer 20 s ausserhalb des Korridors, ohne Fortschritt.
+    const points: AnalyticsSample[] = [];
+    for (let t = 0; t <= 21; t++) points.push(sample(t, t));
+    for (let t = 22; t < 82; t++) points.push(stationary(21, t));
+    for (let t = 82; t < 102; t++) points.push(sample(21, t, 6, 0.8));
+    for (let k = 0; k < 20; k++) points.push(sample(22 + k, 102 + k));
+    const result = analyzeCornersV3(classifyAnalyticsSamples(points), corner, [object()])[0];
+    expect(result.objectDwellExcludedSec).toBeGreaterThan(50);
+    expect(['longer_search_phase', 'reacquisition_required', 'likely_overshoot']).toContain(result.interpretation);
+    expect(result.stabilizationTimeSec).toBeGreaterThanOrEqual(15);
+  });
+
   it('Punktzahl straft das Verweisen am Winkel nicht mehr ab', () => {
     const points = fieldRun(60);
     const without = computeTrackAnalyticsV3(input(points, []));
