@@ -7,7 +7,7 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
 ## Entscheide der Nutzerin (2026-11-30)
 
 - Eigenes Abo «Verein», **Active ist enthalten**. Niemand braucht vorher Active.
-- Die Käufer:in hat Platz 1. **Unbegrenzte Organisator-Plätze** (Nutzerin 30.11.): Jede Person,
+- Die Käufer:in hat Platz 1. **Organisator-Plätze ohne feste Stückzahl im Angebot** (Nutzerin 30.11.), technisch bis 15 (Fair Use, siehe Risiken): Jede Person,
   die in der Gruppe Organisator:in ist, hat Active, solange das Abo läuft. Mitglieder zahlen nichts.
 - Das Abo hängt an einer **bestehenden Gruppe** (Verein = Gruppe, wie Spec 4).
   Keine Daten werden kopiert oder verschoben.
@@ -53,7 +53,7 @@ Alle Tabellen für die App gesperrt (RLS ohne Client-Policies), Zugriff nur übe
 wie bei `training_private_*`.
 
 - `club_plans`: `id`, `group_id` (FK `training_private_groups`, unique solange aktiv),
-  `owner_user_id`, `source` (`store` | `grant`),
+  `owner_user_id`, `source` (`store` | `grant`), `seat_limit` (Standard 15),
   `active_until` (aus Store-Abo bzw. Grant), `created_at`, `ended_at`.
 - Keine eigene Platz-Tabelle: Platz = bestehende Rolle Organisator:in bzw. Besitz in
   `training_private_members` der Gruppe.
@@ -97,9 +97,9 @@ ohne Store. PR B erst nach Store-Produkten und nach Klärung von Issue #7.
 - `subscription_verified_initiator_v1` ist nur in Production definiert; lokale Tests stubben ihn
   (wie bestehende `supabase/local/*_cases.sql`).
 - Migrationsreihenfolge: Vereins-Abo `20261130…`, Prüfungsplaner PR 2 ab `20261201120000`.
-- **Missbrauch:** Mit unbegrenzten Plätzen könnte eine «Gruppe» aus Freund:innen alle zu
-  Organisator:innen machen und so Active teilen. Vorschlag: Zahl der Organisator:innen intern
-  beobachten (keine Sperre), bei Auffälligkeit Fair-Use-Grenze nachziehen. Entscheid der Nutzerin offen.
+- **Missbrauch / Fair Use** (Vorschlag 30.11., Nutzerin hat nicht widersprochen): bis **15 Organisator:innen**
+  mit Active automatisch, serverseitig durchgesetzt (`club_plans.seat_limit`, Standard 15). Mehr nur auf Anfrage,
+  von MASTER II pro Verein erhöht. Keine Ausweis- oder Verbandsprüfung (kein zentrales Register, Datenschutz).
 - Store-Upgrade-Verhalten (Abo-Gruppe Founder/Active/Trainer/Verein, Google-Ersetzungsmodus)
   vor PR B prüfen.
 
