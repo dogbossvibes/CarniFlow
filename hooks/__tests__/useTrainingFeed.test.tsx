@@ -21,13 +21,13 @@ const protection = row('unit', { exercises: [{ discipline: 'Schutzdienst', exerc
 const track = row('gps', { type: 'track' });
 const result = (data: unknown[]) => ({ data, error: null });
 let latest: ReturnType<typeof useTrainingFeed>;
-function Probe() { latest = useTrainingFeed(); return null; }
+function Probe({ onFeed }: { onFeed: (f: ReturnType<typeof useTrainingFeed>) => void }) { onFeed(useTrainingFeed()); return null; }
 let client: QueryClient;
 let renderer: ReactTestRenderer;
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); }); }
 async function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } } });
-  await act(async () => { renderer = TestRenderer.create(<QueryClientProvider client={client}><Probe /></QueryClientProvider>); });
+  await act(async () => { renderer = TestRenderer.create(<QueryClientProvider client={client}><Probe onFeed={f => { latest = f; }} /></QueryClientProvider>); });
   await settle();
 }
 beforeEach(() => {
