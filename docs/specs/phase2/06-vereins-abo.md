@@ -1,26 +1,39 @@
 # Spec 6 · Vereins-Abo «Verein»
 
-Stand: 2026-11-30 · Status: **Entwurf, Freigabe der Nutzerin offen**
+Stand: 2026-11-30 · Status: **Freigegeben von der Nutzerin am 2026-11-30** (Verein + Verein Plus, Preise)
 Testweg: **Vorher** (Abo, Rechte, Gruppendaten)
 Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`, `05-vereins-abo-mockup.png`
 
 ## Entscheide der Nutzerin (2026-11-30)
 
-- Eigenes Abo «Verein». Ein Platz schaltet **nur Vereinsrechte** frei, **kein persönliches Active**
-  (Nutzerin 30.11., ersetzt den früheren Entscheid «Active enthalten»): Gruppe erstellen,
+- Zwei Abos in **einer eigenen Store-Abo-Gruppe «Verein»** (Wechsel zwischen Stufen macht der Store),
+  persönliches Active läuft unabhängig daneben. Freigegeben 30.11., 18:30: «das passt, bitte so umsetzen».
+- **Verein** = Vereinsrechte für die Übungsleitung, **kein persönliches Active**: Gruppe erstellen,
   Gruppentraining starten, Trainingstage/Startliste/Ablauf planen, Vereinsprüfungen (Prüfungsplaner PR 2),
-  Organisator-Rolle. Eigene Hunde, Trainings, Fährten, Smart Auswertung und Quotas richten sich weiter
-  nach dem eigenen Abo der Person (Newbie, Active, …).
-- Die Käufer:in hat Platz 1. **6 Organisator-Plätze inklusive, mehr gegen Aufpreis** (Stufen, siehe unten).
-  Niemand braucht vorher Active. Mitglieder zahlen nichts.
+  Organisator-Rolle. Platz = Besitzer:in oder Organisator:in der Vereinsgruppe.
+- **Verein Plus** = alles aus Verein **und Active für alle aktiven Mitglieder der Vereinsgruppe**,
+  Stufe nach Mitgliederzahl.
+- Preise (Active kostet aktuell CHF 5/Monat; Store ist die Quelle der Wahrheit, Jahresabo = 10 Monatspreise):
+
+  | Abo | Grenze | CHF/Monat | CHF/Jahr |
+  |---|---|---|---|
+  | Verein 6 | 6 Organisator:innen | 15 | 150 |
+  | Verein 12 | 12 Organisator:innen | 25 | 250 |
+  | Verein 20 | 20 Organisator:innen | 35 | 350 |
+  | Verein Plus 15 | 15 Mitglieder | 45 | 450 |
+  | Verein Plus 30 | 30 Mitglieder | 79 | 790 |
+  | Verein Plus 60 | 60 Mitglieder | 139 | 1390 |
+
+  Grössere Vereine auf Anfrage (Grant durch MASTER II).
+- Niemand braucht vorher Active. Mitglieder zahlen nichts. Die Käufer:in ist Besitzer:in der Gruppe.
 - Das Abo hängt an einer **bestehenden Gruppe** (Verein = Gruppe, wie Spec 4).
   Keine Daten werden kopiert oder verschoben.
-- Vereins-Abo und persönliches Active laufen **nebeneinander** (eigene Store-Abo-Gruppe «Verein»), kein Upgrade nötig.
 - Verkauf **immer als In-App-Abo** (iOS + Android). Rechnung höchstens zusätzlich und nur
   ausserhalb der App beworben (Store-Regeln geprüft 30.11., siehe Konzept).
+- Keine Ausweis- oder Verbandsprüfung für Übungsleiter:innen.
 - Prüfungsplaner PR 2 (Vereinsprüfungen) nutzt `gd_active()` und zählt Vereinsplätze automatisch.
 
-Offen: Preise der Stufen, Gratis-Aktion (6 Monate für die ersten 10 Vereine).
+Offen: Gratis-Aktion (Vorschlag 6 Monate für die ersten 10 Vereine).
 
 ## Warum
 
@@ -40,9 +53,12 @@ Kund:innen für ihr persönliches Active (kein günstiges Active über den Verei
    `is_pro_member`, Quotas, Client-`pro_member`, Smart Auswertung, Gesundheits-Premium.
 4. **Ende:** Abo läuft aus oder Platz wird entzogen → keine Vereinsrechte mehr (ausser die Person hat
    eigenes Active). **Keine Daten werden gelöscht oder verändert**; bestehende Pläne bleiben lesbar.
-5. **Hinweis in der Gruppe/Abo-Seite:** «Der Vereinsplatz gilt für Vereinsfunktionen. Für deine eigenen
+5. **Verein Plus:** Jedes aktive Mitglied der Vereinsgruppe hat zusätzlich alle ACTIVE-Funktionen
+   (Client-`pro_member`, `is_pro_member`/Quotas), bis zur Mitgliedergrenze. Über der Grenze: neue
+   Beitritte bekommen kein Active (Besitzer:in sieht «30 von 30»), bestehende behalten es. Austritt → Active endet.
+6. **Hinweis in der Gruppe/Abo-Seite:** «Der Vereinsplatz gilt für Vereinsfunktionen. Für deine eigenen
    Hunde gilt dein eigenes Abo.» Persönliches Active, Founder und Lifetime bleiben unberührt.
-6. **Gruppe:** Vereinsname und Kennzeichen «Vereins-Abo» oben in der Gruppe.
+7. **Gruppe:** Vereinsname und Kennzeichen «Vereins-Abo» oben in der Gruppe.
 
 ## Nicht-Ziele (Version 1)
 
@@ -58,7 +74,8 @@ Alle Tabellen für die App gesperrt (RLS ohne Client-Policies), Zugriff nur übe
 wie bei `training_private_*`.
 
 - `club_plans`: `id`, `group_id` (FK `training_private_groups`, unique solange aktiv),
-  `owner_user_id`, `source` (`store` | `grant`), `seat_limit` (aus Produkt: 6 / 12 / 20),
+  `owner_user_id`, `tier` (`club` | `club_plus`), `source` (`store` | `grant`),
+  `seat_limit` (Organisator:innen bei `club`; Mitglieder bei `club_plus`),
   `active_until` (aus Store-Abo bzw. Grant), `created_at`, `ended_at`.
 - Keine eigene Platz-Tabelle: Platz = bestehende Rolle Organisator:in bzw. Besitz in
   `training_private_members` der Gruppe.
@@ -72,13 +89,13 @@ wie bei `training_private_*`.
   Vorher prüfen, dass diese Kette **nur** Gruppen-/Vereinsaktionen schützt (Stand 30.11.: `gd_active` in
   `training_group_*` und `training_group_plan_v1`). Version 1: ein Platz gilt für Gruppenfunktionen
   allgemein, nicht nur in der Vereinsgruppe (Untergruppen wie «Fährtengruppe Samstag» möglich).
-- `is_pro_member(uuid)` (Quotas) bleibt **unverändert**.
+- `is_pro_member(uuid)` (Quotas) erkennt zusätzlich `club_plus_member_active(uuid)` (nur Verein Plus).
+- Helfer `public.club_plus_member_active(user uuid)`: aktives Mitglied einer Gruppe mit `tier='club_plus'`,
+  `active_until > now()` und innerhalb `seat_limit` (älteste Beitritte zuerst).
 - RPC `club_plan_v1(action, request)`: `status`, `start_grant` (nur service_role, für die
   Gratis-Aktion). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
-- **Platzstufen statt Einzelplätze:** Apple kennt keine Abos mit Stückzahl. Darum drei Stufen in einer
-  **eigenen** Abo-Gruppe «Verein» (Wechsel zwischen Stufen macht der Store, persönliches Active läuft daneben):
-  **Verein 6**, **Verein 12**, **Verein 20**. Preise offen (Vorschlag folgt nach Entscheid «nur Vereinsrechte»).
-  Über 20 auf Anfrage (Grant durch MASTER II). Downgrade unter die belegten Plätze: gilt zum Periodenende;
+- **Stufen statt Stückzahl:** Apple kennt keine Abos mit Stückzahl. Darum sechs Stufen (siehe Tabelle oben)
+  in **einer eigenen** Abo-Gruppe «Verein». Downgrade unter die belegten Plätze: gilt zum Periodenende;
   danach verlieren die zuletzt ernannten Organisator:innen die Vereinsrechte, bis die Besitzer:in neu verteilt. Keine Daten gehen verloren.
 - Store: Produkt-IDs je Stufe monatlich/jährlich, z. B. `anyvo_club6_monthly` (Namen vorläufig) im Normalizer
   (`supabase/functions/_shared/normalizer.ts`) als **eigene Vereins-Autorität neben** dem persönlichen Plan
@@ -89,7 +106,7 @@ wie bei `training_private_*`.
 ## Client-Änderungen
 
 - `features/subscription/plans.ts`: Plan `club`, `PLAN_META.club`, Produkt-IDs.
-- `services/capabilityService.ts`: **kein** `pro_member`; neues Flag `clubSeat` (nur für Gruppen-UI: «Gruppe
+- `services/capabilityService.ts`: Verein Plus → `pro_member`; Verein → **kein** `pro_member`, neues Flag `clubSeat` (nur für Gruppen-UI: «Gruppe
   erstellen», «Training starten», «Trainingstag planen» freigeben).
 - `app/premium.tsx`: Karte «Verein»; Kauf übergibt `club_group_id`.
 - Gruppe (`features/training-groups`): Bereich «Vereins-Abo», Platzverwaltung, Hinweise.
@@ -99,7 +116,7 @@ wie bei `training_private_*`.
 
 | PR | Inhalt | Migration | OTA | Testweg |
 |---|---|---|---|---|
-| A | Tabelle `club_plans`, `club_seat_active`, Erkennung in `gd_active`-Kette, RPC inkl. `start_grant`, Client-Flag `clubSeat`, Anzeige in der Gruppe | ja | ja | Vorher |
+| A | Tabelle `club_plans`, `club_seat_active`, Erkennung in `gd_active`-Kette und (Plus) `is_pro_member`, RPC inkl. `start_grant`, Client-Flag `clubSeat` / Plus → `pro_member`, Anzeige in der Gruppe | ja | ja | Vorher |
 | B | Store-Abo: Plan `club`, Normalizer/Webhook, Kauf aus der Gruppe, Karte auf der Abo-Seite | evtl. klein | ja, nach Store-Einrichtung | Vorher |
 
 PR A ist allein nützlich: Die Gratis-Aktion läuft über `start_grant` (MASTER II, Freigabe),
@@ -121,7 +138,8 @@ ohne Store. PR B erst nach Store-Produkten und nach Klärung von Issue #7.
 - Zur Organisator:in machen → Mitglied kann sofort Gruppe erstellen, Gruppentraining starten, Trainingstag
   planen; **Quotas, Hundeanzahl und Smart Auswertung bleiben wie im eigenen Abo** (Newbie bleibt Newbie);
   Rolle entfernen → keine Vereinsrechte, alle Daten unverändert.
-- Höchstens `seat_limit` Plätze mit Vereinsrechten, serverseitig.
+- Höchstens `seat_limit` Plätze mit Vereinsrechten (Verein) bzw. Mitglieder mit Active (Plus), serverseitig.
+- Verein Plus: Mitglied tritt bei → hat Active; tritt aus → Active endet; Daten bleiben.
 - Nur die Besitzer:in vergibt die Rolle; Nicht-Mitglieder haben keinen Platz; verlässt ein Mitglied die
   Gruppe, endet sein Platz.
 - Abo abgelaufen → alle Plätze wirkungslos, keine Daten gelöscht.
