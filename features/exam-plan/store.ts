@@ -47,6 +47,15 @@ function serial<T>(uid: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// Benachrichtigt offene Ansichten nach jeder Änderung (z. B. «Rückgängig» im Hinweis,
+// während das Prüfungsbuch schon wieder sichtbar ist).
+type Listener = (uid: string, state: PlanState) => void;
+const listeners = new Set<Listener>();
+export function subscribePlans(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
 async function mutate(uid: string, change: (s: Stored) => Stored): Promise<PlanState> {
   if (!uid) throw new Error('EXAM_PLAN_NO_USER');
   return serial(uid, async () => {
@@ -55,7 +64,9 @@ async function mutate(uid: string, change: (s: Stored) => Stored): Promise<PlanS
     if (current === 'corrupt') throw new Error('EXAM_PLAN_STORAGE_CORRUPT');
     const next = change(current);
     await AsyncStorage.setItem(key, JSON.stringify(next));
-    return toState(next);
+    const state = toState(next);
+    listeners.forEach(fn => { try { fn(uid, state); } catch { /* Ansicht darf das Speichern nicht stören */ } });
+    return state;
   });
 }
 

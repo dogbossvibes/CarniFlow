@@ -4,7 +4,8 @@ import type { ExamTypeKey } from '@/features/exam-book/catalog';
 //
 // ANYVO ersetzt die offizielle Anmeldung nicht: Es öffnet nur die Seite der Organisation
 // im Browser. Keine Schnittstelle, kein Auslesen, keine Daten an die Organisationen.
-// Adressen aus einer Websuche vom 30.11.2026, vor jeder Veröffentlichung von Hand prüfen.
+// Adressen aus einer Websuche vom 30.11.2026, am 30.11.2026 einzeln im Browser geprüft.
+// Vor jeder Veröffentlichung erneut prüfen.
 // Ids sind dauerhaft (stehen in gespeicherten Plänen) und dürfen nicht umbenannt werden.
 
 export type CountryCode = 'CH' | 'DE' | 'AT' | 'LI' | 'LU' | 'FR' | 'IT' | 'BE' | 'NL' | 'GB' | 'US' | 'OTHER';
@@ -34,7 +35,7 @@ export const EXAM_ORGS: readonly ExamOrg[] = [
   { id: 'de_sv', country: 'DE', name: 'SV', url: 'https://www.schaeferhunde.de', kind: 'club', examTypes: WORKING },
   { id: 'de_vdh', country: 'DE', name: 'VDH', url: 'https://www.vdh.de/hundesport/vielseitigkeitssport/', kind: 'info', examTypes: WORKING },
   { id: 'at_oekv_gh', country: 'AT', name: 'ÖKV Gebrauchshundesport', url: 'https://gebrauchshundesport.oekv.at/de/termine/', kind: 'dates', examTypes: WORKING },
-  { id: 'at_oegv', country: 'AT', name: 'ÖGV', url: 'https://gebrauchshund.oegv.at/termin.html', kind: 'dates', examTypes: ['igp', 'ifh', 'fh'] },
+  { id: 'at_oegv', country: 'AT', name: 'ÖGV', url: 'https://www.oegv.at/termine/oegv-veranstaltungen/', kind: 'dates', examTypes: WORKING },
   { id: 'at_oekv_caniva', country: 'AT', name: 'ÖKV (Caniva)', url: 'https://oekv.caniva.com', kind: 'register', examTypes: 'all' },
 ];
 

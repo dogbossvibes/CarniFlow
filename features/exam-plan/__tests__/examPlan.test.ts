@@ -4,7 +4,7 @@ import {
   parsePlan, planLink, planPhase, validatePlan, type PlanInput,
 } from '../model';
 import { cleanUrl, EXAM_ORGS, FALLBACK_ORG, orgById, orgsFor, suggestedOrg } from '../orgs';
-import { linkPlanResult, loadPlans, plansKey, removePlan, restorePlan, savePlan, toggleChecklistItem } from '../store';
+import { linkPlanResult, loadPlans, plansKey, removePlan, restorePlan, savePlan, subscribePlans, toggleChecklistItem } from '../store';
 
 jest.mock('expo-crypto', () => {
   let n = 0;
@@ -121,6 +121,29 @@ describe('store', () => {
     await expect(savePlan('u3', input())).rejects.toThrow('EXAM_PLAN_STORAGE_CORRUPT');
     expect(await AsyncStorage.getItem(plansKey('u3'))).toBe('{kaputt');
     expect((await loadPlans('u3')).plans).toEqual([]);
+  });
+
+  it('überschreibt fremde Formate (andere Version, Liste, null) nicht und lässt andere Schlüssel unberührt', async () => {
+    const other = 'anyvo.examBook.v1:u4';
+    await AsyncStorage.setItem(other, '{"exams":[{"id":"e1"}]}');
+    for (const raw of ['{"version":2,"plans":[]}', '[]', 'null', '"text"']) {
+      await AsyncStorage.setItem(plansKey('u4'), raw);
+      await expect(savePlan('u4', input())).rejects.toThrow('EXAM_PLAN_STORAGE_CORRUPT');
+      expect(await AsyncStorage.getItem(plansKey('u4'))).toBe(raw);
+      expect((await loadPlans('u4')).plans).toEqual([]);
+    }
+    expect(await AsyncStorage.getItem(other)).toBe('{"exams":[{"id":"e1"}]}');
+  });
+
+  it('meldet Änderungen an offene Ansichten, etwa «Rückgängig» nach dem Entfernen', async () => {
+    const seen: number[] = [];
+    const stop = subscribePlans((uid, state) => { if (uid === 'u5') seen.push(state.plans.filter(p => !p.deleted_at).length); });
+    const saved = await savePlan('u5', input());
+    await removePlan('u5', saved.id);
+    await restorePlan('u5', saved.id);
+    stop();
+    await removePlan('u5', saved.id);
+    expect(seen).toEqual([1, 0, 1]);
   });
 
   it('lehnt das Bearbeiten einer unbekannten Planung ab', async () => {
