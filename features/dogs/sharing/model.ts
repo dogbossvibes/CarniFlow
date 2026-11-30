@@ -17,6 +17,7 @@ export const SHARED_PERMISSION_LABELS: Record<SharedReadPermission, TranslationK
   can_view_allergies: 'health.uxAllergiesPermission', can_view_vet_visits: 'health.uxVetAppointments',
   can_view_vet_reports: 'health.uxVetReports', can_view_lab_results: 'health.uxLabResults',
   can_view_health_documents: 'health.uxHealthDocuments', can_view_emergency_info: 'health.recordEmergencyTitle',
+  can_view_care_profile: 'health.uxCarePermission',
 };
 export const RECORD_PERMISSIONS: SharedReadPermission[] = ['can_view_weight', 'can_view_vaccinations', 'can_view_parasite_treatments', 'can_view_medications', 'can_view_diagnoses', 'can_view_allergies', 'can_view_vet_visits'];
 export const DOCUMENT_PERMISSIONS: SharedReadPermission[] = ['can_view_health_documents', 'can_view_lab_results', 'can_view_vet_reports'];
