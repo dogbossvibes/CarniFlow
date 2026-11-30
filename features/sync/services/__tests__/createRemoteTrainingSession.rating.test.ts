@@ -120,3 +120,19 @@ describe('createRemoteTrainingSession — übernommene Gruppenfährte (Folge #14
     expect(lastPayload().track_data).toEqual({ segments: [{ a: 1 }] });
   });
 });
+
+describe('createRemoteTrainingSession — Luftfeuchte (Befund 30.11.2026: «invalid input syntax for type integer: "81.3"»)', () => {
+  it('Dezimal-Luftfeuchte aus MET Norway wird ganzzahlig gesendet; Temperatur/Wind unverändert', async () => {
+    const local = localTrack({ humidity: 81.3, temperature: 4.6, wind_speed: 11.2 } as never);
+    const res = await createRemoteTrainingSession(local);
+    expect(res.error).toBeNull();
+    expect(lastPayload().humidity).toBe(81);
+    expect(lastPayload().temperature).toBe(4.6);
+    expect(lastPayload().wind_speed).toBe(11.2);
+    expect((local as any).humidity).toBe(81.3);   // lokaler Eintrag bleibt unverändert
+  });
+  it('ohne Luftfeuchte → null', async () => {
+    await createRemoteTrainingSession(localTrack({ humidity: null } as never));
+    expect(lastPayload().humidity).toBeNull();
+  });
+});
