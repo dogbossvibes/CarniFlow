@@ -3566,4 +3566,9 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "care.microchip": "Microchip",
   "care.commands": "Cues",
   "care.empty": "Nothing entered yet.",
+  "care.savedMerged": "Care sheet saved. Taken over from another device: {fields}",
+  "care.conflictTitle": "Care sheet was changed in the meantime",
+  "care.conflictBody": "{fields} was changed on another device. Which version should apply? All other changes are kept.",
+  "care.conflictMine": "My version",
+  "care.conflictTheirs": "Other version",
 };

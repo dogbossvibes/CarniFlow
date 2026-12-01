@@ -3587,4 +3587,9 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "care.microchip": "Puce",
   "care.commands": "Ordres",
   "care.empty": "Rien de saisi pour l’instant.",
+  "care.savedMerged": "Fiche enregistrée. Repris d’un autre appareil : {fields}",
+  "care.conflictTitle": "La fiche a été modifiée entre-temps",
+  "care.conflictBody": "{fields} a été modifié sur un autre appareil. Quelle version doit s’appliquer ? Toutes les autres modifications sont conservées.",
+  "care.conflictMine": "Ma version",
+  "care.conflictTheirs": "Autre version",
 };

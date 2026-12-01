@@ -3612,6 +3612,11 @@ export const deCH = {
   "care.microchip": "Chip",
   "care.commands": "Kommandos",
   "care.empty": "Noch nichts eingetragen.",
+  "care.savedMerged": "Steckbrief gespeichert. Vom anderen Gerät übernommen: {fields}",
+  "care.conflictTitle": "Steckbrief wurde inzwischen geändert",
+  "care.conflictBody": "Auf einem anderen Gerät wurde «{fields}» geändert. Welche Fassung soll gelten? Alle anderen Änderungen bleiben erhalten.",
+  "care.conflictMine": "Meine Fassung",
+  "care.conflictTheirs": "Andere Fassung",
 } as const;
 
 // Alle gültigen Text-Keys leiten sich aus dem Basis-Dictionary ab. Andere

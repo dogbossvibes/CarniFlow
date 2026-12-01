@@ -40,10 +40,90 @@ export function careInputTooLong(input: DogCareProfileInput): CareTextField | nu
   return CARE_TEXT_FIELDS.find(field => (input[field]?.length ?? 0) > CARE_FIELD_LIMITS[field]) ?? null;
 }
 
-export async function loadDogCareProfile(dogId: string): Promise<{ data: DogCareProfileInput | null; error: { message: string } | null }> {
-  const result = await supabase.from('dog_care_profiles').select('feeding,daily_routine,good_to_know,emergency_contact,emergency_vet').eq('dog_id', dogId).maybeSingle();
-  if (result.error) return { data: null, error: result.error };
-  return { data: result.data ? normalizeCareInput(result.data as Record<CareTextField, string | null>) : null, error: null };
+/** version = updated_at des gespeicherten Steckbriefs (null: noch keiner vorhanden). */
+export async function loadDogCareProfile(dogId: string): Promise<{ data: DogCareProfileInput | null; version: string | null; error: { message: string } | null }> {
+  const result = await supabase.from('dog_care_profiles').select('feeding,daily_routine,good_to_know,emergency_contact,emergency_vet,updated_at').eq('dog_id', dogId).maybeSingle();
+  if (result.error) return { data: null, version: null, error: result.error };
+  const row = result.data as (Record<CareTextField, string | null> & { updated_at?: string | null }) | null;
+  return { data: row ? normalizeCareInput(row) : null, version: row && typeof row.updated_at === 'string' ? row.updated_at : null, error: null };
+}
+
+// ── Gleichzeitiges Bearbeiten (Entscheid Nutzerin 01.12.2026) ──
+// Versionsprüfung über updated_at, Zusammenführen pro Feld, keine Sperre.
+export interface CareProfileSnapshot { values: DogCareProfileInput; version: string | null }
+export const EMPTY_CARE_INPUT = (): DogCareProfileInput => normalizeCareInput({});
+
+/**
+ * Dreiweg-Vergleich pro Feld: base = beim Öffnen geladen, mine = eigene
+ * Eingabe, theirs = inzwischen gespeichert. Nur wenn beide dasselbe Feld
+ * unterschiedlich geändert haben, ist es ein Konflikt (merged enthält dort
+ * vorerst die eigene Fassung).
+ */
+export function mergeCareValues(base: DogCareProfileInput, mine: DogCareProfileInput, theirs: DogCareProfileInput): { merged: DogCareProfileInput; conflicts: CareTextField[]; fromTheirs: CareTextField[] } {
+  const merged = { ...mine };
+  const conflicts: CareTextField[] = [];
+  const fromTheirs: CareTextField[] = [];
+  for (const field of CARE_TEXT_FIELDS) {
+    const b = base[field], m = mine[field], o = theirs[field];
+    if (m === o || o === b) continue;
+    if (m === b) { merged[field] = o; fromTheirs.push(field); continue; }
+    conflicts.push(field);
+  }
+  return { merged, conflicts, fromTheirs };
+}
+
+export type CareSaveResult =
+  | { status: 'saved'; snapshot: CareProfileSnapshot; fromOtherDevice: CareTextField[] }
+  | { status: 'conflict'; current: CareProfileSnapshot; proposal: DogCareProfileInput; conflicts: CareTextField[] }
+  | { status: 'error'; error: { message: string } };
+
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * Speichert nur, wenn der Steckbrief seit dem Laden (base.version) unverändert
+ * ist. Sonst wird nichts überschrieben: Änderungen in anderen Feldern werden
+ * übernommen und erneut geprüft gespeichert; bei Änderungen im selben Feld
+ * kommt status 'conflict' zurück und die Person wählt.
+ */
+export async function saveDogCareProfileChecked(dogId: string, input: DogCareProfileInput, base: CareProfileSnapshot, commands?: readonly CareCommandSource[]): Promise<CareSaveResult> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { status: 'error', error: { message: 'Nicht eingeloggt' } };
+  let values = normalizeCareInput(input);
+  if (careInputTooLong(values)) return { status: 'error', error: { message: 'too_long' } };
+  const careCommands = commands ? buildCareCommands(commands) : [];
+  const commandPatch = careCommands.length ? { care_commands: careCommands } : {};
+  let current: CareProfileSnapshot = { values: normalizeCareInput(base.values), version: base.version };
+  const fromOtherDevice = new Set<CareTextField>();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const updatedAt = new Date().toISOString();
+    let saved: string | null = null;
+    if (current.version === null) {
+      const result = await supabase.from('dog_care_profiles')
+        .insert({ dog_id: dogId, owner_id: user.id, ...values, ...commandPatch, updated_at: updatedAt })
+        .select('updated_at').maybeSingle();
+      if (result.error && result.error.code !== UNIQUE_VIOLATION) return { status: 'error', error: result.error };
+      if (!result.error) saved = (result.data as { updated_at?: string } | null)?.updated_at ?? updatedAt;
+    } else {
+      const result = await supabase.from('dog_care_profiles')
+        .update({ ...values, ...commandPatch, updated_at: updatedAt })
+        .eq('dog_id', dogId).eq('owner_id', user.id).eq('updated_at', current.version)
+        .select('updated_at');
+      if (result.error) return { status: 'error', error: result.error };
+      const rows = (result.data ?? []) as { updated_at?: string }[];
+      if (rows.length) saved = rows[0].updated_at ?? updatedAt;
+    }
+    if (saved) return { status: 'saved', snapshot: { values, version: saved }, fromOtherDevice: [...fromOtherDevice] };
+    // Inzwischen geändert: frisch lesen und pro Feld zusammenführen.
+    const latest = await loadDogCareProfile(dogId);
+    if (latest.error) return { status: 'error', error: latest.error };
+    const theirs: CareProfileSnapshot = { values: latest.data ?? EMPTY_CARE_INPUT(), version: latest.version };
+    const merge = mergeCareValues(current.values, values, theirs.values);
+    if (merge.conflicts.length) return { status: 'conflict', current: theirs, proposal: merge.merged, conflicts: merge.conflicts };
+    merge.fromTheirs.forEach(field => fromOtherDevice.add(field));
+    values = merge.merged;
+    current = theirs;
+  }
+  return { status: 'error', error: { message: 'conflict_retry' } };
 }
 
 // Kommandos liegen nur auf dem Gerät des Besitzers (features/dogs/dogCommands).
