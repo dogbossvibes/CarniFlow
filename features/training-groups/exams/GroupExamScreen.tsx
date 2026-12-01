@@ -21,6 +21,8 @@ import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { Chip } from './Chip';
 import { canEditExam, canEnter, canEnterResult, helperSummary, isFull, kindLabel, levelsFor, localStatus, myEntry, resultSnapshot, ROLE_ICON } from './examLogic';
 import { formatExamDate } from './format';
+import { useExamGroundT } from './groundI18n';
+import { hasTrackKind } from './groundLogic';
 import { useClubExamT } from './i18n';
 
 const STATE_COLOR: Record<ClubEntryState, string> = { interest: C.trackTextMut, registered: C.trackText, confirmed: C.trackPrimary };
@@ -33,6 +35,7 @@ export default function GroupExamScreen() {
   const examId = typeof id === 'string' ? id : '';
   const groupId = typeof groupParam === 'string' ? groupParam : '';
   const t = useClubExamT();
+  const tGround = useExamGroundT();
   const { t: tg } = useT();
   const router = useRouter();
   const services = useGroupServices();
@@ -195,6 +198,12 @@ export default function GroupExamScreen() {
                       onPress={() => router.push({ pathname: '/groups/exam/edit', params: { groupId: exam.groupId, examId: exam.examId } } as never)} />
                     {exam.status === 'draft' ? <AnyvoButton style={cs.flex} label={t('publish')} loading={busy === 'publish'}
                       onPress={() => { if (exams) void run('publish', () => exams.publish(exam.examId)); }} /> : null}
+                  </View>
+                ) : null}
+                {hasTrackKind(exam.examKinds) && exam.status !== 'cancelled' ? (
+                  <View style={cs.actions}>
+                    <AnyvoButton style={cs.flex} label={tGround(canPlan && canEditExam(exam.status) ? 'openPlan' : 'openView')} icon="map-outline" variant="secondary"
+                      onPress={() => router.push({ pathname: '/groups/exam/ground', params: { examId: exam.examId, groupId: exam.groupId } } as never)} />
                   </View>
                 ) : null}
                 {exam.status === 'draft' ? <Text style={[cs.hint, { marginTop: 8 }]}>{t('draftHint')}</Text> : null}

@@ -19,6 +19,7 @@ jest.mock('@/components/ui/AnyvoButton', () => ({ AnyvoButton: 'AnyvoButton' }))
 jest.mock('@/features/contacts/ContactScreenHeader', () => ({ ContactScreenHeader: 'Header' }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string) => k }) }));
 jest.mock('../exams/i18n', () => ({ useClubExamT: () => (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k) }));
+jest.mock('../exams/groundI18n', () => ({ useExamGroundT: () => (k: string) => k }));
 jest.mock('@/features/exam-plan/store', () => ({ saveClubExamPlan: (...a: unknown[]) => mockSaveLocal(...a) }));
 jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: [{ id: 'c0000000-0000-4000-8000-0000000000c1', name: 'Ivo' }, { id: 'c0000000-0000-4000-8000-0000000000c2', name: 'Mira' }] }) }));
 let mockUser = ME;
@@ -89,6 +90,8 @@ it('Leitung: Entwurf ausschreiben und bearbeiten; im Entwurf kein «Ich starte»
   expect(mockPublish).toHaveBeenCalledWith(X);
   act(() => { button('edit').props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/groups/exam/edit', params: { groupId: G, examId: X } });
+  act(() => { button('openPlan').props.onPress(); });           // IGP im Programm → Fährtengelände planen
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/groups/exam/ground', params: { examId: X, groupId: G } });
 });
 
 it('volle Prüfung: keine Anmeldung mehr anbieten', async () => {
