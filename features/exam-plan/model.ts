@@ -1,6 +1,5 @@
 import { examTypeByKey } from '@/features/exam-book/catalog';
-import type { ExamInput } from '@/features/exam-book/model';
-import { sectionsFromTemplate } from '@/features/exam-book/model';
+import { normalizeSections, sectionsFromTemplate, type ExamInput, type ExamSection } from '@/features/exam-book/model';
 import { cleanUrl, isCountry, orgById, type CountryCode } from './orgs';
 
 // Geplante Prüfungen pro Hund (Konzept Prüfungsplaner, Phase 1). Reine Logik, keine Speicherung.
@@ -38,14 +37,34 @@ export interface ExamPlan {
   result_exam_id: string | null;
   /** Vereinsprüfung, aus der diese Planung per «Ich starte» entstanden ist (sonst null). */
   club_exam_id: string | null;
+  /** Vom Mitglied bestätigtes Ergebnis der Vereinsprüfung (Vorbelegung für «Ergebnis eintragen»). */
+  club_result: ClubResultSnapshot | null;
   schema_version: number;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
 }
 
+export interface ClubResultSnapshot {
+  sections: ExamSection[]; total_points: number | null; max_points: number | null;
+  rating: string | null; passed: boolean | null; placement: number | null;
+}
+
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 99999 ? v : null;
+}
+export function parseClubResult(raw: unknown): ClubResultSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const placement = typeof r.placement === 'number' && Number.isInteger(r.placement) && r.placement >= 1 && r.placement <= 10000 ? r.placement : null;
+  return {
+    sections: normalizeSections(r.sections), total_points: num(r.total_points), max_points: num(r.max_points),
+    rating: text(r.rating, 30), passed: typeof r.passed === 'boolean' ? r.passed : null, placement,
+  };
+}
+
 export type PlanInput = Pick<ExamPlan, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'country' | 'org_id' | 'own_url' | 'checklist' | 'notes'>
-  & { club_exam_id?: string | null };
+  & { club_exam_id?: string | null; club_result?: ClubResultSnapshot | null };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TYPE_RE = /^[a-z0-9_]{1,30}$/;
@@ -120,6 +139,7 @@ export function buildPlan(input: PlanInput, ids: { id: string }, nowIso: string,
     id: ids.id,
     result_exam_id: previous?.result_exam_id ?? null,
     club_exam_id: input.club_exam_id !== undefined ? text(input.club_exam_id, 80) : previous?.club_exam_id ?? null,
+    club_result: input.club_result !== undefined ? parseClubResult(input.club_result) : previous?.club_result ?? null,
     schema_version: PLAN_SCHEMA_VERSION,
     created_at: previous?.created_at ?? nowIso,
     updated_at: nowIso,
@@ -146,6 +166,7 @@ export function parsePlan(raw: unknown): ExamPlan | null {
     id,
     result_exam_id: text(r.result_exam_id, 80),
     club_exam_id: text(r.club_exam_id, 80),
+    club_result: parseClubResult(r.club_result),
     schema_version: PLAN_SCHEMA_VERSION,
     created_at: created,
     updated_at: iso(r.updated_at) ?? created,
@@ -195,10 +216,13 @@ export function planLink(plan: Pick<ExamPlan, 'own_url' | 'org_id'>): { url: str
 export function examInputFromPlan(plan: ExamPlan): ExamInput {
   const def = examTypeByKey(plan.exam_type) ?? examTypeByKey('other')!;
   const level = plan.exam_level && def.levels.some(l => l.key === plan.exam_level) ? plan.exam_level : def.levels.length ? null : plan.exam_level;
+  // Bestätigtes Vereinsergebnis: Werte vorbelegen; die Person prüft und speichert selbst.
+  const club = plan.club_result;
   return {
     dog_id: plan.dog_id, exam_date: plan.exam_date, location: plan.location, club: plan.club, judge: null,
     exam_type: def.key, exam_type_label: null, exam_level: level,
-    sections: sectionsFromTemplate(def.key), total_points: null, max_points: null, rating: null, passed: null,
-    placement: null, notes: null,
+    sections: club && club.sections.length ? club.sections : sectionsFromTemplate(def.key),
+    total_points: club?.total_points ?? null, max_points: club?.max_points ?? null, rating: club?.rating ?? null,
+    passed: club?.passed ?? null, placement: club?.placement ?? null, notes: null,
   };
 }

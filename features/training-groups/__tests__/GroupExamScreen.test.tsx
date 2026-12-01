@@ -7,7 +7,7 @@ const G = '10000000-0000-4000-8000-000000000001', X = '90000000-0000-4000-8000-0
 const ME = 'c3333333-3333-4333-8333-333333333333', ANNA = 'a1111111-1111-4111-8111-111111111111';
 const DOG1 = 'c0000000-0000-4000-8000-0000000000c1', DOG2 = 'c0000000-0000-4000-8000-0000000000c2';
 const mockGet = jest.fn(), mockEnter = jest.fn(), mockPublish = jest.fn(), mockHelp = jest.fn(), mockSetState = jest.fn(), mockPush = jest.fn();
-const mockSaveLocal = jest.fn();
+const mockSaveLocal = jest.fn(), mockResults = jest.fn(), mockRespond = jest.fn();
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: '90000000-0000-4000-8000-000000000001', groupId: '10000000-0000-4000-8000-000000000001' }),
   useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (cb: () => void | (() => void)) => { const R = jest.requireActual('react'); R.useEffect(cb, [cb]); } }));
@@ -26,6 +26,7 @@ const mockServices = {
   get userId() { return mockUser; },
   exams: { get: (...a: unknown[]) => mockGet(...a), enter: (...a: unknown[]) => mockEnter(...a), publish: (...a: unknown[]) => mockPublish(...a),
     help: (...a: unknown[]) => mockHelp(...a), setState: (...a: unknown[]) => mockSetState(...a) },
+  examResults: { list: (...a: unknown[]) => mockResults(...a), respond: (...a: unknown[]) => mockRespond(...a) },
   groups: { list: async () => ({ groups: [{ groupId: G, title: 'KV Muster', members: [] }] }) },
 };
 jest.mock('../groupHub', () => ({ ...jest.requireActual('../groupHub'), useGroupServices: () => mockServices }));
@@ -39,6 +40,7 @@ const exam = (over: Record<string, unknown> = {}) => ({ examId: X, groupId: G, c
   helpers: [], ...over });
 
 let tree: ReactTestRenderer;
+beforeEach(() => { mockResults.mockResolvedValue({ results: [], canEnter: false }); });
 afterEach(() => { act(() => tree.unmount()); jest.clearAllMocks(); mockUser = ME; });
 const texts = (): string[] => tree.root.findAll(n => typeof n.props.children === 'string' || Array.isArray(n.props.children))
   .flatMap(n => ([] as unknown[]).concat(n.props.children)).filter((x): x is string => typeof x === 'string');
@@ -95,4 +97,48 @@ it('volle Prüfung: keine Anmeldung mehr anbieten', async () => {
   expect(texts()).toContain('full');
   expect(button('iStart')).toBeUndefined();
   expect(DOG1).toBeTruthy();
+});
+
+const MY = 'a1000000-0000-4000-8000-000000000003';
+const myEntry = entry({ entryId: MY, handlerUserId: ME, handlerName: 'Carla', dog: { dogId: DOG2, name: 'Mira', breed: null }, examType: 'igp', examLevel: '2', state: 'confirmed' });
+const result = (over: Record<string, unknown> = {}) => ({ entryId: MY, examId: X, enteredByUserId: ANNA,
+  sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100, passed: null }], totalPoints: 92, maxPoints: 100, rating: 'SG', passed: true,
+  placement: 3, notes: null, state: 'pending', updatedAtMs: 1, ...over });
+
+it('Mitglied: Ergebnis übernehmen bestätigt und öffnet das Prüfungsbuch vorausgefüllt', async () => {
+  mockGet.mockResolvedValue({ exam: exam({ status: 'done', entries: [myEntry] }), canPlan: false });
+  mockResults.mockResolvedValue({ results: [result()], canEnter: false });
+  mockRespond.mockResolvedValue(result({ state: 'accepted' }));
+  mockSaveLocal.mockResolvedValue({ id: 'plan-1', result_exam_id: null });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  expect(texts()).toContain('resultTakeHint');
+  expect(button('resultDecline')).toBeDefined();
+  await act(async () => { button('resultTake').props.onPress(); });
+  expect(mockRespond).toHaveBeenCalledWith(X, MY, 'accept');
+  expect(mockSaveLocal).toHaveBeenCalledWith(ME, X, expect.objectContaining({ dog_id: DOG2, exam_type: 'igp', exam_level: '2', status: 'confirmed',
+    club_result: { sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100, passed: null }], total_points: 92, max_points: 100, rating: 'SG', passed: true, placement: 3 } }));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/dog-exam/edit', params: { dogId: DOG2, planId: 'plan-1' } });
+});
+
+it('Mitglied: schon übernommen → Prüfungsbuch statt zweitem Eintrag', async () => {
+  mockGet.mockResolvedValue({ exam: exam({ status: 'done', entries: [myEntry] }), canPlan: false });
+  mockResults.mockResolvedValue({ results: [result({ state: 'accepted' })], canEnter: false });
+  mockSaveLocal.mockResolvedValue({ id: 'plan-1', result_exam_id: 'exam-book-1' });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  expect(button('resultDecline')).toBeUndefined();
+  await act(async () => { button('resultOpenBook').props.onPress(); });
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/dog-exams/[id]', params: { id: DOG2, name: 'Mira' } });
+});
+
+it('Leitung: abgeschlossene Prüfung zeigt Stand der Ergebnisse, Zeile öffnet das Eintragen', async () => {
+  mockUser = ANNA;
+  mockGet.mockResolvedValue({ exam: exam({ status: 'done' }), canPlan: true });
+  mockResults.mockResolvedValue({ results: [result({ entryId: 'a1000000-0000-4000-8000-000000000001', state: 'declined', totalPoints: 257 })], canEnter: true });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  expect(texts()).toContain('result.declined');
+  expect(texts()).toContain('resultMissing');
+  expect(texts()).toContain('Anna · resultPoints:{"n":257}');
+  act(() => { tree.root.findAll(n => n.props.testID === 'exam-entry-a1000000-0000-4000-8000-000000000002')[0].findAll(n => typeof n.props.onPress === 'function')[0].props.onPress(); });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/groups/exam/result', params: { examId: X, entryId: 'a1000000-0000-4000-8000-000000000002', groupId: G } });
 });

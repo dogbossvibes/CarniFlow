@@ -107,13 +107,15 @@ export async function savePlan(uid: string, input: PlanInput, existingId?: strin
   return saved!;
 }
 
-export type ClubExamPlanInput = Pick<PlanInput, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'own_url'>;
+export type ClubExamPlanInput = Pick<PlanInput, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'own_url'>
+  & { club_result?: PlanInput['club_result'] };
 
 /**
  * «Ich starte» bei einer Vereinsprüfung: geplante Prüfung im Prüfungsbuch des Hundes anlegen,
  * oder die bestehende (gleiche Vereinsprüfung, gleicher Hund) mit Datum/Ort/Art aktualisieren.
  * Checkliste, Notizen, Land, Organisation und Ergebnis-Bezug der Person bleiben erhalten;
- * ein eigener Link wird nur ersetzt, wenn der Verein einen Link angibt.
+ * ein eigener Link wird nur ersetzt, wenn der Verein einen Link angibt. Ein bestätigtes
+ * Ergebnis (club_result) wird mitgegeben, sonst bleibt das bisherige.
  */
 export async function saveClubExamPlan(uid: string, clubExamId: string, input: ClubExamPlanInput): Promise<ExamPlan> {
   let saved: ExamPlan | null = null;

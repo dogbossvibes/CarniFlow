@@ -1,4 +1,4 @@
-import { helperSummary, isFull, kindLabel, localStatus, sortExams, validateExamInput } from '../exams/examLogic';
+import { canEnterResult, helperSummary, isFull, kindLabel, localStatus, parsePoints, resultSectionsFor, resultSnapshot, sortExams, validateExamInput, validateResult } from '../exams/examLogic';
 import { clubExamResources } from '../exams/i18n';
 
 jest.mock('@/features/training-groups/registerResources', () => ({ registerGroupResources: jest.fn() }));
@@ -32,6 +32,20 @@ describe('Vereinsprüfung: Logik', () => {
     expect(validateExamInput({ ...ok, officialUrl: 'http://tkgs.ch/x' })).toBe('url');
     expect(validateExamInput({ ...ok, maxStarters: 0 })).toBe('max');
   });
+  it('Ergebnis: Abteilungen aus dem Katalog, Zahlen, Prüfung, Vorbelegung', () => {
+    expect(resultSectionsFor('igp').map(s => [s.key, s.maxPoints])).toEqual([['A', 100], ['B', 100], ['C', 100]]);
+    expect(resultSectionsFor('bh').every(s => s.maxPoints === null)).toBe(true);
+    expect(parsePoints('92,5')).toBe(92.5);
+    expect(parsePoints(' ')).toBeNull();
+    expect(Number.isNaN(parsePoints('9x') as number)).toBe(true);
+    expect(validateResult({ sections: [{ key: 'A', label: 'F', points: 101, maxPoints: 100, passed: null }] })).toBe('points');
+    expect(validateResult({ sections: [], placement: 0 })).toBe('placement');
+    expect(canEnterResult('done') && canEnterResult('published') && !canEnterResult('draft') && !canEnterResult('cancelled')).toBe(true);
+    expect(resultSnapshot({ entryId: 'e', examId: 'x', enteredByUserId: null, sections: [{ key: 'A', label: 'F', points: 92, maxPoints: 100, passed: null }],
+      totalPoints: 92, maxPoints: 100, rating: 'SG', passed: true, placement: 2, notes: 'n', state: 'accepted', updatedAtMs: 1 }))
+      .toEqual({ sections: [{ key: 'A', label: 'F', points: 92, maxPoints: 100, passed: null }], total_points: 92, max_points: 100, rating: 'SG', passed: true, placement: 2 });
+  });
+
   it('alle Sprachen haben dieselben Texte und Platzhalter', () => {
     const keys = Object.keys(clubExamResources.de).sort();
     for (const [lang, messages] of Object.entries(clubExamResources)) {

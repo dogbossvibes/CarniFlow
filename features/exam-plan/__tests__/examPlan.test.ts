@@ -173,6 +173,17 @@ describe('store', () => {
     expect(parsePlan({ ...p, club_exam_id: 42 })?.club_exam_id).toBeNull();
   });
 
+  it('bestätigtes Vereinsergebnis füllt «Ergebnis eintragen» vor und bleibt beim Nachführen erhalten', async () => {
+    const club_result = { sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100, passed: null }], total_points: 92, max_points: 100, rating: 'SG', passed: true, placement: 2 };
+    const base = { dog_id: 'dog-1', exam_date: '2027-05-01', exam_type: 'ifh', exam_level: '1', location: null, club: 'KV', status: 'confirmed' as const, own_url: null };
+    const p = await saveClubExamPlan('c3', 'exam-8', { ...base, club_result });
+    const prefill = examInputFromPlan(p);
+    expect(prefill).toMatchObject({ sections: club_result.sections, total_points: 92, max_points: 100, rating: 'SG', passed: true, placement: 2, exam_type: 'ifh', exam_level: '1' });
+    expect((await saveClubExamPlan('c3', 'exam-8', base)).club_result).toEqual(club_result);
+    expect(parsePlan({ ...p, club_result: 'kaputt' })?.club_result).toBeNull();
+    expect(examInputFromPlan({ ...p, club_result: null }).sections.map(s => s.points)).toEqual([null]);
+  });
+
   it('lehnt das Bearbeiten einer unbekannten Planung ab', async () => {
     await expect(savePlan('u1', input(), 'fehlt')).rejects.toThrow('EXAM_PLAN_NOT_FOUND');
   });

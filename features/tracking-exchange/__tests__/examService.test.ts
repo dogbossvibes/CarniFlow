@@ -1,5 +1,5 @@
 import { GroupApiError } from '../groups/groupRpc';
-import { createGroupExamService, examFields, parseExam, parseExamDetail, parseExamEntry } from '../groups/examService';
+import { createGroupExamResultService, createGroupExamService, examFields, parseExam, parseExamDetail, parseExamEntry, parseExamResult } from '../groups/examService';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 let mockUuid = 0;
@@ -89,5 +89,32 @@ describe('Vereinsprüfung: Anfragen', () => {
     const c = client(() => ok({ exam: detail() }));
     await createGroupExamService(c.client, ME).help(EXAM, 'decoy', false, '61000000-0000-4000-8000-000000000001');
     expect(c.calls[0].request).toEqual({ examId: EXAM, helperId: '61000000-0000-4000-8000-000000000001', role: 'decoy', on: false });
+  });
+});
+
+describe('Vereinsprüfung: Ergebnis', () => {
+  const result = (over: Record<string, unknown> = {}) => ({ entryId: ENTRY, examId: EXAM, enteredByUserId: ME,
+    sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100, passed: null }], totalPoints: 92, maxPoints: 100,
+    rating: 'SG', passed: true, placement: null, notes: null, state: 'pending', respondedAtMs: null, updatedAtMs: 4, ...over });
+  it('liest Ergebnisse streng', () => {
+    expect(parseExamResult(result())).toMatchObject({ state: 'pending', totalPoints: 92, sections: [{ key: 'A', points: 92 }] });
+    expect(() => parseExamResult(result({ state: 'maybe' }))).toThrow('GROUP_INVALID_RESPONSE');
+    expect(() => parseExamResult(result({ sections: [{ key: 'A', label: 'Fährte', points: 101, maxPoints: 100, passed: null }] }))).toThrow('GROUP_INVALID_RESPONSE');
+    expect(() => parseExamResult(result({ placement: 0 }))).toThrow('GROUP_INVALID_RESPONSE');
+  });
+  it('Eintragen schickt nur gesetzte Felder; Antwort zu anderer Anmeldung abgelehnt', async () => {
+    const c = client(() => ok({ result: result() }));
+    const s = createGroupExamResultService(c.client, ME);
+    await s.set(EXAM, ENTRY, { sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100, passed: null }], passed: true, rating: ' ', placement: null });
+    expect(c.calls[0]).toEqual({ endpoint: 'training_group_exam_result_v1', action: 'set',
+      request: { examId: EXAM, entryId: ENTRY, sections: [{ key: 'A', label: 'Fährte', points: 92, maxPoints: 100 }], passed: true } });
+    const other = client(() => ok({ result: result({ entryId: 'a1000000-0000-4000-8000-000000000009' }) }));
+    await expect(createGroupExamResultService(other.client, ME).respond(EXAM, ENTRY, 'accept')).rejects.toThrow('GROUP_INVALID_RESPONSE');
+  });
+  it('Liste nur dieser Prüfung', async () => {
+    const c = client(() => ok({ examId: EXAM, canEnter: true, results: [result()] }));
+    expect(await createGroupExamResultService(c.client, ME).list(EXAM)).toMatchObject({ canEnter: true, results: [{ entryId: ENTRY }] });
+    const bad = client(() => ok({ examId: EXAM, canEnter: false, results: [result({ examId: '90000000-0000-4000-8000-000000000002' })] }));
+    await expect(createGroupExamResultService(bad.client, ME).list(EXAM)).rejects.toThrow('GROUP_INVALID_RESPONSE');
   });
 });
