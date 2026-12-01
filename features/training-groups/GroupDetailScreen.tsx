@@ -22,6 +22,7 @@ import { parseSession } from '@/features/tracking-exchange/groups/groupModels';
 import type { EvaluationSummary } from '@/features/tracking-exchange/groups/evaluationService';
 import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
+import { GroupExamsCard } from './exams/GroupExamsCard';
 import { GroupClubCard } from './GroupClubCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 
@@ -223,6 +224,7 @@ export default function GroupDetailScreen() {
 
           {/* Vereinsmodus (Spec 04): Trainingstage planen und zusagen. */}
           {group?.status === 'active' ? <GroupPlansCard groupId={groupId} /> : null}
+          {group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null}
 
           {/* #144: Verleitung anfragen direkt im Gruppentraining (älterer Bereich, gleiche Gruppen). */}
           {group?.status === 'active' && (

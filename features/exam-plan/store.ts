@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import { buildPlan, parsePlan, PLAN_LIMITS, type ExamPlan, type PlanInput } from './model';
+import { buildPlan, defaultChecklist, parsePlan, PLAN_LIMITS, type ExamPlan, type PlanInput } from './model';
 import { isCountry, type CountryCode } from './orgs';
 
 // Geplante Prüfungen nur auf dem Gerät, je Person (Phase 1, ohne Server).
@@ -103,6 +103,29 @@ export async function savePlan(uid: string, input: PlanInput, existingId?: strin
     if (!previous && s.plans.length >= PLAN_LIMITS.plans) throw new Error('EXAM_PLAN_LIMIT');
     saved = buildPlan(input, { id: previous?.id ?? Crypto.randomUUID() }, new Date().toISOString(), previous);
     return { ...s, country: saved.country ?? s.country, plans: replaceById(s.plans, saved) };
+  });
+  return saved!;
+}
+
+export type ClubExamPlanInput = Pick<PlanInput, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'own_url'>;
+
+/**
+ * «Ich starte» bei einer Vereinsprüfung: geplante Prüfung im Prüfungsbuch des Hundes anlegen,
+ * oder die bestehende (gleiche Vereinsprüfung, gleicher Hund) mit Datum/Ort/Art aktualisieren.
+ * Checkliste, Notizen, Land, Organisation und Ergebnis-Bezug der Person bleiben erhalten;
+ * ein eigener Link wird nur ersetzt, wenn der Verein einen Link angibt.
+ */
+export async function saveClubExamPlan(uid: string, clubExamId: string, input: ClubExamPlanInput): Promise<ExamPlan> {
+  let saved: ExamPlan | null = null;
+  await mutate(uid, s => {
+    const previous = s.plans.map(parsePlan)
+      .find((p): p is ExamPlan => !!p && !p.deleted_at && p.club_exam_id === clubExamId && p.dog_id === input.dog_id) ?? null;
+    if (!previous && s.plans.length >= PLAN_LIMITS.plans) throw new Error('EXAM_PLAN_LIMIT');
+    const base: PlanInput = previous
+      ? { ...previous, ...input, own_url: input.own_url ?? previous.own_url, club_exam_id: clubExamId }
+      : { ...input, country: null, org_id: null, checklist: defaultChecklist(), notes: null, club_exam_id: clubExamId };
+    saved = buildPlan(base, { id: previous?.id ?? Crypto.randomUUID() }, new Date().toISOString(), previous);
+    return { ...s, plans: replaceById(s.plans, saved) };
   });
   return saved!;
 }
