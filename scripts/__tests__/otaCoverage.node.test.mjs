@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  planChecks, findException, validateExceptions, isBundleRelevant, checkEntry, main,
+  planChecks, findException, validateExceptions, isBundleRelevant, checkEntry, main, stillMissingAfterLaneHead,
 } from '../check-ota-coverage.mjs';
 
 const sha = n => String(n).repeat(40).slice(0, 40);
@@ -19,6 +19,7 @@ test('planChecks orders per lane and uses previous OTA of same runtime as base',
     entry({ group: 'g3', runtimeVersion: 'r2', createdAt: '2026-11-03T00:00:00Z', gitCommitHash: sha('c') }),
   ]);
   assert.deepEqual(plan.map(p => [p.group, p.base]), [['g1', null], ['g2', sha('a')], ['g3', null]]);
+  assert.deepEqual(plan.map(p => p.head), [sha('b'), sha('b'), sha('c')], 'head = neuste OTA der Linie');
 });
 
 test('planChecks skips rollbacks, other branches, missing commits and filters platform/since', () => {
@@ -122,5 +123,47 @@ test('main: exit 1 for missing OTA, exit 0 once excepted, exit 2 without ledger'
       assert.equal(main(['--candidate', 'main'], dir), 0);
       assert.equal(main(['--bogus'], dir), 2);
     } finally { console.log = log; console.error = err; }
+  } finally { cleanup(); }
+});
+
+test('checkEntry: older OTA superseded by the lane head counts as contained, real gaps stay open', () => {
+  const { dir, g, base, cleanup } = repoFixture();
+  try {
+    // main entwickelt a.ts in zwei Schritten; die Release-Linie übernimmt main per Merge.
+    writeFileSync(join(dir, 'app/a.ts'), 'line1\nline2 v1\nline3\n'); g('commit', '-qam', 'main v1');
+    g('switch', '-qc', 'release');
+    g('commit', '-q', '--allow-empty', '-m', 'release source 1');
+    const ota1 = g('rev-parse', 'HEAD');                     // OTA 1: a.ts = v1
+    g('switch', '-q', 'main');
+    writeFileSync(join(dir, 'app/a.ts'), 'line1\nline2 v2 umgebaut\nline3\n'); g('commit', '-qam', 'main v2');
+    g('switch', '-q', 'release'); g('merge', '-q', '--no-ff', '-m', 'merge main', 'main');
+    const ota2 = g('rev-parse', 'HEAD');                     // OTA 2 (Linienkopf): a.ts = v2
+    g('switch', '-q', 'main');
+    writeFileSync(join(dir, 'app/b.ts'), 'b neuer auf main\n'); g('commit', '-qam', 'main later');
+    const candidate = g('rev-parse', 'HEAD');
+
+    const git = gitFor(dir);
+    const idx = join(dir, '.git', 'tmp-index');
+    const e1 = entry({ gitCommitHash: ota1, base });
+    assert.equal(checkEntry(git, e1, candidate, idx).status, 'FEHLT', 'ohne Linienkopf wie bisher');
+    const r = checkEntry(git, { ...e1, head: ota2 }, candidate, idx);
+    assert.equal(r.status, 'ENTHALTEN');
+    assert.match(r.via, /abgelöst/);
+
+    // Linienkopf mit eigener Änderung, die main nicht hat → bleibt offen.
+    g('switch', '-q', 'release');
+    writeFileSync(join(dir, 'app/a.ts'), 'line1\nline2 v2 umgebaut\nline3\nnur auf der Linie\n'); g('commit', '-qam', 'release only');
+    const ota3 = g('rev-parse', 'HEAD');
+    const open = checkEntry(git, { ...e1, head: ota3 }, candidate, idx);
+    assert.equal(open.status, 'FEHLT');
+    assert.deepEqual(open.files, ['app/a.ts']);
+    // Der Linienkopf selbst bleibt ebenfalls offen.
+    assert.equal(checkEntry(git, entry({ gitCommitHash: ota3, base: ota2, head: ota3 }), candidate, idx).status, 'FEHLT');
+
+    // Datei, die die Linie nie angefasst hat, main aber weiterentwickelt hat → kein Fehlen.
+    assert.deepEqual(stillMissingAfterLaneHead(git, ['app/b.ts'], ota3, candidate), []);
+    // Unbekannter Linienkopf → Regel greift nicht.
+    assert.deepEqual(stillMissingAfterLaneHead(git, ['app/a.ts'], sha('9'), candidate), ['app/a.ts']);
+    assert.equal(g('status', '--porcelain'), '', 'worktree untouched');
   } finally { cleanup(); }
 });

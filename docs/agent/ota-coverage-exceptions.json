@@ -781,5 +781,11 @@
     "reason": "Nutzerentscheid 16.11.2026: Abo erneuter Kauf/Wiederherstellung (alte Runtime 1.0.5-motion-v2). Inhalt auf der Build-60-Linie vorhanden (alle 52 hinzugefügten Zeilen in app/premium.tsx), Datei seither weiterbearbeitet; Zeilenabgleich schlägt deshalb an. Nicht auf Gerät geprüft.",
     "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-16)",
     "date": "2026-11-16"
+  },
+  {
+    "group": "ce5617a7-cd32-4a7e-ab54-b756fe43dc43",
+    "reason": "Nutzerentscheid 21.11.2026: Android-OTA «Android 53: fremd gelegte Gruppenfährte nur mit Absuche weitergeben». Einzige offene Datei ist app.json: main führt bewusst versionCode 51 (Production-Build 53, nächster Android-Build muss > 53 sein) und enthält zusätzlich das Google-Login-Plugin. Reine Build-Konfiguration, kein fehlender App-Inhalt; alle übrigen Dateien dieser OTA sind auf main enthalten.",
+    "decidedBy": "Nutzerin via Claude-Aufgaben-Sitzung (OTA-Abdeckung main 2026-11-20)",
+    "date": "2026-11-21"
   }
 ]

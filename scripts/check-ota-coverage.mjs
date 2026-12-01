@@ -12,7 +12,11 @@
  *   1. ihr Commit Vorfahre des Kandidaten ist, oder
  *   2. ihre App-relevante Änderung (gegenüber der vorherigen OTA derselben
  *      Runtime/Plattform) im Kandidaten bereits vorhanden ist (Reverse-Apply), oder
- *   3. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
+ *   3. jede sonst fehlende Datei im Kandidaten dem aktuellen Production-Stand
+ *      derselben Linie (neuste OTA derselben Runtime/Plattform) entspricht: Datei
+ *      identisch, oder die Linie hat sie gegenüber dem gemeinsamen Vorfahren mit dem
+ *      Kandidaten nicht verändert (Kandidat hat sie nur weiterentwickelt), oder
+ *   4. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
  *
  * Nur lesend: kein Checkout, kein Schreiben in den Worktree (temporärer Git-Index
  * im Temp-Ordner), keine EAS-Schreibaktion. Das Verzeichnis aller OTAs wird in
@@ -58,6 +62,8 @@ export function planChecks(ledger, { platform, since } = {}) {
     if (since && e.createdAt.slice(0, 10) < since) continue;
     plan.push({ ...e, base });
   }
+  // head = neuste OTA derselben Linie: das, was Kundinnen dieser Runtime heute haben.
+  for (const p of plan) p.head = lastByLane.get(`${p.platform}|${p.runtimeVersion}`) ?? null;
   return plan;
 }
 
@@ -89,6 +95,30 @@ function hasCommit(git, sha) {
   try { git(['cat-file', '-e', `${sha}^{commit}`]); return true; } catch { return false; }
 }
 
+function blobAt(git, ref, file) {
+  try { return git(['rev-parse', '--verify', '-q', `${ref}:${file}`]).trim() || null; } catch { return null; }
+}
+
+/**
+ * Abgelöst-Regel: Eine ältere OTA wurde später weiterentwickelt (auf main und in
+ * Folge-OTAs), ihr Zwischenstand passt darum nicht mehr zeilenweise. Massgebend ist
+ * dann der aktuelle Production-Stand der Linie (head). Liefert die Dateien, die
+ * auch danach fehlen.
+ *   - Datei im Kandidaten identisch mit head → enthalten.
+ *   - Datei in head identisch mit einem gemeinsamen Vorfahren von head und Kandidat →
+ *     die Linie hat nichts Eigenes; der Kandidat hat die Datei nur weiterentwickelt.
+ */
+export function stillMissingAfterLaneHead(git, files, head, candidate) {
+  if (!head || !hasCommit(git, head)) return files;
+  let bases = [];
+  try { bases = git(['merge-base', '--all', head, candidate]).split('\n').filter(Boolean); } catch { /* keine gemeinsame Basis */ }
+  return files.filter(f => {
+    const atHead = blobAt(git, head, f);
+    if (atHead === blobAt(git, candidate, f)) return false;
+    return !bases.some(b => blobAt(git, b, f) === atHead);
+  });
+}
+
 /** Prüft eine OTA gegen den Kandidaten. Liefert { status, files }. */
 export function checkEntry(git, entry, candidate, indexFile) {
   const sha = entry.gitCommitHash;
@@ -118,9 +148,11 @@ export function checkEntry(git, entry, candidate, indexFile) {
     const addsLines = /^\+(?!\+\+)/m.test(patch);
     if (!applies([]) && !(addsLines && applies(['-C0']))) missing.push(f);
   }
-  return missing.length
-    ? { status: 'FEHLT', files: missing, total: files.length }
-    : { status: 'ENTHALTEN', via: 'Inhalt vorhanden', files: [] };
+  if (!missing.length) return { status: 'ENTHALTEN', via: 'Inhalt vorhanden', files: [] };
+  const open = stillMissingAfterLaneHead(git, missing, entry.head, candidate);
+  return open.length
+    ? { status: 'FEHLT', files: open, total: files.length }
+    : { status: 'ENTHALTEN', via: 'abgelöst (aktueller Production-Stand der Linie im Kandidaten)', files: [] };
 }
 
 function readJson(path, fallback) {
