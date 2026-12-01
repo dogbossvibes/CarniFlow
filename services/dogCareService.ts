@@ -69,10 +69,14 @@ export async function saveDogCareProfile(dogId: string, input: DogCareProfileInp
   if (!user) return { error: { message: 'Nicht eingeloggt' } };
   const values = normalizeCareInput(input);
   if (careInputTooLong(values)) return { error: { message: 'too_long' } };
+  // Eine leere lokale Liste ersetzt die Kopie in der Cloud nie: auf einem anderen
+  // Gerät (oder nach einem Lesefehler) fehlen die Kommandos sonst beim Betreuer.
+  // Das bewusste Löschen aller Kommandos gleicht syncCareCommands ab.
+  const careCommands = commands ? buildCareCommands(commands) : [];
   const result = await supabase.from('dog_care_profiles')
     .upsert({
       dog_id: dogId, owner_id: user.id, ...values,
-      ...(commands ? { care_commands: buildCareCommands(commands) } : {}),
+      ...(careCommands.length ? { care_commands: careCommands } : {}),
       updated_at: new Date().toISOString(),
     }, { onConflict: 'dog_id' });
   return { error: result.error };

@@ -12,7 +12,7 @@ import { formatDate as localizedDate } from '@/i18n/format';
 import { useT, translate as healthT, type TranslationKey } from '@/i18n';
 import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
-import { createHealthAccessGrant, healthGrantStatus, HEALTH_PRESET_PERMISSIONS, loadHealthAccessGrants, loadHealthGrantConnections, revokeHealthAccessGrant, updateHealthAccessGrant, type HealthAccessGrantInput, type HealthGrantConnection } from '@/services/healthService';
+import { careGrantNeedsEnd, createHealthAccessGrant, healthGrantStatus, HEALTH_PRESET_PERMISSIONS, loadHealthAccessGrants, loadHealthGrantConnections, revokeHealthAccessGrant, updateHealthAccessGrant, type HealthAccessGrantInput, type HealthGrantConnection } from '@/services/healthService';
 import { HEALTH_PERMISSIONS, type HealthAccessGrant, type HealthPermission, type HealthRolePreset } from '@/types/health';
 
 const PRESETS: { key: HealthRolePreset; label: TranslationKey; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
@@ -86,8 +86,8 @@ export default function DogHealthSharingRoute() {
   const applyPreset = (value: HealthRolePreset) => { setPreset(value); const next = EMPTY_PERMISSIONS(); for (const permission of value === 'custom' ? [] : HEALTH_PRESET_PERMISSIONS[value]) next[permission] = true; setPermissions(next); };
   const editGrant = (grant: HealthAccessGrant) => { setEditing(grant); setSelectedConnection(connections.find(connection => connection.counterpartId === grant.grantee_user_id) ?? null); setPreset(grant.role_preset); setPermissions(Object.fromEntries(HEALTH_PERMISSIONS.map(permission => [permission, !!grant[permission]])) as Record<HealthPermission, boolean>); setStartsAt(new Date(grant.starts_at)); setExpiresAt(grant.expires_at ? new Date(grant.expires_at) : null); };
   const readPermissionCount = READ_PERMISSIONS.filter(permission => permissions[permission]).length;
-  // Betreuung ist immer befristet, damit der Zugriff von selbst endet.
-  const careNeedsEnd = preset === 'caregiver' && !expiresAt;
+  // Betreuung ist befristet, damit der Zugriff von selbst endet (alte Freigaben ohne Steckbrief-Recht ausgenommen).
+  const careNeedsEnd = careGrantNeedsEnd({ preset, expiresAt, canViewCareProfile: permissions.can_view_care_profile, editing });
   const selectAll = () => setPermissions(current => ({ ...current, ...Object.fromEntries(READ_PERMISSIONS.map(permission => [permission, true])) }));
   const clearAll = () => setPermissions(current => ({ ...current, ...Object.fromEntries(READ_PERMISSIONS.map(permission => [permission, false])) }));
   const openConnectionFlow = () => router.push('/contacts/add' as never);

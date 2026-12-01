@@ -305,3 +305,21 @@ export async function retryHealthReminder(reference: HealthReminderReference): P
     return await syncHealthReminder(owner, reference.dogId, source, reference.id, date, title);
   } catch { return 'failed'; }
 }
+
+/**
+ * Betreuung ist befristet, damit der Zugriff von selbst endet. Ausnahme: eine
+ * bestehende Betreuungs-Freigabe ohne Enddatum aus der Zeit vor dem Steckbrief
+ * (ohne Steckbrief-Recht) bleibt ohne Enddatum speicherbar, solange das
+ * Steckbrief-Recht aus bleibt. Ihre Rechte werden dabei nicht verändert.
+ */
+export function careGrantNeedsEnd(args: {
+  preset: HealthRolePreset;
+  expiresAt: Date | null;
+  canViewCareProfile: boolean;
+  editing: Pick<HealthAccessGrantRow, 'role_preset' | 'expires_at'> & { can_view_care_profile?: boolean | null } | null;
+}): boolean {
+  const { preset, expiresAt, canViewCareProfile, editing } = args;
+  if (preset !== 'caregiver' || expiresAt) return false;
+  const legacyUnlimitedCare = !!editing && editing.role_preset === 'caregiver' && !editing.expires_at && !editing.can_view_care_profile;
+  return !(legacyUnlimitedCare && !canViewCareProfile);
+}
