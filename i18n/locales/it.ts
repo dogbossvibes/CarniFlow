@@ -3566,4 +3566,9 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "care.microchip": "Microchip",
   "care.commands": "Comandi",
   "care.empty": "Ancora nulla inserito.",
+  "care.savedMerged": "Scheda salvata. Ripreso da un altro dispositivo: {fields}",
+  "care.conflictTitle": "La scheda è stata modificata nel frattempo",
+  "care.conflictBody": "{fields} è stato modificato su un altro dispositivo. Quale versione deve valere? Tutte le altre modifiche restano.",
+  "care.conflictMine": "La mia versione",
+  "care.conflictTheirs": "Altra versione",
 };

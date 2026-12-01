@@ -96,6 +96,22 @@ describe('dog care sharing', () => {
     expect(mockUpsert.mock.calls[1][0].care_commands).toEqual([{ name: 'Fuss', verbal_cue: 'Fuss', hand_signal: null }]);
   });
 
+  it('never replaces the cloud command copy with an empty list from a device without commands', async () => {
+    const input = { feeding: 'Morgens 200 g', daily_routine: null, good_to_know: null, emergency_contact: null, emergency_vet: null };
+    mockUpsert.mockResolvedValue({ error: null });
+    await saveDogCareProfile('d1', input, []);
+    expect(mockUpsert.mock.calls[0][0]).not.toHaveProperty('care_commands');
+    expect(mockUpsert.mock.calls[0][0].feeding).toBe('Morgens 200 g');
+    // Auch Einträge ohne Namen ergeben keine leere Überschreibung.
+    await saveDogCareProfile('d1', input, [{ name: '   ' }]);
+    expect(mockUpsert.mock.calls[1][0]).not.toHaveProperty('care_commands');
+  });
+
+  it('still clears the copy when the owner deletes the last command on the device', async () => {
+    await syncCareCommands('d1', []);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ care_commands: [] }));
+  });
+
   it('syncs only the command copy of the own care profile', async () => {
     await syncCareCommands('d1', [{ name: 'Hier' }]);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ care_commands: [{ name: 'Hier', verbal_cue: null, hand_signal: null }] }));

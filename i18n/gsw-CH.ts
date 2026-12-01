@@ -3574,4 +3574,9 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "care.microchip": "Chip",
   "care.commands": "Kommandos",
   "care.empty": "No nüt iitreit.",
+  "care.savedMerged": "Steckbrief gspeicheret. Vom andere Gerät übernoh: {fields}",
+  "care.conflictTitle": "Steckbrief isch inzwüsche gänderet worde",
+  "care.conflictBody": "Uf emne andere Gerät isch «{fields}» gänderet worde. Weli Fassig söll gälte? Alli andere Änderige bliibed erhalte.",
+  "care.conflictMine": "Mini Fassig",
+  "care.conflictTheirs": "Anderi Fassig",
 };
