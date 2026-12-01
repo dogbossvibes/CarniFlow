@@ -1,5 +1,267 @@
 # ANYVO – Active Work
 
+## Stand nach OTA #319 (iOS 60 und Android 53/54) – 2026-11-28
+
+**Erledigt:** OTAs #289, #296, #308, #316 und #319 auf iOS 60 und Android 53/54. Production: iOS `47848b07`,
+Android `624df9c2`. Vier Production-Migrationen für Mantrailing und Vereinsmodus ausgeführt.
+PR #321 (Release-Vorbereitung, Doku) gemergt.
+
+**Offen:**
+- **Gerätetests** der Karten #289, #296, #308, #316, #319; erst danach «Veröffentlicht».
+- **Issue #7 (P0 Abo):** lesende Diagnose laut `docs/release/RELEASE_VORBEREITUNG_2026-11-28.md`.
+- **Nächste Charge** Mantrailing + Vereinsmodus + Trainingswetter (#318, #320): Kandidaten, Prüfungen,
+  Review, dann Gerätetest «Vorher» und Freigabe der Nutzerin.
+- **Coach:** Gerätetest vor der OTA.
+- **Nativer Build** (#196, #200, #290 Teil 2): Version und Freigabe offen.
+
+
+## Stand nach OTA #269 und #274 (iOS 60 und Android 53/54) – 2026-11-24
+
+**Erledigt:** Production-Migration `release_newbie_quota` und OTA #269 «NEWBIE-Rückgabe» (PR #260, #266).
+OTA #274 «Abkürzung» (PR #268, T-222). Production: iOS `702667f2`, Android `e0ee6f3d`. PR #265 und #270
+(Doku) gemergt.
+
+**Offen:**
+- **Gerätetest #269 und #274** auf iOS und Android; erst danach Karten auf «Veröffentlicht». Für #274 achten auf:
+  Platz der vierten Taste auf kleinen Geräten, Wert «bei X m», Dialog «Noch nicht am Startpunkt» blieb im
+  Simulator einmal offen, obwohl die Absuche schon lief (Zusammenhang mit T-222 ungeklärt).
+- **Android-Nachzug** der iOS-Änderungen (Rückgängig, Fährten-Darstellung, Schnellmenü/Tab-Tipp/Mint): nicht
+  vorbereitet.
+- **Quick Wins Phase 1** (geführte erste Fährte, PDF/GPX-Export, Store-Auftritt, Bewertungen): eigene
+  Aufgaben-Sitzung, je ein PR.
+- **Französisch/Italienisch** der Winkelansage klingt doppelt.
+- **Simulator-Beobachtungen (ohne Auftrag):** Suchdauer beginnt nach App-Neustart wieder bei 00:00;
+  Startseite zeigt während laufender Absuche «1× liegt».
+
+## Stand nach OTA #264 (iOS 60 und Android 53/54) – 2026-11-23
+
+**Erledigt:** OTA #264 «Winkelbegriffe» (T-219, Lint-Fix, T-220) auf iOS 60 und Android 53/54, von der
+Nutzerin auf dem Gerät abgenommen. Production: iOS `893c4fd9`, Android `17f30ed1`. PR #260 (NEWBIE-Rückgabe)
+gemergt.
+
+**Offen:**
+- **NEWBIE-Rückgabe (PR #260):** Gerätetest vor der OTA («Vorher»), danach Production-Migration und OTA –
+  beides nur mit Freigabe. Bereits verlorene Buchungen (Kundenfall) werden nicht rückwirkend zurückgegeben.
+- **Android-Nachzug** der iOS-Änderungen (Rückgängig, Fährten-Darstellung, Schnellmenü/Tab-Tipp/Mint): nicht
+  vorbereitet.
+- **Französisch/Italienisch** der neuen Winkelansage klingt doppelt («Angle ouvert angle aigu à gauche»).
+
+## Stand nach OTA #255 und #258 (iOS 60) – 2026-11-23
+
+**Erledigt:** OTA #255 (Regenmodus, iOS 60 und Android). OTA #258 (nur iOS 60: Rückgängig statt
+Rückfrage, Fährten-Darstellung aus PR #256), von der Nutzerin auf dem Gerät abgenommen.
+Production: iOS `6280f74e`, Android `12a9baf7`. Staging: Medien-Buckets `media-images`,
+`media-audio`, `media-videos` angelegt (vorher fehlend, Uploads scheiterten mit 400).
+
+**Offen:**
+- **NEWBIE-Fährte bei abgebrochenem Start verloren** (Kundenmeldung): Fix mit additiver RPC
+  `release_newbie_quota` in Arbeit (eigener PR); Migration nur auf Staging, Production und OTA nur mit
+  Freigabe. Production-Grenze `newbie_quota_limit('track') = 1` lesend bestätigt.
+- **Android:** #258 nicht ausgeliefert; Gerätenachkontrolle für #251, #255, #216 offen (kein Gerät).
+- **Hängende Test-Absuche im Simulator** (Staging-Testkonto) lässt sich nicht verwerfen, Schutz
+  greift wie vorgesehen; kein Kundenbezug.
+
+## Stand nach OTA #249 (iOS 60) und #251 (Android) – 2026-11-23
+
+**Erledigt:** iOS-OTA #249 (Schnellmenü, Tab-Tipp, Mint, Laufband, Journal-Ecken; ohne Rückgängig),
+von der Nutzerin abgenommen. Android-OTA #251 (Nachzug der Fährten-Anzeige und Journal-Ecken).
+Production: iOS `0bc41835`, Android `aa3e0546`.
+
+**Offen:**
+- **Rückgängig-Funktion** (#237, #244, #247 auf `main`): neue unabhängige Review, bevor sie in eine
+  OTA oder einen Build kommt. Weil sie auf `main` liegt, betrifft das auch den nächsten nativen Build.
+- **PR #250** (Medien-Upload bei Hundewechsel) auf `main`, in keiner OTA, nicht durchgesehen.
+- **PR #246 Regenmodus:** Simulator-Test läuft; Entscheid der Nutzerin zum Testweg ausstehend
+  (Simulator zuerst, versteckt im Testmodus, offen an alle).
+- **Release-Linien weichen von `main` ab:** iOS ohne #237/#244/#247/#250/#246; Android zusätzlich
+  ohne #238, #239, #241. OTA von `main` weiter STOP, bis der Start ohne natives Google-Modul belegt
+  ist (PR #196).
+- **Gerätenachkontrolle:** #251 und #216 auf Android (kein Gerät vorhanden), #197, dazu #190, #187,
+  #186, #180, #176, #163, #165, #167, #168.
+- **Befunde ohne Auftrag:** Winkelerkennung hängt an den Linienpunkten; gespeicherte Linie bei
+  schlechtem GPS zu lang (Simulation); zwei Längen derselben Fährte; Suchspur in Replay und PDF noch
+  blau; fest eingebaute deutsche Texte im Hunde-Menü und in der Fährten-Historie.
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach Geräteabnahme #204, #207, #217, #220 – 2026-11-23
+
+**Erledigt:** Nutzerin hat #204, #207, #217 und #220 abgenommen (iPhone), Karten stehen auf
+«Veröffentlicht». Android-Emulator-Test zu #207 durchgeführt. Production unverändert: iOS
+`1b3fd491`, Android `03ca16d1`.
+
+**Offen:**
+- **Android ohne echtes Gerät:** Die Nutzerin hat kein Android-Gerät. Android-Teile von #204,
+  #207 und #216 sind auf keinem echten Gerät geprüft; der Emulator zeigt keine Karte und liefert
+  kein brauchbares GPS.
+- **Bedienungs-PRs auf `main`, in keiner OTA:** #237 (Rückgängig), #238 (Schnellmenü); #239
+  offen. Vor einer OTA durchsehen, Charge von der Nutzerin freigeben lassen.
+- **Gerätenachkontrolle:** #216 auf Android, #197, dazu #190, #187, #186, #180, #176, #163,
+  #165, #167, #168.
+- **Winkelerkennung hängt an den Linienpunkten**, **gespeicherte Linie bei schlechtem GPS zu
+  lang** (Simulation), **zwei Längen derselben Fährte**: Befunde ohne Auftrag.
+- **Suchspur an anderen Stellen noch blau:** Replay-Bildschirm und PDF-Bericht. Kein Auftrag.
+- **Android:** PR #219, #222, #227, #228, #231, #232 fehlen dort; nur als Cherry-Pick möglich.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach Geräteabnahme #224, #229, #233 – 2026-11-22 (spät)
+
+**Erledigt:** Nutzerin hat #224, #229 und #233 auf dem iPhone abgenommen, Karten stehen auf
+«Veröffentlicht». Simulator-Studie zur Linien-Glättung abgeschlossen (PR #235): `LINE_GATE` bleibt
+unverändert. Production unverändert: iOS `1b3fd491`, Android `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #220, #217, #216 auf Android (erst bei der nächsten Android-OTA),
+  #207, #204, #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Winkelerkennung hängt an den Linienpunkten** (`detectCorner()` nur bei gesetztem
+  Linienpunkt): Befund aus PR #235, kein Auftrag. Änderung wäre ein Eingriff in die Erkennung.
+- **Gespeicherte Linie bei schlechtem GPS zu lang** (Simulation) und **zwei Längen derselben
+  Fährte** (Linie und Zähler): nicht untersucht, kein Auftrag.
+- **Suchspur an anderen Stellen noch blau:** Replay-Bildschirm und PDF-Bericht. Kein Auftrag.
+- **Android:** PR #219, #222, #227, #228, #231, #232 fehlen dort; nur als Cherry-Pick möglich.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach OTA #233 – 2026-11-22 (Nacht)
+
+**Erledigt:** Suchspur der Vergleichsansicht hell, gleich breit wie die gelegte Linie, mit Aufbau
+(PR #231, PR #232), als Cherry-Picks auf iOS 60 live (#233). Production: iOS `1b3fd491`, Android
+unverändert `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #233 (Aufbau ruhig, kein Flackern), #229 (Bildschirmfoto der Nutzerin
+  zeigt die Ecken an den Winkelmarken; Abnahme und Status «Veröffentlicht» ausstehend), #224, #220,
+  #217, #216 auf Android (erst bei der nächsten Android-OTA), #207, #204, #197, dazu #190, #187,
+  #186, #180, #176, #163, #165, #167, #168.
+- **Glättung der gelegten Linie:** Aufgaben-Sitzung misst mit der Simulator-Matrix; Bericht und
+  allfälliger PR folgen. Kein Merge und keine OTA ohne Entscheid der Nutzerin.
+- **Suchspur an anderen Stellen noch blau:** Replay-Bildschirm und PDF-Bericht. Kein Auftrag.
+- **Blaue Suchspur gröber als die Linie** (Punkt nur etwa alle 3 s) und **zwei Längen derselben
+  Fährte** (Linie und Zähler): nicht untersucht, kein Auftrag.
+- **Android:** PR #219, #222, #227, #228, #231, #232 fehlen dort; nur als Cherry-Pick möglich.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach OTA #229 – 2026-11-22 (Abend)
+
+**Erledigt:** Gelegte Linie läuft in der Anzeige durch die erkannten Winkelpunkte (PR #227,
+PR #228), als Cherry-Picks auf iOS 60 live (#229). Production: iOS `92527528`, Android
+unverändert `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #229 (Ecken an den Winkelmarken, Legen flüssig), #224 (bleibt die
+  blaue Suchspur über der grauen Linie sichtbar?), #220, #217, #216 auf Android (erst bei der
+  nächsten Android-OTA), #207, #204, #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Blaue Suchspur gröber als die Linie:** während der Absuche nur etwa alle 3 s ein Punkt.
+  Kein Auftrag; wäre eine Änderung der Absuche-Aufzeichnung.
+- **Zwei Längen derselben Fährte** (Linie und Zähler, 27 % Unterschied bei der Testfährte vom
+  22.11.): nicht untersucht, kein Auftrag.
+- **Winkelmarken neben der Linie:** in der Anzeige mit #229 gelöst; die gespeicherte Linie
+  bleibt unverändert. Entscheid, ob auch die Aufzeichnung den Eckpunkt behalten soll, offen.
+- **Android:** PR #219, #222, #227, #228 fehlen dort; nur als Cherry-Pick möglich.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach OTA #224 – 2026-11-22
+
+**Erledigt:** Dynamische Linie der Absuche (PR #222) als Cherry-Pick auf iOS 60 live (#224).
+Feld-Wiedergabe im Fährten-Simulator gemergt (PR #225). Production: iOS `e9b79f43`, Android
+unverändert `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #224 (vor allem: bleibt die blaue Suchspur über der grauen Linie
+  sichtbar?), #220, #217, #216 auf Android (erst bei der nächsten Android-OTA), #207, #204,
+  #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Falls die Suchspur verdeckt wird:** graue Linie schmaler oder durchscheinend machen
+  (Mockup, PR, neue iOS-OTA mit Freigabe).
+- **Winkelmarken neben der Linie** (bis 1,2 m): Entscheid der Nutzerin ausstehend, nach
+  weiteren Testfährten. Weitere QA-Exporte können über die Feld-Wiedergabe geprüft werden.
+- **Android:** PR #219 und PR #222 fehlen dort; nur als Cherry-Pick möglich.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach OTA #220 – 2026-11-21 (Abend)
+
+**Erledigt:** Testmodus-Mitschrift der Fährten-Diagnose korrigiert (PR #219), als Cherry-Pick
+auf iOS 60 live (#220). Production: iOS `3612a990`, Android unverändert `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #220, #217 (Absuche-Beschriftungen), #216 auf Android (erst bei der
+  nächsten Android-OTA), #207, #204, #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Absuche-Linie dynamisch (PR #222):** auf `main`, in keiner OTA. Vor einer OTA auf Gerät oder
+  Simulator ansehen (Farben auf Satellitenbild), dann Freigabe der Nutzerin einholen.
+- **Winkelmarken neben der Linie** (bis 1,2 m): Entscheid der Nutzerin ausstehend, nach
+  weiteren Testfährten. Greift in die Aufzeichnung ein, braucht Simulator- und Feldprüfung.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Stand nach OTA #216 und #217 – 2026-11-21
+
+**Erledigt:** Startprüfung für OTAs korrigiert (PR #215, #216) auf iOS 60 und Android 53/54
+live; Aktualisierungs-Bildschirm auf dem iPhone bestätigt. Beschriftungen der Absuche und
+GPS-Wort auf iOS nachgezogen (#217). Production: iOS `666179ff`, Android `03ca16d1`.
+
+**Offen:**
+- **Gerätenachkontrolle:** #217 (Absuche-Beschriftungen), #216 auf Android (erst bei der
+  nächsten Android-OTA), #207, #204, #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Nächste OTA:** Release-Linien sind Cherry-Picks und weichen von `main` ab. OTA von `main`
+  weiter STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196).
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
+## Android-Linie auf main nachgezogen – 2026-11-20 (Nacht)
+
+**Erledigt:** Bericht zur OTA-Abdeckung von `main` (PR #210): 16 Meldungen sind Fehlalarme.
+Echte Lücke geschlossen: T-209 (Absuche-Wachhalter), übersetzbare Beschriftungen und GPS-Wort
+aus den Android-Builds 52/53 sind auf `main` (PR #211, #212; #213 ohne zusätzliche Wirkung).
+Production unverändert (Stand #207).
+
+**Offen:**
+- **Gerätenachkontrolle:** #207, #204, #197, dazu #190, #187, #186, #180, #176, #163, #165, #167, #168.
+- **Nächster nativer Build** (Nutzerin wartet): `versionCode` festlegen (main 51, live 53,
+  Build 54 existiert), Checkliste #195, Abdeckungsprüfung gegen `main` einordnen.
+- **Nächste OTA von main:** STOP, bis der Start ohne natives Google-Modul belegt ist (PR #196);
+  iOS: neue Beschriftungen in der Absuche ansehen.
+- **Abdeckungsprüfung verbessern:** Aufgaben-Sitzung, PR folgt.
+- **Gesundheitsakte:** Gewicht speichern auf einem Gerät gegenprüfen.
+- **Android Build 54:** weitergeben, Push prüfen, dann #141 schliessen. **Issue #7** offen.
+
 ## Stand nach OTA #207 – 2026-11-20 (Abend)
 
 **Erledigt:** Zoom-Stufen in der Absuche (#207, T-218, PR #203) auf iOS 60 und Android 53/54

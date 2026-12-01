@@ -21,6 +21,7 @@ import { initMonitoring, captureError } from '@/lib/monitoring';
 import { SyncProvider } from '@/features/sync/components/SyncProvider';
 import { AppLockGate } from '@/components/AppLockGate';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
+import { noteFirstLaunch } from '@/lib/reviewPrompt';
 import { ActiveFaehrtenSelfHeal } from '@/features/tracking/components/ActiveFaehrtenSelfHeal';
 import { AppIntentRouteHandler } from '@/features/appIntents/AppIntentRouteHandler';
 import { RestingLiveActivitySync } from '@/features/tracking/components/RestingLiveActivitySync';
@@ -28,6 +29,8 @@ import { LiveShareProvider } from '@/features/tracking-exchange/live/LiveSharePr
 import { DiagnosticsAccessSync } from '@/components/DiagnosticsAccessSync';
 import { DailyWidgetSync } from '@/features/widgets/DailyWidgetSync';
 import { OtaStartGate } from '@/components/OtaStartGate';
+import { UndoToastHost } from '@/components/ui/UndoToast';
+import { registerCareCommandsSync } from '@/features/dogs/careCommandsSync';
 import { useT } from '@/i18n';
 
 // Crash-/Error-Reporting initialisieren (no-op ohne DSN oder bei Opt-out).
@@ -38,6 +41,12 @@ void initMonitoring();
 // Die Selbstheilung aus Pending-Puffern läuft NICHT hier, sondern erst mit bekannter
 // Session + Hunden (ActiveFaehrtenSelfHeal im SessionProvider).
 void useActiveFaehrten.getState().hydrate();
+
+// Ersten App-Start merken (Bewertungsabfrage frühestens 7 Tage danach). Rein lokal.
+void noteFirstLaunch();
+
+// Kommando-Kopie im Betreuungs-Steckbrief nach lokalen Änderungen nachführen.
+registerCareCommandsSync();
 
 // Globaler Fehler-Fallback: fängt Render-Fehler im gesamten Baum ab,
 // meldet sie und bietet einen Neustart-Button (statt Blank-Crash).
@@ -102,9 +111,18 @@ export default function RootLayout() {
         <Stack.Screen name="analyse/smart-search" />
         <Stack.Screen name="analyse/insights" />
         <Stack.Screen name="analyse/coach" />
+        <Stack.Screen name="wissen/index" />
+        <Stack.Screen name="wissen/[id]" />
+        <Stack.Screen name="wissen/quiz" />
         <Stack.Screen name="track/[id]" />
         <Stack.Screen name="track/legen"  options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        {/* Mantrailing (Spec 02): wie die Fährte ohne Wischgeste, damit eine laufende Aufnahme nicht versehentlich verlassen wird. */}
+        <Stack.Screen name="mantrail/legen" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="mantrail/run"   options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="mantrail/index" />
+        <Stack.Screen name="mantrail/[id]" />
         <Stack.Screen name="sync" />
+        <Stack.Screen name="erfolge" />
         {/* ANYVO CONNECT — Stack-Routen. Die Route-Dateien laden ihren Screen nur
             bei aktivem Feature-Flag (sonst Redirect); reine Registrierung ist
             boot-neutral und verursacht keine CONNECT-Abfrage. */}
@@ -117,6 +135,8 @@ export default function RootLayout() {
         <Stack.Screen name="dev/offline-debug" />
       </Stack>
       </LiveShareProvider>
+      {/* Gemeinsamer «Erledigt · Rückgängig»-Hinweis (unter der App-Sperre). */}
+      <UndoToastHost />
       <AppLockGate />
     </SessionProvider>
     </QueryClientProvider>

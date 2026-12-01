@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useTabScrollToTop } from '@/hooks/useTabScrollToTop';
 import {
   ActivityIndicator, Alert, ScrollView, StyleSheet, Text,
   TouchableOpacity, useWindowDimensions, View,
@@ -41,6 +42,7 @@ export default function AnalyticsScreen() {
   const [aiOverride, setAiOverride] = useState<TrainingAnalysis | null>(null);
   const { width }              = useWindowDimensions();
   const router                 = useRouter();
+  const scrollRef              = useTabScrollToTop();
 
   // Aktiver Hund gilt app-weit (stores/activeDog.ts); die Chips schalten ihn um.
   const { activeDog: selectedDog, setActiveDog } = useActiveDog(dogs);
@@ -185,6 +187,7 @@ export default function AnalyticsScreen() {
         </View>
       ) : (
         <ScrollView
+          ref={scrollRef}
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
@@ -202,6 +205,26 @@ export default function AnalyticsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 15, color: C.white, fontWeight: '700' }}>{t('analyse.smartSearch')}</Text>
               <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{t('analyse.smartSearchSub')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </TouchableOpacity>
+
+          {/* ── Wissen: Prüfungsordnung, Tagesquiz, Lernpfad ── */}
+          <TouchableOpacity
+            onPress={() => router.push('/wissen' as never)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={t('knowledge.title')}
+            testID="analytics-knowledge"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 15, paddingVertical: 14,
+              borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, marginBottom: 16 }}
+          >
+            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.accentDim, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="school" size={19} color={C.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 15, color: C.white, fontWeight: '700' }}>{t('knowledge.title')}</Text>
+              <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{t('knowledge.subtitle')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
           </TouchableOpacity>

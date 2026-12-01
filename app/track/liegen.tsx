@@ -14,6 +14,8 @@ import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { loadPending } from '@/features/tracking/store/trackPersist';
 import { restingElapsedSeconds, isRestingRecovery } from '@/features/tracking/store/restingTime';
 import { startLiegezeitNotification, updateLiegezeitNotification, endLiegezeitNotification } from '@/features/tracking/native/liegezeitNotification';
+import { cancelLayReminder, scheduleLayReminder } from '@/features/tracking/native/liegezeitReminder';
+import { loadDogTrackSettingsForCurrentUser } from '@/features/tracking/dogTrackSettings/currentUser';
 import { setTrackLyingTime, getTrackSessionDogName } from '@/features/tracking/services/trackService';
 import { recordTrackCancelled } from '@/features/tracking/services/trackRecoveryService';
 import { resolveRestingCancelTarget } from '@/features/tracking/store/trackRecovery';
@@ -236,12 +238,29 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startMs, sessionStatus, activityDogName, id]);
 
+  // Liegezeit-Erinnerung aus den Fährten-Einstellungen des Hundes (best-effort, eine pro Hund).
+  // Einstellungen werden erst hier nachgeladen (der Screen bleibt frei von der Supabase-Initialisierung).
+  useEffect(() => {
+    if (startMs == null || sessionStatus !== 'resting') return;
+    let alive = true;
+    void loadDogTrackSettingsForCurrentUser(dogId).then(settings => {
+      if (!alive || useTrackingStore.getState().sessionStatus !== 'resting') return;
+      const reminderMin = settings.layReminderMin ?? null;
+      if (!reminderMin) { void cancelLayReminder(dogId); return; }
+      const body = t('track.layReminderBody', { minutes: reminderMin });
+      void scheduleLayReminder({ dogId, sessionId: id ?? null, startedAt: startMs, minutes: reminderMin,
+        title: t('track.layReminderTitle'), body: activityDogName ? `${activityDogName}: ${body}` : body });
+    });
+    return () => { alive = false; };
+  }, [startMs, sessionStatus, dogId, id, activityDogName, t]);
+
   const elapsedS = restingElapsedSeconds(startMs, now);
 
   const startSearch = async () => {
     if (starting || startMs == null) return;   // erst starten, wenn Liegezeit-Start feststeht
     setStarting(true);
     void endLiegezeitNotification(activityIdentity());   // Liegezeit-Anzeige DIESER Fährte entfernen (Übergang → Absuche)
+    void cancelLayReminder(dogId);
     const minutes = Math.max(0, Math.round((Date.now() - startMs) / 60000));
     if (id) await setTrackLyingTime(id, minutes).catch(() => {});
     // Bewusst KEIN Statuswechsel auf 'searching' hier: die Suchzeit startet erst am
@@ -287,7 +306,18 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
     // Abbruch dauerhaft lokal vermerken (best-effort, offline, nicht blockierend):
     // die Recovery bietet diese Fährte danach nur noch über „Fährte wieder öffnen" an.
     void recordTrackCancelled(target.sessionId, target.dogId, 'resting_abort');
+    // NEWBIE: eine nie abgesuchte Fährte gibt das Monatskontingent zurück (Server prüft:
+    // eigene Fährte, keine Absuche). Best-effort; Premium hat keine Buchung.
+    // Erst bei Bedarf laden: hält den Liegezeit-Screen frei von der Supabase-Initialisierung.
+    if (target.sessionId) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const m = require('@/services/quotaService') as typeof import('@/services/quotaService');
+        void m.releaseNewbieQuota('track', target.sessionId);
+      } catch { /* best-effort: Buchung bleibt wie bisher */ }
+    }
     void endLiegezeitNotification({ dogId: target.dogId ?? dogId, sessionId: target.sessionId });   // nur DIESE Activity (cancelled)
+    void cancelLayReminder(target.dogId ?? dogId);
     setAllowLeave(true);
     repeat();   // hebt die SDK-58-Sperre auf und wiederholt die blockierte Navigation
   }
@@ -322,7 +352,7 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
         {id && <DistractionEntry parentId={id} />}
         {/* Timer in der Mitte */}
         <View className="flex-1 items-center justify-center px-6">
-          <View className="w-[150px] h-[150px] rounded-full items-center justify-center mb-7 border-2 border-[rgba(21,230,195,0.35)] bg-ft-acc-dim">
+          <View className="w-[150px] h-[150px] rounded-full items-center justify-center mb-7 border-2 border-[rgba(0,255,204,0.35)] bg-ft-acc-dim">
             <Ionicons name="hourglass-outline" size={30} color={FT.acc} />
           </View>
           <Text className="text-[8.5px] text-ft-muted font-bold tracking-[1.4px] uppercase mb-1">{t('track.laidSince')}</Text>

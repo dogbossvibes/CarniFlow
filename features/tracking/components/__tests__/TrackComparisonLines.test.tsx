@@ -1,6 +1,6 @@
 import React, {useEffect,useRef} from 'react';
 import TestRenderer,{act,type ReactTestRenderer} from 'react-test-renderer';
-import {TrackComparisonLines} from '../TrackComparisonLines';
+import {TrackComparisonLines,SEARCH_RUN_COLOR,SEARCH_RUN_OUTLINE_WIDTH,SEARCH_RUN_WIDTH} from '../TrackComparisonLines';
 import type {MapPolylineProps} from 'react-native-maps';
 import {C} from '@/constants/colors';
 const mounted=jest.fn(),removed=jest.fn();
@@ -13,13 +13,24 @@ const tagged=(id:string)=>polys().filter(p=>p.testID===id);
 afterEach(()=>{if(view)act(()=>view.unmount());jest.clearAllMocks();});
 const render=(p=props)=>act(()=>{view=TestRenderer.create(<TrackComparisonLines {...p}/>);});
 it('keeps both paths distinguishable even with exactly overlapping geometry and blue dog color',()=>{
- render();const lay=tagged('track-comparison-lay')[0],run=tagged('track-comparison-run')[0];
- expect(lay.coordinates).toEqual(run.coordinates);expect(lay.strokeWidth).toBeGreaterThan(run.strokeWidth!+2);
- expect(lay.lineDashPattern).toBeUndefined();expect(run.lineDashPattern).toBeUndefined();
- const runOutline=polys().find(p=>p.zIndex===12)!;
- expect(runOutline.strokeColor).not.toBe(lay.strokeColor);expect(runOutline.strokeWidth).toBeLessThan(lay.strokeWidth!);
- expect(runOutline.strokeWidth).toBeGreaterThan(run.strokeWidth!);
+ render();const lay=tagged('track-comparison-lay')[0],run=tagged('track-comparison-run')[0],outline=tagged('track-comparison-run-outline')[0];
+ expect(lay.coordinates).toEqual(run.coordinates);expect(outline.coordinates).toBe(run.coordinates);
+ // Gelaufene Absuche genau gleich breit wie die gelegte Linie (auch die Kontur); nie in der Fährtenfarbe des Hundes.
+ expect(run.strokeWidth).toBe(lay.strokeWidth);expect(run.strokeWidth).toBe(SEARCH_RUN_WIDTH);
+ expect(outline.strokeWidth).toBe(SEARCH_RUN_OUTLINE_WIDTH);expect(outline.strokeWidth).toBe(lay.strokeWidth!+2);
+ expect(run.strokeColor).toBe(SEARCH_RUN_COLOR);expect(run.strokeColor).not.toBe(lay.strokeColor);
  expect(polys().map(p=>p.zIndex)).toEqual([10,11,12,13]);
+});
+it('ruhige Suchspur: kein Strichmuster, keine Bewegung, kein Timer (Apple Maps würde sonst blinken)',()=>{
+ jest.useFakeTimers();
+ try{
+  render();expect(jest.getTimerCount()).toBe(0);
+  polys().forEach(p=>{expect(p.lineDashPattern).toBeUndefined();expect(p.lineDashPhase).toBeUndefined();});
+  act(()=>{jest.advanceTimersByTime(5000);});
+  expect(mounted).toHaveBeenCalledTimes(4);expect(removed).not.toHaveBeenCalled();
+  // auch mit dem früheren Pausen-Schalter bleibt alles still
+  act(()=>view.update(<TrackComparisonLines {...props} paused/>));expect(jest.getTimerCount()).toBe(0);expect(removed).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
 });
 it('unrelated renders preserve coordinate identities and native overlay mounts',()=>{
  render();const before=polys();act(()=>view.update(<TrackComparisonLines {...props}/>));

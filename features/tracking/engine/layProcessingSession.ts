@@ -1,6 +1,6 @@
 import { classifyLiveFixTime, GPS_FUTURE_TOLERANCE_MS } from '../utils/liveFixOrdering';
 import { QaMotionCapture } from '@/features/tracking/utils/qaMotionCapture';
-import { isRecordingGap, splitContinuousPoints } from '../utils/trackContinuity';
+import { isRecordingGap, isStationaryFixGap, splitContinuousPoints } from '../utils/trackContinuity';
 import type * as Location from 'expo-location';
 import type { AngleKind, MarkerSample, TrackPointSample } from '@/features/tracking/store/trackingStore';
 import {
@@ -263,10 +263,16 @@ export function createLayProcessor(session: LayProcessingState, deps: LayProcess
 
   // Relativkoordinaten für den QA-Mitschnitt. Der Ursprung ist der erste
   // Rohfix; er selbst wird NICHT mitgeschrieben, nur die Differenzen.
-  const interruptContinuity = () => {
+  // `keepDetector`: ortsfeste Messlücke (siehe isStationaryFixGap). Die Linie
+  // beginnt wie bisher einen neuen Abschnitt; der Winkel-Detektor behält seinen
+  // Puffer, weil zwischen den beiden Fixen kein unbekannter Weg liegt. Sonst läge
+  // ein Scheitel, an dem man kurz stand, genau auf der Abschnittsgrenze und
+  // wäre in keinem Abschnitt messbar.
+  const interruptContinuity = (opts: { keepDetector?: boolean } = {}) => {
     if (!recordingRef.current) return;
     session.continuityPendingRef.current = pointsRef.current.length > 0;
     emaRef.current = null; lineEmaRef.current = null; lastRawRef.current = null;
+    if (opts.keepDetector) { canonDistRef.current.interrupt(); return; }
     if (detectPointsRef.current.length) session.completedDetectorSectionsRef.current.push(detectPointsRef.current);
     session.detectorOffsetRef.current = detectPointsRef.current.at(-1)?.cumDist ?? session.detectorOffsetRef.current;
     detectPointsRef.current = []; detectEmaRef.current = null; rawTailRef.current = [];
@@ -441,13 +447,18 @@ export function createLayProcessor(session: LayProcessingState, deps: LayProcess
       // Ecke, weshalb akzeptierte Winkel bisher gar nicht protokolliert wurden.
       if (qaRef.current) {
         const d = diagnostics.find(x => x.apexIndex === c.apexIndex) ?? null;
-        const ev = motionActiveRef.current && d?.t != null ? motionBufRef.current.evidenceForTrailing(d.t) : null;
+        const dir = (c.kind === 'rechts' || c.kind === 'spitz_rechts') ? 'rechts' : 'links';
+        // Dieselbe Motion-Evidenz zeigen, mit der der Detektor gerechnet hat (inkl.
+        // benachbarter Zeitfenster) – sonst widerspricht «turnEvidence» dem Zuschlag.
+        // Nur lesend: der Zwischenspeicher wird hier nicht verändert.
+        const ev = motionActiveRef.current && d?.t != null
+          ? (turnEvidenceForDirection?.(d.t, dir) ?? turnEvidenceRef.current.get(d.t) ?? motionBufRef.current.evidenceForTrailing(d.t))
+          : null;
         const before = d?.confidenceBeforeMotion ?? null;
         const adj = d?.motionAdjustment ?? null;
         const trail = before != null && adj != null
           ? `conf ${before.toFixed(2)} ${adj >= 0 ? '+' : '−'} motion ${Math.abs(adj).toFixed(2)} = ${(d?.confidence ?? 0).toFixed(2)}`
           : `conf ${(d?.confidence ?? 0).toFixed(2)}`;
-        const dir = (c.kind === 'rechts' || c.kind === 'spitz_rechts') ? 'rechts' : 'links';
         pushQaCandidateLine(
           `AUTO ${new Date(d?.t ?? Date.now()).toISOString().slice(11, 19)} ` +
           `idx=${c.apexIndex} ${c.kind} (${dir}) src=${fused?.source ?? 'gps'} sharp=${fused?.sharpness ?? '—'} ` +
@@ -714,7 +725,12 @@ export function createLayProcessor(session: LayProcessingState, deps: LayProcess
     }
     session.liveMeasurementRef.current = timing.nextLiveMeasurementMs;
     if (recordingRef.current && !startLockRef.current
-      && (s.isPaused || isRecordingGap(lastRawRef.current?.t ?? null, raw.t))) interruptContinuity();
+      && (s.isPaused || isRecordingGap(lastRawRef.current?.t ?? null, raw.t))) {
+      const prev = lastRawRef.current;
+      const keepDetector = !s.isPaused && prev != null && detectPointsRef.current.length > 0
+        && isStationaryFixGap(prev.t, raw.t, calculateDistance(prev, raw));
+      interruptContinuity({ keepDetector });
+    }
 
     // EMA-Glättung der Position — IMMER (Warmup wie Aufnahme). So folgt der
     // Live-Puck stets der echten Position und friert NIE ein, auch bei mässigem

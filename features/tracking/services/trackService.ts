@@ -1,9 +1,11 @@
+import { cancelLayRemindersForSession } from '@/features/tracking/native/liegezeitReminder';
 import { deleteGpsCaptures } from '@/features/tracking/storage/gpsCapture';
 import { gpsCaptureScope } from '@/features/tracking/storage/gpsCaptureScope';
 import { mutateOwnTransfer } from '@/features/tracking-transfer/runtime';
 import { restoreLayContinuity } from '../utils/trackContinuity';
 import { supabase } from '@/lib/supabase';
 import { validSessionRating } from '@/features/tracking/utils/sessionRating';
+import { humidityPercent } from '@/features/tracking/utils/humidityPercent';
 import type { MarkerSample, TrackPointSample } from '@/features/tracking/store/trackingStore';
 import type { TrackSegment } from '@/features/tracking/utils/trackSegments';
 import { toISODate } from '@/features/dogs/dateInput';
@@ -65,7 +67,7 @@ export async function createTrackSession(ownerId: string, input: NewTrackSession
         wetter:             input.weatherCondition,
         location_name:      input.locationName,
         temperature:        input.temperature,
-        humidity:           input.humidity ?? null,
+        humidity:           humidityPercent(input.humidity),
         wind_speed:         input.windSpeed ?? null,
         weather_condition:  input.weatherCondition,
         latitude:           input.latitude,
@@ -299,12 +301,14 @@ export async function deleteTrackSession(id: string): Promise<Result<null>> {
     check();
     if (transfer.handled) {
       if (!transfer.error && scope.userId) await deleteGpsCaptures(id);
+      if (!transfer.error) void cancelLayRemindersForSession(id);   // Liegezeit-Erinnerung der gelöschten Fährte
       return { data: null, error: transfer.error };
     }
     const { error } = await supabase.from('training_sessions').delete().eq('id', id);
     if (error) return fail('deleteTrackSession', error);
     check();
     if (scope.userId) await deleteGpsCaptures(id);
+    void cancelLayRemindersForSession(id);   // Liegezeit-Erinnerung der gelöschten Fährte (best-effort)
     return { data: null, error: null };
   } catch (e) { return fail('deleteTrackSession', e); }
 }
@@ -345,17 +349,6 @@ export async function setTrackLyingTime(sessionId: string, minutes: number): Pro
     if (error) return fail('setTrackLyingTime', error);
     return { data: null, error: null };
   } catch (e) { return fail('setTrackLyingTime', e); }
-}
-
-// Aggregat-Kennzahlen aus den aktiven Fährten (training_sessions type='track').
-export async function getTrackStatsRows(ownerId: string): Promise<Result<{ distance_meters: number | null }[]>> {
-  try {
-    const { data, error } = await supabase
-      .from('training_sessions').select('distance_meters')
-      .eq('owner_id', ownerId).eq('type', 'track').eq('status', 'completed');
-    if (error) return fail('getTrackStatsRows', error);
-    return { data: (data ?? []) as { distance_meters: number | null }[], error: null };
-  } catch (e) { return fail('getTrackStatsRows', e); }
 }
 
 // Leichter Lookup: nur Hundename (für Live-Overlays, ohne Punkte/Marker zu laden).

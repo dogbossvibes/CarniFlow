@@ -35,6 +35,8 @@ jest.mock('@/features/training/repositories/localTrainingRepository', () => ({
   markTrainingAsDeleted: (...a: unknown[]) => mockDeleteSession(...a),
 }));
 jest.mock('@/features/tracking/native/liegezeitNotification', () => ({ endLiegezeitNotification: () => mockEndNotification() }));
+const mockCancelReminder = jest.fn(async (..._a: unknown[]) => undefined);
+jest.mock('@/features/tracking/native/liegezeitReminder', () => ({ cancelLayReminder: (...a: unknown[]) => mockCancelReminder(...a) }));
 jest.mock('@/features/tracking/repositories/localTrackRepository', () => ({
   createLocalTrackPointsBatch: (...a: unknown[]) => mockWriteLay(...a),
   createLocalTrackMarker: (...a: unknown[]) => mockWriteMarker(...a),
@@ -154,6 +156,21 @@ describe('10: healActiveFaehrtenFromPending (App-Neustart)', () => {
     expect(useActiveFaehrten.getState().get('dog-A')).toMatchObject({ status: 'resting', sessionId: 'sess-A' });
     expect(useActiveFaehrten.getState().get('dog-B')).toBeNull();
     expect(await healActiveFaehrtenFromPending(['dog-A', 'dog-B'])).toBe(0);
+    noSideEffects();
+  });
+});
+
+describe('Mantrailing (Spec 02): Selbstheilung behält die Art', () => {
+  it('liegender Mantrail-Puffer → Registry mit kind=mantrail und eigenem Ziel; IGP-Puffer ohne kind', async () => {
+    await writePendingNow('dog-A', pending());
+    await writePendingNow('dog-B', pending({ dogId: 'dog-B', sessionId: 'sess-M' }));
+    mockSession.mockImplementation(async (id: string) => id === 'sess-M'
+      ? { ...sessionRow, local_id: 'sess-M', dog_id: 'dog-B', type: 'mantrail' } : sessionRow);
+    expect(await healActiveFaehrtenFromPending(['dog-A', 'dog-B'])).toBe(2);
+    const igp = useActiveFaehrten.getState().get('dog-A')!;
+    expect(igp).toMatchObject({ status: 'resting', sessionId: 'sess-A' });
+    expect('kind' in igp).toBe(false);
+    expect(useActiveFaehrten.getState().get('dog-B')).toMatchObject({ status: 'resting', sessionId: 'sess-M', kind: 'mantrail' });
     noSideEffects();
   });
 });
@@ -280,6 +297,19 @@ describe('„Ohne App abgeschlossen"', () => {
     await completeTrackWithoutApp('sess-A', 'dog-A');
     expect(useTrackingStore.getState().currentSessionId).toBeNull();
     expect(mockEndNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('entfernt die Liegezeit-Erinnerung genau dieser Fährte, auch ohne passenden Aufnahme-Store', async () => {
+    mockCancelReminder.mockClear();
+    expect(await completeTrackWithoutApp('sess-A', 'dog-A')).toEqual({ ok: true });
+    expect(mockCancelReminder).toHaveBeenCalledWith('dog-A', 'sess-A');
+  });
+
+  it('Marker nicht schreibbar → Erinnerung bleibt (Fährte gilt weiter als offen)', async () => {
+    mockCancelReminder.mockClear();
+    mockSetLifecycle.mockResolvedValue(false);
+    await completeTrackWithoutApp('sess-A', 'dog-A');
+    expect(mockCancelReminder).not.toHaveBeenCalled();
   });
 
   it('ohne Session/Hund → kein Write', async () => {

@@ -21,18 +21,50 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { uploadAudio } from '@/services/mediaService';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
+import { useUndoableListRemoval } from '@/hooks/useUndoableRemoval';
+import { useBusyHold, useLatestRef } from '@/hooks/useLatestRef';
 import { signMediaUrl } from '@/lib/mediaUrl';
 import type { AudioNote } from '@/types';
 
 interface Props {
   value:    AudioNote[];
   onChange: (notes: AudioNote[]) => void;
+  /** Nur anzeigen: Entfernen ist wirkungslos (kein Hinweis). */
+  readOnly?: boolean;
+  /**
+   * 'confirm' (Standard): Rückfrage vor dem Entfernen, z. B. bei gespeicherten Einträgen.
+   * 'undo': sofort entfernen mit «Rückgängig» (nur für noch nicht gespeicherte Formulare).
+   */
+  removal?: 'confirm' | 'undo';
+  /** Nur für 'undo': Kennung des Formulars (z. B. Hunde-ID); bei Wechsel schliesst der Hinweis. */
+  undoScope?: string | null;
+  /** Nur für 'undo': true während des Speicherns; sperrt Entfernen und schliesst den Hinweis. */
+  undoLocked?: boolean;
+  /** Meldet true, solange aufgenommen oder hochgeladen wird (z. B. um den Hundewechsel zu sperren). */
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function AudioRecorder({ value, onChange }: Props) {
+export function AudioRecorder({ value, onChange, readOnly = false, removal: removalMode = 'confirm', undoScope, undoLocked, onBusyChange }: Props) {
   const { t } = useT();
   const [isRecording, setIsRecording] = useState(false);
   const [uploading,   setUploading]   = useState(false);
+  // Vom Stopp-Tipp bis zum Ende des Uploads: `stopRec` schreibt danach mit dem
+  // Stand vom Stopp-Tipp zurück, in dieser Zeit darf sich die Liste nicht ändern.
+  const [finishing,   setFinishing]   = useState(false);
+  // Rückgängig nur, solange keine Aufnahme läuft, gestoppt oder hochgeladen wird:
+  // sonst würde eine als zurückgeholt gemeldete Notiz still wieder entfernt.
+  const busy = isRecording || finishing || uploading;
+  // Nach dem Upload mit dem aktuellen Stand zurückschreiben, nicht mit dem vom Stopp-Tipp.
+  const latest = useLatestRef({ value, onChange });
+  // Sperre von Aufnahmebeginn bis Upload-Ende. Wird der Baustein während des Uploads
+  // ausgehängt, bleibt sie bis zum Ende bestehen (der Upload schreibt danach noch).
+  // Wird er während der Aufnahme ausgehängt, endet die Aufnahme ohne Ergebnis: dann
+  // wird die Sperre sofort gelöst.
+  const holdBusy = useBusyHold(onBusyChange);
+  const busyRelease = useRef<(() => void) | null>(null);
+  const stopping = useRef(false);
+  useEffect(() => () => { if (!stopping.current) { busyRelease.current?.(); busyRelease.current = null; } }, []);
+  const removal = useUndoableListRemoval(value, onChange, { scope: undoScope, locked: undoLocked || busy });
   const [seconds,     setSeconds]     = useState(0);
   const [playingIdx,  setPlayingIdx]  = useState<number | null>(null);
   const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -61,6 +93,7 @@ export function AudioRecorder({ value, onChange }: Props) {
   // ── RECORDING (expo-audio) ────────────────────────────────────────────────
 
   const startRec = async () => {
+    removal.settle();
     try {
       const { granted } = await AudioModule.requestRecordingPermissionsAsync();
       if (!granted) {
@@ -79,6 +112,8 @@ export function AudioRecorder({ value, onChange }: Props) {
       await recorder.prepareToRecordAsync();
       recorder.record();
 
+      busyRelease.current?.();
+      busyRelease.current = holdBusy();
       setIsRecording(true);
       setSeconds(0);
       timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
@@ -90,6 +125,9 @@ export function AudioRecorder({ value, onChange }: Props) {
 
   const stopRec = async () => {
     if (!isRecording) return;
+    removal.settle();
+    stopping.current = true;
+    setFinishing(true);
     clearInterval(timerRef.current!);
     const dur = fmt(seconds);
     setIsRecording(false);
@@ -110,12 +148,16 @@ export function AudioRecorder({ value, onChange }: Props) {
       const now  = new Date();
       const zeit = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-      onChange([...value, { url, duration: dur, createdAt: `Heute ${zeit}` }]);
+      latest.current.onChange([...latest.current.value, { url, duration: dur, createdAt: `Heute ${zeit}` }]);
     } catch (e: any) {
       console.error('[Recording Stop]', e);
       Alert.alert(t('share.notReadyTitle'), t('audio.recordingSaveFailed'));
     } finally {
+      stopping.current = false;
+      busyRelease.current?.();
+      busyRelease.current = null;
       setUploading(false);
+      setFinishing(false);
     }
   };
 
@@ -165,13 +207,21 @@ export function AudioRecorder({ value, onChange }: Props) {
     }
   };
 
+  // Nimmt die Sprachnotiz nur aus der Auswahl (keine Datei wird gelöscht).
   const del = (idx: number) => {
+    if (readOnly) return;
+    if (removalMode === 'undo') { if (!busy) removal.remove(idx, t('undo.audioRemoved')); return; }
     Alert.alert(t('audio.deleteTitle'), t('audio.deleteBody'), [
       { text: t('common.back'), style: 'cancel' },
       {
         text: t('media.remove'),
         style: 'destructive',
-        onPress: () => onChange(value.filter((_, i) => i !== idx)),
+        // Mit dem aktuellen Stand entfernen: eine in der Zwischenzeit fertige Aufnahme bleibt erhalten.
+        onPress: () => {
+          const current = latest.current.value;
+          const at = current.indexOf(value[idx]);
+          if (at >= 0) latest.current.onChange(current.filter((_, i) => i !== at));
+        },
       },
     ]);
   };

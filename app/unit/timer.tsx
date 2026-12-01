@@ -10,6 +10,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { tapHaptic, successHaptic, haptic } from '@/lib/haptics';
 import { useDogs } from '@/hooks/useDogs';
 import { useSession } from '@/hooks/useSession';
+import { onTrainingSaved } from '@/lib/reviewPrompt';
 import * as Crypto from 'expo-crypto';
 import { createDocumentedUnit } from '@/services/trainingUnitService';
 import { handleQuotaBlock } from '@/features/subscription/quotaUx';
@@ -110,8 +111,9 @@ function TimerForm() {
     queryClient.invalidateQueries({ queryKey: ['dogTrainingSummary'] });
     queryClient.invalidateQueries({ queryKey: ['clientActivity'] });
     router.replace('/(tabs)/home');
+    void onTrainingSaved(ownerId, unitId);
     } catch {
-      if (alive.current) Alert.alert(t('common.error'), t('training.saveError'));
+      if (alive.current) { haptic.error(); Alert.alert(t('common.error'), t('training.saveError')); }
     } finally { saveLock.current = false; }
   };
 
@@ -128,7 +130,7 @@ function TimerForm() {
   // „Fertig" → Wahl: dokumentieren, ohne Doku speichern oder verwerfen. Der
   // bekannte Kontext (Hund/Sparte/Notiz) wird an die Dokumentation weitergereicht.
   const finish = () => {
-    tapHaptic();
+    haptic.medium();   // Training stoppen
     Alert.alert(t('timer.endTitle'), t('timer.trainedDuration', { duration: formatTime(elapsed) }), [
       { text: t('timer.document'), onPress: () => router.replace({ pathname: '/unit/document', params: {
         duration: String(elapsed),

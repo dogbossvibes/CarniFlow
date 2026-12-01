@@ -2,6 +2,7 @@ import { assertOrdinaryTrainingSyncAllowed } from '@/features/tracking-transfer/
 import { supabase } from '@/lib/supabase';
 import { uploadImage, uploadVideo, uploadAudio } from '@/services/mediaService';
 import { validSessionRating } from '@/features/tracking/utils/sessionRating';
+import { humidityPercent } from '@/features/tracking/utils/humidityPercent';
 import type { LocalTrainingSession, LocalTrackPoint, LocalTrackMarker, LocalMediaFile } from '@/features/sync/types/sync';
 import { localDayKey } from '@/features/dogs/dateInput';
 
@@ -37,7 +38,7 @@ export async function createRemoteTrainingSession(local: LocalTrainingSession): 
       laying_duration_seconds: local.duration_seconds,
       location_name: local.location_name, latitude: local.latitude, longitude: local.longitude,
       temperature: local.temperature, weather_condition: local.weather_condition,
-      wind_speed: local.wind_speed, humidity: local.humidity,
+      wind_speed: local.wind_speed, humidity: humidityPercent(local.humidity),
       surface_types: parseArr(local.surface_types), terrain_conditions: parseArr(local.terrain_conditions),
       distance_meters:     summary.distanceMeters ?? null,
       articles_total:      summary.articlesTotal ?? null,
@@ -51,7 +52,9 @@ export async function createRemoteTrainingSession(local: LocalTrainingSession): 
         average_deviation_meters: summary.run.average_deviation_meters ?? null,
         articles_found:           summary.run.articles_found ?? null,
       } : {}),
-      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack) ? { track_data: {
+      // Mantrailing (Spec 02): Angaben nur bei type = 'mantrail' übernehmen; IGP-Fährten unverändert.
+      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack || (local.type === 'mantrail' && summary.mantrail)) ? { track_data: {
+        ...(local.type === 'mantrail' && summary.mantrail ? { mantrail: summary.mantrail } : {}),
         // Übernommene Gruppenfährte (fremd gelegt): Markierung mitnehmen, damit Teilen und Export die gelegte
         // Linie auch nach dem Laden vom Server weglassen (foreignLaidLine.ts). Rein additiv; ältere Zeilen bleiben lesbar.
         ...(summary.groupTrack ? { groupTrack: summary.groupTrack } : {}),

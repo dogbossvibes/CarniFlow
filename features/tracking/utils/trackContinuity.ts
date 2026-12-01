@@ -5,6 +5,21 @@ export function isRecordingGap(previousMs: number | null, nextMs: number): boole
   return previousMs != null && Number.isFinite(previousMs) && Number.isFinite(nextMs)
     && nextMs - previousMs > CONTINUITY_MAX_FIX_GAP_MS;
 }
+/**
+ * Ortsfeste Messlücke: Nach einer Zeitlücke (siehe isRecordingGap) liegt der
+ * nächste Fix praktisch am selben Ort, und die Lücke ist kurz. Typisch: iOS
+ * liefert beim Stehen (Gegenstand ablegen, Scheitel einer Haarnadel) einige
+ * Sekunden keine Messung. Die LINIE beginnt trotzdem einen neuen Abschnitt
+ * (bestätigte Continuity-Regel); nur der Winkel-Detektor darf hier weiterlaufen,
+ * weil dazwischen kein unbekannter Weg liegt. Feldbeleg 2026-11-29: 8 s ohne
+ * Fix am Haarnadel-Scheitel, Versatz 0,4 m → Puffer geteilt, Winkel nie meldbar.
+ */
+export const STATIONARY_GAP_MAX_MS = 30_000;
+export const STATIONARY_GAP_MAX_DISPLACEMENT_M = 3;
+export function isStationaryFixGap(previousMs: number | null, nextMs: number, displacementM: number): boolean {
+  return isRecordingGap(previousMs, nextMs) && nextMs - (previousMs as number) <= STATIONARY_GAP_MAX_MS
+    && Number.isFinite(displacementM) && displacementM <= STATIONARY_GAP_MAX_DISPLACEMENT_M;
+}
 export function splitContinuousPoints<T extends ContinuityPoint>(points: readonly T[]): T[][] {
   const parts: T[][] = [];
   let part: T[] = [];

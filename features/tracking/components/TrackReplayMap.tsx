@@ -1,4 +1,5 @@
 import { splitContinuousPoints } from '@/features/tracking/utils/trackContinuity';
+import { cornerDisplayLine, cornerKeyFromMarkers, cornerPointsFromKey } from '@/features/tracking/utils/cornerDisplayLine';
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -62,9 +63,13 @@ export function TrackReplayMap({ layPoints, layColor = C.trackPrimary, markers, 
   const fitDoneRef = useRef(false);
   const { t } = useT();
 
+  // Nur Anzeige: die gelegte Linie läuft durch die erkannten Winkelpunkte (wie in TrackingMap).
+  // Über den Inhalts-Schlüssel stabil: ein neues `markers`-Array mit gleichen Winkeln rechnet die Linie nicht neu.
+  const cornerKey = cornerKeyFromMarkers(markers);
+  const cornerPoints = useMemo(() => cornerPointsFromKey(cornerKey), [cornerKey]);
   const layParts = useMemo(
-    () => splitContinuousPoints(layPoints).map(part => removeGpsJitter(part).map(p => ({ latitude: p.lat, longitude: p.lng }))),
-    [layPoints],
+    () => splitContinuousPoints(layPoints).map(part => cornerDisplayLine(removeGpsJitter(part).map(p => ({ latitude: p.lat, longitude: p.lng })), cornerPoints).points),
+    [layPoints, cornerPoints],
   );
   const layCoords = useMemo(() => layParts.flat(), [layParts]);
   const markerList = useMemo(() => markers.filter(m => m.lat != null && m.lng != null), [markers]);
@@ -201,6 +206,6 @@ const s = StyleSheet.create({
   legendTxt:   { fontSize: 10, color: C.trackTextSec, fontWeight: '700' },
   startFlag:   { width: 26, height: 26, borderRadius: 13, backgroundColor: C.trackPrimary, borderWidth: 2, borderColor: '#04110F', alignItems: 'center', justifyContent: 'center' },
   endFlag:     { width: 26, height: 26, borderRadius: 13, backgroundColor: C.trackDanger, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  puckGlow:    { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(21,230,195,0.22)', alignItems: 'center', justifyContent: 'center' },
+  puckGlow:    { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,255,204,0.22)', alignItems: 'center', justifyContent: 'center' },
   puckCore:    { width: 26, height: 26, borderRadius: 13, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
 });

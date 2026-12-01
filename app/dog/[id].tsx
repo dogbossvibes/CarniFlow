@@ -1,4 +1,5 @@
 import { DogTrackingPanel } from '@/features/tracking/components/DogTrackingPanel';
+import { DogCoachWeekPanel } from '@/features/ai/components/DogCoachWeekPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +27,8 @@ import { useT } from '@/i18n';
 import { useToast } from '@/components/ui/Toast';
 import type { DogDocument, DogTrainingItem } from '@/components/dogs/types';
 import type { Dog } from '@/types';
+import { useExamBook } from '@/features/exam-book/useExamBook';
+import { examProgress } from '@/features/exam-book/model';
 
 // Dünner Wrapper: lädt Hund + Trainings-Feed, baut das Dog-Hub-VM und rendert den
 // DogHubScreen. Route/Params/Deep-Links bleiben unverändert (`/dog/[id]`).
@@ -55,6 +58,12 @@ export default function DogHubRoute() {
   const [backpackCounts, setBackpackCounts] = useState({ total: 0, active: 0, packed: 0 });
   const [backpackItems, setBackpackItems] = useState<DogBackpackItem[]>([]);
   const [appointments, setAppointments] = useState<DogAppointment[]>([]);
+  // Prüfungsbuch: lokal (offline) gelesen; Kachel nur für eigene Hunde.
+  const examBook = useExamBook(userId, typeof id === 'string' ? id : '');
+  const examSummary = useMemo(() => {
+    const best = examProgress(examBook.exams).find(p => p.highestPassed);
+    return best?.highestPassed ? t('exam.passedLevel', { level: best.highestPassed.levelLabel }) : null;
+  }, [examBook.exams, t]);
 
   useEffect(() => {
     if (!id) return;
@@ -270,6 +279,11 @@ export default function DogHubRoute() {
         onSeedDemo: seedCmds,
         onDelete: deleteCmd,
       }}
+      exams={dog?.owner_id === userId ? {
+        count: examBook.exams.length,
+        summary: examSummary,
+        onOpen: () => router.push({ pathname: '/dog-exams/[id]', params: { id, name: dog?.name ?? '' } } as never),
+      } : undefined}
       backpack={{
         dogName: dog?.name ?? '',
         total: backpackCounts.total,
@@ -284,6 +298,7 @@ export default function DogHubRoute() {
         onOpenCalendar: () => router.push('/training-hub' as never),
         onOpenAppointment: appointment => router.push({ pathname: '/training-hub', params: { eventId: appointment.id } } as never),
       }}
+      coachPanel={dog && dog.owner_id === userId ? <DogCoachWeekPanel key={`coach:${userId}:${id}`} dog={dog} isPro={isPremium} onUpgrade={() => router.push('/premium' as never)} /> : undefined}
       trackingPanel={dog?.owner_id === userId ? <DogTrackingPanel key={`${userId}:${id}`} userId={userId} dogId={id} dogName={dog?.name ?? ''} lastTrackId={lastFaehrteId} /> : undefined}
       activeFaehrte={activeFaehrte}
       onOpenFaehrte={activeFaehrte ? () => router.push(reopenTarget(activeFaehrte) as never) : undefined}

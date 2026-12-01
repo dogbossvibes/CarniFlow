@@ -783,9 +783,27 @@
     "date": "2026-11-16"
   },
   {
-    "group": "ce5617a7-cd32-4a7e-ab54-b756fe43dc43",
-    "reason": "Nutzerentscheid 21.11.2026: Android-OTA «Android 53: fremd gelegte Gruppenfährte nur mit Absuche weitergeben». Einzige offene Datei ist app.json: main führt bewusst versionCode 51 (Production-Build 53, nächster Android-Build muss > 53 sein) und enthält zusätzlich das Google-Login-Plugin. Reine Build-Konfiguration, kein fehlender App-Inhalt; alle übrigen Dateien dieser OTA sind auf main enthalten.",
-    "decidedBy": "Nutzerin via Claude-Aufgaben-Sitzung (OTA-Abdeckung main 2026-11-20)",
-    "date": "2026-11-21"
+    "group": "574f82ad-cd28-43af-a1a0-76c434503099",
+    "reason": "Nutzerentscheid 23.11.2026: «Trainingskarten deckend» (alte Runtime sdk58-customer-ios-v1). Korrektur in components/training/UnitListCard.tsx weiter wirksam (kein Glass-Hintergrund, Karte deckend). Die Zeile wurde durch das Schnellmenü (PR 238) um onLongPress ergänzt; der Zeilenabgleich schlägt deshalb an. Im Code geprüft, nicht auf Gerät.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-23)",
+    "date": "2026-11-23"
+  },
+  {
+    "group": "16afcfa2-dee5-4841-907e-fb997298b898",
+    "reason": "Nutzerentscheid 23.11.2026: «Neuer Begrüssungston und deckende Trainingskarten» (alte Runtime 1.0.6-map49-v1). Offen war nur components/training/UnitListCard.tsx: Karte weiter deckend, Zeile durch das Schnellmenü (PR 238) um onLongPress ergänzt; der Zeilenabgleich schlägt deshalb an. Im Code geprüft, nicht auf Gerät.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-23)",
+    "date": "2026-11-23"
+  },
+  {
+    "group": "337c0fa6-62d5-4609-b062-ebcf0cb29afe",
+    "reason": "Nutzerentscheid 23.11.2026: «Trainingskarten ohne rote Ecken» (alte Runtime 1.0.6-map49-v1). Die Regel (swipeActionOpacity, SwipeActionReveal) wurde mit PR 243 aus components/training/SwipeableTrainingItem.tsx nach components/ui/SwipeActionReveal.tsx verschoben und gilt nun auch für Journal-Karten; SwipeableTrainingItem nutzt sie weiter, die Tests dazu laufen durch. Der Zeilenabgleich schlägt wegen der Verschiebung an. Im Code geprüft, nicht auf Gerät.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-23)",
+    "date": "2026-11-23"
+  },
+  {
+    "group": "f971a961-3f9f-4c12-9436-3b6426e29ddf",
+    "reason": "Nutzerentscheid 23.11.2026: «Explicit step calibration …» (alte Runtime 1.0.3). Die dort eingeführte Rückfrage vor «Auf Standard zurücksetzen» in app/track/kalibrierung.tsx wurde mit der Rückgängig-Charge (PR 237) absichtlich durch «Erledigt · Rückgängig» ersetzt (gespeichert erst nach Ablauf der Frist, nie während Aufnahme/Absuche). Kalibrierung und gespeicherte Schrittlänge bleiben erhalten; der Zeilenabgleich schlägt nur wegen der entfernten Rückfrage an. Im Code geprüft, nicht auf Gerät.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-23)",
+    "date": "2026-11-23"
   }
 ]

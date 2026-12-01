@@ -1,9 +1,10 @@
 import { isScoredObject, isTrainingJoker, objectNumbers } from '@/features/tracking/utils/objectMarkers';
 import { countLaidCorners, projectAngleMarkers, specialAngleBadge } from '@/features/tracking/utils/specialAngleGeometry';
 import { ANGLE_LABEL, ANGLE_SHORT } from '@/features/tracking/utils/angleClassify';
-import { nextSearchEvents, type SearchEvent } from '@/features/tracking/utils/searchMapView';
+import { cornerGlowRange, nextSearchEvents, nextEventArcM, type SearchEvent } from '@/features/tracking/utils/searchMapView';
 import { useDistractionOverlays } from '@/features/tracking-distractions/useDistractions';
 import { useSession } from '@/hooks/useSession';
+import { onTrainingSaved } from '@/lib/reviewPrompt';
 import { useTransferRunScope } from '@/features/tracking-transfer/useRunScope';
 import type { TransferRunIdentity } from '@/features/tracking-transfer/runScope';
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
@@ -16,8 +17,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { FT } from '@/constants/colors';
-import { useT } from '@/i18n';
+import { useT, type TranslationKey } from '@/i18n';
 import { HelpButton } from '@/components/help/HelpButton';
+import { FirstTrackGuideCard, useFirstTrackGuide } from '@/components/help/FirstTrackGuide';
+import { FIRST_SEARCH_GUIDE } from '@/features/help/helpRegistry';
 import { TrackingMap, type MapMarker } from '@/features/tracking/components/TrackingMap';
 import { TrackSketch } from '@/features/tracking/components/TrackSketch';
 import { fmtClock } from '@/features/tracking/components/LiveChrome';
@@ -27,6 +30,10 @@ import { useTrackVoiceGuidance, say, speechLanguage, type GuidanceAngle } from '
 import { requestVoice, resetVoiceEvents, voiceDiagnostics } from '@/features/tracking/utils/voiceEvents';
 import { useTrackVoiceAudioSession } from '@/features/tracking/utils/trackVoiceAudioSession';
 import i18n from '@/i18n/config';
+import { useFieldVoiceControl } from '@/features/voice/hooks/useFieldVoiceControl';
+import { useVoiceControlPreference } from '@/features/voice/hooks/useVoiceControlPreference';
+import { searchVoiceStep } from '@/features/voice/services/searchVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
 import { offTrackTransitionFeedback, offTrackBanner } from '@/features/tracking/utils/offTrackFeedback';
 import type { OffTrackState } from '@/features/tracking/utils/offTrack';
 import { useTrackHapticGuidance, type GuidanceObject } from '@/features/tracking/hooks/useTrackHapticGuidance';
@@ -35,15 +42,20 @@ import { advanceEndFixHistory, INITIAL_END_FIX_HISTORY } from '@/features/tracki
 import { buildSearchDiagnostics, saveQaSearchCapture } from '@/features/tracking/utils/qaSearchCapture';
 import { toSupportCapture } from '@/features/tracking/utils/supportDiagnostics';
 import { isQaDiagnosticsEnabled } from '@/features/tracking/utils/qaDiagnosticsMode';
-import { DEFAULT_HANDLER_DISTANCE_M, HANDLER_DISTANCES_M, isHandlerDistance, haversineM, buildArc, dogRangeLine, type SearchHandlerDistanceM } from '@/features/tracking/utils/searchGeometry';
+import { cornerDisplayLine, cornerPointsFromMarkers } from '@/features/tracking/utils/cornerDisplayLine';
+import { DEFAULT_HANDLER_DISTANCE_M, HANDLER_DISTANCES_M, isHandlerDistance, haversineM, buildArc, dogRangeLine, laidLineParts, type SearchHandlerDistanceM } from '@/features/tracking/utils/searchGeometry';
 import { endRadiusM, trackEndBlocker } from '@/features/tracking/utils/guidanceEngine';
 import { boundedPush, TRACKING_UX_QA_LIMITS } from '@/features/tracking/utils/trackingUxDiagnostics';
 import type { QaApproachFixDiagnostics, QaEndConfirmationDiagnostics, QaEndEligibilitySample, QaStartApproachDiagnostics } from '@/features/tracking/utils/qaSearchCapture';
 import { hapticSuccess, hapticTap, hapticMarker } from '@/features/tracking/utils/haptics';
 import { useTrackingStore, type TrackPointSample } from '@/features/tracking/store/trackingStore';
 import { dogLeadSetting, nextHandlerDistance } from '@/features/tracking/store/dogLeadSetting';
+import { useDogTrackSettings } from '@/features/tracking/hooks/useDogTrackSettings';
+import { dogTrackSettingsStore, hapticsEnabled, runIndication, voiceEnabled } from '@/features/tracking/dogTrackSettings';
+import { cancelLayReminder } from '@/features/tracking/native/liegezeitReminder';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { useStartPointApproach } from '@/features/tracking/hooks/useStartPointApproach';
+import { useLastKnownApproach } from '@/features/tracking/hooks/useLastKnownApproach';
 import { precisionLocationClient } from '@/features/tracking/native/precisionLocationClient';
 import {
   DEFAULT_APPROACH_CONFIG, nextStartZonePhase, type StartMode,
@@ -53,7 +65,7 @@ import { buildSearchEventArcs, type CanonicalArc } from '@/features/tracking/uti
 import { nextObjectDistance, searchDistanceReadout } from '@/features/tracking/utils/distanceScale';
 import { searchObjectKey, type SearchRunState } from '@/features/tracking/store/searchRunState';
 
-import { decideRecovery, dedupeSearchPoints, pathDistanceM } from '@/features/tracking/store/searchRecovery';
+import { decideRecovery, dedupeSearchPoints, pathDistanceM, resolveSearchStartedAt } from '@/features/tracking/store/searchRecovery';
 import { flushSearchPoints } from '@/features/tracking/store/searchPersist';
 import { getSearchPointsBySession } from '@/features/tracking/repositories/localTrackRepository';
 import { discardSearchAttempt } from '@/features/tracking/services/trackRecoveryService';
@@ -138,6 +150,7 @@ export default function TrackRunScreen() {
   const storedColorDogId = useTrackingStore(st => id && st.currentSessionId === id ? st.dogId : null);
   const { color: layColor } = useDogTrackColor(dogId ?? storedColorDogId);
   const insets = useSafeAreaInsets();   // sichere Abstände (Dynamic Island / Statusbar)
+  // Geführte erste Absuche: ein Hinweis beim Weg zum Ansatz; reine Anzeige, kein Start-Gate.
 
   // Snapshot der gelegten Fährte (aus dem Store — nach Recovery via restoreSearchSession
   // befüllt). Wird nach der Recovery-Entscheidung EINMAL gesetzt und bleibt stabil.
@@ -226,6 +239,10 @@ export default function TrackRunScreen() {
     void dogLeadSetting.save(dogId, d);
   }, [dogId]);
   const { stepLengthM } = useStepLengthSetting({ freezeWhileMounted: true });   // optionale persönliche Schrittlänge (Default 0,75 m)
+  // Fährten-Einstellungen des Hundes (Hundeprofil): Startwerte für Abstand, Sprachansagen und Vibration
+  // sowie die Anzeige am Gegenstand fürs Ergebnis. Fehlen sie, gilt das bisherige Verhalten.
+  const { settings: dogTrackSettings } = useDogTrackSettings(dogId);
+  useEffect(() => { void cancelLayReminder(dogId); }, [dogId]);   // Absuche erreicht: Liegezeit-Erinnerung entfällt
 
   const laidAngleArcM = useMemo(() => snapData.laidMarkers.filter(m => m.type === 'winkel')
     .flatMap(m => { const at = snapData.eventArcs[m.id]?.arcM; return at == null ? [] : [at]; }), [snapData]);
@@ -236,14 +253,24 @@ export default function TrackRunScreen() {
   // T-217: Bereich des Hundes (Hundeführer:in → virtuelle Hundeposition) als Stück der gelegten Linie.
   // Nur Anzeige, erst nach dem Start. Die Blindsuche blendet es an der Karte aus (Linie bliebe sonst erkennbar).
   const laidArc = useMemo(() => buildArc(snapData.laidPoints), [snapData.laidPoints]);
+  // Nur Anzeige: Band, abgesuchtes und nächstes Stück folgen derselben Eckenführung wie die gelegte
+  // Linie auf der Karte (cornerDisplayLine), sonst läge an Winkeln eine Abkürzung über der scharfen Ecke.
+  // Die Bogenlängen bleiben die der gespeicherten Linie, der Fortschritt wird unverändert gemessen.
+  const laidDisplay = useMemo(() => {
+    const line = cornerDisplayLine(snapData.laidPoints, cornerPointsFromMarkers(snapData.laidMarkers), laidArc.cum);
+    return { points: line.points, cum: line.cum ?? laidArc.cum };
+  }, [snapData.laidPoints, snapData.laidMarkers, laidArc]);
   const dogRange = useMemo(() => (s.recording && s.estimatedDogPosition
-    ? dogRangeLine(snapData.laidPoints, laidArc.cum, s.progressM, s.dogProgressM) : []),
-  [s.recording, s.estimatedDogPosition, s.progressM, s.dogProgressM, snapData.laidPoints, laidArc]);
+    ? dogRangeLine(laidDisplay.points, laidDisplay.cum, s.progressM, s.dogProgressM) : []),
+  [s.recording, s.estimatedDogPosition, s.progressM, s.dogProgressM, laidDisplay]);
 
   const [view, setView] = useState<'map' | 'sketch'>('map');
   const [follow, setFollow] = useState(true);   // Karte folgt der Live-Position; aus → frei zoombar
-  const [voiceOn, setVoiceOn] = useState(true);
-  useTrackVoiceAudioSession(voiceOn);   // T-204: Ansage hörbar trotz Stummschalter und bei gesperrtem Bildschirm
+  // Startwert aus dem Hundeprofil (ohne Einstellung: an), bis die Sprachansage hier selbst umgeschaltet wird.
+  const [voiceOverride, setVoiceOverride] = useState<boolean | null>(null);
+  const voiceOn = voiceOverride ?? voiceEnabled(dogTrackSettings);
+  // T-204: Ansage hörbar trotz Stummschalter und bei gesperrtem Bildschirm (Aufruf weiter unten,
+  // weil auch die Sprachsteuerung ihre Bestätigungen hörbar braucht).
   const autoDwellVoiceKey = s.autoDwellObjectIds.join('|');
   // T-206: «Gegenstand erkannt» je Fund genau einmal pro Absuche — auch nach einem App-Neustart.
   // resumeSearch seedet die schon gefundenen Gegenstände; die Merkliste der Sprachausgabe selbst
@@ -266,6 +293,9 @@ export default function TrackRunScreen() {
   const [mapMetricsHeight, setMapMetricsHeight] = useState(64);
   const mapOverlayLayout = mapBottomOverlayLayout(mapMetricsHeight, 0, false);
   const [arming, setArming] = useState(false);   // true = Navigation zum Fährtenansatz (Suchzeit läuft NICHT)
+  // Geführte erste Absuche: ein Hinweis beim Weg zum Ansatz; reine Anzeige, kein Start-Gate.
+  const searchGuide = useFirstTrackGuide({ guideId: 'guide_first_search', legacyTopicId: 'track_search',
+    steps: FIRST_SEARCH_GUIDE, reached: arming });
   // Persistierter Startanker (Fallback, wenn der Runtime-Store nach App-Neustart leer ist).
   const [anchorFallback, setAnchorFallback] = useState<{ lat: number; lng: number } | null>(null);
   const [noStartHandled, setNoStartHandled] = useState(false);   // kontrolliertes „kein Startpunkt" nur einmal
@@ -305,6 +335,10 @@ export default function TrackRunScreen() {
   }, []);
   const approach = useStartPointApproach({ active: arming, start: startPoint, liveFix: s.liveFix,
     onDiagnostic: recordApproachFix });
+  // Nur Anzeige bis zum ersten echten Fix (Feldfehler 26.11.): letzter bekannter Standort,
+  // als «ungefähr» markiert. Läuft nie in Ansatz-Erkennung, Start oder Aufzeichnung.
+  const lastKnown = useLastKnownApproach(arming && s.ready, startPoint);
+  const approxApproach = approach.accuracy == null && approach.position == null ? lastKnown : null;
   useEffect(() => {
     if (arming) {
       approachOriginRef.current ??= Date.now(); approachQaRef.current = null;
@@ -404,6 +438,15 @@ export default function TrackRunScreen() {
         // Eine unterbrochene Absuche (Zweig oben) behält ihren eigenen Wert.
         void dogLeadSetting.load(dogId).then(remembered => {
           if (alive && remembered != null && !handlerDistanceChosenRef.current) setSearchHandlerDistanceM(remembered);
+          // Ohne gemerkten Abstand auf diesem Gerät: Abstand aus dem Hundeprofil — nur, solange nichts gewählt
+          // und die Absuche noch nicht gestartet ist (das Laden aus dem Konto kann dauern).
+          if (alive && remembered == null) {
+            void dogTrackSettingsStore.load(transferAuth?.user.id, dogId).then(({ settings }) => {
+              if (alive && settings.handlerDistanceM && !handlerDistanceChosenRef.current && useTrackingStore.getState().sessionStatus !== 'searching') {
+                setSearchHandlerDistanceM(settings.handlerDistanceM);
+              }
+            }).catch(() => {});
+          }
         });
       }
       setPhase('ready');
@@ -596,7 +639,20 @@ export default function TrackRunScreen() {
     endEventRef.current = null;
     // Auch eine Recovery ohne gespeicherte Punkte ist nur teilweise beobachtet.
     endEventObservationRef.current = 'partial';
-    searchStartMsRef.current = pending.searchStartedAt ?? Date.now();
+    // Suchdauer läuft ab dem gespeicherten Start weiter (nicht 00:00). Fehlt die
+    // Startzeit im Puffer (Altformat), aus Registry/Suchpunkten ableiten und sichern.
+    const reg = dogId ? useActiveFaehrten.getState().get(dogId) : null;
+    const startedAtMs = resolveSearchStartedAt({
+      pendingStartedAt: pending.searchStartedAt,
+      registryStartedAt: reg && reg.status === 'searching' && reg.sessionId === (pending.sessionId ?? null) ? reg.searchStartedAt : null,
+      pointTimesMs: saved.map(p => p.t),
+      now: Date.now(),
+    });
+    if (useTrackingStore.getState().searchStartedAt !== startedAtMs) useTrackingStore.getState().setSearchStartedAt(startedAtMs);
+    if (dogId && reg && reg.sessionId === (pending.sessionId ?? null) && reg.searchStartedAt == null) {
+      useActiveFaehrten.getState().upsert(dogId, { searchStartedAt: startedAtMs });
+    }
+    searchStartMsRef.current = startedAtMs;
     startedRef.current = true;   // verhindert den frischen Start-Effect
     setRecovery(null);
     hapticSuccess();
@@ -609,7 +665,6 @@ export default function TrackRunScreen() {
     prevOffTrackRef.current = runState.offTrackState;
     segmentAnnouncementRef.current = { ...runState.segmentAnnouncements };
     announcedDwellRef.current = new Set(runState.autoDwellObjectIds);   // T-206: schon angesagte Funde
-    const startedAtMs = pending.searchStartedAt ?? Date.now();
     s.start({ points: saved.map(p => ({ latitude: p.lat, longitude: p.lng, ...(p.breakBefore ? { breakBefore: true } : {}) })),
       pointsTimeSec: saved.map(p => Math.max(0, (p.t - startedAtMs) / 1000)), startedAtMs, runState },
     { diagnosticAttemptKey: runIdRef.current ?? undefined });
@@ -727,6 +782,24 @@ export default function TrackRunScreen() {
     });
     return events;
   }, [mapMarkers]);
+
+  // Absuche-Linie «dynamisch» (nur Anzeige): der abgesuchte Teil wird blass, das Stück von der
+  // Hundeführerin bis zum nächsten Ereignis (sonst bis zum Fährtenende) dünn betont.
+  const laidDone = useMemo(() => (s.recording && s.estimatedDogPosition
+    ? laidLineParts(laidDisplay.points, laidDisplay.cum, 0, s.progressM) : []),
+  [s.recording, s.estimatedDogPosition, s.progressM, laidDisplay]);
+  const laidNext = useMemo(() => {
+    if (!s.recording || !s.estimatedDogPosition) return [];
+    const toM = nextEventArcM(searchEvents, s.progressM, s.dogProgressM, laidArc.total);
+    return laidLineParts(laidDisplay.points, laidDisplay.cum, s.progressM, toM);
+  }, [s.recording, s.estimatedDogPosition, s.progressM, s.dogProgressM, searchEvents, laidDisplay, laidArc]);
+  // Absuche: die nächste Ecke vor dem Hund leuchtet auf (statt Kreis und Kürzel). Nur Anzeige.
+  const cornerGlow = useMemo(() => {
+    if (!s.recording || !s.estimatedDogPosition) return [];
+    const corners = mapMarkers.filter(m => m.type === 'winkel' && m.arcM != null).map(m => m.arcM as number);
+    const range = cornerGlowRange(corners, s.dogProgressM, laidArc.total);
+    return range ? laidLineParts(laidDisplay.points, laidDisplay.cum, range.fromM, range.toM) : [];
+  }, [s.recording, s.estimatedDogPosition, s.dogProgressM, mapMarkers, laidDisplay, laidArc]);
   const winkel = countLaidCorners(snapData.laidMarkers);
 
   // Hundebezogene Ansagen: Distanz relativ zur VIRTUELLEN HUNDEPOSITION (dogProgressM,
@@ -738,7 +811,9 @@ export default function TrackRunScreen() {
   const guidanceAngles = useMemo<GuidanceAngle[]>(
     () => snapData.laidMarkers
       .filter(m => m.type === 'winkel')
-      .flatMap(m => { const arcM = snapData.eventArcs[m.id]?.arcM; return arcM == null ? [] : [{ id: m.id, arcM, angleKind: m.angleKind, lat: m.lat, lng: m.lng }]; }),
+      .flatMap(m => { const arcM = snapData.eventArcs[m.id]?.arcM; return arcM == null ? [] : [{ id: m.id, arcM, angleKind: m.angleKind, lat: m.lat, lng: m.lng,
+        direction: m.geometryDirection === 'links' || m.geometryDirection === 'rechts' ? m.geometryDirection : null,
+        sharp: m.geometrySharpness === 'sharp' }]; }),
     [snapData.laidMarkers, snapData.eventArcs],
   );
   // Nur reguläre Gegenstände führen die Absuche; optionale Joker bleiben Kartenmarker.
@@ -776,6 +851,8 @@ export default function TrackRunScreen() {
     return () => { current = false; };
   }, [id]);
   const guidanceVisible = searchGuidanceActive && !blindSearch;
+  // Blind absuchen und Anlauf: weder Hundebereich noch Betonung der gelegten Linie.
+  const hideLaidOverlays = blindSearch || arming;
 
   // Search-Recovery-State: Seeds (bereits angesagt/ausgelöst in DIESEM Run) aus dem
   // Snapshot; jede neue Ansage/Auslösung wird sofort in den Run-State gespiegelt.
@@ -794,7 +871,7 @@ export default function TrackRunScreen() {
 
   // Haptische Führung: 1× bei Gegenstand voraus, 2× bei Winkel voraus — dieselbe
   // Bogenlängendistanz (dogProgressM) wie die Sprachführung.
-  useTrackHapticGuidance(s.dogProgressM, guidanceAngles, guidanceObjects, guidanceVisible, hapticRecovery);
+  useTrackHapticGuidance(s.dogProgressM, guidanceAngles, guidanceObjects, guidanceVisible && hapticsEnabled(dogTrackSettings), hapticRecovery);
 
   // Fährtenende-Erkennung + Voice („Ende der Fährte erreicht."), Once-only, auf Basis
   // akzeptierter Handler-Fixes und des gespeicherten Endpunkts (letzter Punkt
@@ -1134,6 +1211,7 @@ export default function TrackRunScreen() {
       handlerDistanceHintM: searchHandlerDistanceM,
       // Referenz-Qualität der gelegten Fährte (Accuracy + scharfe Knicke ohne Winkel-Marker).
       referenceLine: snapData.laidPoints.map((p, i) => ({ latitude: p.latitude, longitude: p.longitude, breakBefore: p.breakBefore, accuracy: snapData.laidAccuracies[i] ?? null })),
+      shortcuts: res.shortcuts,   // T-222: nur gemeldet, ohne Wirkung auf Score/Abweichung
     }) : undefined;
 
     // 1) LOKAL zuerst = Erfolgsschwelle. Run-Ergebnis dauerhaft in payload_json.run.
@@ -1149,6 +1227,9 @@ export default function TrackRunScreen() {
             breaks: res.breaks, points: res.points,
           },
           searchHandlerDistanceM,
+          // Anzeige am Gegenstand aus dem Hundeprofil. Nicht bei übernommenen Fährten: deren Kopie
+          // lesen ältere App-Versionen mit fester Feldliste (ownCopy.ts) und würden sie sonst ablehnen.
+          indication: transferIdentity.transferReceipt ? undefined : runIndication(dogTrackSettings),
           referenceHasGaps: snapData.laidPoints.some(p => p.breakBefore),
           autoDwellObjectIds: res.autoDwellObjectIds,
           objectSnapshotInput: { objects: snapData.laidObjects, statuses: res.objectStatuses,
@@ -1184,7 +1265,65 @@ export default function TrackRunScreen() {
     }
     setFinishing(false);
     router.replace((sessId ? `/track/${sessId}` : '/track') as never);
+    // Bewertungsabfrage erst, wenn die Auswertung zu sehen ist (verzögert, wirft nie).
+    if (sessId) void onTrainingSaved(transferAuth?.user.id, runId);
   };
+
+  // ── Sprachsteuerung bei der Absuche (Spec 03, PR C) ────────────────────────
+  // Jeder Befehl ruft GENAU die Funktion der Taste auf («Gegenstand» → s.markObject,
+  // «Auswerten» → handleFinish) – gleiche Auswertung, gleiche Daten. Erkannter Text
+  // wird nicht gespeichert. Kein Zurücknehmen eines Fundes; Anzeigeart nur Bestätigung.
+  const finishRef = useRef<() => void>(() => undefined);
+  useEffect(() => { finishRef.current = () => { void handleFinish(); }; });
+  const voiceGateRef = useRef({ recording: false, arming: false, finishing: false, canMark: false });
+  useEffect(() => {
+    voiceGateRef.current = { recording: s.recording, arming, finishing, canMark: s.foundObjects < s.totalObjects };
+  });
+  const voiceSeqRef = useRef(0);
+  const speakVoiceControl = useCallback((key: string) => {
+    requestVoice({ eventType: 'status', text: t(key as TranslationKey), language: speechLanguage(i18n.language as never),
+      priority: 4, onceKey: `search-voice-control:${Date.now()}:${++voiceSeqRef.current}`, phase: 'search' });
+  }, [t]);
+  const markObject = s.markObject;
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    const gate = voiceGateRef.current;
+    if (!gate.recording || gate.finishing) return;
+    const step = searchVoiceStep(effect);
+    if (step.run === 'found') {
+      // Gleiche Sperre wie die Taste: nicht während der Anfahrt, nicht wenn alle gefunden.
+      if (gate.arming || !gate.canMark) { speakVoiceControl('voiceField.notNow'); return; }
+      hapticSuccess();
+      markObject();
+    } else if (step.run === 'finish') {
+      if (gate.arming) { speakVoiceControl('voiceField.notNow'); return; }
+      finishRef.current();
+      return;
+    }
+    if (step.speakKey) speakVoiceControl(step.speakKey);
+  }, [markObject, speakVoiceControl]);
+  const voiceControl = useFieldVoiceControl('search', onVoiceEffect);
+  const voicePref = useVoiceControlPreference('search');
+  const voiceListening = voiceControl.status === 'listening' || voiceControl.status === 'starting';
+  useTrackVoiceAudioSession(voiceOn || voiceListening);
+  const { enable: enableVoice, disable: disableVoice } = voiceControl;
+  // Hinweis, wenn die Sprachsteuerung aufgibt (zu viele Fehler) oder Rechte fehlen – als Ansage,
+  // weil das Handy bei der Absuche oft in der Tasche ist.
+  useEffect(() => {
+    if (!voicePref.wanted) return;
+    if (voiceControl.status === 'error') speakVoiceControl('voiceField.failed');
+    else if (voiceControl.status === 'denied') speakVoiceControl('voiceField.denied');
+  }, [voiceControl.status, voicePref.wanted, speakVoiceControl]);
+  // Gemerkt «an»: während der Absuche wieder einschalten; danach aus.
+  useEffect(() => {
+    if (!s.recording || finishing) { disableVoice(); return; }
+    if (voicePref.wanted && voiceControl.status === 'off') void enableVoice();
+  }, [s.recording, finishing, voicePref.wanted, voiceControl.status, enableVoice, disableVoice]);
+  const toggleVoiceControl = useCallback(() => {
+    hapticTap();
+    if (voiceListening) { disableVoice(); voicePref.save(false); speakVoiceControl('voiceField.stopped'); return; }
+    voicePref.save(true);
+    void enableVoice();
+  }, [voiceListening, disableVoice, enableVoice, voicePref, speakVoiceControl]);
 
   const guardedBack = useCallback(() => {
     if (pocketLock) return;
@@ -1299,7 +1438,7 @@ export default function TrackRunScreen() {
             <Ionicons name="chevron-back" size={18} color={FT.text} />
           </Pressable>
           {arming ? (
-            <View className="flex-row items-center gap-[6px] px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(21,230,195,0.4)]">
+            <View className="flex-row items-center gap-[6px] px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(0,255,204,0.4)]">
               <Ionicons name="locate" size={12} color={FT.acc} />
               <Text className="text-[11px] font-extrabold tracking-[1.4px] text-ft-acc">ANSATZ</Text>
             </View>
@@ -1310,7 +1449,7 @@ export default function TrackRunScreen() {
             </View>
           )}
           <View className="flex-1" />
-          <HelpButton topicId="track_search" autoShow tint={FT.text} size={18} />
+          <HelpButton topicId="track_search" autoShow={searchGuide.decided && !searchGuide.active} tint={FT.text} size={18} />
           {/* T-216: Abstand zum Hund während der Absuche umschalten (1 → 5 → 10 m). */}
           {!arming && s.recording && !blindSearch && (
             <Pressable
@@ -1323,12 +1462,12 @@ export default function TrackRunScreen() {
             </Pressable>
           )}
           {/* Sprachausgabe an/aus */}
-          <Pressable onPress={() => setVoiceOn(v => !v)} hitSlop={8}
-            className={`w-9 h-9 rounded-[11px] items-center justify-center border ${voiceOn ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.4)]' : 'bg-white/5 border-ft-line-strong'}`}>
+          <Pressable onPress={() => setVoiceOverride(!voiceOn)} hitSlop={8}
+            className={`w-9 h-9 rounded-[11px] items-center justify-center border ${voiceOn ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.4)]' : 'bg-white/5 border-ft-line-strong'}`}>
             <Ionicons name={voiceOn ? 'volume-high' : 'volume-mute'} size={17} color={voiceOn ? FT.acc : FT.muted} />
           </Pressable>
           {/* Live-Score */}
-          <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(21,230,195,0.4)]">
+          <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(0,255,204,0.4)]">
             <Ionicons name="trophy" size={12} color={FT.acc} />
             <Text className="text-[12px] font-extrabold text-ft-acc" style={{ fontVariant: ['tabular-nums'] }}>{s.score}</Text>
           </View>
@@ -1367,6 +1506,24 @@ export default function TrackRunScreen() {
               <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={17} color={pocketLock ? FT.accText : FT.text} />
             </Pressable>
           )}
+          {!arming && s.recording && !pocketLock && voiceControl.available && (
+            <Pressable
+              testID="voice-control-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: voiceListening }}
+              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
+              onPress={toggleVoiceControl}
+              className={`absolute top-[64px] right-[58px] z-30 w-9 h-9 rounded-[11px] items-center justify-center border ${voiceListening ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
+              style={{ elevation: 30 }}
+            >
+              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={17} color={voiceListening ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {s.recording && voiceListening && (
+            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[106px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
+            </View>
+          )}
           {view === 'map' || blindSearch ? (
             <TrackingMap
               distractionTracks={distractionTracks}
@@ -1375,9 +1532,17 @@ export default function TrackRunScreen() {
               {...(blindSearch ? { startAnchor: snapData.laidLatLng[0] ?? null } : {})}
               runPoints={runPoints} markers={blindSearch ? [] : mapMarkers} segments={blindSearch ? [] : snapData.segments} breaks={breakPts}
               currentPosition={arming ? approach.position : curPos}
+              // Feldfehler 26.11.: ungefährer Standort nur blass anzeigen; Karte zeigt Ansatz + Punkt.
+              approximatePosition={arming && approxApproach ? { ...approxApproach.position, accuracy: approxApproach.accuracy } : null}
+              centerOnTrackWithoutFix
               smartFollow={!arming}
-              dogRange={blindSearch || arming ? null : dogRange}
-              dogPosition={!arming && s.estimatedDogPosition ? { lat: s.estimatedDogPosition.latitude, lng: s.estimatedDogPosition.longitude } : null}
+              dogRange={hideLaidOverlays ? null : dogRange}
+              laidDone={hideLaidOverlays ? null : laidDone}
+              laidNext={hideLaidOverlays ? null : laidNext}
+              cornerGlow={hideLaidOverlays ? null : cornerGlow}
+              // Pfote als Punkt nur noch in der Blindsuche (dort gibt es weder Linie noch Band).
+              // Sonst zeigt das Band den Hundebereich; bei 1 m, am Gegenstand und am Ziel steht nichts davor.
+              dogPosition={!arming && blindSearch && s.estimatedDogPosition ? { lat: s.estimatedDogPosition.latitude, lng: s.estimatedDogPosition.longitude } : null}
               follow={follow}
               onToggleFollow={() => setFollow(f => !f)}
               onUserPan={() => setFollow(false)}
@@ -1415,7 +1580,7 @@ export default function TrackRunScreen() {
                   <Text className="flex-1 text-[13px] font-bold text-ft-warn">{t('track.offTrackWarning')}</Text>
                 </View>
               ) : recoveryVisible ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(21,230,195,0.45)]">
+                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(0,255,204,0.45)]">
                   <Ionicons name="checkmark-circle" size={16} color={FT.acc} />
                   <Text className="flex-1 text-[13px] font-bold text-ft-acc">{t('track.backOnTrack')}</Text>
                 </View>
@@ -1442,7 +1607,7 @@ export default function TrackRunScreen() {
             <View className="absolute top-[84px] left-[14px] right-[62px] flex-row" pointerEvents="none" testID="track-next-event">
               <View
                 className={`flex-row items-center gap-2 rounded-[16px] px-4 py-2.5 border ${nextEvent.highlight ? '' : 'bg-ft-glass border-ft-glass-line'}`}
-                style={nextEvent.highlight ? { backgroundColor: 'rgba(21,230,195,0.16)', borderColor: 'rgba(21,230,195,0.55)' } : undefined}
+                style={nextEvent.highlight ? { backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' } : undefined}
               >
                 <Ionicons name="arrow-up" size={15} color={FT.acc} />
                 <Text
@@ -1460,7 +1625,7 @@ export default function TrackRunScreen() {
               Nutzer beendet die Absuche weiterhin bewusst selbst. */}
           {!arming && s.recording && trackEndReached && (
             <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(21,230,195,0.16)', borderColor: 'rgba(21,230,195,0.55)' }}>
+              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' }}>
                 <Ionicons name="flag" size={18} color={FT.acc} />
                 <Text className="flex-1 text-[13.5px] font-black text-ft-acc">{t('track.trackEndReached')}</Text>
               </View>
@@ -1535,13 +1700,16 @@ export default function TrackRunScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 24 }}
               >
+              <FirstTrackGuideCard guide={searchGuide} steps={FIRST_SEARCH_GUIDE} counterKey="help.firstSearchCounter"
+                style={{ alignSelf: 'stretch', marginBottom: 16 }} />
               <View className="items-center gap-2">
-                <View className="w-[62px] h-[62px] rounded-full items-center justify-center border-2 border-[rgba(21,230,195,0.4)] bg-ft-acc-dim mb-1">
+                <View className="w-[62px] h-[62px] rounded-full items-center justify-center border-2 border-[rgba(0,255,204,0.4)] bg-ft-acc-dim mb-1">
                   <Ionicons name="locate" size={26} color={FT.acc} />
                 </View>
                 <Text className="text-[13px] font-bold text-ft-text text-center leading-[19px] max-w-[280px]">{t('track.searchApproachHint')}</Text>
                 <Text className="text-[48px] font-black text-ft-text mt-1" style={{ fontVariant: ['tabular-nums'] }}>
-                  {approach.distanceM != null ? `${approach.distanceM.toFixed(1)} m` : '– m'}
+                  {approach.distanceM != null ? `${approach.distanceM.toFixed(1)} m`
+                    : approxApproach ? `≈ ${Math.round(approxApproach.distanceM)} m` : '– m'}
                 </Text>
                 <Text className="text-[9px] text-ft-muted font-bold tracking-[1.4px] uppercase">Distanz zum Ansatz</Text>
                 {/* Status: Distanz + gemeldete GPS-Genauigkeit (keine falsche cm-Präzision). */}
@@ -1561,7 +1729,9 @@ export default function TrackRunScreen() {
                   ) : approach.accuracy == null ? (
                     <>
                       <Ionicons name="navigate" size={13} color={FT.muted} />
-                      <Text className="text-[12px] font-bold text-ft-muted">GPS wird gesucht…</Text>
+                      <Text className="text-[12px] font-bold text-ft-muted">
+                        {approxApproach ? t('track.searchApproachApproximate') : 'GPS wird gesucht…'}
+                      </Text>
                     </>
                   ) : approach.accuracy > DEFAULT_APPROACH_CONFIG.maxAccuracyM ? (
                     <>
@@ -1598,7 +1768,7 @@ export default function TrackRunScreen() {
                         key={d}
                         accessibilityLabel={t('track.searchHandlerDistanceOption', { meters: String(d) })}
                         onPress={() => { setSearchHandlerDistanceM(d); rememberHandlerDistance(d); }}
-                        className={`px-6 py-2.5 rounded-[14px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}
+                        className={`px-6 py-2.5 rounded-[14px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}
                       >
                         <Text className={`text-[14px] font-black ${on ? 'text-ft-acc' : 'text-ft-text'}`}>{d} m</Text>
                       </Pressable>
@@ -1641,6 +1811,20 @@ export default function TrackRunScreen() {
           >
             <Ionicons name={s.manualLossActive ? 'checkmark-circle' : 'help-buoy'} size={20} color={s.manualLossActive ? FT.warn : FT.text} />
             <Text className="text-[10.5px] font-extrabold text-ft-text" numberOfLines={1} adjustsFontSizeToFit>{t(s.manualLossActive ? 'track.lossEnd' : 'track.lossStart')}</Text>
+          </Pressable>
+          {/* T-222: Abkürzung des Hundes melden — im GPS nicht sicher erkennbar, nur der Mensch sieht sie. */}
+          <Pressable
+            className="flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] bg-white/5 border border-ft-line-strong"
+            style={arming ? { opacity: 0.45 } : undefined}
+            onPress={() => { hapticTap(); s.markShortcut(); }} disabled={arming}
+            accessibilityRole="button"
+            accessibilityLabel={t('track.shortcutA11y')}
+            accessibilityValue={s.shortcutCount > 0 ? { text: t('track.shortcutCount', { count: s.shortcutCount }) } : undefined}
+          >
+            <Ionicons name="git-merge-outline" size={20} color={FT.text} />
+            <Text className="text-[10.5px] font-extrabold text-ft-text" numberOfLines={1} adjustsFontSizeToFit>
+              {s.shortcutCount > 0 ? `${t('track.shortcut')} · ${s.shortcutCount}` : t('track.shortcut')}
+            </Text>
           </Pressable>
           <HoldToStopButton
             onStop={handleFinish}

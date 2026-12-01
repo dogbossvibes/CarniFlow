@@ -9,7 +9,9 @@ import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { projectTrackTransferSource } from '@/features/tracking-transfer/source';
 import { parseTrackTransferReference, TRANSFER_LIMITS, type TrackTransferReference } from '@/features/tracking-transfer/reference';
 import { GroupApiError } from '@/features/tracking-exchange/groups/groupRpc';
-import { isOwnGroupTrack, type GroupTrack, type GroupTrackService } from '@/features/tracking-exchange/groups/trackService';
+import { isOwnGroupTrack, type GroupTrack, type GroupTrackKind, type GroupTrackService } from '@/features/tracking-exchange/groups/trackService';
+import { emptyMantrailData, MANTRAIL_CATEGORY, MANTRAIL_SESSION_TYPE, MANTRAIL_TITLE, sharedTrailDetails, type SharedTrailDetails } from '@/features/mantrailing/model';
+import { getLocalMantrailDetails } from '@/features/mantrailing/localRepository';
 
 // Stufe 2b Gruppentraining: lokale Seite der Fährtenübergabe.
 // Leger:in: die mit dem gewohnten Recorder gelegte Fährte wird als Paket (Format der
@@ -36,7 +38,7 @@ export async function readLaidReference(userId: string, localId: string): Promis
   const markers = await db.getAllAsync<LocalTrackMarker>(
     'select * from local_track_markers where session_local_id=? order by created_at asc, rowid asc limit ?', localId, TRANSFER_LIMITS.markers + 1);
   if (points.length > TRANSFER_LIMITS.points || markers.length > TRANSFER_LIMITS.markers) throw new GroupApiError('GROUP_LIMIT');
-  return { reference: projectTrackTransferSource(session, points, markers), dogId: session.dog_id };
+  return { reference: projectTrackTransferSource(session, points, markers, { allowMantrail: true }), dogId: session.dog_id };
 }
 
 /** own = eigene Fährte (Issue #150): die Fläche wird eingetragen, die Fährte bleibt die eigene, offene Fährte des Hundes. */
@@ -85,23 +87,85 @@ export async function rememberOwnGroupTrack(userId: string, link: OwnGroupTrackL
   await AsyncStorage.setItem(ownKey(userId), JSON.stringify([...list, link].slice(-50)));
 }
 
+// ── Angefangene Gruppenfährte (Hinweis #156) ─────────────────────────────────
+// Beim Start der Aufnahme wird gemerkt, welche lokale Fährte zu welcher Gruppenfährte gehört.
+// Wird die Aufnahme unterbrochen und über den gewohnten Fährten-Weg fortgesetzt und gestoppt, fehlt
+// danach der Schritt «eintragen/übergeben»: der Gruppeneintrag bliebe sonst auf «wird gelegt».
+// Nur eine kleine Liste; die Fährte selbst wird dabei nicht verändert.
+export type LayingGroupTrack = PendingHandover;
+const layingKey = (userId: string) => `anyvo_group_track_laying_v1:${userId}`;
+
+export async function listLayingGroupTracks(userId: string): Promise<LayingGroupTrack[]> {
+  try {
+    const value = JSON.parse((await AsyncStorage.getItem(layingKey(userId))) ?? '[]');
+    return Array.isArray(value) ? value.filter(v => v && typeof v.trackId === 'string' && typeof v.localId === 'string'
+      && typeof v.groupId === 'string' && typeof v.sessionId === 'string') : [];
+  } catch { return []; }
+}
+export async function rememberLayingGroupTrack(userId: string, entry: LayingGroupTrack) {
+  const list = (await listLayingGroupTracks(userId)).filter(e => e.trackId !== entry.trackId);
+  await AsyncStorage.setItem(layingKey(userId), JSON.stringify([...list, entry].slice(-20)));
+}
+async function forgetLayingGroupTrack(userId: string, trackId: string) {
+  const list = await listLayingGroupTracks(userId);
+  if (list.some(e => e.trackId === trackId)) await AsyncStorage.setItem(layingKey(userId), JSON.stringify(list.filter(e => e.trackId !== trackId)));
+}
+
+/**
+ * Angefangene Gruppenfährten dieser Sitzung, die lokal inzwischen fertig gelegt sind, aber noch nicht
+ * eingetragen bzw. übergeben wurden (nur solche, die der Server noch als «wird gelegt» führt).
+ * Nur lesend. Eine schon selbst abgesuchte Fährte für eine andere Person wird nicht nachträglich übergeben.
+ */
+export async function findFinishedLayings(userId: string, sessionId: string, layingTrackIds: ReadonlySet<string>): Promise<LayingGroupTrack[]> {
+  const pending = new Set((await listPendingHandovers(userId)).map(e => e.trackId));
+  const candidates = (await listLayingGroupTracks(userId))
+    .filter(e => e.sessionId === sessionId && layingTrackIds.has(e.trackId) && !pending.has(e.trackId));
+  if (candidates.length === 0) return [];
+  const db = await getLocalDb();
+  const result: LayingGroupTrack[] = [];
+  for (const entry of candidates) {
+    const row = await db.getFirstAsync<{ status: string | null; payload_json: string | null }>(
+      'select status,payload_json from local_training_sessions where local_id=? and user_id=? and deleted_at is null', entry.localId, userId);
+    if (!row || row.status !== 'completed') continue;
+    if (!entry.own) {
+      let searched = false;
+      try { searched = !!JSON.parse(row.payload_json ?? '{}')?.run; } catch { searched = false; }
+      if (searched) continue;
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
+/**
+ * Hund, unter dem eine Fährte für eine andere Person aufgezeichnet wird (#156): der erste ohne offene
+ * Fährte. Haben alle eine offene Fährte, der erste (bisheriges Verhalten, Dialog beim Legen). Rein.
+ */
+export function pickLayerDog(candidates: readonly string[], hasActiveTrack: (dogId: string) => boolean): string | undefined {
+  return candidates.find(id => !hasActiveTrack(id)) ?? candidates[0];
+}
+
 export type HandoverResult = 'sent' | 'queued' | 'dropped';
 /** Schickt die gelegte Fährte. Unklarer Ausgang (Netz) → in der Warteschlange lassen. */
 export async function submitHandover(service: GroupTrackService, userId: string, entry: PendingHandover): Promise<HandoverResult> {
   if (entry.own) await rememberOwnGroupTrack(userId, { trackId: entry.trackId, localId: entry.localId, sessionId: entry.sessionId, createdAtMs: entry.createdAtMs });
   await addPendingHandover(userId, entry);
   const { reference, dogId } = await readLaidReference(userId, entry.localId);
+  // Mantrailing: Angaben der Leger:in mitgeben (null bei IGP-Fährten → Anfrage wie bisher).
+  const mantrail = sharedTrailDetails(await getLocalMantrailDetails(entry.localId).catch(() => null));
   try {
-    await service.submit(entry.trackId, reference);
+    await service.submit(entry.trackId, reference, mantrail);
   } catch (error) {
     if (error instanceof GroupApiError && (error.code === 'GROUP_CONNECTION' || error.code === 'GROUP_INVALID_RESPONSE'
       || error.code === 'GROUP_MAINTENANCE_UNAVAILABLE' || error.code === 'GROUP_ACCOUNT_CHANGED')) return 'queued';
     // Endgültig (abgebrochen, verlassen, ungültig): nicht endlos wiederholen.
     await removePendingHandover(userId, entry.trackId);
+    await forgetLayingGroupTrack(userId, entry.trackId);
     if (error instanceof GroupApiError && (error.code === 'GROUP_REVOKED' || error.code === 'GROUP_UNAVAILABLE')) return 'dropped';
     throw error;
   }
   await removePendingHandover(userId, entry.trackId);
+  await forgetLayingGroupTrack(userId, entry.trackId);
   // Eigene Fährte: bleibt für den eigenen Hund offen (Liegezeit, Absuche wie gewohnt).
   if (!entry.own) await releaseLayerDog(dogId, entry.localId);
   return 'sent';
@@ -116,18 +180,19 @@ export async function flushPendingHandovers(service: GroupTrackService, userId: 
 
 // ── Hundeführer:in ──────────────────────────────────────────────────────────
 
-export interface ImportedGroupTrack { localId: string; dogId: string; blind: boolean; searched: boolean }
+export interface ImportedGroupTrack { localId: string; dogId: string; blind: boolean; searched: boolean; kind?: 'mantrail' }
 
 export async function findImportedGroupTrack(userId: string, trackId: string): Promise<ImportedGroupTrack | null> {
   const db = await getLocalDb();
-  const row = await db.getFirstAsync<{ local_id: string; dog_id: string; payload_json: string | null }>(
-    `select local_id,dog_id,payload_json from local_training_sessions where user_id=? and deleted_at is null
+  const row = await db.getFirstAsync<{ local_id: string; dog_id: string; type: string | null; payload_json: string | null }>(
+    `select local_id,dog_id,type,payload_json from local_training_sessions where user_id=? and deleted_at is null
      and json_extract(case when json_valid(payload_json) then payload_json else '{}' end, '$.${GROUP_TRACK_KEY}.trackId')=? limit 1`, userId, trackId);
   if (!row) return null;
   const marker = readGroupTrackMarker(row.payload_json);
   let searched = false;
   try { searched = !!JSON.parse(row.payload_json ?? '{}')?.run; } catch { searched = false; }
-  return { localId: row.local_id, dogId: row.dog_id, blind: marker?.blind ?? false, searched };
+  return { localId: row.local_id, dogId: row.dog_id, blind: marker?.blind ?? false, searched,
+    ...(row.type === MANTRAIL_SESSION_TYPE ? { kind: 'mantrail' as const } : {}) };
 }
 
 /** Eigene Gruppenfährte: die lokal gelegte Fährte dieses Geräts (auf anderen Geräten: null). Nur lesend. */
@@ -135,12 +200,13 @@ export async function findOwnGroupTrack(userId: string, trackId: string): Promis
   const link = (await listOwnGroupTracks(userId)).find(e => e.trackId === trackId);
   if (!link) return null;
   const db = await getLocalDb();
-  const row = await db.getFirstAsync<{ local_id: string; dog_id: string | null; payload_json: string | null }>(
-    'select local_id,dog_id,payload_json from local_training_sessions where local_id=? and user_id=? and deleted_at is null', link.localId, userId);
+  const row = await db.getFirstAsync<{ local_id: string; dog_id: string | null; type: string | null; payload_json: string | null }>(
+    'select local_id,dog_id,type,payload_json from local_training_sessions where local_id=? and user_id=? and deleted_at is null', link.localId, userId);
   if (!row || !row.dog_id) return null;
   let searched = false;
   try { searched = !!JSON.parse(row.payload_json ?? '{}')?.run; } catch { searched = false; }
-  return { localId: row.local_id, dogId: row.dog_id, blind: false, searched };
+  return { localId: row.local_id, dogId: row.dog_id, blind: false, searched,
+    ...(row.type === MANTRAIL_SESSION_TYPE ? { kind: 'mantrail' as const } : {}) };
 }
 
 /** Lokale Fährte zu einer Gruppenfährte, bei der ich Hundeführer:in bin. */
@@ -149,13 +215,14 @@ export function findLocalGroupTrack(userId: string, track: Pick<GroupTrack, 'tra
 }
 
 type SQLValue = string | number | null;
+const stripVersion = (d: SharedTrailDetails | null | undefined) => { if (!d) return {}; const { version: _v, ...rest } = d; return rest; };
 function insert(table: string, row: Record<string, SQLValue>) {
   const keys = Object.keys(row);
   return { sql: `insert into ${table} (${keys.join(',')}) values (${keys.map(() => '?').join(',')})`, params: keys.map(k => row[k]) };
 }
 
 /** Wie der Import der Fährten-Übergabe, aber als eigene Fährte ohne Quittung. Rein, testbar. */
-export function createGroupTrackImportPlan(input: { userId: string; dogId: string; sessionId: string; trackId: string; blind: boolean; nowMs: number },
+export function createGroupTrackImportPlan(input: { userId: string; dogId: string; sessionId: string; trackId: string; blind: boolean; nowMs: number; kind?: GroupTrackKind; mantrail?: SharedTrailDetails | null },
   referenceValue: unknown) {
   const reference = parseTrackTransferReference(referenceValue);
   const createdAt = new Date(input.nowMs).toISOString();
@@ -176,10 +243,14 @@ export function createGroupTrackImportPlan(input: { userId: string; dogId: strin
     layContinuity: { version: 1, breakBeforeTimestamps: reference.points.filter(p => p.breakBefore).map(p => new Date(p.t).toISOString()) },
     ...(geometry ? { manualAngleGeometry: geometry } : {}),
     [GROUP_TRACK_KEY]: marker,
+    // Mantrailing (Spec 02): übergebener Trail; Doppelblind folgt der Blind-Einstellung der Gruppe.
+    // Angaben der Leger:in übernehmen; «Negativtrail» zeigt der Bildschirm bei Doppelblind erst nach «Ende».
+    ...(input.kind === 'mantrail' ? { mantrail: { ...emptyMantrailData(), ...stripVersion(input.mantrail), trailSource: 'transfer', doubleBlind: input.blind } } : {}),
   };
+  const mantrail = input.kind === 'mantrail';
   const parent = insert('local_training_sessions', {
     local_id: input.sessionId, remote_id: null, user_id: input.userId, dog_id: input.dogId,
-    category: 'IGP', type: 'track', status: 'completed', title: null, notes: null, score: null, visibility: 'private',
+    category: mantrail ? MANTRAIL_CATEGORY : 'IGP', type: mantrail ? MANTRAIL_SESSION_TYPE : 'track', status: 'completed', title: mantrail ? MANTRAIL_TITLE : null, notes: null, score: null, visibility: 'private',
     started_at: new Date(reference.startedAtMs).toISOString(), ended_at: new Date(reference.finishedAtMs).toISOString(),
     duration_seconds: reference.durationSeconds, location_name: null, latitude: reference.points[0].lat, longitude: reference.points[0].lng,
     temperature: null, weather_condition: null, wind_speed: null, humidity: null, surface_types: null, terrain_conditions: null,
@@ -206,13 +277,14 @@ export function createGroupTrackImportPlan(input: { userId: string; dogId: strin
 }
 
 /** Legt die Fährte einmalig für den eigenen Hund an. Bestehende (auch schon abgesuchte) Kopie bleibt unverändert. */
-export async function importGroupTrack(userId: string, track: GroupTrack, reference: TrackTransferReference): Promise<ImportedGroupTrack> {
+export async function importGroupTrack(userId: string, track: GroupTrack, reference: TrackTransferReference, mantrail?: SharedTrailDetails | null): Promise<ImportedGroupTrack> {
   // Eigene Fährte nie importieren: sie liegt schon als normale Fährte auf dem Gerät, das sie gelegt hat.
   if (track.handlerUserId !== userId || isOwnGroupTrack(track)) throw new GroupApiError('GROUP_UNAVAILABLE');
   const existing = await findImportedGroupTrack(userId, track.trackId);
   if (existing) return existing;
   const sessionId = Crypto.randomUUID();
-  const plan = createGroupTrackImportPlan({ userId, dogId: track.dogId, sessionId, trackId: track.trackId, blind: track.blind, nowMs: Date.now() }, reference);
+  const plan = createGroupTrackImportPlan({ userId, dogId: track.dogId, sessionId, trackId: track.trackId, blind: track.blind, nowMs: Date.now(),
+    ...(track.kind === 'mantrail' ? { kind: 'mantrail' as const, mantrail: mantrail ?? null } : {}) }, reference);
   const db = await getLocalDb();
   let result: ImportedGroupTrack | null = null;
   await db.withExclusiveTransactionAsync(async tx => {
@@ -221,7 +293,7 @@ export async function importGroupTrack(userId: string, track: GroupTrack, refere
        and json_extract(case when json_valid(payload_json) then payload_json else '{}' end, '$.${GROUP_TRACK_KEY}.trackId')=? limit 1`, userId, track.trackId);
     if (again) return;
     for (const statement of plan.statements) await tx.runAsync(statement.sql, ...statement.params);
-    result = { localId: sessionId, dogId: track.dogId, blind: track.blind, searched: false };
+    result = { localId: sessionId, dogId: track.dogId, blind: track.blind, searched: false, ...(track.kind === 'mantrail' ? { kind: 'mantrail' as const } : {}) };
   });
   return result ?? (await findImportedGroupTrack(userId, track.trackId))!;
 }

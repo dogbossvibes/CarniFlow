@@ -24,7 +24,8 @@ export const HEALTH_PRESET_PERMISSIONS: Record<Exclude<HealthRolePreset, 'custom
   vet: ['can_view_health_summary', 'can_view_weight', 'can_view_vaccinations', 'can_view_parasite_treatments', 'can_view_medications', 'can_view_diagnoses', 'can_view_allergies', 'can_view_vet_visits', 'can_view_vet_reports', 'can_view_lab_results', 'can_view_health_documents', 'can_view_emergency_info'],
   trainer: ['can_view_health_summary', 'can_view_weight'],
   family: ['can_view_health_summary', 'can_view_weight', 'can_view_parasite_treatments', 'can_view_medications', 'can_view_allergies', 'can_view_emergency_info'],
-  caregiver: ['can_view_health_summary', 'can_view_weight', 'can_view_parasite_treatments', 'can_view_medications', 'can_view_allergies', 'can_view_emergency_info'],
+  // Betreuung (30.11.2026): nur was eine Betreuungsperson im Alltag braucht.
+  caregiver: ['can_view_medications', 'can_view_allergies', 'can_view_emergency_info', 'can_view_care_profile'],
   guest: ['can_view_health_summary'],
 };
 
@@ -116,7 +117,12 @@ function grantPayload(input: HealthAccessGrantInput): Record<string, unknown> {
     starts_at: input.starts_at,
     expires_at: input.expires_at,
   };
-  for (const permission of HEALTH_PERMISSIONS) payload[permission] = input[permission] ?? false;
+  for (const permission of HEALTH_PERMISSIONS) {
+    // Neue Spalte (20261130120000) nur senden, wenn sie ausdrücklich gesetzt ist.
+    // So bleiben Freigaben auch dann speicherbar, wenn die Migration noch fehlt.
+    if (permission === 'can_view_care_profile' && input[permission] === undefined) continue;
+    payload[permission] = input[permission] ?? false;
+  }
   return payload;
 }
 
@@ -130,7 +136,7 @@ export async function createHealthAccessGrant(dogId: string, input: HealthAccess
 export async function updateHealthAccessGrant(id: string, input: Partial<HealthAccessGrantInput>): Promise<{ data: HealthAccessGrantRow | null; error: { message: string } | null }> {
   const payload: Record<string, unknown> = {};
   for (const key of ['connection_id', 'grantee_user_id', 'role_preset', 'starts_at', 'expires_at', ...HEALTH_PERMISSIONS] as const) {
-    if (key in input) payload[key] = input[key];
+    if (key in input && input[key] !== undefined) payload[key] = input[key];
   }
   const result = await supabase.from('dog_health_access_grants').update(payload).eq('id', id).select('*').single();
   return { data: result.data as HealthAccessGrantRow | null, error: result.error };
@@ -298,4 +304,22 @@ export async function retryHealthReminder(reference: HealthReminderReference): P
     const title = reference.kind === 'vaccination' ? `Impfung · ${data.vaccine_name || data.vaccine_type}` : reference.kind === 'parasite' ? parasiteTitle(data.treatment_type, data.product) : reference.kind === 'medication' ? `Medikament · ${data.name}` : `Tierarzt · ${data.reason || 'Termin'}`;
     return await syncHealthReminder(owner, reference.dogId, source, reference.id, date, title);
   } catch { return 'failed'; }
+}
+
+/**
+ * Betreuung ist befristet, damit der Zugriff von selbst endet. Ausnahme: eine
+ * bestehende Betreuungs-Freigabe ohne Enddatum aus der Zeit vor dem Steckbrief
+ * (ohne Steckbrief-Recht) bleibt ohne Enddatum speicherbar, solange das
+ * Steckbrief-Recht aus bleibt. Ihre Rechte werden dabei nicht verändert.
+ */
+export function careGrantNeedsEnd(args: {
+  preset: HealthRolePreset;
+  expiresAt: Date | null;
+  canViewCareProfile: boolean;
+  editing: Pick<HealthAccessGrantRow, 'role_preset' | 'expires_at'> & { can_view_care_profile?: boolean | null } | null;
+}): boolean {
+  const { preset, expiresAt, canViewCareProfile, editing } = args;
+  if (preset !== 'caregiver' || expiresAt) return false;
+  const legacyUnlimitedCare = !!editing && editing.role_preset === 'caregiver' && !editing.expires_at && !editing.can_view_care_profile;
+  return !(legacyUnlimitedCare && !canViewCareProfile);
 }

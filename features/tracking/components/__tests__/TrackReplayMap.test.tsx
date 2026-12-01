@@ -34,7 +34,7 @@ const RUN: ReplayGeometry = {
   points: Array.from({ length: 9 }, (_, i) => ll(0.6, i * 5)),
   pointsTimeSec: Array.from({ length: 9 }, (_, i) => i * 5),
 };
-const HEAT = [{ segmentId: 's1', segmentIndex: 0, coordinates: RUN.points.slice(0, 4), color: '#15E6C3', band: 'very_low' as const }];
+const HEAT = [{ segmentId: 's1', segmentIndex: 0, coordinates: RUN.points.slice(0, 4), color: '#00FFCC', band: 'very_low' as const }];
 
 type PolyProps = { coordinates: { latitude: number; longitude: number }[]; strokeColor: string; strokeWidth: number; zIndex: number };
 function polylines(node: ReactTestRenderer): PolyProps[] {
@@ -110,7 +110,7 @@ describe('TrackReplayMap — Referenz vs. Absuche', () => {
     const { polys } = renderAt(20);
     const heat = polys.filter(p => p.zIndex === 4);
     expect(heat).toHaveLength(1);
-    expect(heat[0].strokeColor).toBe('#15E6C3');
+    expect(heat[0].strokeColor).toBe('#00FFCC');
     expect(heat[0].strokeWidth).toBeLessThan(8);
     expect(heat[0].coordinates).toHaveLength(4);
   });
@@ -120,6 +120,22 @@ describe('TrackReplayMap — Referenz vs. Absuche', () => {
     const polys = polylines(node);
     expect(byColor(polys, SEARCH_ROUTE_FULL_STROKE)).toHaveLength(0);
     expect(reference(polys)).toHaveLength(1);
+  });
+  it('gelegte Linie läuft in der Anzeige durch den Winkelpunkt; ohne Winkelmarke bleibt sie unverändert', () => {
+    // Ecke bei (0,10) abgeschnitten gespeichert; die Winkelmarke sitzt am echten Eckpunkt.
+    const lay = [ll(0, 0), ll(0, 5), ll(0.8, 9.2), ll(5, 10), ll(10, 10)].map(p => ({ lat: p.latitude, lng: p.longitude }));
+    const apex = ll(0, 10);
+    let node!: ReactTestRenderer;
+    act(() => { node = TestRenderer.create(<TrackReplayMap layPoints={lay} markers={[{ id: 'w1', type: 'winkel', angleKind: 'rechts', lat: apex.latitude, lng: apex.longitude }]} heatmapParts={[]} puckPosition={null} />); });
+    const withCorner = reference(polylines(node))[0].coordinates;
+    expect(withCorner).toHaveLength(5);
+    expect(withCorner[2]).toEqual(apex);
+    expect(withCorner[1]).toEqual(ll(0, 5));
+    // Neues markers-Array mit gleichem Inhalt: die Linie wird nicht neu berechnet (gleiches Array).
+    act(() => { node.update(<TrackReplayMap layPoints={lay} markers={[{ id: 'w1', type: 'winkel', angleKind: 'rechts', lat: apex.latitude, lng: apex.longitude }]} heatmapParts={[]} puckPosition={null} />); });
+    expect(reference(polylines(node))[0].coordinates).toBe(withCorner);
+    act(() => { node.update(<TrackReplayMap layPoints={lay} markers={[]} heatmapParts={[]} puckPosition={null} />); });
+    expect(reference(polylines(node))[0].coordinates[2]).toEqual(ll(0.8, 9.2));
   });
 });
 

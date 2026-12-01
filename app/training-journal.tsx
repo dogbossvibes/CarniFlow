@@ -11,11 +11,12 @@ import { ServerTrainingFocusList, useServerTrainingFocuses } from '@/components/
 import { TrainingFocusList } from '@/components/training/TrainingFocusList';
 import { readTrainingFocuses, type TrainingFocus } from '@/features/training/documentation/focus';
 import { useTrainingFeed } from '@/hooks/useTrainingFeed';
+import { useSyncStore } from '@/features/sync/store/syncStore';
 import { DISCIPLINES, disciplineColor } from '@/constants/disciplines';
 import type { FeedItem } from '@/services/trainingFeed';
 import { deleteFeedItem } from '@/services/deleteTraining';
 import { AnyvoSwipeRow, type AnyvoSwipeAction } from '@/components/ui/AnyvoSwipeRow';
-import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
+import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
 import { buildReportModel } from '@/features/training/report';
 import { shareTrainingReport } from '@/services/reportShare';
 import {
@@ -43,7 +44,10 @@ export default function TrainingJournalScreen() {
   const { t, locale } = useT();
   const { dogId: paramDogId } = useLocalSearchParams<{ dogId?: string }>();
   const { dogs } = useDogs();
-  const { feed, loading, refresh, ownerId, error: feedError } = useTrainingFeed();   // voller Feed, Filter clientseitig
+  const { feed, loading, refresh, ownerId, error: feedError } = useTrainingFeed(undefined, { includeLocalPending: true });   // voller Feed (+ nur lokal gespeicherte Fährten), Filter clientseitig
+  const syncPending = useSyncStore(st => st.pendingCount + st.failedCount);
+  const localOnlyCount = useMemo(() => feed.filter(it => it.localOnly).length, [feed]);
+  const notUploaded = localOnlyCount > 0 ? Math.max(syncPending, localOnlyCount) : 0;
 
   const [dogFilter, setDogFilter] = useState<string | null>(paramDogId ?? null);
   const [discFilter, setDiscFilter] = useState<string | null>(null);
@@ -258,6 +262,17 @@ export default function TrainingJournalScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.trackPrimary} />}
         >
           <Text style={s.subtitle}>{t('journal.subtitle')}</Text>
+          {notUploaded > 0 ? (
+            <TouchableOpacity testID="journal-not-uploaded" style={s.pendingBanner} onPress={() => router.push('/sync' as never)} activeOpacity={0.85}
+              accessibilityRole="button" accessibilityLabel={`${t(notUploaded === 1 ? 'journal.notUploadedTitleOne' : 'journal.notUploadedTitle', { n: notUploaded })}. ${t('journal.notUploadedSafe')}. ${t('journal.openSyncCenter')}`}>
+              <Ionicons name="cloud-offline-outline" size={20} color={C.trackWarning} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.pendingTitle}>{t(notUploaded === 1 ? 'journal.notUploadedTitleOne' : 'journal.notUploadedTitle', { n: notUploaded })}</Text>
+                <Text style={s.pendingSub}>{t('journal.notUploadedSafe')}</Text>
+              </View>
+              <Text style={s.pendingLink}>{t('journal.openSyncCenter')} ›</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {ownerId && <ServerTrainingFocusList key={`${ownerId}:${dogFilter}:${discFilter}`} ownerId={ownerId} {...serverFocuses}
             rows={serverFocuses.rows.filter(f => (!dogFilter || f.dog_id === dogFilter) && (!discFilter || focusLabels.get(f.discipline_key) === discFilter))}
@@ -381,7 +396,7 @@ export default function TrainingJournalScreen() {
                         pointsLabel={(pts) => t('dog.pointsShort', { points: pts })}
                         mediaLabel={t('journal.media')}
                         onPress={() => openDetail(it)}
-                        onDelete={it.source === 'track' ? () => confirmDeleteTrack(it) : () => confirmDeleteTraining(it)}
+                        onDelete={it.localOnly ? undefined : it.source === 'track' ? () => confirmDeleteTrack(it) : () => confirmDeleteTraining(it)}
                         deleting={deletingId === it.id}
                         deleteLabel={it.source === 'track' ? t('journal.deleteTrackA11y') : t('training.deleteA11y')}
                         onEdit={it.source === 'track' ? undefined : () => openEdit(it)}
@@ -494,7 +509,7 @@ function JournalCard({
   const time = parseDay(item.session_date).toLocaleDateString(localeTag, { day: '2-digit', month: 'short' });
 
   const meta = [dogName || null, durationMin != null ? minutesLabel(durationMin) : null, distance, time].filter(Boolean).join(' · ');
-  const a11y = `${discipline}. ${meta}${item.rating != null ? `. ${pointsLabel(item.rating)}` : ''}${media ? `. ${mediaLabel}` : ''}`;
+  const a11y = `${discipline}. ${meta}${item.localOnly ? `. ${t('journal.localOnly')}` : ''}${item.rating != null ? `. ${pointsLabel(item.rating)}` : ''}${media ? `. ${mediaLabel}` : ''}`;
 
   const cardInner = (
     <>
@@ -504,6 +519,12 @@ function JournalCard({
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.cardTitle} numberOfLines={1}>{isTrack ? discipline : disciplinesOf([item]).join(' · ')}</Text>
         <Text style={s.cardMeta} numberOfLines={1}>{meta}</Text>
+        {item.localOnly ? (
+          <View testID="journal-local-only" style={s.localBadge}>
+            <Ionicons name="phone-portrait-outline" size={13} color={C.trackWarning} />
+            <Text style={s.localBadgeTxt} numberOfLines={2}>{t('journal.localOnly')}</Text>
+          </View>
+        ) : null}
         {item.source !== 'track' && item.exercises?.length ? <Text style={s.cardNote} numberOfLines={expanded ? undefined : 1}>
           {item.exercises.map(e => e.exercise_name).join(' · ')}
         </Text> : null}
@@ -539,12 +560,26 @@ function JournalCard({
     </>
   );
 
+  // Einheitliches Schnellmenü (langer Druck): nur Abkürzungen zu den Wegen,
+  // die diese Karte schon hat. Löschen ruft den bestehenden Weg samt Rückfrage.
+  const menuActions: AnyvoMenuAction[] = [
+    { key: 'open', label: t('common.open'), icon: 'open-outline', onPress, testID: 'journal-action-menu-open' },
+    ...(onEdit ? [{ key: 'edit', label: t('common.edit'), icon: 'create-outline' as const, onPress: onEdit, testID: 'journal-action-menu-edit' }] : []),
+    ...(onDelete ? [{ key: 'delete', label: t('common.delete'), icon: 'trash-outline' as const, destructive: true, onPress: onDelete, testID: 'journal-action-menu-delete' }] : []),
+  ];
+  const menu = <AnyvoActionMenu visible={actionsOpen} onClose={() => setActionsOpen(false)} title={discipline} actions={menuActions} />;
+
   if (isTrack) {
-    // Legacy path — byte-identical to pre-Gesture-UX-v1 behavior.
+    // Fährteneintrag: Karte und sichtbarer Löschen-Knopf unverändert, kein
+    // Wischen. Neu nur der lange Druck auf das gemeinsame Schnellmenü.
     return (
-      <TouchableOpacity style={s.card} onPress={onPress} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={a11y}>
-        {cardInner}
-      </TouchableOpacity>
+      <>
+        <TouchableOpacity style={[s.card, item.localOnly && s.cardLocal]} onPress={onPress} onLongPress={() => setActionsOpen(true)} delayLongPress={350}
+          activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={a11y}>
+          {cardInner}
+        </TouchableOpacity>
+        {menu}
+      </>
     );
   }
 
@@ -563,29 +598,7 @@ function JournalCard({
       >
         <View style={s.card}>{cardInner}</View>
       </AnyvoSwipeRow>
-
-      {/* Long-Press-Aktionsmenü — dasselbe Muster wie
-          app/dog-command/[id].tsx's Pilot (ein Sheet pro Row). */}
-      <AnyvoBottomSheet visible={actionsOpen} onClose={() => setActionsOpen(false)} title={discipline}>
-        <View style={{ gap: 8, paddingBottom: 6 }}>
-          <TouchableOpacity testID="journal-action-menu-open" style={s.menuAction} onPress={() => { setActionsOpen(false); onPress(); }} activeOpacity={0.85} accessibilityRole="button">
-            <Ionicons name="open-outline" size={19} color={C.trackText} />
-            <Text style={s.menuActionTxt}>{t('common.open')}</Text>
-          </TouchableOpacity>
-          {onEdit ? (
-            <TouchableOpacity testID="journal-action-menu-edit" style={s.menuAction} onPress={() => { setActionsOpen(false); onEdit(); }} activeOpacity={0.85} accessibilityRole="button">
-              <Ionicons name="create-outline" size={19} color={C.trackText} />
-              <Text style={s.menuActionTxt}>{t('common.edit')}</Text>
-            </TouchableOpacity>
-          ) : null}
-          {onDelete ? (
-            <TouchableOpacity testID="journal-action-menu-delete" style={s.menuAction} onPress={() => { setActionsOpen(false); onDelete(); }} activeOpacity={0.85} accessibilityRole="button">
-              <Ionicons name="trash-outline" size={19} color={C.trackDanger} />
-              <Text style={[s.menuActionTxt, { color: C.trackDanger }]}>{t('common.delete')}</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </AnyvoBottomSheet>
+      {menu}
     </>
   );
 }
@@ -625,15 +638,21 @@ const s = StyleSheet.create({
 
   groupLabel:{ fontSize: 11, color: C.trackTextMut, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 8, marginTop: 4 },
 
-  card:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.trackCard, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, paddingHorizontal: 13, paddingVertical: 12 },
+  // borderStyle ausdrücklich: Android behält sonst «dashed» nach dem Upload (cardLocal fällt weg).
+  card:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.trackCard, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, borderStyle: 'solid', paddingHorizontal: 13, paddingVertical: 12 },
   cardIcon:  { width: 38, height: 38, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 14.5, color: C.trackText, fontWeight: '800' },
+  cardLocal: { borderColor: C.trackWarning, borderStyle: 'dashed' },
+  localBadge:{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: 'rgba(255,181,71,0.14)' },
+  localBadgeTxt:{ fontSize: 11.5, color: C.trackWarning, fontWeight: '700', flexShrink: 1 },
+  pendingBanner:{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackWarning, backgroundColor: 'rgba(255,181,71,0.10)', marginTop: 6 },
+  pendingTitle:{ fontSize: 13, color: C.trackText, fontWeight: '800' },
+  pendingSub:{ fontSize: 12, color: C.trackTextSec, fontWeight: '500', marginTop: 1 },
+  pendingLink:{ fontSize: 12, color: C.trackWarning, fontWeight: '800' },
   cardMeta:  { fontSize: 12, color: C.trackTextSec, fontWeight: '600', marginTop: 2 },
   cardNote:  { fontSize: 12, color: C.trackTextMut, fontWeight: '500', marginTop: 2 },
   cardRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardDelete:{ width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  menuAction:   { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, paddingHorizontal: 14, paddingVertical: 13 },
-  menuActionTxt:{ fontSize: 14.5, color: C.trackText, fontWeight: '700' },
   pill:      { borderRadius: 9, borderWidth: 1, borderColor: C.accentMid, backgroundColor: C.accentDim, paddingHorizontal: 9, paddingVertical: 4 },
   pillTxt:   { fontSize: 12, color: C.trackPrimary, fontWeight: '800' },
 

@@ -42,3 +42,25 @@ it('existing paid trainer and tester unions remain intact', async () => {
   trainer = false; tester = true;
   expect(await getMyCapabilities('two')).toMatchObject({ pro_member: true, trainer_module: true });
 });
+
+describe('Vereins-Abo (Spec 6)', () => {
+  const rpc = jest.fn();
+  beforeEach(() => { (supabase as unknown as { rpc: jest.Mock }).rpc = rpc; rpc.mockReset(); });
+  afterAll(() => { delete (supabase as unknown as { rpc?: jest.Mock }).rpc; });
+
+  it('Vereinsplatz gibt Vereinsrechte, aber kein Active', async () => {
+    rpc.mockResolvedValue({ data: { version: 1, clubRights: true, clubPlus: false }, error: null });
+    expect(await getMyCapabilities('two')).toMatchObject({ pro_member: false, trainer_module: false, clubRights: true, clubPlus: false });
+    expect(rpc).toHaveBeenCalledWith('club_plan_v1', { p_action: 'my_status', p_request: {} });
+  });
+  it('Verein Plus gibt dem Mitglied Active, aber keinen Trainer', async () => {
+    rpc.mockResolvedValue({ data: { version: 1, clubRights: true, clubPlus: true }, error: null });
+    expect(await getMyCapabilities('two')).toMatchObject({ pro_member: true, trainer_module: false, clubPlus: true });
+  });
+  it('fehlende RPC oder Fehler lässt alles wie bisher', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'function does not exist' } });
+    expect(await getMyCapabilities('one')).toMatchObject({ pro_member: true, clubRights: false, clubPlus: false });
+    rpc.mockRejectedValue(new Error('offline'));
+    expect(await getMyCapabilities('two')).toMatchObject({ pro_member: false, clubRights: false });
+  });
+});

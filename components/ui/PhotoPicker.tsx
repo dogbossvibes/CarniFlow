@@ -15,19 +15,40 @@ import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { uploadImage } from '@/services/mediaService';
+import { useUndoableListRemoval } from '@/hooks/useUndoableRemoval';
+import { useBusyHold, useLatestRef } from '@/hooks/useLatestRef';
 
 interface Props {
   value:      string[];
   onChange:   (urls: string[]) => void;
   maxPhotos?: number;
+  /** Nur anzeigen: Entfernen ist wirkungslos (kein Hinweis). */
+  readOnly?: boolean;
+  /**
+   * 'confirm' (Standard): Rückfrage vor dem Entfernen, z. B. bei gespeicherten Einträgen.
+   * 'undo': sofort entfernen mit «Rückgängig» (nur für noch nicht gespeicherte Formulare).
+   */
+  removal?: 'confirm' | 'undo';
+  /** Nur für 'undo': Kennung des Formulars (z. B. Hunde-ID); bei Wechsel schliesst der Hinweis. */
+  undoScope?: string | null;
+  /** Nur für 'undo': true während des Speicherns; sperrt Entfernen und schliesst den Hinweis. */
+  undoLocked?: boolean;
+  /** Meldet true, solange aufgenommen oder hochgeladen wird (z. B. um den Hundewechsel zu sperren). */
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function PhotoPicker({ value, onChange, maxPhotos = 10 }: Props) {
+export function PhotoPicker({ value, onChange, maxPhotos = 10, readOnly = false, removal: removalMode = 'confirm', undoScope, undoLocked, onBusyChange }: Props) {
   const { t } = useT();
   const [uploading, setUploading] = useState(false);
+  // Nach dem Upload mit dem aktuellen Stand zurückschreiben, nicht mit dem vom Start.
+  const latest = useLatestRef({ value, onChange });
+  const holdBusy = useBusyHold(onBusyChange);
+  // Während eines Uploads kein Rückgängig: der Upload schreibt mit dem alten Stand zurück.
+  const removal = useUndoableListRemoval(value, onChange, { scope: undoScope, locked: undoLocked || uploading });
   const [progress, setProgress]   = useState(0);   // 0..1 (gesamt über alle Bilder)
 
   const pick = async () => {
+    removal.settle();
     if (value.length >= maxPhotos) {
       Alert.alert(t('media.maxReached'), t('media.maxPhotos', { count: maxPhotos }));
       return;
@@ -54,6 +75,7 @@ export function PhotoPicker({ value, onChange, maxPhotos = 10 }: Props) {
     });
     if (result.canceled) return;
 
+    const releaseBusy = holdBusy();
     setUploading(true);
     setProgress(0);
     const newUrls: string[] = [];
@@ -64,10 +86,11 @@ export function PhotoPicker({ value, onChange, maxPhotos = 10 }: Props) {
         const { url } = await uploadImage(result.assets[i].uri, f => setProgress((i + f) / total));
         newUrls.push(url);
       }
-      onChange([...value, ...newUrls]);
+      latest.current.onChange([...latest.current.value, ...newUrls]);
     } catch (e: any) {
       Alert.alert(t('media.uploadFailed'), e?.message ?? t('media.retry'));
     } finally {
+      releaseBusy();
       setUploading(false);
       setProgress(0);
     }
@@ -80,13 +103,25 @@ export function PhotoPicker({ value, onChange, maxPhotos = 10 }: Props) {
     </View>
   );
 
+  // Nimmt das Foto nur aus der Auswahl (keine Datei wird gelöscht).
   const del = (idx: number) => {
+    if (readOnly) return;
+    if (removalMode === 'undo') {
+      // Während eines Uploads nicht entfernen: der Upload schreibt mit dem alten Stand zurück.
+      if (!uploading) removal.remove(idx, t('undo.photoRemoved'));
+      return;
+    }
     Alert.alert(t('media.removePhotoTitle'), t('media.removePhotoBody'), [
       { text: t('common.back'), style: 'cancel' },
       {
         text: t('media.remove'),
         style: 'destructive',
-        onPress: () => onChange(value.filter((_, i) => i !== idx)),
+        // Mit dem aktuellen Stand entfernen: ein in der Zwischenzeit fertiger Upload bleibt erhalten.
+        onPress: () => {
+          const current = latest.current.value;
+          const at = current.indexOf(value[idx]);
+          if (at >= 0) latest.current.onChange(current.filter((_, i) => i !== at));
+        },
       },
     ]);
   };

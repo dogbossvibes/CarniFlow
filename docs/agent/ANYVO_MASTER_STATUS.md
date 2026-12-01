@@ -1,5 +1,463 @@
 # ANYVO Master Status
 
+## Stand nach OTA #319 (iOS 60 und Android 53/54) – 2026-11-28
+
+Werte aus der Wrapper-Nachkontrolle und `eas update:list` vom 28.11.2026. Einzelheiten stehen auf den
+Release-Karten. Alle Karten seit #289 stehen auf «Live – Nachkontrolle offen»; Gerätetest offen.
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `47848b072033e731dc8ae70649f65bbd04e8e7a1`,
+  Update Group `f1329013-b4cc-4b3e-9ce6-8ace5088d91a`, Branch `release/ios60-gruppe-20261128` (lokal).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit `624df9c21f84a9f8a9ca1ed1ca21ca52d0517ecf`,
+  Update Group `1bedb821-0866-4fa9-a72b-5b0cbddad450`, Branch `release/android53-gruppe-20261128` (lokal).
+- Die nächste OTA muss `47848b07` (iOS) bzw. `624df9c2` (Android) enthalten.
+- iOS 57 (SDK 54) bekommt keine OTAs mehr (Entscheid der Nutzerin).
+
+**OTA-Chargen seit #274** (je beide Plattformen, Cherry-Picks auf den aktiven Production-Stand)
+
+| Karte | Datum | Inhalt | iOS 60 | Android 53/54 |
+|---|---|---|---|---|
+| #289 | 25.11. | Fährten-Einstellungen je Hund, PDF-Details, Android-Nachzug | `861e9c58` | `cafc8b3a` |
+| #296 | 26.11. | Prüfungsbuch, geführte erste Fährte, Verleitung im Gruppentraining | `48ab838b` | `5f565210` |
+| #308 | 27.11. | Absuche GPS: Android Fused-Ortung, ungefährer Standort (PR #299) | `151e376f` | `f9a67304` |
+| #316 | 27.11. | Sprachsteuerung, Fährtenwetter, MET-Wetter, App bewerten (Profil), OTA-Startdiagnose | `809155fb` | `524407c6` |
+| #319 | 28.11. | Gruppentraining (PR #307, #310), Fährtenwetter 3 Tage (PR #317) | `47848b07` | `624df9c2` |
+
+Hinweis #319: Die 3 Tage erscheinen erst, wenn die Edge Function `track-weather` auf Production 72 h liefert
+(nicht nachgeprüft). Bereits hängende «wird gelegt»-Einträge werden nicht automatisch repariert.
+
+**Production-Migrationen am 28.11.2026** (Freigabe der Nutzerin, per SQL ausgeführt, nicht in
+`schema_migrations` eingetragen): `20261125180000_newbie_mantrail_quota`, `20261125200000_training_group_mantrail`,
+`20261126120000_training_group_plans`, `20261127120000_training_group_plan_notify`.
+`20261125090000_dog_exam_book` war bereits vorhanden.
+
+**Offene Blocker**
+- **Issue #7 (P0 Abo):** Bezahltes ACTIVE-Abo wird auf iOS und Android nicht freigeschaltet. Kein Fix gebaut.
+  Diagnose und nächste lesende Schritte (Edge-Function-Log `subscription_authority_failure`, Secrets,
+  Deploy-Stand von PR #29) in `docs/release/RELEASE_VORBEREITUNG_2026-11-28.md` (PR #321).
+
+**Auf main, nicht ausgeliefert**
+- Mantrailing PR #287, #291 (mit #294, #300, #309), Vereinsmodus PR #302, #304, #305 (mit #306),
+  Trainingswetter PR #318 und #320: Kandidaten in Vorbereitung, Testweg «Vorher» (Gerätetest vor der OTA).
+- Coach PR #312, #314, #315: Gerätetest vor einer OTA.
+- Nur per nativem Build: PR #196 (Google-Login), PR #200 (Android-Start-Logo), PR #290 Teil 2
+  (Bewertungs-Abfrage). buildNumber/versionCode und Version entscheidet die Nutzerin; versionCode muss über
+  dem Play-Stand (Build 53/54) liegen.
+
+
+## Stand nach OTA #269 und #274 (iOS 60 und Android 53/54) – 2026-11-24
+
+Frisch aus EAS gelesen am 24.11.2026. Einzelheiten auf den Release-Karten #269 und #274 (beide «Live –
+Nachkontrolle offen», Testweg «Vorher», Gerätetest offen).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `702667f2ae224a2487f39b53ebcc5f4844244b21`,
+  Update Group `daa8cf1f-c1d5-47dd-b334-9a2f0a942d3c`, Branch `release/ios60-abkuerzung-20261124`.
+  Vorher: `de61d257` (#269), davor `893c4fd9` (#264).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit `e0ee6f3d47a3d9f16ce3a0d478a28dea1383bcc7`,
+  Update Group `0331d385-8852-4f5e-b93e-60dedd280a3d`, Branch `release/android53-abkuerzung-20261124`.
+  Vorher: `423a364a` (#269), davor `17f30ed1` (#264).
+- Die nächste OTA muss `702667f2` (iOS) bzw. `e0ee6f3d` (Android) enthalten.
+
+**Inhalt (beide Plattformen)**
+- **#269 NEWBIE-Rückgabe:** PR #260 (abgebrochene, nie abgesuchte Fährte gibt das Monatskontingent zurück)
+  und PR #266 (Lint-Fix `TrackResumeCta`, uhrzeitunabhängige Identitätstests). Vorher Production-Migration
+  `20261123200000_newbie_track_claim_release.sql` angewendet (rein additiv, Funktion `release_newbie_quota`,
+  SECURITY DEFINER, Rechte nur postgres/authenticated/service_role).
+- **#274 Abkürzung:** PR #268 (T-222, Taste «Abgekürzt» während der Absuche, «Abkürzung gemeldet · bei X m»
+  unter Details, Kennzeichnung «innerhalb der Messgenauigkeit»). Simulator mit abgespielter GPS-Route geprüft;
+  auf Entscheid der Nutzerin ohne vorherigen Gerätetest veröffentlicht.
+- Release-Linien bleiben Cherry-Picks auf dem aktiven Production-Stand.
+
+**Auf main, nicht ausgeliefert:** Android weiterhin ohne PR #237, #244, #247, #250, #254, #256, #238, #239,
+#241. Native Änderungen PR #196 und #200 nur per Build. Bereits verbrauchte NEWBIE-Buchungen (Kundenfall)
+nicht rückwirkend zurückgegeben.
+
+## Stand nach OTA #264 (iOS 60 und Android 53/54) – 2026-11-23
+
+Frisch aus EAS gelesen am 23.11.2026. Einzelheiten auf Release-Karte #264 (Veröffentlicht, Gerätetest der Nutzerin bestanden).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `893c4fd93c307c14d4ee4a45aae8e41d4b76a184`,
+  Update Group `70846bfc-262b-4820-bc3c-0918fbb38861`, Branch `release/ios60-winkelbegriffe-20261123`.
+  Vorher: `6280f74e` (#258).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit `17f30ed1305b4bb63ce5f335615f49c09f5d1fd6`,
+  Update Group `c4726aa8-7364-4097-bd27-28f96e3669d4`, Branch `release/android53-winkelbegriffe-20261123`.
+  Vorher: `12a9baf7` (#255).
+- Die nächste OTA muss `893c4fd9` (iOS) bzw. `17f30ed1` (Android) enthalten.
+
+**Inhalt #264 (beide Plattformen):** T-219 (PR #261, Richtung in der Ansage für OW/GW/BW/Abriss, keine
+Spitz-Auswahl bei OW/GW/BW), PR #263 (Lint-Fix SpecialAnglePicker), T-220 (PR #262, alte spitze OW/GW/BW mit
+«spitz» und Richtung). Release-Linien bleiben Cherry-Picks auf dem aktiven Production-Stand.
+
+**Auf main, nicht ausgeliefert:** NEWBIE-Rückgabe (PR #260; Migration `release_newbie_quota` nur auf Staging,
+Production-Migration und OTA brauchen Freigabe, Testweg «Vorher»). Android weiterhin ohne PR #237, #244, #247,
+#250, #254, #256, #238, #239, #241. Native Änderungen PR #196 und #200 nur per Build.
+
+## Stand nach OTA #255 und #258 (iOS 60) – 2026-11-23
+
+Frisch aus EAS gelesen am 23.11.2026. Einzelheiten auf den Release-Karten #255 und #258.
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `6280f74e4bcc201b8bb08eb94fe0854bbacd3bae`,
+  Update Group `461d502c-3559-4e43-bcdc-ad4a38aeeb8c`, Branch `release/ios60-rueckgaengig2-20261123`,
+  Karte #258 (Veröffentlicht, Gerätetest der Nutzerin bestanden). Vorher: `e45defc0` (#255).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit
+  `12a9baf7ae5d034339d18e6473dd8d441a1c53a8`, Update Group `ff93f5c5-cfb5-4d25-a742-a1dc97375150`,
+  Karte #255. Vorher: `aa3e0546` (#251).
+- Die nächste OTA muss `6280f74e` (iOS) bzw. `12a9baf7` (Android) enthalten.
+
+**Inhalt**
+- **#255 (iOS 60 + Android):** Regenmodus beim Fährte-Legen (PR #246, #253).
+- **#258 (nur iOS 60):** «Erledigt · Rückgängig» statt Rückfrage (PR #237, #244, #247, #250, #254;
+  vierte unabhängige Review PASS) und Fährten-Darstellung (PR #256: Suchspur gleich breit wie die
+  gelegte Linie, Journal ohne Laufband/Blinken, leuchtende Ecke in der Absuche statt Kreis und Kürzel,
+  Fährtenfarbe in der Absuche wieder sichtbar). OTA-Abdeckung mit Ausnahmen aus PR #248 und #257.
+- Android hat #258 nicht. Release-Linien bleiben Cherry-Picks; OTA von `main` weiter STOP bis zum
+  Beleg des Starts ohne natives Google-Modul (PR #196).
+
+## Stand nach OTA #249 (iOS 60) und #251 (Android) – 2026-11-23
+
+Frisch aus EAS gelesen am 23.11.2026. Einzelheiten auf den Release-Karten #249 und #251.
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `0bc41835fd0445d6f8c92fe661eeb14a9cdb035e`,
+  Update Group `1e8106d6-2757-47bc-adf5-4f0ba974827c`, Branch
+  `release/ios60-ohne-rueckgaengig-20261123`, Karte #249 (Veröffentlicht). Vorher: `1b3fd491` (#233).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit
+  `aa3e0546392814f9cb8f05be217a11e1b5b870f6`, Update Group
+  `90594e6e-1ba5-43ce-81c2-b45d0bf2a64c`, Branch `release/android53-nachzug-20261123`,
+  Karte #251 (Live – Nachkontrolle offen). Vorher: `03ca16d1` (#216).
+- Die nächste OTA muss `0bc41835` (iOS) bzw. `aa3e0546` (Android) enthalten.
+
+**Inhalt**
+- **#249 (nur iOS):** PR #238 (Schnellmenü), #239 (Tab-Tipp, Haptik), #241 (Mint `#00FFCC`), #242
+  (Suchspur als Laufband statt Aufbau), #243 (Journal ohne rote Ecken), #245 (auf iOS ohne Wirkung).
+  Cherry-Picks; Import-Zeile in `app/(tabs)/home.tsx` von Hand zusammengeführt;
+  `features/tracking/native/searchKeepalive.ts` aus #241 weggelassen (gibt es auf der iOS-Linie nicht).
+  Dieser Stand ist deshalb nicht zeilengleich mit `main`.
+- **#251 (nur Android):** Nachzug von PR #219, #222, #227, #228, #231, #232, #242, #243, dazu #245
+  (Android: Suchspur über der grauen Linie per `RUN_TRACE_Z`, Strichmuster mit Pixeldichte).
+  Ohne Gerätetest (kein Android-Gerät; Emulator zeigt keine Karte). Freigabe der Nutzerin nach
+  Abnahme von #249 auf dem iPhone.
+
+**Bewusst nicht ausgeliefert: «Erledigt · Rückgängig»** (PR #237, #244, #247 auf `main`)
+- Zweimal bei der unabhängigen Review durchgefallen: erst B1–B3 (Medien beim falschen Hund,
+  Rückgängig während Speichern, Verlust beim Beenden), dann B4 (Sprachnotiz während Aufnahme).
+  #244 und #247 sollen das beheben; die Korrektur aus #247 ist noch nicht unabhängig geprüft.
+- Vor einer OTA oder einem Build mit diesen PRs: neue unabhängige Review.
+- PR #250 (`fa7dcc5e`, Medien-Upload bei Hundewechsel, vorbestehender Fehler) liegt auf `main`,
+  in keiner OTA, vom MASTER nicht durchgesehen.
+
+**OTA-Abdeckung:** drei Meldungen als begründete Ausnahme eingetragen (PR #248, Entscheid der
+Nutzerin): Trainingskarten deckend (4.11., 10.11.) und ohne rote Ecken (11.11.). Korrekturen im
+Code weiter wirksam, Zeilen nur weiterbearbeitet (#238) bzw. verschoben (#243).
+
+**Offen**
+- PR #246 Regenmodus (Fährte legen): offen, Simulator-Test der Aufgaben-Sitzung läuft. Fährtenbereich,
+  daher vor einer OTA am Gerät oder im Simulator prüfen. Vorschlag MASTER: versteckt im Testmodus ausliefern.
+- Geräteprüfung: #251 (nur auf echtem Android-Gerät möglich), #216 auf Android, #197 und ältere Karten.
+
+## Stand nach Geräteabnahme #204, #207, #217, #220 – 2026-11-23
+
+Production unverändert, frisch aus EAS gelesen am 23.11.2026: iOS 60 `1b3fd491`
+(Group `c4a59ad6-…`, Karte #233), Android 53/54 `03ca16d1` (#216). Keine neue OTA.
+
+**Geräteabnahme durch die Nutzerin, Karten auf «Veröffentlicht»**
+- **#220** Testmodus-Mitschrift (iOS 60) und **#217** Absuche-Beschriftungen (iOS 60): «passt».
+- **#207** Zoom-Stufen und **#204** Abstand je Hund, Hundebereich, Dokument speichern: «passt».
+  Beide Karten gelten für iOS 60 und Android 53. Abgenommen ist der iPhone-Teil; die Nutzerin
+  hat kein Android-Gerät, der Android-Teil ist auf keinem echten Gerät geprüft.
+- Zu allen vier liegen dem MASTER keine Bilder vor; die Einzelpunkte wurden nicht einzeln
+  rückgemeldet. Der Vermerk steht jeweils als Kommentar auf der Karte.
+
+**Android-Emulator-Test zu #207** (Samsung_Galaxy_S23, Entwicklungs-Build, JS-Stand `03ca16d1`, Staging)
+- Bestätigt: Zoom-Knopf der Absuche schaltet normal → nah → weit → normal; die Stufe bleibt
+  nach erneutem Öffnen gemerkt.
+- Nicht prüfbar: Kartenbild, Zoom-Wirkung, Satellitenbild. Die Google-Karte bleibt im
+  Entwicklungs-Build leer (Maps-Schlüssel für die Signatur dieses Builds nicht freigeschaltet).
+- Der Emulator taugt nicht für GPS-Verhalten: Eine gesendete Strecke mit scharfem 90°-Winkel kam
+  geglättet und verzögert an (Winkel über etwa 24 s verschmiert, seitliches Schwanken rund 1 m),
+  die Erkennung meldete 0 Winkel. Mit exakten Positionen erkennt die Lege-Logik des
+  Android-Stands denselben Winkel im Fährten-Simulator in 16 von 16 Varianten. Das native
+  Android-Modul (`modules/anyvo-precision-location`) reicht die System-Positionen unverändert
+  weiter; die Glättung stammt damit sehr wahrscheinlich vom Emulator. Auf einem echten
+  Android-Gerät nicht geprüft.
+- Im Staging-Testkonto ist womöglich noch eine Emulator-Testfährte aktiv (nur Testdaten).
+
+**Auf `main`, in keiner OTA** (aus dem Ideen-Chat der Nutzerin, je eigene Aufgaben-Sitzung)
+- PR #237 (`2985a1cf`): «Erledigt · Rückgängig» statt Rückfrage bei sechs gefahrlosen Aktionen.
+- PR #238 (`8589d070`): einheitliches Schnellmenü bei langem Druck (Einheit, Hund, Fährte).
+- Offen: PR #239 (Tab nochmals antippen scrollt nach oben, spürbare Rückmeldung); Konflikt mit
+  #237 wird von der Aufgaben-Sitzung gelöst.
+- Vom MASTER nicht durchgesehen. Für iOS/Android nur als Cherry-Pick auslieferbar; vor einer OTA
+  ansehen und Freigabe der Nutzerin für die konkrete Charge einholen.
+
+**Geräteprüfung weiter offen**
+- #216 auf Android, #197 und die älteren Karten (#190, #187, #186, #180, #176, #163, #165, #167, #168).
+
+## Stand nach Geräteabnahme #224, #229, #233 – 2026-11-22 (spät)
+
+Production unverändert gegenüber dem Abschnitt «nach OTA #233» darunter: iOS 60 `1b3fd491`
+(Group `c4a59ad6-…`, Karte #233), Android 53/54 `03ca16d1` (#216). Keine neue OTA.
+
+**Geräteabnahme durch die Nutzerin (iPhone, iOS 60), Karten auf «Veröffentlicht»**
+- **#224** Absuche-Linie dynamisch: «passt».
+- **#229** gelegte Linie durch die Winkelpunkte: «passt», dazu Bildschirmfoto der Fährte vom 22.11.
+- **#233** Suchspur hell, gleich breit, mit Aufbau: «passt».
+- Zu #224 und #233 liegen dem MASTER keine Bilder vor; die Einzelpunkte der Karten wurden nicht
+  einzeln rückgemeldet. Der Vermerk steht jeweils als Kommentar auf der Karte.
+
+**Simulator-Studie zur Glättung der gelegten Linie (PR #235, Testcode, auf `main` `fd7e1ba3`)**
+- Ergebnis: `LINE_GATE` bleibt unverändert. Weniger Glättung zieht die Linie zur Winkelmarke
+  (0,72 m → 0,33 m), kaum zum wahren Winkel (3,11 m → 2,94 m), und verlängert die gespeicherte
+  Linie (lichter Wald +53 % → +69 % gegenüber der wahren Länge). 216 Läufe je Variante,
+  GPS-Annahmen aus der Literatur.
+- Der frühere Vorbefund des MASTER (Abschnitt #233) mass nur diesen scheinbaren Gewinn.
+- Befund, nicht geändert: `detectCorner()` läuft nur, wenn ein Linienpunkt gesetzt wird
+  (`features/tracking/engine/layProcessingSession.ts`); ein kurz sichtbarer Winkel kann je nach
+  Zeitpunkt der Linienpunkte verpasst werden.
+- Befund, nicht geändert: Die gespeicherte Linie ist in der Simulation bei schlechtem GPS deutlich
+  länger als die wahre Fährte (Feldrand +28 %, lichter Wald +53 %).
+- PR #235 wurde gemergt, bevor der Prüflauf «ANYVO Quality Gate» fertig war (nur Testcode).
+
+**Geräteprüfung weiter offen**
+- #220 (Mitschrift im Testmodus), #217, #216 auf Android, #207, #204, #197 und die älteren Karten.
+
+## Stand iOS 60 nach OTA #233 – 2026-11-22 (Nacht)
+
+Frisch aus EAS gelesen am 22.11.2026. Einzelheiten stehen auf der Release-Karte #233.
+Android ist unverändert (Abschnitt «nach OTA #216 und #217» weiter unten).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `1b3fd4915c8199d0a097057f40e829a318d5f3e0`,
+  Update Group `c4a59ad6-9edd-43a7-85c7-fa764a0b59f2`, Branch
+  `release/ios60-suchspur-aufbau-20261122`, Karte #233. Vorher: `92527528` (#229).
+- **Android 53/54**: unverändert `03ca16d1` (#216).
+- Die nächste OTA muss `1b3fd491` (iOS) bzw. `03ca16d1` (Android) enthalten.
+
+**Inhalt**
+- **#233 (nur iOS):** PR #231 und PR #232 als Cherry-Picks. In der Vergleichsansicht der Fährte
+  (Auswertung, Karte im Detail und im Vollbild) ist die gelaufene Absuche hell auf dunkel, gleich
+  breit wie die gelegte Linie, und baut sich von Start bis Ende auf
+  (`features/tracking/components/TrackComparisonLines.tsx`). Der Aufbau hält an, solange die Karte
+  nicht sichtbar ist, und steht bei «Bewegung reduzieren» still. Reine Anzeige.
+- Anlass: Die Suchspur war fest blau und 2 pt breit; bei blauer Fährtenfarbe eines Hundes war sie
+  nicht von der gelegten Linie zu trennen. Die Nutzerin wählte aus Mockups die Variante «Aufbau».
+- Bewusst unverändert: laufende Absuche, Replay-Bildschirm und PDF-Bericht (dort bleibt Blau).
+- Android hat weder PR #219 noch PR #222, #227, #228, #231, #232.
+
+**Bekannt zu #233** (nur Optik, am Gerät ungeprüft)
+- Flackern und Akkuverbrauch des Aufbaus sind auf einem echten iPhone nicht gemessen
+  (Simulator: kein Flackern gesehen).
+- Beim Öffnen steht die helle Linie kurz in voller Länge; beim Schliessen des Vollbilds laufen
+  kurz zwei Timer.
+- Auf iOS (Apple Maps) wirkt `zIndex` bei Linien nicht; die Reihenfolge ist die Einfüge-Reihenfolge.
+
+**In Arbeit (Aufgaben-Sitzung, kein Ergebnis)**
+- Glättung der gelegten Linie im Simulator prüfen. Vorbefund des MASTER an zwei Feldaufnahmen:
+  Nicht die Punktzahl, sondern die Glättung (`LINE_GATE.emaAlpha`) rundet die Ecken der
+  gespeicherten Linie (Abstand Winkelpunkt zur Linie 0,85 m und 1,09 m; mit weniger Glättung 0,13 m
+  und 0,27 m, dafür längere, unruhigere Linie). Greift in Aufzeichnung und Winkelerkennung ein;
+  Entscheid erst nach der Matrix.
+
+**Geräteprüfung**
+- Offen: #233 (Suchspur hell und gleich breit, Aufbau ruhig, Vollbild, Rückkehr vom Replay).
+  Karte auf «Live – Nachkontrolle offen».
+- #229: Die Nutzerin hat am 22.11. ein Bildschirmfoto geschickt, die Ecken liegen an den
+  Winkelmarken. Karte noch nicht auf «Veröffentlicht» gesetzt (keine ausdrückliche Abnahme).
+- Weiter offen: #224, #220.
+
+## Stand iOS 60 nach OTA #229 – 2026-11-22 (Abend)
+
+Frisch aus EAS gelesen am 22.11.2026. Einzelheiten stehen auf der Release-Karte #229.
+Android ist unverändert (Abschnitt «nach OTA #216 und #217» weiter unten).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `92527528d6be89c9f2b6a09c4ea94c01e7214472`,
+  Update Group `76b76398-d634-49b2-a939-922894671aa4`, Branch
+  `release/ios60-ecken-anzeige-20261122`, Karte #229. Vorher: `e9b79f43` (#224).
+- **Android 53/54**: unverändert `03ca16d1` (#216).
+- Die nächste OTA muss `92527528` (iOS) bzw. `03ca16d1` (Android) enthalten.
+
+**Inhalt**
+- **#229 (nur iOS):** PR #227 und PR #228 als Cherry-Picks. Die gelegte Linie läuft in der Anzeige
+  durch die erkannten Winkelpunkte (`features/tracking/utils/cornerDisplayLine.ts`): beim Legen,
+  in der Absuche (auch Band, abgesuchtes und nächstes Stück), im Detail, im Vergleich und im Replay.
+  Nur geometrische Winkel (links, rechts, spitz) gelten als Ecke, Grenze 2 m. Reine Anzeige;
+  gespeicherte Punkte, Messung, Fortschritt und Wertung unverändert.
+- Anlass: Feldaufnahmen vom 21.11. und 22.11. Die gespeicherte Linie ist ausgedünnt (etwa ein
+  Punkt je 2 m) und schnitt Ecken ab; die Winkelmarke lag rund 1,1 m neben dem Knick.
+- Android hat weder PR #219 noch PR #222, #227, #228.
+
+**Bekannte Grenzen von #229** (nur Optik, am Gerät ungeprüft)
+- Die Absuche misst weiter an der gespeicherten Linie; an einer Ecke kann die gezeichnete Linie
+  bis etwa 1 m davon abweichen.
+- Schenkel näher als 2 m oder sich kreuzende Fährten: Eine Marke kann den falschen Schenkel verbiegen.
+- Nahe am Fährtenende kann ein Linienpunkt selten bis etwa 3,5 m wandern.
+- Rechenzeit auf dem Gerät nicht gemessen. Simulator: App mit PR #227 lief fehlerfrei, sichtbare
+  Wirkung dort nicht belegt (Staging-Fährte ohne Versatz).
+
+**Befund aus der Testfährte vom 22.11.** (27 m, Schenkel 3 bis 7 m; nur Analyse)
+- Alle drei Winkel richtig erkannt. Absuche im Mittel 0,5 m, höchstens 1,2 m neben der gelegten Linie.
+- Offen, nicht geändert: Die blaue Suchspur hält während der Absuche nur etwa alle 3 s einen
+  Punkt (10 Punkte auf 27 m) und schneidet Ecken ab. Dichter aufzeichnen greift in die
+  Aufzeichnung der Absuche ein (Simulator- und Feldprüfung nötig).
+- Nicht untersucht: Die App führt zwei Längen derselben Fährte (Linie 27,0 m, Zähler 21,3 m).
+
+**Geräteprüfung**
+- Offen: #229 (App startet; Fährte vom 22.11. zeigt Ecken an den Winkelmarken; Legen flüssig;
+  Absuche; alte Fährte unverändert). Karte auf «Live – Nachkontrolle offen».
+- Weiter offen: #224, #220.
+
+## Stand iOS 60 nach OTA #224 – 2026-11-22
+
+Frisch aus EAS gelesen am 22.11.2026. Einzelheiten stehen auf der Release-Karte #224.
+Android ist unverändert (Abschnitt «nach OTA #216 und #217» darunter).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `e9b79f43766881a98de7949b4726cacd1a0f74e0`,
+  Update Group `4d60eefa-8385-4107-875d-ed12afd5880c`, Branch
+  `release/ios60-absuche-linie-dynamisch-20261121`, Karte #224. Vorher: `3612a990` (#220).
+- **Android 53/54**: unverändert `03ca16d1` (#216).
+- Die nächste OTA muss `e9b79f43` (iOS) bzw. `03ca16d1` (Android) enthalten.
+
+**Inhalt**
+- **#224 (nur iOS):** PR #222 als Cherry-Pick. Die Absuche-Karte zeigt die gelegte Linie
+  abhängig vom Fortschritt (abgesucht blass, Stück bis zum nächsten Ereignis betont); die Pfote
+  als Punkt erscheint nur noch in der Blindsuche. Reine Anzeige; keine Änderung an Aufzeichnung,
+  Erkennung, Bewertung oder gespeicherten Daten.
+- Von der Nutzerin ohne vorherige Geräte- oder Simulatoransicht freigegeben (Testweg Nachher).
+- Android hat weder PR #219 noch PR #222.
+
+**Bekannte optische Risiken von #224** (aus der Review, am Bildschirm ungeprüft)
+- Apple Maps hält die Reihenfolge von Linien nicht zuverlässig ein: Die graue Linie kann die
+  blaue Suchspur zeitweise verdecken.
+- Im abgesuchten Teil bleibt von farbigen Teilstrecken nur ein schmaler Rand sichtbar.
+
+**Fährten-Simulator** (Testcode, keine OTA)
+- PR #225 (`16f401e9` auf `main`): Wiedergabe von Feldaufnahmen. Ein QA-Export läuft durch die
+  echte Lege-Verarbeitung, mit und ohne Bewegungssensor und mit Zusatzrauschen
+  (`FAEHRTEN_FELD=<export.json>`, siehe README im Sim-Ordner).
+- Testfährte vom 21.11. wiedergegeben: mit Sensor 3 von 3 Rechtswinkeln wie im Feld, ohne
+  Sensor 2 (der dritte fehlt). Mit Zusatzrauschen bricht die Erkennung rasch ein; die Fährte ist
+  mit knapp 19 m und Schenkeln von 4 bis 7 m sehr kurz, die Zahlen zeigen die Reserve, keine Feldquote.
+
+**Geräteprüfung**
+- Offen: #224 (App startet; Absuche mit 1 m ohne Pfote; Linie grau/betont; blaue Suchspur
+  sichtbar; 5 m und 10 m; Blindsuche unverändert). Karte auf «Live – Nachkontrolle offen».
+- Weiter offen: #220.
+
+## Stand iOS 60 nach OTA #220 – 2026-11-21 (Abend)
+
+Frisch aus EAS gelesen am 21.11.2026. Einzelheiten stehen auf der Release-Karte #220.
+Android ist unverändert (Abschnitt «nach OTA #216 und #217» darunter).
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `3612a99079e278a023f5b4ff8222a43e4704daba`,
+  Update Group `bf42efe0-de53-425a-a9f0-4ddae42f36eb`, Branch
+  `release/ios60-qa-mitschrift-20261121`, Karte #220. Vorher: `666179ff` (#217).
+- **Android 53/54**: unverändert `03ca16d1` (#216).
+- Die nächste OTA muss `3612a990` (iOS) bzw. `03ca16d1` (Android) enthalten.
+
+**Inhalt**
+- **#220 (nur iOS):** PR #219 als Cherry-Pick. Die Zeile «AUTO …» der Kandidaten-Mitschrift in
+  der Fährten-Diagnose (Testmodus) zeigt die Motion-Evidenz, mit der die Winkelerkennung
+  gerechnet hat, auch aus einem benachbarten Zeitfenster. Rein lesend; keine Änderung an
+  Erkennung, Bewertung, Markern oder gespeicherten Daten. Für Kundinnen nichts Sichtbares.
+- Auf `main` ist PR #219 gemergt; Android hat die Änderung noch nicht (nur Testmodus).
+
+**Auf `main`, in keiner OTA**
+- PR #222 (`8776b69e`): Absuche-Karte zeigt die gelegte Linie abhängig vom Fortschritt
+  (abgesucht blass, Stück bis zum nächsten Ereignis betont, Pfote als Punkt nur noch in der
+  Blindsuche). Reine Anzeige. Nicht auf Gerät oder Simulator angesehen; vor einer OTA ansehen
+  (Testweg Vorher). Für iOS/Android nur als Cherry-Pick möglich, solange `main` gestoppt ist.
+
+**Befund aus der Testfährte vom 21.11.** (Start, drei Rechtswinkel, Ende; nur Analyse)
+- Erkennung richtig: drei Rechtswinkel, kein falscher vierter. Der dritte Winkel wurde nur dank
+  Motion-Zuschlag angenommen (0,565 + 0,12; Schwelle 0,62).
+- Offen, nicht geändert: Winkelmarken sitzen bis 1,2 m neben der gespeicherten Linie. Die Marke
+  nimmt den Detektor-Punkt, die ausgedünnte Linie schneidet die Ecke ab. Entscheid der Nutzerin
+  ausstehend (Linie behält Eckpunkt oder Marke nur in der Anzeige auf die Linie), nach weiteren
+  Testfährten.
+
+**Geräteprüfung**
+- Offen: #220 (App startet, Mitschrift im Testmodus). Karte auf «Live – Nachkontrolle offen».
+
+## Stand iOS 60 und Android Build 53/54 nach OTA #216 und #217 – 2026-11-21
+
+Frisch aus EAS gelesen am 21.11.2026. Einzelheiten stehen auf den Release-Karten #216 und #217.
+
+**Production**
+- **iOS 60** (Runtime `1.0.8-sdk58-v1`): Commit `666179ffc99be6c2a500e002e00ea679a330c04d`,
+  Update Group `ff2fad44-2410-46a4-bd61-ec58e2adbf31`, Branch
+  `release/ios60-absuche-beschriftungen-20261121`, Karte #217. Vorher: `49572cf0` (#216).
+- **Android 53/54** (Runtime `1.0.8-sdk58-android-v1`): Commit
+  `03ca16d14bdd83d485252e78c2893a8c52ca1f59`, Update Group
+  `0e7866a6-327c-4e9c-a0d3-b1171c88f479`, Branch `release/android53-pr215-20261121`, Karte #216.
+  Vorher: `dc8f756f` (#207).
+- Die nächste OTA muss `666179ff` (iOS) bzw. `03ca16d1` (Android) enthalten.
+
+**Inhalt**
+- **#216 (iOS + Android):** PR #215, Startprüfung für OTAs korrigiert. Ursache des fehlenden
+  Hinweises «ANYVO wird aktualisiert …»: expo-updates arbeitet seine Aufgaben nacheinander ab;
+  die eigene Nachfrage beim Start wartete hinter dem Hintergrund-Download und lief in die
+  Zeitgrenze von 1,5 s. Neu schaut die App dem Start-Download zu (`lib/otaStartCheck.ts`,
+  `components/OtaStartGate.tsx`). Schutz bei laufender oder unterbrochener Fährte unverändert.
+- **#217 (nur iOS):** Beschriftungen der Absuche übersetzbar (`94d9f5e1`) und GPS-Qualitätswort
+  verkleinern statt abschneiden (`ce045f3c`). Auf Android seit Build 52/53 schon enthalten.
+
+**Release-Linien weichen von `main` ab**
+- #216 und #217 sind Cherry-Picks auf die Live-Commits, kein Merge von `main`. Auf `main`, aber
+  in keiner OTA: PR #196 (nativer Google-Login), PR #200 (Startbild, `app.json`), PR #205,
+  PR #208 (Release-Prüfskripte), Doku. iOS-Linie ohne T-209 (dort ohne Wirkung).
+- Unverändert: STOP für OTAs von `main`, bis belegt ist, dass die App ohne das native
+  Google-Modul startet und der Login unverändert läuft.
+
+**Geräteprüfung**
+- iPhone, 21.11.: Aktualisierungs-Bildschirm erscheint beim ersten Öffnen nach #217 (Nutzerin
+  bestätigt; vermerkt auf #216, #217, #186).
+- Offen: Aktualisierungs-Bildschirm auf Android (erst bei der nächsten Android-OTA sichtbar);
+  #217 Beschriftungen in der laufenden Absuche ansehen. Alle Karten bleiben auf
+  «Live – Nachkontrolle offen».
+
+## Android-Linie auf main nachgezogen – 2026-11-20 (Nacht)
+
+Kein neuer Production-Stand: Es gilt weiter der Abschnitt «nach OTA #207» darunter (iOS
+`bf23cae0`, Android `dc8f756f`). Dieser Abschnitt hält fest, was sich auf `main` geändert hat.
+
+**Befund** (Bericht `docs/agent/tasks/ota-abdeckung-main-20261120.md`, PR #210)
+- Die OTA-Abdeckungsprüfung meldete für `main` 16 frühere OTAs als fehlend. Keine davon ist ein
+  echter Verlust: gleiche Dateien wie live, nur später weiterentwickelt, oder Dateien ausserhalb
+  der App (`.maestro/`, Skript-Einträge). Fehlalarm der Methode (Vergleich Zeile für Zeile).
+- Echte Lücke ausserhalb der Meldungen: Drei Änderungen kamen mit dem nativen Android-Build
+  52/53 und fehlten auf `main`. Die Prüfung sieht per Build gelieferte Änderungen nicht.
+
+**Nachgezogen auf `main`** (Stand `029ff961`)
+- PR #211: `3612e810` T-209 (Android-Absuche bei ausgeschaltetem Bildschirm wach halten),
+  `8e55b3a2` (Beschriftungen der Absuche übersetzbar, `eas.json` `distribution: store`),
+  `ec897e6b` (GPS-Qualitätswort verkleinern statt abschneiden).
+- PR #212: zwei `eslint-disable`-Kommentarzeilen aus der Release-Linie.
+- PR #213 (MASTER) enthielt dieselben drei Cherry-Picks wie #211 und blieb nach dessen Merge
+  ohne zusätzliche Wirkung (leerer Unterschied). Doppelte Arbeit, kein Schaden.
+- Gegenprobe am 20.11.: In den App-Ordnern hat Android-Production `dc8f756f` nichts mehr, was
+  `main` fehlt; `main` ist nur neuer (nativer Google-Login, PR #196).
+
+**Offen vor dem nächsten nativen Build** (keine Build-Freigabe, Nutzerin wartet)
+- `app.json`: `versionCode` auf `main` 51, Android-Linie 53, Build 54 existiert. Wert für den
+  nächsten Build festlegen.
+- Checkliste Issue #195 (Google Cloud, Supabase-Provider, EAS-Variablen).
+- Abdeckungsprüfung: Verbesserung gegen die Fehlalarme ist in Arbeit (Aufgaben-Sitzung, PR
+  folgt). Bis dahin die 16 Meldungen für `main` anhand des Berichts einordnen, nicht pauschal
+  ausnehmen.
+- Per Build gelieferte Änderungen künftig sofort auch nach `main` bringen.
+
+**Hinweis für die nächste OTA**
+- `main` enthält jetzt in `app/track/run.tsx` die übersetzbaren Beschriftungen und das
+  verkleinerte GPS-Wort auch für iOS (bisher nur Android live). Vor einer iOS-OTA ansehen.
+- Unverändert: STOP für OTAs mit PR #196, bis belegt ist, dass die App ohne das native
+  Google-Modul startet und der Login unverändert läuft.
+
 ## Stand iOS 60 und Android Build 53/54 nach OTA #207 – 2026-11-20 (Abend)
 
 Aktueller Production-Stand laut Wrapper- und EAS-Nachkontrolle nach OTA #207, am 20.11. abends

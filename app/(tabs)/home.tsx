@@ -4,6 +4,7 @@ import { ActiveDogSwitcher } from "@/components/dogs/ActiveDogSwitcher";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { Glass, isGlass } from "@/components/ui/Glass";
 import { UnitListCard } from "@/components/training/UnitListCard";
+import { AnyvoActionMenu, actionMenuA11y, type AnyvoMenuAction } from "@/components/ui/AnyvoActionMenu";
 import { SwipeableTrainingItem } from "@/components/training/SwipeableTrainingItem";
 import { ActiveTrialGate } from "@/components/subscription/ActiveTrialGate";
 import { C } from "@/constants/colors";
@@ -14,7 +15,10 @@ import { useProfile } from "@/hooks/useProfile";
 import { useTrainingFeed } from "@/hooks/useTrainingFeed";
 import { useFeedDelete } from "@/hooks/useFeedDelete";
 import type { FeedItem } from "@/services/trainingFeed";
-import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, type HomeWidgetId } from "@/stores/homeScreenConfig";
+import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
+import { TrackWeatherCard } from "@/features/track-weather/components";
+import { doesMantrailing, doesTracking } from "@/features/track-weather/trackingDogs";
+import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
 import { DogBackpackWidget } from "@/components/home/DogBackpackWidget";
 import { HelpButton } from "@/components/help/HelpButton";
@@ -28,9 +32,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useTabScrollToTop } from "@/hooks/useTabScrollToTop";
+import { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     ScrollView,
     StyleSheet,
     Text,
@@ -77,11 +83,13 @@ function hatEinheitAnTag(
 
 export default function HomeScreen() {
   const router = useRouter();
+  const scrollRef = useTabScrollToTop();
   const { t } = useT();
   const { user } = useSession();
   const { profile: homeProfile, loading: profileLoading } = useProfile();
   const { dogs, loading: hundeLoading, refresh: refreshDogs } = useDogs();
   const { feed, loading: feedLoading, refresh: refreshFeed } = useTrainingFeed();
+  const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
 
@@ -98,10 +106,43 @@ export default function HomeScreen() {
     else                              router.push(`/training/${item.id}` as never);
   };
 
+  // Schnellmenü (langer Druck) für «Letzte Einheiten»: nur Abkürzungen zu
+  // bestehenden Wegen. Bearbeiten nutzt dieselben Routen wie das Logbuch
+  // (Fährten haben kein Bearbeiten); Löschen zeigt dieselbe Rückfrage wie
+  // das Wischen und ruft danach denselben Löschweg.
+  const [menuItem, setMenuItem] = useState<FeedItem | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const feedItemActions = (item: FeedItem): AnyvoMenuAction[] => [
+    { key: "open", label: t("common.open"), icon: "open-outline", onPress: () => openFeedItem(item) },
+    ...(item.source === "track" ? [] : [{
+      key: "edit", label: t("common.edit"), icon: "create-outline" as const,
+      onPress: () => {
+        if (item.source === "unit") router.push({ pathname: "/unit/document", params: { id: item.id } } as never);
+        else router.push({ pathname: "/training/[id]", params: { id: item.id, edit: "true" } } as never);
+      },
+    }]),
+    {
+      key: "delete", label: t("common.delete"), icon: "trash-outline", destructive: true,
+      onPress: () => Alert.alert(t("training.deleteTitle"), t("training.deleteConfirm"), [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("common.delete"), style: "destructive", onPress: () => { void deleteItem(item); } },
+      ]),
+    },
+  ];
+  const feedItemTitle = (item: FeedItem) => {
+    const [y, mo, day] = item.session_date.split("-");
+    const date = y && mo && day ? `${day}.${mo}.${y}` : item.session_date;
+    return [date, item.dog?.name].filter(Boolean).join(" · ");
+  };
+
   const heuteIdx = heutigenWochentag();
   const letzteHunde = dogs.slice(0, 3);
   // Vereinheitlichte Zeitleiste (alt + neu) als Aktivitätsbasis.
   const serie = berechneSerie(feed);
+  // Fährten- bzw. Mantrailing-Teil im Trainingswetter nur, wenn ein Hund die Sparte macht.
+  const showTrackWeather = doesTracking(dogs, feed, mountedAtMs);
+  const showMantrailWeather = doesMantrailing(dogs, feed, mountedAtMs);
+  const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
 
   // Widget-Renderer: bildet eine Widget-ID auf die bestehende Komponente ab.
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
@@ -112,6 +153,17 @@ export default function HomeScreen() {
           <View key={id} style={{ marginBottom: 24 }}>
             <HomeTimelineCard />
           </View>
+        );
+      case "track_weather":
+        return (
+          <TrackWeatherCard
+            key={id}
+            showTrack={showTrackWeather}
+            showMantrail={showMantrailWeather}
+            onOpen={() => router.push("/track")}
+            onOpenMantrail={() => router.push("/mantrail" as never)}
+            onHide={() => setHomeScreenConfig(setWidgetVisible(config, "track_weather", false))}
+          />
         );
       case "smart_analysis":
         return (
@@ -141,10 +193,21 @@ export default function HomeScreen() {
                 trainingId={item.id}
                 onDelete={() => deleteItem(item)}
               >
-                <UnitListCard unit={item} onPress={() => openFeedItem(item)} />
+                <UnitListCard unit={item} onPress={() => openFeedItem(item)}
+                  onLongPress={() => { setMenuItem(item); setMenuOpen(true); }}
+                  {...actionMenuA11y(feedItemActions(item))} />
               </SwipeableTrainingItem>
             ))}
           </View>
+        );
+      case "badges":
+        return (
+          <HomeBadgesWidget
+            key={id}
+            feed={feed}
+            dogIds={dogIds}
+            onOpen={() => router.push("/erfolge" as never)}
+          />
         );
       case "dogs":
         return (
@@ -225,6 +288,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView
+        ref={scrollRef}
         style={s.scroll}
         contentContainerStyle={s.inhalt}
         showsVerticalScrollIndicator={false}
@@ -357,6 +421,9 @@ export default function HomeScreen() {
 
         <View style={{ height: 120 }} />
       </ScrollView>
+      <AnyvoActionMenu visible={menuOpen} onClose={() => setMenuOpen(false)}
+        title={menuItem ? feedItemTitle(menuItem) : undefined}
+        actions={menuItem ? feedItemActions(menuItem) : []} />
       {toast}
       {/* Proaktives ACTIVE-Trial-Angebot (nur eligible NEWBIE nach 1. Training, mit Cooldown). */}
       <ActiveTrialGate />

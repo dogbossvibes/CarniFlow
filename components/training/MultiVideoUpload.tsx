@@ -8,10 +8,13 @@ import { uploadVideo } from '@/services/mediaService';
 import { useSignedUrl } from '@/hooks/useSignedUrl';
 import { tapHaptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
+import { useBusyHold, useLatestRef } from '@/hooks/useLatestRef';
 
 interface Props {
   value:    string[];
   onChange: (urls: string[]) => void;
+  /** Meldet true, solange aufgenommen oder hochgeladen wird (z. B. um den Hundewechsel zu sperren). */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 function VideoCell({ uri, onRemove }: { uri: string; onRemove: () => void }) {
@@ -29,10 +32,13 @@ function VideoCell({ uri, onRemove }: { uri: string; onRemove: () => void }) {
 }
 
 // Mehrere Videos: Upload nach Supabase Storage (training-videos) + Player je Video.
-export function MultiVideoUpload({ value, onChange }: Props) {
+export function MultiVideoUpload({ value, onChange, onBusyChange }: Props) {
   const { t } = useT();
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress]   = useState(0);
+  // Nach dem Upload mit dem aktuellen Stand zurückschreiben, nicht mit dem vom Start.
+  const latest = useLatestRef({ value, onChange });
+  const holdBusy = useBusyHold(onBusyChange);
 
   const pick = async () => {
     // Android: System Photo Picker (kein READ_MEDIA nötig). iOS: bestehender Flow.
@@ -48,15 +54,17 @@ export function MultiVideoUpload({ value, onChange }: Props) {
     });
     if (result.canceled) return;
 
+    const releaseBusy = holdBusy();
     setUploading(true);
     setProgress(0);
     try {
       const { url } = await uploadVideo(result.assets[0].uri, setProgress);
       tapHaptic();
-      onChange([...value, url]);
+      latest.current.onChange([...latest.current.value, url]);
     } catch (e: any) {
       Alert.alert(t('media.uploadFailed'), e?.message ?? t('media.retry'));
     } finally {
+      releaseBusy();
       setUploading(false);
       setProgress(0);
     }
@@ -65,7 +73,12 @@ export function MultiVideoUpload({ value, onChange }: Props) {
   return (
     <View style={s.wrap}>
       {value.map((uri, i) => (
-        <VideoCell key={uri} uri={uri} onRemove={() => onChange(value.filter((_, idx) => idx !== i))} />
+        <VideoCell key={uri} uri={uri} onRemove={() => {
+          // Mit dem aktuellen Stand entfernen: ein in der Zwischenzeit fertiger Upload bleibt erhalten.
+          const current = latest.current.value;
+          const at = current.indexOf(uri);
+          if (at >= 0) latest.current.onChange(current.filter((_, idx) => idx !== at));
+        }} />
       ))}
       <TouchableOpacity style={s.add} onPress={pick} disabled={uploading} activeOpacity={0.7}>
         {uploading ? (

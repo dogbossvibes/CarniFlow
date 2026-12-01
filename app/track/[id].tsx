@@ -8,8 +8,10 @@ import { transferErrorKey } from '@/features/tracking-transfer/i18n';
 import { ensureOwnTransferLocal } from '@/features/tracking-transfer/runtime';
 import { parseTransferReceipt } from '@/features/tracking-transfer/importPlan';
 import { useSession } from '@/hooks/useSession';
+import { cancelPendingReviewPrompt } from '@/lib/reviewPrompt';
 import { ExchangeEntry } from '@/features/tracking-exchange/ExchangeEntry';
 import { TrackObjectCorrections } from '@/features/tracking/components/TrackObjectCorrections';
+import { INDICATION_LABEL_KEYS, readRunIndication } from '@/features/tracking/dogTrackSettings/model';
 import { useTrackObjectReview } from '@/features/tracking/hooks/useTrackObjectReview';
 import { reviewCounts } from '@/features/tracking/services/objectReview/model';
 import { TrackExportActions } from '@/features/tracking/components/TrackExportActions';
@@ -26,9 +28,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { TrackingMap, type MapMarker } from '@/features/tracking/components/TrackingMap';
+import { SEARCH_RUN_COLOR } from '@/features/tracking/components/TrackComparisonLines';
 import { MarkerDetailSheet, type TrackDetailSelection } from '@/features/tracking/components/MarkerDetailSheet';
 import { buildTrackDetailDisplay } from '@/features/tracking/utils/trackDetailDisplay';
 import { TrackSketch } from '@/features/tracking/components/TrackSketch';
@@ -47,6 +50,8 @@ import { trackAnalysisAvailability, hasSearchGeometry, analysisQaFacts } from '@
 import { isOpenStatus } from '@/features/tracking/store/activeFaehrtenModel';
 import { TrackResumeCta } from '@/features/tracking/components/TrackResumeCta';
 import { TrackEvaluationLayout } from '@/features/tracking/components/TrackEvaluationLayout';
+import { TrackRunInsightsCard } from '@/features/tracking/components/TrackRunInsightsCard';
+import { buildRunInsights } from '@/features/tracking/insights/runInsights';
 import { hasFinalSearchRun } from '@/features/tracking/store/trackRecovery';
 import { isQaDiagnosticsEnabled } from '@/features/tracking/utils/qaDiagnosticsMode';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
@@ -62,6 +67,7 @@ import type { TrackAnalytics } from '@/features/tracking/engine/trackAnalytics';
 import { isTrackAnalyticsV3, type TrackAnalyticsV3 } from '@/features/tracking/engine/trackAnalyticsV3';
 import { isTrackReplayEligible } from '@/features/tracking/utils/trackReplayData';
 import { formatApproxDeviationM, formatDeviationUncertaintyM } from '@/features/tracking/utils/formatDeviation';
+import { isWithinDeviationUncertainty } from '@/features/tracking/utils/deviationUncertainty';
 import { useT, type TranslationKey } from '@/i18n';
 import {
   addTrackFeedback, deleteTrackFeedback, getTrackShare, listAcceptedTrainers, listTrackFeedback,
@@ -93,6 +99,8 @@ const CORNER_INTERPRETATION_KEYS: Record<TrackAnalyticsV3['corners'][number]['in
 export default function TrackAuswertungScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  // Auswertung verlassen, bevor die Bewertungsabfrage fällig ist → nicht mehr fragen.
+  useEffect(() => cancelPendingReviewPrompt, []);
   const distractionTracks = useDistractionOverlays(typeof id === 'string' ? id : undefined);
   const { session: authenticatedSession } = useSession();
   const insets = useSafeAreaInsets();
@@ -269,6 +277,10 @@ export default function TrackAuswertungScreen() {
   const [analyseExpanded, setAnalyseExpanded] = useState(false);
   const [detailSel, setDetailSel] = useState<TrackDetailSelection | null>(null);
   const [fullscreenMap, setFullscreenMap] = useState(false);
+  // Das Laufband der Suchspur läuft nur auf einer sichtbaren Karte: nicht, wenn ein anderer Bildschirm
+  // über der Auswertung liegt, und in der Karte hinter dem Vollbild auch nicht.
+  const [screenFocused, setScreenFocused] = useState(true);
+  useFocusEffect(useCallback(() => { setScreenFocused(true); return () => setScreenFocused(false); }, []));
   const [fullscreenSel, setFullscreenSel] = useState<TrackDetailSelection | null>(null);
   const [fullscreenFitToken, setFullscreenFitToken] = useState(0);
   const [sharePickerOpen, setSharePickerOpen] = useState(false);
@@ -387,6 +399,8 @@ export default function TrackAuswertungScreen() {
     }
   };
 
+  // Anzeige am Gegenstand aus dem Hundeprofil (Stand der Absuche); Altdaten ohne Vermerk zeigen nichts.
+  const runIndicationValue = readRunIndication(data?.track_data?.run);
   if (loading) return <View style={s.center}><ActivityIndicator color={C.trackPrimary} size="large" /></View>;
   if (!data)   return <View style={s.center}><Text style={s.muted}>Fährte nicht gefunden.</Text></View>;
 
@@ -413,6 +427,17 @@ export default function TrackAuswertungScreen() {
   ];
   const condTags = [surface, ...terrain].filter(Boolean);
   const hasConditions = condStats.length > 0 || condTags.length > 0;
+
+  // Laufauswertung (Winkel/Bögen, Fundquote, Tempo, Höhe, Tipps): rein lesend aus den
+  // gespeicherten Daten, ändert weder manuelle Bewertung noch Analyse oder Geometrie.
+  const runInsights = analytics ? buildRunInsights({
+    analytics,
+    layPoints: (data.points ?? []).filter((p: any) => (p.point_type ?? 'lay') === 'lay')
+      .map((p: any) => ({ latitude: p.latitude, longitude: p.longitude, altitude: p.altitude ?? null, breakBefore: !!p.breakBefore })),
+    runPoints: map?.run ?? [],
+    objectsFound: typeof aFound === 'number' ? aFound : null,
+    objectsTotal: aTotal,
+  }) : null;
 
   const highlights: { icon: IconName; value: string; label: string }[] = [
     { icon: 'flag',          value: `${aFound}/${aTotal}`, label: reviewed ? t('track.review.exportLabel') : 'Gegenstände' },
@@ -453,6 +478,12 @@ export default function TrackAuswertungScreen() {
               </View>
             </View>
           </View>
+
+          {/* Laufauswertung gut sichtbar direkt unter dem Hero; ohne Analyse (ältere Fährten,
+              offene Absuche) entfällt sie, die bisherigen Hinweise unten bleiben. */}
+          {runInsights && !recoveryCardVisible && (
+            <TrackRunInsightsCard insights={runInsights} />
+          )}
 
           {[...(map?.lay ?? []), ...(map?.run ?? [])].some(p => p.breakBefore) && (
             <View style={s.card}><Text style={{ color: C.trackTextMut }}>{t('track.continuityNotice')}</Text></View>
@@ -721,7 +752,18 @@ export default function TrackAuswertungScreen() {
                     {analyticsV3?.deviationEvents.map(event => (
                       <View key={event.id} style={s.analyseDetailRow}>
                         <Text style={s.analyseDetailLabel}>{t('track.analysisDeviationEvents')} · {event.startAlongTrackM.toFixed(0)} m</Text>
-                        <Text style={s.analyseDetailValue}>{event.durationSec.toFixed(1)} s · max. {formatApproxDeviationM(event.maxLineDeviationM)} · Confidence {Math.round(event.confidence * 100)} %</Text>
+                        <Text style={s.analyseDetailValue}>
+                          {event.durationSec.toFixed(1)} s · max. {formatApproxDeviationM(event.maxLineDeviationM)}
+                          {isWithinDeviationUncertainty(event.maxLineDeviationM, analyticsV3.deviationUncertaintyM) ? ` · ${t('track.analysisWithinAccuracy')}` : ''}
+                          {' '}· Confidence {Math.round(event.confidence * 100)} %
+                        </Text>
+                      </View>
+                    ))}
+                    {/* T-222: vom Hundeführer per Taste gemeldete Abkürzungen (Meldung, keine Messung). */}
+                    {analyticsV3?.reportedShortcuts?.map((x, i) => (
+                      <View key={`shortcut-${i}`} style={s.analyseDetailRow}>
+                        <Text style={s.analyseDetailLabel}>{t('track.analysisShortcutReported')}</Text>
+                        <Text style={s.analyseDetailValue}>{t('track.analysisShortcutAt', { m: Math.round(x.alongTrackM) })}</Text>
                       </View>
                     ))}
                     {/* Re-Acquisition-Zeit (Punkt 1/9 der Nachbesserung) — nur wenn
@@ -748,6 +790,7 @@ export default function TrackAuswertungScreen() {
                         <Text style={s.analyseDetailLabel}>Winkel {i + 1} ({c.side === 'links' ? 'links' : c.side === 'rechts' ? 'rechts' : 'Fachwinkel'})</Text>
                         <Text style={s.analyseDetailValue}>
                           {c.maxLateralDeviationM != null ? `max. ${formatApproxDeviationM(c.maxLateralDeviationM)}` : 'nicht erreicht'}
+                          {isWithinDeviationUncertainty(c.maxLateralDeviationM, analyticsV3?.deviationUncertaintyM) ? ` · ${t('track.analysisWithinAccuracy')}` : ''}
                           {c.overshootM != null && c.overshootM > 0 ? ` · Überschuss ${formatApproxDeviationM(c.overshootM)}` : ''}
                           {'interpretation' in c ? ` · ${t(CORNER_INTERPRETATION_KEYS[c.interpretation])}` : ''}
                           {'stabilizationTimeSec' in c ? c.stabilizationTimeSec != null
@@ -784,6 +827,7 @@ export default function TrackAuswertungScreen() {
               {map?.hasGps ? (
                 <TrackingMap
                   comparison
+                  comparisonPaused={!screenFocused || fullscreenMap}
                   distractionTracks={distractionTracks}
                   layColor={layColor}
                   layPoints={map.lay} runPoints={map.run} markers={map.markers} segments={map.segments}
@@ -811,6 +855,7 @@ export default function TrackAuswertungScreen() {
             <>
               <SectionLabel>{t('track.analysisObjects')}</SectionLabel>
               <View style={[s.card, { padding: 16, marginBottom: 16, gap: 10 }]}>
+                {runIndicationValue && <Text testID="track-run-indication" style={s.objectLogTitle}>{t('track.indicationResult', { indication: t(INDICATION_LABEL_KEYS[runIndicationValue]) })}</Text>}
                 {map.markers.filter(isScoredObject).map((marker, index) => {
                   const material = marker.material && MATERIAL_LABEL_KEYS[marker.material] ? t(MATERIAL_LABEL_KEYS[marker.material]) : t('track.analysisMaterialUnknown');
                   const label = isTrainingJoker(marker.material) ? `${material} · ${t('track.jokers')}` : `G${marker.objectIndex ?? index + 1}`;
@@ -972,12 +1017,13 @@ export default function TrackAuswertungScreen() {
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, padding: 12 }}>
             <Legend color={layColor} label="Gelegte Fährte" />
-            <Legend color={C.trackBlue} label="Gelaufene Absuche" />
+            <Legend color={SEARCH_RUN_COLOR} label="Gelaufene Absuche" />
           </View>
           <View style={s.fullscreenMap}>
             {map?.hasGps && (
               <TrackingMap
                   comparison
+                  comparisonPaused={!screenFocused}
                   distractionTracks={distractionTracks}
                   layColor={layColor}
                 layPoints={map.lay} runPoints={map.run} markers={map.markers} segments={map.segments}

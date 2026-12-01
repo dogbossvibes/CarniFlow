@@ -6,13 +6,14 @@ import type { DistractionTrack } from '@/features/tracking-distractions/model';
 import { DistractionLines } from '@/features/tracking-distractions/DistractionLayer';
 import { splitContinuousPoints } from '@/features/tracking/utils/trackContinuity';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { useToast } from '@/components/ui/Toast';
 import { useT } from '@/i18n';
 import { useSearchZoomLevel } from '@/features/tracking/hooks/useSearchZoomLevel';
 import { MAPS_AVAILABLE, RNMaps, type MapType } from '@/components/tracking/TrackMap';
+import { OfflineAttribution, OfflineTileLayers, useIsOnline, useOfflineLayerSources } from '@/features/offline-maps/OfflineTileLayer';
 import { removeGpsJitter, type LatLng } from '@/features/tracking/utils/gpsFilter';
 import { ANGLE_SHORT, angleMarkerKind } from '@/features/tracking/utils/angleClassify';
 import type { MarkerType, MarkerMaterial, AngleKind } from '@/features/tracking/store/trackingStore';
@@ -23,17 +24,31 @@ import { TrackReferenceOverlayLayer } from '@/features/tracking/components/Track
 import type { TrackReferenceOverlay } from '@/features/tracking/store/trackReferenceOverlays';
 import type { ScaleRegion } from '@/features/tracking/components/DistanceScaleLayer';
 import { pointsPerMeter, scaleRegionChanged } from '@/features/tracking/utils/distanceScale';
+import { cornerDisplayLine, cornerKeyFromMarkers, cornerPointsFromKey } from '@/features/tracking/utils/cornerDisplayLine';
 import { buildArc, type LL } from '@/features/tracking/utils/searchGeometry';
 import {
   SEARCH_VIEW, appleAltitudeForSpanM, distanceToNextEventM, googleZoomForSpanM, isEventPassed,
   lookAheadFractionForInsets, placeSearchLabels, searchLaidStroke, searchViewSpanM, trackHeadingAtProgress,
-  SEARCH_ZOOM, nextSearchZoomLevel,
+  SEARCH_ZOOM, nextSearchZoomLevel, CORNER_GLOW,
   type LabelFeature, type PlacedLabel,
 } from '@/features/tracking/utils/searchMapView';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 import { TrackComparisonLines } from './TrackComparisonLines';
 
 const FALLBACK = { latitude: 47.3769, longitude: 8.5417 };
+const APPROX_MIN_RADIUS_M = 25;
+const BASE_DELTA = 0.0016;
+
+/** Ausschnitt, der Ansatz und ungefähren Standort sicher umfasst (mit Rand). Rein/testbar. */
+export function approximateFitRegion(start: LatLng, approx: LatLng) {
+  return {
+    latitude:  (start.lat + approx.lat) / 2,
+    longitude: (start.lng + approx.lng) / 2,
+    latitudeDelta:  Math.max(BASE_DELTA, Math.abs(start.lat - approx.lat) * 1.6),
+    longitudeDelta: Math.max(BASE_DELTA, Math.abs(start.lng - approx.lng) * 1.6),
+  };
+}
 
 const MARKER_COLOR: Record<MarkerType, string> = {
   gegenstand:   C.trackPrimary,
@@ -129,6 +144,8 @@ export const PinMarker = memo(function PinMarker({ Marker, lat, lng, kind, label
 
 interface Props {
   comparison?: boolean;
+  /** Vergleichsansicht: Laufband der Suchspur anhalten, solange diese Karte nicht sichtbar ist. */
+  comparisonPaused?: boolean;
   layColor?: string;
   layPoints:        LatLng[];
   // Read-only Referenz-Fährten anderer eigener Hunde (nur Linie + Start-Label).
@@ -157,10 +174,26 @@ interface Props {
   onMarkerPress?:   (m: MapMarker) => void;   // Tap auf einen gespeicherten Feature-Marker (Logbuch-Detail)
   onEndPress?:      () => void;               // Tap auf das Ziel-Fähnchen (Logbuch-Detail „Fährtenende")
   currentPosition:  LatLng | null;
+  /**
+   * Absuche-Anfahrt (Feldfehler 26.11.): letzter bekannter Standort, nur Anzeige.
+   * Blass dargestellt (kein Positionspfeil), wird nicht verfolgt.
+   */
+  approximatePosition?: { lat: number; lng: number; accuracy: number | null } | null;
+  /**
+   * Nur Absuche: Startete die Karte ohne Position auf dem Fallback, einmalig auf den Ansatz
+   * (bzw. Ansatz + ungefähren Standort) zentrieren. Nie nach einer eigenen Kartengeste.
+   */
+  centerOnTrackWithoutFix?: boolean;
   showUserLocation?: boolean;
   dogPosition?:     LatLng | null;
   /** T-217: möglicher Bereich des Hundes als Stück der gelegten Linie. Gesetzt → Band statt Pfote. */
   dogRange?:        { latitude: number; longitude: number }[] | null;
+  /** Absuche: bereits abgesuchter Teil der gelegten Linie (blasse Überlagerung). Nur Anzeige. */
+  laidDone?:        { latitude: number; longitude: number }[][] | null;
+  /** Absuche: Stück von der Hundeführerin bis zum nächsten Ereignis (dünne Betonung). Nur Anzeige. */
+  laidNext?:        { latitude: number; longitude: number }[][] | null;
+  /** Absuche: Stück der gelegten Fährte um die nächste Ecke; leuchtet langsam auf (statt Kreis und Kürzel). */
+  cornerGlow?:      { latitude: number; longitude: number }[][] | null;
   heading?:         number | null;
   // ── Smart Follow (navigationsartige Kartenansicht) ──
   // Aktiv nur während einer laufenden Aufnahme/Absuche; historische Karten
@@ -190,9 +223,64 @@ const EMPTY_LINE: LL[] = [];
 const EMPTY_PLACED: Map<string, PlacedLabel> = new Map();
 /** Breite des Hundebereich-Bands (px). Im Simulator auf Satellitenbild geprüft: 16 px / 30 % war zu blass, 26 px / 40 % ist klar erkennbar. */
 export const DOG_RANGE_STROKE_WIDTH = 26;
+// Absuche: abgesuchter Teil blass über der gelegten Linie, Stück bis zum nächsten Ereignis dünn betont.
+/** Stapelstufe der blauen Ist-Suchspur: über abgesuchtem/nächstem Stück der gelegten Linie (4), unter Kürzel-Strichen. */
+export const RUN_TRACE_Z = 5;
+export const LAID_DONE_STROKE = { color: 'rgba(150,156,152,0.92)', width: 6 } as const;
+export const LAID_NEXT_STROKE = { color: '#FAC775', width: 3 } as const;
+/**
+ * Ist-Suchspur: genau so breit wie die gelegte Fährte daneben — in der Absuche 6 pt (searchLaidStroke),
+ * sonst 4 pt —, mit dunkler Kontur wie die gelegte Linie in der Absuche (+3 pt).
+ */
+export const RUN_TRACE_STROKE = { color: '#FFFFFF', searchWidth: 6, width: 4, outlineColor: '#04110F', outlineExtra: 3 } as const;
+export function runTraceStroke(searchActive: boolean): { color: string; width: number; outlineColor: string; outlineWidth: number } {
+  const width = searchActive ? RUN_TRACE_STROKE.searchWidth : RUN_TRACE_STROKE.width;
+  return { color: RUN_TRACE_STROKE.color, width, outlineColor: RUN_TRACE_STROKE.outlineColor, outlineWidth: width + RUN_TRACE_STROKE.outlineExtra };
+}
+/**
+ * Leuchtende Ecke: Schein in der Fährtenfarbe des Hundes, etwas breiter als die gelegte Linie.
+ * Apple Maps ordnet Linien nicht nach zIndex, eine neu gezeichnete Linie liegt dort immer oben;
+ * darum leicht durchscheinend, damit die Suchspur darunter erkennbar bleibt.
+ * Android: über der Lay-Linie (4), unter der Suchspur (5).
+ */
+export const CORNER_GLOW_STROKE = { width: 14, brightAlpha: 'F2', dimAlpha: '66' } as const;
+
+/** Fährtenfarbe mit Deckkraft (Hex-Alpha). Unbekannte Farbformate bleiben unverändert. */
+export function withAlpha(color: string, alphaHex: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
+  if (/^#[0-9a-f]{8}$/i.test(color)) return `${color.slice(0, 7)}${alphaHex}`;
+  return color;
+}
+
+/** Normaler Winkel (keine Sonderfigur): in der Absuche ohne Kreis und Kürzel, die Ecke leuchtet stattdessen. */
+function isPlainAngle(m: MapMarker): boolean {
+  return m.type === 'winkel' && angleMarkerKind(m.angleKind) === 'angle';
+}
+
+/**
+ * Leuchtende Ecke. Eigene Komponente, damit pro Puls nur dieses kurze Stück neu gezeichnet wird.
+ * Langsamer Wechsel hell ↔ gedämpft (nur iOS); bei «Bewegung reduzieren» und auf Android leuchtet
+ * sie ruhig — Android zeichnet Linien bei Stiländerungen ebenfalls neu, das bliebe unruhig.
+ */
+const CornerGlow = memo(function CornerGlow({ Polyline, parts, color: baseColor }: { Polyline: React.ComponentType<any>; parts: { latitude: number; longitude: number }[][]; color: string }) {
+  const reduceMotion = useReduceMotion();
+  const visible = parts.filter(part => part.length > 1);
+  const animate = Platform.OS === 'ios' && !reduceMotion && visible.length > 0;
+  const [bright, setBright] = useState(true);
+  useEffect(() => {
+    if (!animate) return undefined;
+    const timer = setInterval(() => setBright(current => !current), CORNER_GLOW.pulseMs);
+    return () => clearInterval(timer);
+  }, [animate]);
+  const color = withAlpha(baseColor, !animate || bright ? CORNER_GLOW_STROKE.brightAlpha : CORNER_GLOW_STROKE.dimAlpha);
+  return <>
+    {visible.map((part, index) => <Polyline key={`corner-glow-${index}`} testID="search-corner-glow" coordinates={part}
+      strokeColor={color} strokeWidth={CORNER_GLOW_STROKE.width} lineCap="round" lineJoin="round" zIndex={4} />)}
+  </>;
+});
 
 export function TrackingMap({
-  comparison = false, layPoints, layColor = C.trackPrimary, referenceOverlays, distractionTracks, distractionDraft, runPoints, rawPoints, rejectedPoints, markers = EMPTY_MARKERS, segments = EMPTY_SEGMENTS, breaks, startAnchor, endPoint, endTotalDistanceM, fitToPoints, fitToTrackToken, onStartPress, onMarkerPress, onEndPress, currentPosition, showUserLocation = true, dogPosition, dogRange, heading,
+  comparison = false, comparisonPaused = false, layPoints, layColor = C.trackPrimary, referenceOverlays, distractionTracks, distractionDraft, runPoints, rawPoints, rejectedPoints, markers = EMPTY_MARKERS, segments = EMPTY_SEGMENTS, breaks, startAnchor, endPoint, endTotalDistanceM, fitToPoints, fitToTrackToken, onStartPress, onMarkerPress, onEndPress, currentPosition, approximatePosition = null, centerOnTrackWithoutFix = false, showUserLocation = true, dogPosition, dogRange, laidDone, cornerGlow, heading,
   smartFollow = false, courseDeg, speedMps, searchView = null,
   follow, mapType = 'hybrid', onToggleFollow, onCompass, onFullscreen, onUserPan, hideControls, controlsTop = 14, style,
 }: Props) {
@@ -290,21 +378,25 @@ export function TrackingMap({
   // nicht bei jedem Positions-Fix → flüssigere Karte, weniger Renderlast.
   // Hooks stehen bewusst VOR dem Fallback-Return (rules-of-hooks); die .length-Deps
   // sind ebenfalls Absicht (Re-Memo nur bei neuem Punkt, nicht bei Fix-Update).
-  // Die Punkte sind bereits im Recorder geglättet (EMA + Distanz-Gate) und die
-  // Winkel-Marker sitzen exakt auf diesen Punkten. Hier NICHT noch einmal glätten:
-  // ein gleitendes Mittel würde Ecken abrunden, sodass die Linie neben den
-  // Winkel-Markern verläuft. Nur grobe Ausreisser entfernen → Linie folgt dem
-  // echten Weg und trifft die Winkel.
+  // Die Punkte sind bereits im Recorder geglättet (EMA + Distanz-Gate). Hier NICHT noch
+  // einmal glätten: ein gleitendes Mittel würde Ecken abrunden. Nur grobe Ausreisser entfernen.
+  // Die gespeicherte Linie ist ausgedünnt und schneidet Ecken ab, die Winkel-Marker sitzen am
+  // erkannten Winkelpunkt daneben. Nur für die Anzeige läuft die Linie durch diese Winkelpunkte
+  // (cornerDisplayLine); gespeicherte Punkte und alle Messwerte bleiben unberührt.
+  // Über den Inhalts-Schlüssel stabil: ein neues `markers`-Array mit gleichen Winkeln rechnet die Linie nicht neu.
+  const cornerKey = cornerKeyFromMarkers(markers);
+  const cornerPoints = useMemo(() => cornerPointsFromKey(cornerKey), [cornerKey]);
   const layParts = useMemo(
-    () => splitContinuousPoints(layPoints).map(part => removeGpsJitter(part).map(p => ({ latitude: p.lat, longitude: p.lng }))),
-    [layPoints],
+    () => splitContinuousPoints(layPoints).map(part => cornerDisplayLine(removeGpsJitter(part).map(p => ({ latitude: p.lat, longitude: p.lng })), cornerPoints).points),
+    [layPoints, cornerPoints],
   );
   const laySegmentParts = useMemo(
     () => buildTrackSegmentPolylines(layPoints.map(p => ({ ...p, t: 0 })), segments).map(part => ({
-      ...part, mapCoordinates: part.coordinates.map(p => ({ latitude: p.lat, longitude: p.lng })),
+      ...part, mapCoordinates: cornerDisplayLine(part.coordinates.map(p => ({ latitude: p.lat, longitude: p.lng })), cornerPoints).points,
     })),
-    [layPoints, segments],
+    [layPoints, segments, cornerPoints],
   );
+  const runStroke = runTraceStroke(searchActive);
   const runParts = useMemo(
     () => splitContinuousPoints(runPoints ?? []).map(part => removeGpsJitter(part).map(p => ({ latitude: p.lat, longitude: p.lng }))),
     [runPoints],
@@ -334,6 +426,8 @@ export function TrackingMap({
     markerList.forEach((m, index) => {
       const numberedObject = m.type === 'gegenstand' && m.material !== 'ball' && m.material !== 'duebel';
       if (m.type !== 'winkel' && !numberedObject) return;
+      // Normale Winkel bekommen in der Absuche kein Kürzel: die Ecke leuchtet stattdessen auf.
+      if (isPlainAngle(m)) return;
       features.push({ key: `marker:${index}`, kind: m.type === 'winkel' ? 'angle' : 'object', lat: m.lat!, lng: m.lng!, arcM: m.arcM });
     });
     // Massstab der gewählten Stufe (nicht des kurzzeitigen Nah-Zooms) → Kürzel springen nur beim Umschalten.
@@ -345,14 +439,14 @@ export function TrackingMap({
   }), [placedLabels]);
   const [groupSelection, setGroupSelection] = useState<TrackDetailSelection | null>(null);
   const markerGroups = useMemo(() => {
-    const features: { key: string; lat: number; lng: number; label: string; selection: TrackDetailItem }[] = markerList.map((marker, index) => ({
+    const features: { key: string; lat: number; lng: number; label: string; selection: TrackDetailItem }[] = markerList.flatMap((marker, index) => (searchActive && isPlainAngle(marker) ? [] : [{
       key: `marker:${index}`, lat: marker.lat!, lng: marker.lng!,
       label: marker.type === 'winkel' ? marker.angleKind === 'abriss' && marker.geometryDirection !== 'links' && marker.geometryDirection !== 'rechts' ? '×' : specialAngleBadge(marker) ?? ANGLE_SHORT[marker.angleKind!] ?? '∠'
         : marker.type === 'gegenstand' ? isTrainingJoker(marker.material) ? t(marker.material === 'ball' ? 'track.materialBall' : 'track.materialDowel') : `G${marker.objectIndex ?? objectNo.get(index) ?? ''}`
         : describeSelection({ kind: 'marker', marker }, t).title,
       selection: { kind: 'marker', marker: marker.type === 'gegenstand' && !isTrainingJoker(marker.material)
         ? { ...marker, objectIndex: marker.objectIndex ?? objectNo.get(index) } : marker },
-    }));
+    }]));
     const startPosition = startAnchor ?? layPoints[0];
     if (startPosition) features.push({ key: 'start', ...startPosition, label: t('track.startFlag'), selection: { kind: 'start' } });
     if (endPoint) features.push({ key: 'end', ...endPoint, label: t('track.endFlag'), selection: { kind: 'end',
@@ -361,7 +455,7 @@ export function TrackingMap({
     // Neben die Linie gestellte Kürzel (Absuche) werden nicht zu Sammelmarkern verdichtet.
     const groupable = placedLabels.size > 0 ? features.filter(feature => !placedLabels.has(feature.key)) : features;
     return groupMapFeatures(groupable, ptPerM > 0 ? 34 / ptPerM : 1.5).filter(group => group.length > 1);
-  }, [markerList, objectNo, startAnchor, endPoint, endTotalDistanceM, layPoints, scaleRegion?.latitudeDelta, mapHeightPt, t, placedLabels]);
+  }, [markerList, objectNo, startAnchor, endPoint, endTotalDistanceM, layPoints, scaleRegion?.latitudeDelta, mapHeightPt, t, placedLabels, searchActive]);
   const groupedKeys = useMemo(() => new Set(markerGroups.flatMap(group => group.map(feature => feature.key))), [markerGroups]);
   const onScaleRegion = useCallback((r: ScaleRegion) => {
     setScaleRegion(prev => (scaleRegionChanged(prev, r) ? r : prev));
@@ -388,12 +482,42 @@ export function TrackingMap({
     });
   }, [fitToTrackToken, initialFitCoords, mapReady]);
 
+  // initialRegion gilt nur beim Mount. Startete die Absuche-Karte ohne Position und ohne
+  // gelegte Linie (Daten laden nach, Blindsuche nur mit startAnchor, GPS ohne Fix), blieb
+  // sie auf dem Zürich-Fallback (Feldfehler 26.11.). Nur in der Absuche (Prop), nur bis zum
+  // ersten echten Fix und nie nach einer eigenen Kartengeste.
+  const startedOnFallbackRef = useRef((currentPosition ?? layPoints[0] ?? null) == null);
+  const userPannedRef = useRef(false);
+  const autoCenterRef = useRef<'none' | 'start' | 'approx'>('none');
+  const approxKey = approximatePosition ? `${approximatePosition.lat},${approximatePosition.lng}` : null;
+  useEffect(() => {
+    if (!centerOnTrackWithoutFix || userPannedRef.current || currentPosition || !mapReady || !mapRef.current) return;
+    if (initialFitCoords.length >= 2) return;
+    const start = startAnchor ?? layPoints[0] ?? null;
+    if (!start || !Number.isFinite(start.lat) || !Number.isFinite(start.lng)) return;
+    if (approximatePosition && autoCenterRef.current !== 'approx') {
+      autoCenterRef.current = 'approx';
+      mapRef.current.animateToRegion(approximateFitRegion(start, approximatePosition), 0);
+      return;
+    }
+    if (!approximatePosition && autoCenterRef.current === 'none' && startedOnFallbackRef.current) {
+      autoCenterRef.current = 'start';
+      mapRef.current.animateToRegion({ latitude: start.lat, longitude: start.lng, latitudeDelta: 0.0016, longitudeDelta: 0.0016 }, 0);
+    }
+  // approxKey statt Objektidentität: neu zentrieren nur bei neuem Ort, nicht bei jedem Render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerOnTrackWithoutFix, currentPosition, startAnchor, layPoints, mapReady, initialFitCoords.length, approxKey]);
+
   const recenter = () => {
     const p = currentPosition ?? layPoints[layPoints.length - 1] ?? null;
     if (p && mapRef.current) {
       mapRef.current.animateToRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.0016, longitudeDelta: 0.0016 }, 500);
     }
   };
+
+  // Offline-Karten: Quellen beim ersten Rendern fixiert (siehe useOfflineLayerSources).
+  const offlineSources = useOfflineLayerSources();
+  const isOnline = useIsOnline(offlineSources.length > 0);
 
   if (!MAPS_AVAILABLE || !RNMaps) {
     return (
@@ -439,6 +563,7 @@ export function TrackingMap({
           // Eigene Kartengeste ⇒ Auto-Follow SOFORT pausieren (kein
           // automatisches Zurückspringen). Der Recenter-Button holt sie zurück.
           if (smartFollow) camera.onUserGesture();
+          userPannedRef.current = true;
           onUserPan?.();
         }}
         initialRegion={{
@@ -447,6 +572,8 @@ export function TrackingMap({
           latitudeDelta: 0.0016, longitudeDelta: 0.0016,
         }}
       >
+        {/* Offline-Karte: immer erstes Kind = unterste Ebene unter allen Linien und Markern. */}
+        <OfflineTileLayers UrlTile={RNMaps.UrlTile} sources={offlineSources} online={isOnline} />
         {/* Referenz-Fährten anderer eigener Hunde: zuerst + zIndex 1 → immer unter
             der aktuellen Lay-Linie (zIndex 2/3). */}
         {distractionDraft && <DistractionLines tracks={[distractionDraft]} Polyline={Polyline} Marker={Marker} />}
@@ -458,7 +585,7 @@ export function TrackingMap({
             (zIndex 1; Lay-Linie 2/3, Suchspur 4). Winkel, Gegenstände, Start/Ziel und Abrisse sind
             Marker und liegen immer darüber; die Lay-Linie bleibt in der Bandmitte sichtbar. */}
         {dogRange && dogRange.length > 1 && (
-          <Polyline coordinates={dogRange} strokeColor="rgba(21,230,195,0.40)" strokeWidth={DOG_RANGE_STROKE_WIDTH}
+          <Polyline coordinates={dogRange} strokeColor="rgba(0,255,204,0.40)" strokeWidth={DOG_RANGE_STROKE_WIDTH}
             lineCap="round" lineJoin="round" zIndex={1} />
         )}
         {/* Rohspur (Debug): grau, dünn, ungeglättet — zeigt GPS-Drift */}
@@ -470,14 +597,16 @@ export function TrackingMap({
             Stil zentral über laidTrackStroke() (rein/testbar). */}
         {/* The native saved-map host must be ready before its overlay children mount.
             Live recording maps deliberately keep their existing render lifecycle. */}
-        {comparison && mapReady && <TrackComparisonLines Polyline={Polyline} layPoints={layPoints} runPoints={runPoints ?? []} segments={segments} layColor={layColor} />}
+        {comparison && mapReady && <TrackComparisonLines Polyline={Polyline} layPoints={layPoints} runPoints={runPoints ?? []} segments={segments} layColor={layColor} cornerPoints={cornerPoints} paused={comparisonPaused} />}
         {!comparison && (laySegmentParts.length > 0 ? laySegmentParts.map(part => {
           const base = laidTrackStroke(part.kind, part.kind === 'normal' ? layColor : part.color);
           // Absuche: breitere Linie mit dunkler Kontur — weiterhin solide, nie gedimmt.
+          // Schlüssel wechselt mit der Absuche: Apple Maps legt neu hinzugefügte Linien immer obenauf.
+          // Ohne Neuaufbau käme die neue Kontur ÜBER die farbige Linie und verdeckte die Fährtenfarbe.
           const emphasis = searchActive && !base.lineDashPattern ? searchLaidStroke(base) : null;
           const stroke = emphasis ?? base;
           return (
-            <Fragment key={part.id}>
+            <Fragment key={`${part.id}:${searchActive ? 'search' : 'plain'}`}>
               {emphasis && (
                 <Polyline coordinates={part.mapCoordinates} strokeColor={emphasis.outlineColor} strokeWidth={emphasis.outlineWidth}
                   lineCap="round" lineJoin="round" zIndex={part.kind === 'segment' ? 2 : 1} />
@@ -496,15 +625,32 @@ export function TrackingMap({
         }) : layParts.filter(part => part.length > 1).map((part, index) => {
           const emphasis = searchActive ? searchLaidStroke({ strokeColor: layColor, strokeWidth: 4 }) : null;
           return (
-            <Fragment key={`lay-${index}`}>
+            <Fragment key={`lay-${index}:${searchActive ? 'search' : 'plain'}`}>
               {emphasis && <Polyline coordinates={part} strokeColor={emphasis.outlineColor} strokeWidth={emphasis.outlineWidth} lineCap="round" lineJoin="round" />}
               <Polyline coordinates={part} strokeColor={layColor} strokeWidth={emphasis?.strokeWidth ?? 4} lineCap="round" lineJoin="round" />
             </Fragment>
           );
         }))}
-        {/* Gelaufene Ist-Suchspur: blau, durchgezogen — separat von der gelegten Fährte */}
+        {/* Absuche: abgesuchter Teil der gelegten Linie blass, Stück bis zum nächsten Ereignis betont.
+            Über der Lay-Linie (zIndex 2/3), unter der Suchspur (zIndex 5) und allen Markern.
+            Android (Google Maps) ordnet Linien nach zIndex; bei gleichem Wert ist die Reihenfolge nicht
+            festgelegt. Die Suchspur liegt deshalb eine Stufe höher, sonst könnte die breite graue Linie sie verdecken. */}
+        {!comparison && searchActive && cornerGlow && cornerGlow.length > 0 && <CornerGlow Polyline={Polyline} parts={cornerGlow} color={layColor} />}
+        {!comparison && laidDone?.map((part, index) => (
+          <Polyline key={`laid-done-${index}`} coordinates={part} strokeColor={LAID_DONE_STROKE.color} strokeWidth={LAID_DONE_STROKE.width}
+            lineCap="round" lineJoin="round" zIndex={4} />
+        ))}
+        {/* Stück bis zum nächsten Ereignis: nicht mehr als dünner Strich gezeichnet — gelegte Linie und
+            Suchspur sollen gleich breit wirken. `laidNext` bleibt für Aufrufer erhalten. */}
+        {/* Gelaufene Ist-Suchspur: weiss mit dunkler Kontur, so breit wie die gelegte Fährte in der Absuche.
+            Weiss hebt sich von jeder Fährtenfarbe ab (auch von Blau). Kontur zuerst, damit Weiss oben liegt. */}
         {!comparison && runParts.filter(part => part.length > 1).map((part, index) => (
-          <Polyline key={`run-${index}`} coordinates={part} strokeColor={C.trackBlue} strokeWidth={2} zIndex={4} />
+          <Fragment key={`run-${index}`}>
+            <Polyline coordinates={part} strokeColor={runStroke.outlineColor} strokeWidth={runStroke.outlineWidth}
+              lineCap="round" lineJoin="round" zIndex={RUN_TRACE_Z} />
+            <Polyline testID="search-run-trace" coordinates={part} strokeColor={runStroke.color} strokeWidth={runStroke.width}
+              lineCap="round" lineJoin="round" zIndex={RUN_TRACE_Z} />
+          </Fragment>
         ))}
 
         {/* Verworfene Punkte (Debug): kleine rote Marker */}
@@ -546,8 +692,8 @@ export function TrackingMap({
             zum daneben stehenden Kürzel (Polyline/Circle — keine zusätzlichen Marker-Views). */}
         {labelLeaders.map(leader => (
           <Fragment key={`leader-${leader.key}`}>
-            <Polyline coordinates={leader.coordinates} strokeColor="rgba(255,255,255,0.92)" strokeWidth={2} zIndex={5} />
-            {Circle && <Circle center={leader.anchor} radius={0.6} fillColor="#FFFFFF" strokeColor="#04110F" strokeWidth={1.5} zIndex={6} />}
+            <Polyline coordinates={leader.coordinates} strokeColor="rgba(255,255,255,0.92)" strokeWidth={2} zIndex={RUN_TRACE_Z + 1} />
+            {Circle && <Circle center={leader.anchor} radius={0.6} fillColor="#FFFFFF" strokeColor="#04110F" strokeWidth={1.5} zIndex={RUN_TRACE_Z + 2} />}
           </Fragment>
         ))}
 
@@ -563,6 +709,8 @@ export function TrackingMap({
           if (m.type === 'winkel') {
             // Abriss / GW / OW / BW haben eigene Darstellungen; sonst normaler Winkel.
             const ak = angleMarkerKind(m.angleKind);
+            // Absuche: normaler Winkel ohne Kürzel, die Ecke leuchtet auf (CornerGlow).
+            if (searchActive && ak === 'angle') return null;
             if (ak !== 'angle') return <PinMarker key={key} Marker={Marker} lat={lat} lng={lng} kind={ak}
               label={ak === 'abriss' && m.geometryDirection !== 'links' && m.geometryDirection !== 'rechts' ? undefined : specialAngleBadge(m) ?? undefined}
               onPress={onPress} faded={faded} />;
@@ -591,6 +739,17 @@ export function TrackingMap({
           </Marker>
         ))}
 
+        {approximatePosition && !currentPosition && (
+          <Fragment>
+            {Circle && <Circle center={{ latitude: approximatePosition.lat, longitude: approximatePosition.lng }}
+              radius={Math.max(approximatePosition.accuracy ?? 0, APPROX_MIN_RADIUS_M)}
+              fillColor="rgba(200,210,215,0.16)" strokeColor="rgba(230,235,238,0.5)" strokeWidth={1} zIndex={5} />}
+            <Marker testID="approximate-position" coordinate={{ latitude: approximatePosition.lat, longitude: approximatePosition.lng }}
+              anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+              <View style={s.approxDot} />
+            </Marker>
+          </Fragment>
+        )}
         {currentPosition && (
           <Marker coordinate={{ latitude: currentPosition.lat, longitude: currentPosition.lng }} anchor={{ x: 0.5, y: 0.5 }} flat>
             <View style={s.posGlow}>
@@ -611,6 +770,7 @@ export function TrackingMap({
           </Marker>
         )}
       </MapView>
+      <OfflineAttribution sources={offlineSources} online={isOnline} />
       <MarkerDetailSheet selection={groupSelection} onClose={() => setGroupSelection(null)} />
 
 
@@ -806,7 +966,7 @@ const s = StyleSheet.create({
   viewMenuRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   viewMenu:    { minWidth: 178, padding: 6, gap: 2, borderRadius: 14, backgroundColor: 'rgba(13,13,13,0.94)', borderWidth: 1, borderColor: C.trackBorder },
   viewMenuItem:   { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 10 },
-  viewMenuItemOn: { backgroundColor: 'rgba(21,230,195,0.12)' },
+  viewMenuItemOn: { backgroundColor: 'rgba(0,255,204,0.12)' },
   viewMenuTxt:    { flex: 1, fontSize: 13.5, fontWeight: '700', color: C.trackText },
   viewMenuTxtOn:  { color: C.trackPrimary },
   fadedMarker: { opacity: SEARCH_VIEW.passedOpacity },
@@ -851,8 +1011,10 @@ const s = StyleSheet.create({
   cylTop:      { position: 'absolute', top: -3, left: -0.75, width: 14, height: 6, borderRadius: 3, backgroundColor: '#ff8a94', borderWidth: 1, borderColor: '#3a0000' },
   rejectDot:   { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,77,77,0.75)' },
   breakDot:    { width: 18, height: 18, borderRadius: 9, backgroundColor: C.trackDanger, borderWidth: 2, borderColor: '#2a060a', alignItems: 'center', justifyContent: 'center' },
+  // Ungefährer Standort: blasser Hohlpunkt ohne Pfeil — sieht bewusst nicht wie ein echter Fix aus.
+  approxDot:   { width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(230,235,238,0.25)', borderWidth: 1.5, borderColor: 'rgba(230,235,238,0.7)', borderStyle: 'dashed' },
   posGlow:     { width: 40, height: 40, borderRadius: 20, backgroundColor: C.trackGlow, alignItems: 'center', justifyContent: 'center' },
   posCore:     { width: 26, height: 26, borderRadius: 13, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
-  dogGlow:     { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(21,230,195,0.22)', alignItems: 'center', justifyContent: 'center' },
+  dogGlow:     { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,255,204,0.22)', alignItems: 'center', justifyContent: 'center' },
   dogCore:     { width: 24, height: 24, borderRadius: 12, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#04110F' },
 });

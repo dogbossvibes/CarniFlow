@@ -9,6 +9,8 @@ const mockTracks = jest.fn();
 jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'owner' } } }) }));
 jest.mock('@/services/trainingUnitService', () => ({ getTrainingUnits: (...args: unknown[]) => mockUnits(...args) }));
 jest.mock('@/services/training', () => ({ getTrainingSessions: (...args: unknown[]) => mockSessions(...args) }));
+const mockLocal = jest.fn(async (..._args: any[]) => [] as any[]);
+jest.mock('@/features/training/journal/localPendingTracks', () => ({ readPendingLocalTracks: (...args: any[]) => mockLocal(...args) }));
 jest.mock('@/features/tracking/services/trackService', () => ({ getUserTrackSessions: (...args: unknown[]) => mockTracks(...args) }));
 
 const row = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -19,13 +21,13 @@ const protection = row('unit', { exercises: [{ discipline: 'Schutzdienst', exerc
 const track = row('gps', { type: 'track' });
 const result = (data: unknown[]) => ({ data, error: null });
 let latest: ReturnType<typeof useTrainingFeed>;
-function Probe() { latest = useTrainingFeed(); return null; }
+function Probe({ onFeed }: { onFeed: (f: ReturnType<typeof useTrainingFeed>) => void }) { onFeed(useTrainingFeed()); return null; }
 let client: QueryClient;
 let renderer: ReactTestRenderer;
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); }); }
 async function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } } });
-  await act(async () => { renderer = TestRenderer.create(<QueryClientProvider client={client}><Probe /></QueryClientProvider>); });
+  await act(async () => { renderer = TestRenderer.create(<QueryClientProvider client={client}><Probe onFeed={f => { latest = f; }} /></QueryClientProvider>); });
   await settle();
 }
 beforeEach(() => {
@@ -63,4 +65,26 @@ it.each(['units', 'sessions', 'tracks'] as const)('behandelt %s-Fehler nicht als
   await mount();
   expect(latest.error).toEqual(new Error(source));
   expect(client.getQueryState(['trainingFeed', 'owner', null])?.status).toBe('error');
+});
+
+let localLatest: ReturnType<typeof useTrainingFeed>;
+function LocalProbe({ onFeed }: { onFeed: (f: ReturnType<typeof useTrainingFeed>) => void }) { onFeed(useTrainingFeed(undefined, { includeLocalPending: true })); return null; }
+describe('Journal mit nur lokal gespeicherten Fährten', () => {
+  async function mountLocal() {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } } });
+    await act(async () => { renderer = TestRenderer.create(<QueryClientProvider client={client}><LocalProbe onFeed={f => { localLatest = f; }} /></QueryClientProvider>); });
+    await settle();
+  }
+  it('mischt lokale Fährten gekennzeichnet dazu, ohne Doppel; ohne Option bleibt der Feed unverändert', async () => {
+    mockLocal.mockImplementation(async (_owner: string, serverIds: Set<string>) =>
+      [row('gps', { type: 'track' }), row('local-1', { type: 'track', session_date: '2026-11-29' })].filter(r => !serverIds.has(r.id)));
+    await mountLocal();
+    expect(localLatest.feed.map(i => `${i.id}:${i.localOnly === true}`)).toEqual(['local-1:true', 'gps:false']);
+    expect(mockLocal).toHaveBeenCalledWith('owner', new Set(['gps']));
+    act(() => renderer.unmount()); client.clear();
+    mockLocal.mockClear();
+    await mount();
+    expect(latest.feed.map(i => i.id)).toEqual(['gps']);
+    expect(mockLocal).not.toHaveBeenCalled();
+  });
 });

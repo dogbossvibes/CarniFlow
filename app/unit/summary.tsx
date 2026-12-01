@@ -19,8 +19,9 @@ import { useActiveTraining, resetUnit, updateSummaryDraft, saveActiveTrainingDra
 import { readTrainingSaveIntent, retryTrainingSave } from '@/features/training/documentation/saveIntent';
 import type { DocumentSave } from '@/services/trainingDocumentService';
 import { useSession } from '@/hooks/useSession';
+import { onTrainingSaved } from '@/lib/reviewPrompt';
 import { useProfile } from '@/hooks/useProfile';
-import { successHaptic, tapHaptic } from '@/lib/haptics';
+import { successHaptic, tapHaptic, haptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
 
 function formatDur(sec: number): string {
@@ -118,6 +119,7 @@ function SummaryForm() {
 
     if (error) {
       if (handleQuotaBlock(error, 'training', t, () => router.push('/premium' as never))) return;
+      haptic.error();
       Alert.alert(t('common.error'), t(['CONFLICT', 'UNRESOLVED_SAVE'].includes(error.code ?? '') ? 'trainingDoc.reviewSave' : 'training.saveError'));
       return;
     }
@@ -126,8 +128,9 @@ function SummaryForm() {
     queryClient.invalidateQueries({ queryKey: ['trainingFeed'] });
     queryClient.invalidateQueries({ queryKey: ['dogTrainingSummary'] });
     router.replace('/(tabs)/home');
+    void onTrainingSaved(session.user.id, active.unitId);
     } catch {
-      if (alive.current) Alert.alert(t('common.error'), t('training.saveError'));
+      if (alive.current) { haptic.error(); Alert.alert(t('common.error'), t('training.saveError')); }
     } finally {
       if (alive.current && session?.user.id && active.unitId) {
         const saved = await readTrainingSaveIntent(session.user.id, active.unitId).catch(() => null);

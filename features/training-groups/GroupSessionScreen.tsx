@@ -22,9 +22,14 @@ import { GroupTracksMap, type CourseView } from './GroupTracksMap';
 import { WhoSeesWhatSheet } from './WhoSeesWhatSheet';
 import { useGroupLivePositions } from '@/features/tracking-exchange/live/useGroupLivePositions';
 import { isLiveShareReleaseReady } from '@/features/tracking-exchange/live/releaseGate';
-import { findLocalGroupTrack, flushPendingHandovers, importGroupTrack, listPendingHandovers } from './groupTrackLocal';
+import { findFinishedLayings, findLocalGroupTrack, flushPendingHandovers, importGroupTrack, listPendingHandovers, pickLayerDog, submitHandover, type PendingHandover } from './groupTrackLocal';
+import { localTrackNeedsHomeZoneWarning } from '@/features/home-zone/confirm';
+import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
+import { reopenTarget } from '@/features/tracking/store/activeFaehrtenModel';
 
-type State = { group: TrainingGroup | null; summary: GroupSessionSummary | null; session: GroupSession | null; tracks: GroupTrack[]; serverNowMs: number; verifiedAt: number; pendingHandover: string[]; ownTracks: boolean };
+type State = { group: TrainingGroup | null; summary: GroupSessionSummary | null; session: GroupSession | null; tracks: GroupTrack[]; serverNowMs: number; verifiedAt: number; pendingHandover: string[]; ownTracks: boolean; mantrailTracks: boolean;
+  /** Fertig gelegt, aber noch nicht eingetragen/übergeben (z. B. über den gewohnten Fährten-Weg fortgesetzt, #156). */
+  finishedLayings: PendingHandover[] };
 
 export function dogColor(dogId: string, colorKey: string | null): string {
   return colorKey && /^#[\da-f]{6}$/i.test(colorKey) ? colorKey : trackOverlayColor(resolveTrackOverlayColorKey(dogId, colorKey));
@@ -49,6 +54,8 @@ export default function GroupSessionScreen() {
   const [assigning, setAssigning] = useState(false);
   const [handlerParticipation, setHandlerParticipation] = useState<string | null>(null);
   const [blind, setBlind] = useState(false);
+  // Mantrailing (Spec 02): Trail statt IGP-Fährte legen (nur wenn der Server Trails kennt).
+  const [asMantrail, setAsMantrail] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const generation = useRef(0);
   const [courses, setCourses] = useState<Record<string, { lat: number; lng: number }[]>>({});
@@ -69,7 +76,7 @@ export default function GroupSessionScreen() {
         let local = await findLocalGroupTrack(uid, track);
         if (!local && !ownTrack) {
           const fetched = await tracks.fetch(track.trackId).catch(() => null);
-          if (fetched) local = await importGroupTrack(uid, fetched.track, fetched.reference).catch(() => null);
+          if (fetched) local = await importGroupTrack(uid, fetched.track, fetched.reference, fetched.mantrail).catch(() => null);
         }
         if (local?.searched && track.status === 'searching') await tracks.searched(track.trackId).catch(() => null);
         // Eigene Fährte über den gewohnten Fährten-Bildschirm abgesucht: beide Schritte nachreichen.
@@ -111,10 +118,24 @@ export default function GroupSessionScreen() {
       }
       // Ohne Netz gelegte Fährten nachreichen, bevor die Liste gelesen wird.
       if (summary && services.userId) await flushPendingHandovers(tracks, services.userId, sessionId);
-      const trackList = summary ? await tracks.list(sessionId) : { tracks: [], serverNowMs: list.serverNowMs, ownTracks: true };
+      let trackList = summary ? await tracks.list(sessionId) : { tracks: [], serverNowMs: list.serverNowMs, ownTracks: true, mantrailTracks: false };
+      // #156: Unterbrochen und über den gewohnten Fährten-Weg fertig gelegt → wie nach dem Stoppen
+      // eintragen bzw. übergeben. Berührt die Fährte die Heimzone, erst auf Antippen fragen (Übergabe-Bildschirm).
+      const finishedLayings: PendingHandover[] = [];
+      if (summary && services.userId) {
+        const uid = services.userId;
+        const layingIds = new Set(trackList.tracks.filter(tr => tr.status === 'laying' && tr.layerUserId === uid).map(tr => tr.trackId));
+        let sent = false;
+        for (const entry of await findFinishedLayings(uid, sessionId, layingIds).catch(() => [])) {
+          if (await localTrackNeedsHomeZoneWarning(entry.localId).catch(() => true)) { finishedLayings.push(entry); continue; }
+          const result = await submitHandover(tracks, uid, { ...entry, createdAtMs: Date.now() }).catch(() => null);
+          if (result === 'sent' || result === 'dropped') sent = true;
+        }
+        if (sent) trackList = await tracks.list(sessionId);
+      }
       const pendingHandover = services.userId ? (await listPendingHandovers(services.userId)).filter(e => e.sessionId === sessionId).map(e => e.trackId) : [];
       if (token !== generation.current) return;
-      setData({ group, summary, session, tracks: trackList.tracks, serverNowMs: trackList.serverNowMs, verifiedAt: requestedAt, pendingHandover, ownTracks: trackList.ownTracks !== false });
+      setData({ group, summary, session, tracks: trackList.tracks, serverNowMs: trackList.serverNowMs, verifiedAt: requestedAt, pendingHandover, ownTracks: trackList.ownTracks !== false, mantrailTracks: trackList.mantrailTracks === true, finishedLayings });
       if (services.userId) { void prepareHandlerTracks(services.userId, trackList.tracks); void loadCourses(services.userId, trackList.tracks); }
       setError(null);
     } catch (e) {
@@ -159,8 +180,9 @@ export default function GroupSessionScreen() {
   const errorKey = groupErrorText(error);
   // Eigene Fährte (Issue #150): gewählt ist eine eigene Teilnahme. Server ohne die Migration: nicht anbieten.
   const ownSupported = data?.ownTracks !== false;
+  const mantrailSupported = data?.mantrailTracks === true;
   const ownChoice = mine.find(p => p.participationId === handlerParticipation) ?? null;
-  const closeAssign = () => { setAssigning(false); setHandlerParticipation(null); setBlind(false); };
+  const closeAssign = () => { setAssigning(false); setHandlerParticipation(null); setBlind(false); setAsMantrail(false); };
 
   const toggleDog = (dogId: string) => setSelectedDogs(prev => prev.includes(dogId) ? prev.filter(x => x !== dogId) : [...prev, dogId]);
   const joinDogs = () => {
@@ -194,17 +216,32 @@ export default function GroupSessionScreen() {
     const tracks = services.tracks;
     if (!tracks || !handlerParticipation) return;
     // Eigene Fährte: Aufzeichnung für den gewählten eigenen Hund, nie blind.
-    const layerDog = ownChoice?.dogId ?? mine[0]?.dogId;
+    // Für andere (#156): die Aufnahme braucht einen eigenen Hund nur als Ablage. Einen Hund ohne offene
+    // Fährte nehmen, sonst erscheint beim Legen «Aktive Fährte vorhanden» und der Eintrag bliebe hängen.
+    const layerDog = ownChoice?.dogId ?? pickLayerDog(mine.map(p => p.dogId), dogId => !!useActiveFaehrten.getState().get(dogId));
     if (!layerDog || busy) return;
     const own = !!ownChoice;
+    // Ein-Hund-Fall (#156): hat auch der gewählte Hund eine offene Fährte, vor dem Eintragen darauf
+    // hinweisen. Es wird nichts angemeldet, so bleibt kein Eintrag auf «wird gelegt» hängen.
+    const busyTrack = own ? null : useActiveFaehrten.getState().get(layerDog);
+    if (busyTrack) {
+      const dog = mine.find(p => p.dogId === layerDog)?.dogName ?? dogs.find(d => d.id === layerDog)?.name ?? '—';
+      Alert.alert(t('groups.layerDogBusyTitle', { dog }), t('groups.layerDogBusyText'), [
+        { text: t('groups.layerDogBusyOpen'), onPress: () => router.push(reopenTarget(busyTrack) as never) },
+        { text: t('groups.layerDogBusyClose'), style: 'cancel' },
+      ]);
+      return;
+    }
     setBusy('assign'); setError(null);
     void (async () => {
       try {
-        const trackId = (await tracks.assign(sessionId, handlerParticipation, own ? false : blind)).trackId;
+        const kind = asMantrail && mantrailSupported ? 'mantrail' as const : 'track' as const;
+        const trackId = (await tracks.assign(sessionId, handlerParticipation, own ? false : blind, kind)).trackId;
         closeAssign();
         // Gewohnter Recorder; nach dem Stoppen geht die Fährte an die Hundeführerin. Eigene Fährte:
         // sie bleibt die eigene, normale Fährte, nur ihre Fläche wird im Gruppentraining eingetragen.
-        router.push({ pathname: '/track/legen', params: { dogId: layerDog, groupTrackId: trackId, groupId, groupSessionId: sessionId, ...(own ? { groupOwn: '1' } : {}) } } as never);
+        // Mantrailing: eigener Bildschirm mit demselben Recorder.
+        router.push({ pathname: kind === 'mantrail' ? '/mantrail/legen' : '/track/legen', params: { dogId: layerDog, groupTrackId: trackId, groupId, groupSessionId: sessionId, ...(own ? { groupOwn: '1' } : {}) } } as never);
         await load(true);
       } catch (e) {
         const code = groupErrorCode(e);
@@ -215,13 +252,14 @@ export default function GroupSessionScreen() {
     })();
   };
 
-  const pendingHandover = new Set(data?.pendingHandover ?? []);
+  const finishedLayings = new Map((data?.finishedLayings ?? []).map(e => [e.trackId, e] as const));
+  const pendingHandover = new Set([...(data?.pendingHandover ?? []), ...finishedLayings.keys()]);
   const openable = (track: GroupTrack) => (track.layerUserId === userId || track.handlerUserId === userId)
     && (track.status !== 'laying' || pendingHandover.has(track.trackId)) && track.status !== 'revoked';
   const openTrack = (track: GroupTrack) => {
     if (track.status === 'laying') {
       void listPendingHandovers(userId ?? '').then(list => {
-        const entry = list.find(e => e.trackId === track.trackId);
+        const entry = list.find(e => e.trackId === track.trackId) ?? finishedLayings.get(track.trackId);
         if (entry) router.push({ pathname: '/groups/handover', params: { trackId: entry.trackId, localId: entry.localId, groupId, sessionId, ...(entry.own ? { own: '1' } : {}) } } as never);
       });
       return;
@@ -237,6 +275,10 @@ export default function GroupSessionScreen() {
     return t('groups.trackOther', { layer: memberName(track.layerUserId), name: memberName(track.handlerUserId), dog });
   };
   const trackSub = (track: GroupTrack) => {
+    const sub = trackSubBase(track);
+    return track.kind === 'mantrail' ? `${t('groups.kindMantrail')} · ${sub}` : sub;
+  };
+  const trackSubBase = (track: GroupTrack) => {
     if (isOwnGroupTrack(track)) return track.layerUserId === userId ? t('groups.trackOwnTag') : `${t('groups.trackOwnTag')} · ${t('groups.trackAreaOnly')}`;
     const parts = [track.layerUserId === userId ? t('groups.trackByYou') : track.handlerUserId === userId ? t('groups.trackBy', { name: memberName(track.layerUserId) }) : t('groups.trackAreaOnly')];
     if (track.blind && (track.layerUserId === userId || track.handlerUserId === userId)) parts.push(t('groups.blind'));
@@ -246,7 +288,7 @@ export default function GroupSessionScreen() {
     const lying = lyingMs(track, serverNow);
     const time = lying === null ? '' : formatDuration(lying);
     if (track.status === 'laying') return { text: t(pendingHandover.has(track.trackId) ? 'groups.handoverPending' : 'groups.statusLaying'), color: C.trackBlue, bg: 'rgba(77,163,255,0.14)' };
-    if (track.status === 'lying') return { text: t('groups.statusLying', { time }), color: C.trackPrimary, bg: 'rgba(21,230,195,0.14)' };
+    if (track.status === 'lying') return { text: t('groups.statusLying', { time }), color: C.trackPrimary, bg: 'rgba(0,255,204,0.14)' };
     if (track.status === 'searching') return { text: t('groups.statusSearching', { time }), color: C.trackWarning, bg: 'rgba(255,181,71,0.14)' };
     if (track.status === 'searched') return { text: t('groups.statusSearched', { time }), color: C.trackTextSec, bg: 'rgba(255,255,255,0.08)' };
     return { text: t('groups.statusRevoked'), color: C.trackTextMut, bg: 'rgba(255,255,255,0.05)' };
@@ -394,6 +436,16 @@ export default function GroupSessionScreen() {
                     trackColor={{ true: C.trackPrimary, false: C.trackCardAlt }} />
                 </View>
               )}
+              {mantrailSupported ? (
+                <View style={[cs.row, { alignItems: 'flex-start' }]}>
+                  <View style={cs.rowText}>
+                    <Text style={cs.rowTitle}>{t('groups.mantrailTitle')}</Text>
+                    <Text style={cs.rowSub}>{t('groups.mantrailHint')}</Text>
+                  </View>
+                  <Switch testID="group-assign-mantrail" value={asMantrail} onValueChange={setAsMantrail} accessibilityLabel={t('groups.mantrailTitle')}
+                    trackColor={{ true: C.trackPrimary, false: C.trackCardAlt }} />
+                </View>
+              ) : null}
               <Text style={cs.hint}>{t('groups.lyingHint')}</Text>
               <Text style={[cs.hint, { marginTop: 4 }]}>{t('groups.areaHint')}</Text>
               <Text style={[cs.hint, { marginTop: 4 }]}>{t('groups.ownHint')}</Text>

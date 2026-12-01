@@ -2,13 +2,14 @@ import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Linking, Text, TouchableOpacity, Text as MockText, TouchableOpacity as MockTouchableOpacity } from 'react-native';
 import SharedDogRoute from '../shared-dog/[id]';
-const mockLoad = jest.fn(); const mockHealth = jest.fn(); const mockSigned = jest.fn(); const mockDocument = jest.fn();
+const mockLoad = jest.fn(); const mockHealth = jest.fn(); const mockCare = jest.fn(); const mockSigned = jest.fn(); const mockDocument = jest.fn();
 let mockUserId = 'recipient'; let mockEpoch = 0; let mockAvailable = true; let mockDog: ReturnType<typeof dog> | undefined;
 let mockRendered: string[] = [];
 const key = () => `${mockUserId}:${mockEpoch}`;
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: mockUserId } }) }));
 jest.mock('@/hooks/useSharedHealthDogs', () => ({ useSharedHealthDogs: () => ({ dogs: mockDog ? [mockDog] : [], loading: false, error: false, reload: jest.fn(), accessKey: `${mockUserId}:${mockEpoch}`, isCurrent: (value: string) => mockAvailable && value === `${mockUserId}:${mockEpoch}` }) }));
 jest.mock('@/services/sharedHealthDogs', () => ({ loadReceivedHealthDogs: (...args: unknown[]) => mockLoad(...args) }));
+jest.mock('@/services/dogCareService', () => ({ loadSharedDogCare: (...args: unknown[]) => mockCare(...args) }));
 jest.mock('@/services/sharedHealthOverview', () => ({ loadSharedHealthOverview: (...args: unknown[]) => mockHealth(...args) }));
 jest.mock('@/lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: (...args: unknown[]) => mockDocument(...args) }) }) }) }), storage: { from: () => ({ createSignedUrl: (...args: unknown[]) => mockSigned(...args) }) } } }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
@@ -32,7 +33,7 @@ async function press(label: string) {
 }
 beforeEach(() => {
   mockUserId = 'recipient'; mockEpoch = 0; mockAvailable = true; mockDog = dog(); mockRendered = [];
-  mockLoad.mockReset().mockResolvedValue(mockDog.grants); mockHealth.mockReset().mockResolvedValue(empty);
+  mockLoad.mockReset().mockResolvedValue(mockDog.grants); mockCare.mockReset().mockResolvedValue(null); mockHealth.mockReset().mockResolvedValue(empty);
   mockSigned.mockReset().mockResolvedValue({ data: { signedUrl: 'https://example.invalid/private' }, error: null });
   mockDocument.mockReset().mockResolvedValue({ data: document, error: null });
   jest.spyOn(Linking, 'openURL').mockClear().mockResolvedValue(undefined); jest.spyOn(Alert, 'alert').mockClear().mockImplementation(() => {});
@@ -98,4 +99,19 @@ it('keeps an identical successful access snapshot visible on unrelated rerender'
   mockHealth.mockResolvedValue({ ...empty, entries: [weight] }); await render(); await press('health.uxOverviewTitle');
   await act(async () => { node.update(<SharedDogRoute />); });
   expect(text()).toContain('37.3'); expect(key()).toBe('recipient:0');
+});
+
+it('shows the care sheet only from the narrow care RPC and hides it once access is no longer current', async () => {
+  mockDog = dog(['can_view_emergency_info']);
+  mockCare.mockResolvedValue({ dogId: 'd', accessUntil: null, care: { feeding: '120 g Futter', daily_routine: null, good_to_know: null }, commands: [], emergency: { contact: 'Notfall Anna', vet: null, microchip: null }, allergies: [{ name: 'Huhn', kind: 'allergy', note: null }], medications: null });
+  await render();
+  expect(mockCare).toHaveBeenCalledWith('d');
+  expect(text()).toContain('120 g Futter'); expect(text()).toContain('Notfall Anna'); expect(text()).toContain('Huhn');
+  expect(text()).not.toContain('sharing.unavailableAreas');
+  mockAvailable = false; await act(async () => { node.update(<SharedDogRoute />); });
+  expect(text()).not.toContain('120 g Futter'); expect(text()).not.toContain('Notfall Anna');
+});
+it('keeps the page usable when the care RPC fails', async () => {
+  mockCare.mockRejectedValue(new Error('shared_care_unavailable'));
+  await render(); expect(text()).toContain('health.uxOverviewTitle'); expect(text()).not.toContain('care.profileTitle');
 });

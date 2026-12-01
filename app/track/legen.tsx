@@ -1,10 +1,11 @@
-import { isScoredObject } from '@/features/tracking/utils/objectMarkers';
+import { isScoredObject, isTrainingJoker } from '@/features/tracking/utils/objectMarkers';
+import { useTranslation } from 'react-i18next';
 import { SpecialAnglePicker } from '@/features/tracking/components/SpecialAnglePicker';
 import { countLaidCorners, projectAngleMarkers, type SpecialGeometry } from '@/features/tracking/utils/specialAngleGeometry';
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { loadLayRecovery } from '@/features/tracking/services/trackRecoveryService';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,7 @@ import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { isResumeOfActiveFaehrte, reopenTarget, shouldShowActiveFaehrteConflict, type ActiveFaehrte } from '@/features/tracking/store/activeFaehrtenModel';
 import { clearPending } from '@/features/tracking/store/trackPersist';
 import * as Crypto from 'expo-crypto';
-import { claimNewbieQuota, quotaBlock } from '@/services/quotaService';
+import { claimNewbieQuota, quotaBlock, releaseNewbieQuota } from '@/services/quotaService';
 import { recordTrackCancelled } from '@/features/tracking/services/trackRecoveryService';
 import { handleQuotaBlock } from '@/features/subscription/quotaUx';
 import { fetchCurrentWeather, type CurrentWeather } from '@/services/weatherService';
@@ -44,6 +45,8 @@ import { metersToSteps } from '@/features/tracking/utils/steps';
 import { ExamTemplateBanner, ExamTemplateChooser, WindRelationPill } from '@/features/tracking/components/ExamTemplateGuide';
 import { compassLabel, walkBearingDeg, windRelation, WIND_RELATION_MIN_SPEED_KMH } from '@/features/tracking/utils/windRelation';
 import { examLayGuidance, examTemplateById, type ExamTemplateId } from '@/features/tracking/utils/examTemplates';
+import { useDogTrackSettings } from '@/features/tracking/hooks/useDogTrackSettings';
+import { cancelLayReminder } from '@/features/tracking/native/liegezeitReminder';
 import { PrecisionDebugPanel } from '@/features/tracking/components/PrecisionDebugPanel';
 import { QaModeBadge } from '@/features/tracking/components/QaModeBadge';
 import { QaReferenceMarker } from '@/features/tracking/components/QaReferenceMarker';
@@ -51,6 +54,8 @@ import type { GpsStats } from '@/features/tracking/engine/types';
 import { useToast } from '@/components/ui/Toast';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
 import { HelpButton } from '@/components/help/HelpButton';
+import { FirstTrackGuideCard, GUIDE_TARGET_STYLE, useFirstTrackGuide } from '@/components/help/FirstTrackGuide';
+import { FIRST_LAY_GUIDE } from '@/features/help/helpRegistry';
 import type { AngleKind, MarkerMaterial } from '@/features/tracking/store/trackingStore';
 import type { TrackSegmentType } from '@/features/tracking/utils/trackSegments';
 import {
@@ -63,10 +68,18 @@ import {
 } from '@/features/tracking/utils/trackSegments';
 import { getTrackQuickPickerLayout } from '@/features/tracking/utils/quickPickerLayout';
 import { PocketLockOverlay } from '@/features/tracking/components/PocketLockOverlay';
+import { RainModeOverlay } from '@/features/tracking/components/RainModeOverlay';
+import { isRainyWeatherCode } from '@/features/tracking/utils/rainMode';
+import { TrackWeatherLine } from '@/features/track-weather/components';
 import { HoldToStopButton } from '@/features/tracking/components/HoldToStopButton';
 import { useActiveTrackOverlays } from '@/features/tracking/hooks/useActiveTrackOverlays';
 import { TrackReferenceOverlayControl } from '@/features/tracking/components/TrackReferenceOverlayControl';
 import type { TrackReferenceOverlay } from '@/features/tracking/store/trackReferenceOverlays';
+import { useFieldVoiceControl } from '@/features/voice/hooks/useFieldVoiceControl';
+import { useVoiceControlPreference } from '@/features/voice/hooks/useVoiceControlPreference';
+import { layVoiceStep } from '@/features/voice/services/layVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { rememberLayingGroupTrack } from '@/features/training-groups/groupTrackLocal';
 
 const NO_REFERENCE_OVERLAYS: TrackReferenceOverlay[] = [];
 
@@ -173,8 +186,9 @@ export default function LegenScreen() {
   // nur das Ziel nach dem Stoppen ist die Übergabe statt der eigenen Liegezeit.
   // own (Issue #150): eigene Fährte für den eigenen Hund. Sie bleibt die eigene, offene Fährte;
   // nach dem Stoppen wird nur ihre Fläche im Gruppentraining eingetragen.
-  const groupHandover = typeof params.groupTrackId === 'string' && typeof params.groupId === 'string' && typeof params.groupSessionId === 'string'
-    ? { trackId: params.groupTrackId, groupId: params.groupId, sessionId: params.groupSessionId, own: params.groupOwn === '1' } : null;
+  const groupHandover = useMemo(() => (typeof params.groupTrackId === 'string' && typeof params.groupId === 'string' && typeof params.groupSessionId === 'string'
+    ? { trackId: params.groupTrackId, groupId: params.groupId, sessionId: params.groupSessionId, own: params.groupOwn === '1' } : null),
+  [params.groupTrackId, params.groupId, params.groupSessionId, params.groupOwn]);
   const { session } = useSession();
   const { dogs, refresh: refreshDogs } = useDogs();
   useFocusEffect(useCallback(() => { void refreshDogs(); }, [refreshDogs]));
@@ -184,10 +198,13 @@ export default function LegenScreen() {
   const [phase, setPhase] = useState<'warmup' | 'recording'>('warmup');
   // eslint-disable-next-line react-hooks/refs -- vorbestehend seit Production b6ef690f; Logik bewusst unverändert (Fährtenbasis)
   const phaseRef = useRef(phase); phaseRef.current = phase;   // Stale-Closure-Schutz für Trigger
+  // Geführte erste Fährte: reine Anzeige, liest/schreibt nur den Hilfe-„gesehen"-Status.
+  const layGuide = useFirstTrackGuide({ guideId: 'guide_first_lay', legacyTopicId: 'track_laying',
+    steps: FIRST_LAY_GUIDE, minStep: phase === 'recording' ? 1 : 0, reached: phase === 'recording' });
   const [view, setView] = useState<'map' | 'sketch'>('map');
   const [surface, setSurface] = useState<string>('Acker');         // Untergrund
   const [condition, setCondition] = useState<string | null>(null); // Beschaffenheit
-  const [weather, setWeather] = useState<CurrentWeather | null>(null);  // echtes Wetter (Open-Meteo)
+  const [weather, setWeather] = useState<CurrentWeather | null>(null);  // echtes Wetter (MET Norway)
   // Prüfungsvorlage (T-200): reine Führungshilfe beim Legen, nicht gespeichert.
   const [examTemplateId, setExamTemplateId] = useState<ExamTemplateId | null>(null);
   const [weatherState, setWeatherState] = useState<'idle' | 'loading' | 'failed'>('idle');
@@ -202,6 +219,17 @@ export default function LegenScreen() {
   const [selectedDogId, setSelectedDogId] = useState<string | null>((params.dogId as string) ?? null);
   const beganRef = useRef(false);
   const trackClaimRef = useRef<string | null>(null);   // stabile Fährten-ID für den idempotenten NEWBIE-Quota-Claim
+  // Gebuchte, aber nie gestartete NEWBIE-Fährte: beim Verlassen des Screens zurückgeben.
+  const claimPendingRef = useRef(false);
+  // Verlässt die Nutzerin den Screen, bevor die Aufnahme lief (z. B. GPS nie bereit), wird
+  // die Buchung zurückgegeben. Der Server prüft zusätzlich, dass es keine Fährte unter der ID gibt.
+  useEffect(() => () => {
+    const ref = trackClaimRef.current;
+    if (claimPendingRef.current && ref) {
+      claimPendingRef.current = false;
+      void releaseNewbieQuota('track', ref);
+    }
+  }, []);
   const [showBgDisclosure, setShowBgDisclosure] = useState(Platform.OS === 'android');    // Play-Disclosure VOR erster Location-Permission
   const [disclosurePurpose, setDisclosurePurpose] = useState<'permission' | 'recording'>('permission');
   const [permissionFlowStarted, setPermissionFlowStarted] = useState(Platform.OS !== 'android');
@@ -210,6 +238,9 @@ export default function LegenScreen() {
   const sessionIdRef = useRef<string | null>(null);
   const stoppingRef = useRef(false);   // Doppelklick-Guard für „Stoppen"
   const [pocketLock, setPocketLock] = useState(false);
+  // Regenmodus: zweite, vereinfachte Ansicht (nur Anzeige — Aufnahme läuft unverändert weiter).
+  const [rainMode, setRainMode] = useState(false);
+  const { t: tRain } = useTranslation('rainMode');
   const [mapMetricsHeight, setMapMetricsHeight] = useState(64);
   const mapOverlayLayout = mapBottomOverlayLayout(mapMetricsHeight, 0, false);
   const [pendingExit, setPendingExit] = useState<{ href: string } | { back: true } | null>(null);
@@ -220,7 +251,8 @@ export default function LegenScreen() {
   // Toast + Sprachbestätigung. Alle drei Rückmeldungen benutzen denselben,
   // zentral zugeordneten Begriff (trackEventVoice.ts) — identisch zur Absuche.
   const layVoice = useLayVoiceSetting();   // Sprachausgabe beim Legen (Default AUS)
-  useTrackVoiceAudioSession(layVoice.enabled);   // T-204: Ansage hörbar trotz Stummschalter und bei gesperrtem Bildschirm
+  // T-204: Ansage hörbar trotz Stummschalter und bei gesperrtem Bildschirm (Aufruf weiter unten,
+  // weil auch die Sprachsteuerung ihre Bestätigungen hörbar braucht).
   const layVoiceRef = useRef(false);
   // eslint-disable-next-line react-hooks/refs -- vorbestehend seit Production b6ef690f; Logik bewusst unverändert (Fährtenbasis)
   layVoiceRef.current = layVoice.enabled;
@@ -245,6 +277,7 @@ export default function LegenScreen() {
 
   // Zuletzt gewähltes Gegenstand-Material → Default für den Schnell-Gegenstand.
   const lastMaterialRef = useRef<MarkerMaterial>('diverses');
+  const [lastMaterial, setLastMaterial] = useState<MarkerMaterial | null>(null);   // nur Anzeige („wie zuletzt" im Regenmodus)
 
   // Gegenstand mit gewähltem Material setzen. Erst, wenn der Startanker steht —
   // sonst würde er im Warmup-Drift landen (kein Crash, nur Hinweis).
@@ -252,11 +285,13 @@ export default function LegenScreen() {
     setGsPicker(false);
     const st = useTrackingStore.getState();
     // Ohne Startanker UND valide aktuelle Position kein (koordinatenloser) Gegenstand.
-    if (!st.startAnchor || !st.currentPosition) { showToast(t('toast.startPointWait')); return; }
+    if (!st.startAnchor || !st.currentPosition) { showToast(t('toast.startPointWait')); return false; }
     hapticMarker();                 // sofort, VOR dem Speichern
     lastMaterialRef.current = material;
+    setLastMaterial(material);
     void rec.addMarker('gegenstand', { material });
     announceEvent(objectEvent(material), 'set');   // „Gegenstand" bzw. „Dübel"
+    return true;
   }, [rec, showToast, t, announceEvent]);
 
   // Schnell-Gegenstand (Hardware-Taste / Kurzbefehl): ohne Material-Auswahl, am
@@ -271,18 +306,19 @@ export default function LegenScreen() {
 
   // Manuell einen Fachwinkel (GW/OW/BW) ODER Abriss an der aktuellen Position setzen.
   // Nutzt dieselbe currentPosition/positionSource wie die Aufnahme (keine extra GPS-Abfrage).
-  const placeWinkel = useCallback((angleKind: AngleKind, geometry?: SpecialGeometry) => {
-    if (phaseRef.current !== 'recording') return;
+  const placeWinkel = useCallback((angleKind: AngleKind, geometry?: SpecialGeometry): boolean => {
+    if (phaseRef.current !== 'recording') return false;
     const st = useTrackingStore.getState();
     // Fachliche Annahme ZUERST: ohne Startanker UND ohne valide aktuelle Position
     // wird KEIN (koordinatenloser) Marker gesetzt und KEIN Erfolg gemeldet.
-    if (!st.startAnchor || !st.currentPosition) { showToast(t('toast.startPointWait')); return; }
+    if (!st.startAnchor || !st.currentPosition) { showToast(t('toast.startPointWait')); return false; }
     // addMarker fügt den Marker (mit currentPosition) SYNCHRON in den Store ein
     // (commitMarker → s.addMarker vor dem ersten await) → Karte reagiert sofort.
     void rec.addMarker('winkel', { angleKind, ...geometry });
     if (angleKind === 'abriss') hapticWarning(); else hapticAngle();   // Feedback nach der Annahme
     announceEvent(angleEvent(angleKind), 'set');
     setWinkelSheet(false);
+    return true;
   }, [rec, showToast, t, announceEvent]);
 
   // iOS-Kurzbefehl (Deep-Link) → Schnell-Gegenstand, solange aufgenommen wird.
@@ -311,6 +347,51 @@ export default function LegenScreen() {
     });
     return () => { sub.remove(); void VolumeManager?.showNativeVolumeUI({ enabled: true }); };
   }, [phase, volumeKeyArticle, quickAddArticle]);
+
+  // ── Sprachsteuerung beim Legen (Spec 03, PR B) ─────────────────────────────
+  // Jeder Befehl ruft GENAU die Funktion der Taste auf (placeWinkel, quickAddArticle,
+  // finishTrack) – gleiche Marker, gleiche Daten, gleiche Rückmeldung. Erkannter Text
+  // wird nicht gespeichert. Kein Entfernen beim Legen (Recorder kann keinen Marker
+  // entfernen; Entscheid Nutzerin 2026-11-25). Nur im Vordergrund.
+  const finishTrackRef = useRef<() => void>(() => undefined);
+  const speakVoiceControl = useCallback((key: string) => {
+    requestVoice({ eventType: 'status', text: t(key as TranslationKey), language: getSpeechLocale(), priority: 4,
+      onceKey: `lay-voice-control:${Date.now()}:${++layVoiceSequence}`, phase: 'lay' });
+  }, [t]);
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    if (phaseRef.current !== 'recording') return;
+    const step = layVoiceStep(effect);
+    let accepted = true;
+    if (step.run === 'corner') accepted = placeWinkel(step.angleKind);
+    else if (step.run === 'article') { accepted = !!useTrackingStore.getState().startAnchor; quickAddArticle(); }
+    else if (step.run === 'finish') { finishTrackRef.current(); return; }
+    if (!accepted) return;   // Taste hätte nichts gesetzt (z. B. Startpunkt fehlt): gleicher Hinweis wie dort
+    if (step.run === 'none' && step.speakKey) showToast(t(step.speakKey as TranslationKey));
+    // Gesetzte Marker sagt announceEvent schon an, wenn die Sprachausgabe an ist.
+    const alreadySpoken = (step.run === 'corner' || step.run === 'article') && layVoiceRef.current;
+    if (step.speakKey && !alreadySpoken) speakVoiceControl(step.speakKey);
+  }, [placeWinkel, quickAddArticle, showToast, speakVoiceControl, t]);
+  const voiceControl = useFieldVoiceControl('lay', onVoiceEffect);
+  const voicePref = useVoiceControlPreference('lay');
+  const voiceListening = voiceControl.status === 'listening' || voiceControl.status === 'starting';
+  useTrackVoiceAudioSession(layVoice.enabled || voiceListening);
+  // Gemerkt «an»: beim Start der Aufnahme wieder einschalten; ausserhalb der Aufnahme aus.
+  const { enable: enableVoice, disable: disableVoice } = voiceControl;
+  useEffect(() => {
+    if (phase !== 'recording') { disableVoice(); return; }
+    if (voicePref.wanted && voiceControl.status === 'off') void enableVoice();
+  }, [phase, voicePref.wanted, voiceControl.status, enableVoice, disableVoice]);
+  const toggleVoiceControl = useCallback(() => {
+    hapticTap();
+    if (voiceListening) { disableVoice(); voicePref.save(false); showToast(t('voiceField.stopped')); return; }
+    voicePref.save(true);
+    void enableVoice();
+  }, [voiceListening, disableVoice, enableVoice, voicePref, showToast, t]);
+  useEffect(() => {
+    if (voiceControl.status === 'denied') showToast(t('voiceField.denied'));
+    else if (voiceControl.status === 'unavailable' && voicePref.wanted) showToast(t('voiceField.unavailable'));
+    else if (voiceControl.status === 'error' && voicePref.wanted) showToast(t('voiceField.failed'));
+  }, [voiceControl.status, voicePref.wanted, showToast, t]);
 
   const activeDog = dogs.find(d => d.id === selectedDogId) ?? dogs[0] ?? null;
   const conflictShownRef = useRef(false);
@@ -351,6 +432,9 @@ export default function LegenScreen() {
                   useActiveFaehrten.getState().remove(dId);
                   void clearPending(dId);
                   void recordTrackCancelled(entry.sessionId, dId, 'lay_conflict');   // dauerhaft: nie wieder „Fährte fortsetzen"
+                  void cancelLayReminder(dId, entry.sessionId);   // Liegezeit-Erinnerung der verworfenen Fährte
+                  // NEWBIE: nie abgesuchte Fährte gibt das Kontingent zurück (Server prüft zusätzlich).
+                  if (entry.sessionId && entry.status !== 'searching') void releaseNewbieQuota('track', entry.sessionId);
                   if (useTrackingStore.getState().dogId === dId) useTrackingStore.getState().setSessionStatus('cancelled');
                   proceedToStart();   // erst danach darf eine neue Fährte entstehen
                 } },
@@ -403,6 +487,14 @@ export default function LegenScreen() {
   // eine noch geladene Fährte eines anderen Hundes fälschlich ausgeblendet.
   // Default AN, kontextuell (kein globales Setting). Lädt nie pro GPS-Fix.
   const { color: layColor } = useDogTrackColor(activeDog?.id ?? params.dogId ?? storeDogId);
+  // Fährten-Einstellungen des Hundes: Prüfungsvorlage vorwählen, solange vor dem Legen nichts selbst gewählt wurde.
+  const { settings: dogTrackSettings, loaded: dogTrackSettingsLoaded } = useDogTrackSettings(activeDog?.id ?? params.dogId ?? storeDogId);
+  const examChosenRef = useRef(false);
+  const chooseExamTemplate = useCallback((next: ExamTemplateId | null) => { examChosenRef.current = true; setExamTemplateId(next); }, []);
+  useEffect(() => {
+    if (!dogTrackSettingsLoaded || examChosenRef.current || phase !== 'warmup') return;
+    setExamTemplateId(dogTrackSettings.examTemplate ?? null);
+  }, [dogTrackSettingsLoaded, dogTrackSettings.examTemplate, phase]);
   const referenceOverlays = useActiveTrackOverlays({
     userId:           session?.user?.id ?? null,
     currentUserDogs:  dogs,
@@ -460,6 +552,7 @@ export default function LegenScreen() {
     if (!resumed && !isPro) {
       if (!trackClaimRef.current) trackClaimRef.current = Crypto.randomUUID();
       const block = quotaBlock((await claimNewbieQuota('track', trackClaimRef.current)).status);
+      if (!block) claimPendingRef.current = true;
       if (block) {
         beganRef.current = false;
         hapticWarning();
@@ -471,7 +564,10 @@ export default function LegenScreen() {
     // Führende Session-ID SOFORT (kein Warten auf Supabase, kein getUser). Dieselbe UUID
     // wird später deterministisch als training_sessions.id verwendet (idempotenter Sync).
     const uid = session?.user?.id;
-    const clientUuid = requestedSessionId ?? Crypto.randomUUID();
+    // NEWBIE: Fährten-ID = Buchungs-ID, damit der Server eine gespeicherte Fährte der Buchung
+    // zuordnen kann (Rückgabe nur ohne Fährte). Ein fehlgeschlagener Start legt unter der ID
+    // noch nichts an (useTrackRecorder: lokale Session erst nach allen Prüfungen).
+    const clientUuid = requestedSessionId ?? trackClaimRef.current ?? Crypto.randomUUID();
     sessionIdRef.current = null;   // Remote-ID erst nach erfolgreichem Insert (unten)
     const r = await rec.beginRecording({
       localId: clientUuid,
@@ -479,10 +575,24 @@ export default function LegenScreen() {
       ownerId: uid,
       dogId:   activeDog?.id ?? null,
       onSessionStarted: () => {
+        claimPendingRef.current = false;   // Fährte läuft → Buchung zählt
         setPhase('recording');
         sessionIdRef.current = clientUuid;
+        // Gruppentraining (#156): merken, zu welcher Gruppenfährte diese Aufnahme gehört. Wird sie
+        // unterbrochen und über den gewohnten Weg fertig gelegt, bietet das Gruppentraining das
+        // Eintragen bzw. Übergeben danach an (statt dauerhaft «wird gelegt»). Aufnahme unverändert.
+        if (groupHandover && uid) void rememberLayingGroupTrack(uid, { trackId: groupHandover.trackId, localId: clientUuid,
+          groupId: groupHandover.groupId, sessionId: groupHandover.sessionId, createdAtMs: Date.now(), ...(groupHandover.own ? { own: true } : {}) }).catch(() => null);
         hapticSuccess();
         showToast(t('toast.trackRunning'));
+        // Regen-Vorschlag: höchstens einmal, nur beim frischen Start (nicht beim Fortsetzen)
+        // und nur, wenn das bereits geladene Wetter Regen meldet. Reine Ansichtswahl.
+        if (!resumed && isRainyWeatherCode(weather?.weatherCode)) {
+          Alert.alert(tRain('askTitle'), tRain('askBody'), [
+            { text: tRain('no'), style: 'cancel' },
+            { text: tRain('yes'), onPress: () => setRainMode(true) },
+          ]);
+        }
         if (layVoiceRef.current) requestVoice({ eventType: 'status', text: t('track.voiceRecordingStarted'),
           language: getSpeechLocale(), priority: 3, onceKey: 'lay-recording-start', phase: 'lay',
           valid: () => useTrackingStore.getState().isRecording });
@@ -508,7 +618,7 @@ export default function LegenScreen() {
       },
     });   // UI/Timer wurden per Callback gestartet; lokale Session ist jetzt angelegt
     if (r.error) { beganRef.current = false; showToast(r.error === 'gps_not_ready' ? t('track.gpsPreparing') : r.error); return; }
-  }, [session, activeDog, rec, showToast, t, surface, condition, weather, currentPosition, isPro, router, params.id]);
+  }, [session, activeDog, rec, showToast, t, tRain, surface, condition, weather, currentPosition, isPro, router, params.id, groupHandover]);
 
   // Aufnahme erst starten, NACHDEM der Disclosure-Dialog geschlossen ist:
   // „Weiter" setzt startAfterClose + schliesst den Dialog (showBgDisclosure=false).
@@ -567,19 +677,20 @@ export default function LegenScreen() {
   const objectMarkers = markers.filter(mk => mk.type === 'gegenstand' && mk.lat != null && mk.lng != null).map(mk => ({ lat: mk.lat as number, lng: mk.lng as number }));
 
   // TS starten: SOFORT scharf am aktuellen TrackPoint (keine Vorab-Schrittzahl).
-  const startTrackSegment = useCallback(() => {
-    if (phaseRef.current !== 'recording' || !activeDog) return;
+  // `type`/`customLabel` kommen vom Sheet (normales Menü) oder direkt vom Regenmodus.
+  const beginTrackSegment = useCallback((type: TrackSegmentType, customLabel: string): boolean => {
+    if (phaseRef.current !== 'recording' || !activeDog) return false;
     const st = useTrackingStore.getState();
-    if (activeOrPlannedSegment(st.segments)) return;   // nur EINE aktive Teilstrecke
-    const label = normalizeCustomSegmentLabel(segmentCustomLabel);
-    if (segmentType === 'custom' && !label) { showToast(t('track.segmentCustomRequired')); return; }
+    if (activeOrPlannedSegment(st.segments)) return false;   // nur EINE aktive Teilstrecke
+    const label = normalizeCustomSegmentLabel(customLabel);
+    if (type === 'custom' && !label) { showToast(t('track.segmentCustomRequired')); return false; }
     const idx = st.trackPoints.length - 1;
     // Kein gültiger TrackPoint / keine Position → kein Segment, kein Erfolgsfeedback.
-    if (idx < 0 || !st.currentPosition) { showToast(t('toast.startPointWait')); return; }
+    if (idx < 0 || !st.currentPosition) { showToast(t('toast.startPointWait')); return false; }
     const segment = createActiveSegment({
       dogId: activeDog.id,
       trackSessionId: sessionIdRef.current,
-      type: segmentType,
+      type,
       customLabel: label,
       currentStep: metersToSteps(st.distanceMeters, stepLengthM),   // abgeleitet aus realer Distanz
       startTrackPointIndex: idx,
@@ -590,7 +701,9 @@ export default function LegenScreen() {
     setSegmentSheet(false);
     hapticSuccess();
     if (segment.voiceEnabled) speakTrackSegment(t('track.segmentStarted'));
-  }, [activeDog, segmentCustomLabel, segmentType, segmentVoiceEnabled, showToast, t, stepLengthM]);
+    return true;
+  }, [activeDog, segmentVoiceEnabled, showToast, t, stepLengthM]);
+  const startTrackSegment = useCallback(() => { beginTrackSegment(segmentType, segmentCustomLabel); }, [beginTrackSegment, segmentType, segmentCustomLabel]);
 
   // TS stoppen: aktuellen TrackPoint als Ende; plannedLengthSteps = tatsächliche Länge.
   const stopTrackSegment = useCallback(() => {
@@ -676,6 +789,9 @@ export default function LegenScreen() {
       }
     }
   };
+  // Sprach-«Ende» nach «Ja» nutzt genau diese Funktion (immer die aktuelle Fassung).
+  useEffect(() => { finishTrackRef.current = finishTrack; });
+
 
   const togglePause = useCallback(() => {
     if (phaseRef.current !== 'recording') return;
@@ -773,7 +889,7 @@ export default function LegenScreen() {
             </View>
           )}
           <View className="flex-1" />
-          <HelpButton topicId="track_laying" autoShow tint={FT.text} />
+          <HelpButton topicId="track_laying" autoShow={layGuide.decided && !layGuide.active} tint={FT.text} />
           <View className="flex-row bg-white/10 rounded-[12px] p-[3px] gap-[2px]">
             {(['map', 'sketch'] as const).map(k => {
               const on = view === k;
@@ -811,6 +927,36 @@ export default function LegenScreen() {
             >
               <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={19} color={pocketLock ? FT.accText : FT.text} />
             </Pressable>
+          )}
+          {phase === 'recording' && !pocketLock && (
+            <Pressable
+              testID="rain-mode-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={tRain('on')}
+              onPress={() => { hapticTap(); setGsPicker(false); setWinkelSheet(false); setSegmentSheet(false); setRainMode(true); }}
+              className="absolute top-[64px] right-[62px] z-30 w-10 h-10 rounded-[12px] border items-center justify-center bg-black/90 border-ft-line-strong"
+              style={{ elevation: 30 }}
+            >
+              <Ionicons name="water-outline" size={19} color={FT.text} />
+            </Pressable>
+          )}
+          {phase === 'recording' && !pocketLock && voiceControl.available && (
+            <Pressable
+              testID="voice-control-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: voiceListening }}
+              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
+              onPress={toggleVoiceControl}
+              className={`absolute top-[64px] right-[110px] z-30 w-10 h-10 rounded-[12px] border items-center justify-center ${voiceListening ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
+              style={{ elevation: 30 }}
+            >
+              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={19} color={voiceListening ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {phase === 'recording' && voiceListening && (
+            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[112px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
+            </View>
           )}
           {view === 'map' ? (
             <TrackingMap
@@ -947,6 +1093,9 @@ export default function LegenScreen() {
                     {gpsAccuracy != null ? `±${Math.round(gpsAccuracy)} m` : t('track.searchSatellites')}
                   </Text>
 
+                  {/* Fährtenwetter: nur Anzeige, beeinflusst die Aufnahme nicht */}
+                  <TrackWeatherLine condition={condition} />
+
                   {/* Hund */}
                   {dogs.length > 0 && (
                     <>
@@ -956,7 +1105,7 @@ export default function LegenScreen() {
                           const on = d.id === activeDog?.id;
                           return (
                             <Pressable key={d.id} onPress={() => setSelectedDogId(d.id)}
-                              className={`flex-row items-center gap-1.5 pl-1.5 pr-[12px] py-1.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}>
+                              className={`flex-row items-center gap-1.5 pl-1.5 pr-[12px] py-1.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}>
                               <View className="w-[22px] h-[22px] rounded-full bg-ft-acc items-center justify-center">
                                 <Text className="text-[10px] font-extrabold text-ft-acc-text">{(d.name?.[0] ?? '?').toUpperCase()}</Text>
                               </View>
@@ -975,7 +1124,7 @@ export default function LegenScreen() {
                       const on = surface === sfc;
                       return (
                         <Pressable key={sfc} onPress={() => setSurface(sfc)}
-                          className={`px-[13px] py-2 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}>
+                          className={`px-[13px] py-2 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}>
                           <Text className={`text-[13px] font-semibold ${on ? 'text-ft-acc' : 'text-ft-muted'}`}>{sfc}</Text>
                         </Pressable>
                       );
@@ -989,7 +1138,7 @@ export default function LegenScreen() {
                       const on = condition === c;
                       return (
                         <Pressable key={c} onPress={() => setCondition(on ? null : c)}
-                          className={`px-[13px] py-2 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}>
+                          className={`px-[13px] py-2 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}>
                           <Text className={`text-[13px] font-semibold ${on ? 'text-ft-acc' : 'text-ft-muted'}`}>{c}</Text>
                         </Pressable>
                       );
@@ -1004,7 +1153,7 @@ export default function LegenScreen() {
                       const on = autoDetect === (val === 'auto');
                       return (
                         <Pressable key={val} onPress={() => void setAutoDetect(val === 'auto')}
-                          className={`flex-1 flex-row items-center justify-center gap-1.5 px-[13px] py-2.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}>
+                          className={`flex-1 flex-row items-center justify-center gap-1.5 px-[13px] py-2.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}>
                           <Ionicons name={icon} size={15} color={on ? FT.acc : FT.muted} />
                           <Text className={`text-[13px] font-semibold ${on ? 'text-ft-acc' : 'text-ft-muted'}`}>{label}</Text>
                         </Pressable>
@@ -1032,7 +1181,7 @@ export default function LegenScreen() {
                           accessibilityRole="switch"
                           accessibilityState={{ checked: on }}
                           accessibilityLabel={t('track.layVoiceToggle')}
-                          className={`flex-1 flex-row items-center justify-center gap-1.5 px-[13px] py-2.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line'}`}>
+                          className={`flex-1 flex-row items-center justify-center gap-1.5 px-[13px] py-2.5 rounded-[12px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line'}`}>
                           <Ionicons name={icon} size={15} color={on ? FT.acc : FT.muted} />
                           <Text className={`text-[13px] font-semibold ${on ? 'text-ft-acc' : 'text-ft-muted'}`}>{label}</Text>
                         </Pressable>
@@ -1041,9 +1190,9 @@ export default function LegenScreen() {
                   </View>
                   <Text className="text-[11px] text-ft-faint self-start mb-1">{t('track.layVoiceToggleSub')}</Text>
 
-                  <ExamTemplateChooser selected={examTemplate} onSelect={setExamTemplateId} t={t} />
+                  <ExamTemplateChooser selected={examTemplate} onSelect={chooseExamTemplate} t={t} />
 
-                  {/* Wetter — echt & automatisch zur GPS-Position (Open-Meteo), nicht eingetippt */}
+                  {/* Wetter — echt & automatisch zur GPS-Position (MET Norway), nicht eingetippt */}
                   <Text className="text-[10px] text-ft-faint font-bold tracking-[1.6px] uppercase self-start">{t('track.weather')}</Text>
                   <View className="self-stretch rounded-[14px] px-4 py-3 bg-white/5 border border-ft-line">
                     {weatherState === 'loading' ? (
@@ -1073,6 +1222,8 @@ export default function LegenScreen() {
                       canStart ? t('track.gpsReadyAccuracy', { accuracy: Math.round(gpsAccuracy) }) :
                         t('track.gpsWaitingAccuracy', { accuracy: Math.round(gpsAccuracy) })}
                   </Text>
+                  <FirstTrackGuideCard guide={layGuide} steps={FIRST_LAY_GUIDE} counterKey="help.firstLayCounter"
+                    style={{ alignSelf: 'stretch', marginTop: 12 }} />
                   {/* Start mit brauchbarem Fix; unbrauchbare Warmup-Fixes bleiben Diagnose. */}
                   <Pressable
                     className={`flex-row items-center justify-center gap-2 mt-4 rounded-[16px] px-[20px] py-3 self-stretch ${canStart ? 'bg-ft-acc' : 'bg-white/10'}`}
@@ -1086,6 +1237,11 @@ export default function LegenScreen() {
                   </Pressable>
                 </View>
               </ScrollView>
+            </View>
+          )}
+          {phase === 'recording' && layGuide.active && !activeSegment && !gsPicker && !winkelSheet && !pocketLock && !rainMode && (
+            <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: mapMetricsHeight + 12 }}>
+              <FirstTrackGuideCard guide={layGuide} steps={FIRST_LAY_GUIDE} counterKey="help.firstLayCounter" />
             </View>
           )}
         </View>
@@ -1164,7 +1320,7 @@ export default function LegenScreen() {
           <Pressable
             accessibilityLabel={activeSegment ? t('track.segmentStop') : t('track.segmentStart')}
             accessibilityHint={t('track.segmentStopHint')}
-            className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${activeSegment ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line-strong'}`}
+            className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${activeSegment ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line-strong'}`}
             onPress={handleTsToggle} disabled={phase !== 'recording'}
           >
             <Ionicons name={activeSegment ? 'stop-circle-outline' : 'trail-sign-outline'} size={20} color={activeSegment ? FT.acc : FT.text} />
@@ -1173,6 +1329,7 @@ export default function LegenScreen() {
           <Pressable
             className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${gsPicker ? 'bg-ft-acc border-ft-acc' : 'bg-white/5 border-ft-line-strong'}`}
             accessibilityLabel={t('track.setObjectButton')}
+            style={layGuide.target === 'object' && !gsPicker ? GUIDE_TARGET_STYLE : undefined}
             onPress={() => { hapticTap(); setWinkelSheet(false); setGsPicker(v => !v); }} disabled={phase !== 'recording'}
           >
             <Ionicons name="cube-outline" size={20} color={gsPicker ? FT.accText : FT.text} />
@@ -1181,6 +1338,7 @@ export default function LegenScreen() {
           <Pressable
             accessibilityLabel={t('track.setAngleButton')}
             accessibilityHint={t('track.setAngleHint')}
+            style={layGuide.target === 'angle' && !winkelSheet ? GUIDE_TARGET_STYLE : undefined}
             className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${winkelSheet ? 'bg-ft-acc border-ft-acc' : 'bg-white/5 border-ft-line-strong'}`}
             onPress={() => { hapticTap(); setGsPicker(false); setWinkelSheet(v => !v); }} disabled={phase !== 'recording'}
           >
@@ -1206,6 +1364,26 @@ export default function LegenScreen() {
         </View>
       </SafeAreaView>
 
+      {/* Regenmodus: ruft dieselben Funktionen auf wie das Menü oben (keine eigene Speicherlogik). */}
+      <RainModeOverlay
+        visible={rainMode && phase === 'recording' && !pocketLock}
+        duration={clock(durationSeconds)}
+        distanceLabel={`${Math.round(distanceMeters)} m`}
+        objectCount={gegenstaende}
+        materials={GEGENSTAND_MATERIALS.filter(m => !isTrainingJoker(m.material)).map(m => ({ value: m.material, label: m.material === 'gummi' ? t('track.materialRubber') : m.label }))}
+        jokers={GEGENSTAND_MATERIALS.filter(m => isTrainingJoker(m.material)).map(m => ({ value: m.material, label: m.material === 'ball' ? t('track.materialBall') : t('track.materialDowel') }))}
+        lastMaterial={lastMaterial}
+        segmentTypes={TRACK_SEGMENT_TYPES.filter(type => type !== 'custom').map(type => ({ value: type, label: segmentLabel(type) }))}
+        activeSegmentLabel={activeSegment ? (activeSegment.type === 'custom' ? segmentDisplayLabel(activeSegment) : segmentLabel(activeSegment.type)) : null}
+        onExit={() => { hapticTap(); setRainMode(false); }}
+        onObject={placeGegenstand}
+        onAngle={placeWinkel}
+        onStartSegment={type => beginTrackSegment(type, '')}
+        onStopSegment={stopTrackSegment}
+        onStop={finishTrack}
+        stopLabel={t('track.stopLaying')}
+      />
+
       <PocketLockOverlay
         visible={pocketLock && phase === 'recording'}
         duration={clock(durationSeconds)}
@@ -1227,7 +1405,7 @@ export default function LegenScreen() {
                   accessibilityLabel={`${segmentLabel(type)} ${t('common.select').toLowerCase()}`}
                   onPress={() => setSegmentType(type)}
                   style={{ width: '47%', flexGrow: 1 }}
-                  className={`flex-row items-center gap-2 px-3 py-3 rounded-[14px] border ${on ? 'bg-ft-acc-dim border-[rgba(21,230,195,0.55)]' : 'bg-white/5 border-ft-line-strong'}`}
+                  className={`flex-row items-center gap-2 px-3 py-3 rounded-[14px] border ${on ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line-strong'}`}
                 >
                   <Ionicons name={SEGMENT_ICONS[type]} size={18} color={on ? FT.acc : FT.muted} />
                   <Text className={`text-[12.5px] font-bold ${on ? 'text-ft-acc' : 'text-ft-text'}`}>{segmentLabel(type)}</Text>

@@ -44,8 +44,20 @@ type NewCommand = Pick<DogCommand,
 
 const keyFor = (dogId: string) => `anyvo_commands_${dogId}`;
 
+// Benachrichtigung nach jedem lokalen Speichern (z. B. für die Lesekopie im
+// Betreuungs-Steckbrief). Ein Fehler im Empfänger ändert die lokale Liste nie.
+type CommandsChangedListener = (dogId: string, list: DogCommand[]) => void;
+const changeListeners = new Set<CommandsChangedListener>();
+export function onCommandsChanged(listener: CommandsChangedListener): () => void {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+
 async function writeAll(dogId: string, list: DogCommand[]) {
   await AsyncStorage.setItem(keyFor(dogId), JSON.stringify(list));
+  for (const listener of changeListeners) {
+    try { listener(dogId, list); } catch { /* lokale Daten bleiben unberührt */ }
+  }
 }
 
 export async function getCommands(dogId: string): Promise<DogCommand[]> {
