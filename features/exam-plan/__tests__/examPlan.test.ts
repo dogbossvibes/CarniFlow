@@ -4,7 +4,7 @@ import {
   parsePlan, planLink, planPhase, validatePlan, type PlanInput,
 } from '../model';
 import { cleanUrl, EXAM_ORGS, FALLBACK_ORG, orgById, orgsFor, suggestedOrg } from '../orgs';
-import { linkPlanResult, loadPlans, plansKey, removePlan, restorePlan, savePlan, subscribePlans, toggleChecklistItem } from '../store';
+import { linkPlanResult, loadPlans, plansKey, removePlan, restorePlan, saveClubExamPlan, savePlan, subscribePlans, toggleChecklistItem } from '../store';
 
 jest.mock('expo-crypto', () => {
   let n = 0;
@@ -144,6 +144,33 @@ describe('store', () => {
     stop();
     await removePlan('u5', saved.id);
     expect(seen).toEqual([1, 0, 1]);
+  });
+
+  it('«Ich starte» im Verein: legt an, aktualisiert dieselbe Planung und behält Eigenes', async () => {
+    const club = { dog_id: 'dog-1', exam_date: '2027-05-01', exam_type: 'igp', exam_level: '1', location: 'Clubgelände', club: 'KV Muster',
+      status: 'planned' as const, own_url: 'https://www.tkgs.ch/de/pruefungswesen' };
+    const first = await saveClubExamPlan('c1', 'exam-1', club);
+    expect(first).toMatchObject({ club_exam_id: 'exam-1', status: 'planned', checklist: defaultChecklist(), org_id: null });
+    await savePlan('c1', { ...input(), ...club, notes: 'Eigene Notiz', own_url: 'https://verein.example/x' }, first.id);
+    await toggleChecklistItem('c1', first.id, first.checklist[0].id);
+    const again = await saveClubExamPlan('c1', 'exam-1', { ...club, exam_date: '2027-05-02', status: 'registered', own_url: null });
+    expect(again.id).toBe(first.id);
+    expect(again).toMatchObject({ exam_date: '2027-05-02', status: 'registered', notes: 'Eigene Notiz', own_url: 'https://verein.example/x', club_exam_id: 'exam-1' });
+    expect(again.checklist[0].done).toBe(true);
+    expect(again.created_at).toBe(first.created_at);
+    // Anderer Hund oder entfernte Planung → neue Planung, die alte bleibt.
+    await saveClubExamPlan('c1', 'exam-1', { ...club, dog_id: 'dog-2' });
+    await removePlan('c1', first.id);
+    await saveClubExamPlan('c1', 'exam-1', club);
+    const all = (await loadPlans('c1')).plans;
+    expect(all).toHaveLength(3);
+    expect(all.find(p => p.id === first.id)?.deleted_at).toBeTruthy();
+  });
+
+  it('normales Bearbeiten behält den Bezug zur Vereinsprüfung', async () => {
+    const p = await saveClubExamPlan('c2', 'exam-7', { dog_id: 'dog-1', exam_date: '2027-05-01', exam_type: 'bh', exam_level: null, location: null, club: null, status: 'planned', own_url: null });
+    expect((await savePlan('c2', input({ exam_type: 'bh' }), p.id)).club_exam_id).toBe('exam-7');
+    expect(parsePlan({ ...p, club_exam_id: 42 })?.club_exam_id).toBeNull();
   });
 
   it('lehnt das Bearbeiten einer unbekannten Planung ab', async () => {

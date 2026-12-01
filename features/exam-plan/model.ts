@@ -36,13 +36,16 @@ export interface ExamPlan {
   notes: string | null;
   /** Eintrag im Prüfungsbuch, der aus dieser Planung entstanden ist. */
   result_exam_id: string | null;
+  /** Vereinsprüfung, aus der diese Planung per «Ich starte» entstanden ist (sonst null). */
+  club_exam_id: string | null;
   schema_version: number;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
 }
 
-export type PlanInput = Pick<ExamPlan, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'country' | 'org_id' | 'own_url' | 'checklist' | 'notes'>;
+export type PlanInput = Pick<ExamPlan, 'dog_id' | 'exam_date' | 'exam_type' | 'exam_level' | 'location' | 'club' | 'status' | 'country' | 'org_id' | 'own_url' | 'checklist' | 'notes'>
+  & { club_exam_id?: string | null };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TYPE_RE = /^[a-z0-9_]{1,30}$/;
@@ -110,12 +113,13 @@ function cleanInput(input: PlanInput): PlanInput {
   };
 }
 
-/** Neue oder bearbeitete Planung. Bestehende Felder (result_exam_id, created_at) bleiben. */
+/** Neue oder bearbeitete Planung. Bestehende Felder (result_exam_id, club_exam_id, created_at) bleiben. */
 export function buildPlan(input: PlanInput, ids: { id: string }, nowIso: string, previous?: ExamPlan | null): ExamPlan {
   return {
     ...cleanInput(input),
     id: ids.id,
     result_exam_id: previous?.result_exam_id ?? null,
+    club_exam_id: input.club_exam_id !== undefined ? text(input.club_exam_id, 80) : previous?.club_exam_id ?? null,
     schema_version: PLAN_SCHEMA_VERSION,
     created_at: previous?.created_at ?? nowIso,
     updated_at: nowIso,
@@ -141,6 +145,7 @@ export function parsePlan(raw: unknown): ExamPlan | null {
     }),
     id,
     result_exam_id: text(r.result_exam_id, 80),
+    club_exam_id: text(r.club_exam_id, 80),
     schema_version: PLAN_SCHEMA_VERSION,
     created_at: created,
     updated_at: iso(r.updated_at) ?? created,

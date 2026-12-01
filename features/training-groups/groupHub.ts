@@ -8,6 +8,7 @@ import { createGroupTrackService } from '@/features/tracking-exchange/groups/tra
 import { createGroupNotifyService } from '@/features/tracking-exchange/groups/notifyService';
 import { createGroupEvaluationService } from '@/features/tracking-exchange/groups/evaluationService';
 import { createGroupPlanService } from '@/features/tracking-exchange/groups/planService';
+import { createGroupExamService } from '@/features/tracking-exchange/groups/examService';
 import { GroupApiError, type GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import type { TrainingGroup } from '@/features/tracking-exchange/groups/groupModels';
 
@@ -24,6 +25,7 @@ export function useGroupServices() {
     notify: userId ? createGroupNotifyService(client, userId) : null,
     evaluations: userId ? createGroupEvaluationService(client, userId) : null,
     plans: userId ? createGroupPlanService(client, userId) : null,
+    exams: userId ? createGroupExamService(client, userId) : null,
   }), [client, userId]);
 }
 
