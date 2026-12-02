@@ -53,8 +53,17 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SparteBadge } from "@/components/training/SparteBadge";
+import { DISCIPLINES } from "@/constants/disciplines";
+import { SPARTEN_STIL } from "@/constants/spartenStil";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
+
+/** Sparten-Kachel (Buchstabe) für eine Profil-Sparte, falls es eine gibt (IGP, Begleithund … haben keine). */
+function badgeKey(label: string): string | null {
+  const key = DISCIPLINES.find(d => d.label === label && !d.custom)?.key;
+  return key && SPARTEN_STIL[key]?.buchstabe ? key : null;
+}
 
 function EinstellungZeile({
   icon,
@@ -726,9 +735,13 @@ export default function ProfilScreen() {
             return (
               <View key={sp.id}>
                 <View style={s.zeile}>
-                  <View style={[s.sparteIcon, aktiv && s.sparteIconOn]}>
-                    <Text style={{ fontSize: 16 }}>{sp.icon}</Text>
-                  </View>
+                  {badgeKey(sp.label) ? (
+                    <View style={!aktiv && s.sparteBadgeOff}><SparteBadge sparteKey={badgeKey(sp.label)!} size={36} /></View>
+                  ) : (
+                    <View style={[s.sparteIcon, aktiv && s.sparteIconOn]}>
+                      <Text style={{ fontSize: 16 }}>{sp.icon}</Text>
+                    </View>
+                  )}
                   <Text style={[s.zeileLabel, { flex: 1 }, !aktiv && { color: C.muted }]}>{sp.label}</Text>
                   <Switch
                     value={aktiv}
@@ -1035,6 +1048,7 @@ const s = StyleSheet.create({
   sparteHint:    { fontSize: 12, color: C.muted, lineHeight: 17, padding: 14, borderBottomWidth: 1, borderBottomColor: C.border },
   sparteIcon:    { width: 36, height: 36, borderRadius: 10, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
   sparteIconOn:  { backgroundColor: C.accentDim, borderColor: `${C.accent}40` },
+  sparteBadgeOff: { opacity: 0.55 },
   karte: {
     backgroundColor: C.card,
     borderRadius: 18,
