@@ -4,6 +4,15 @@ import { registerGroupResources } from '@/features/training-groups/registerResou
 // Texte des Fährtengelände-Planers (Vereinsprüfung). Eigener Namespace wie clubExam.
 
 const de = {
+  'liveOn': "Live",
+  'liveUpdated': "{name} hat gerade etwas geändert. Dein Stand ist aktualisiert.",
+  'liveConflict': "Gleichzeitig geändert: {what}. Es gilt deine Version, sobald du speicherst.",
+  'what.outline': "Fläche und Einteilung",
+  'what.terrain': "Geländeangaben",
+  'what.permission': "Erlaubnis",
+  'presentNow': "Plant gerade mit: {names}",
+  'editingField': "{name} bearbeitet dieses Feld.",
+  'someone': "Jemand",
   'modeOutline': 'Fläche',
   'modeBarrier': 'Sperrlinie',
   'modeAccess': 'Zufahrt',
@@ -117,6 +126,10 @@ type Messages = Record<keyof typeof de, string>;
 
 const gsw: Messages = {
   ...de,
+  liveUpdated: '{name} hät grad öppis gänderet. Din Stand isch aktualisiert.',
+  presentNow: 'Plant grad mit: {names}',
+  editingField: '{name} bearbeitet grad das Fäld.',
+  someone: 'Öpper',
   barrierHint: 'Tipp d Linie entlang (Wäg, Grabe, Zuun …), dänn «Linie fertig». Fährtevorschläg haltet Abstand und chrüzed si nie.',
   accessHint: 'Tipp uf d Zuefahrt bzw. de gwünscht Abgang. Vorschläg fanged möglichst nöch dra aa.',
   accessClear: 'Zuefahrt wägnäh',
@@ -181,6 +194,15 @@ const gsw: Messages = {
 };
 
 const en: Messages = {
+  'liveOn': "Live",
+  'liveUpdated': "{name} just changed something. Your view is up to date.",
+  'liveConflict': "Changed at the same time: {what}. Your version applies once you save.",
+  'what.outline': "area and fields",
+  'what.terrain': "terrain details",
+  'what.permission': "permission",
+  'presentNow': "Planning right now: {names}",
+  'editingField': "{name} is editing this field.",
+  'someone': "Someone",
   'modeOutline': 'Area',
   'modeBarrier': 'Barrier',
   'modeAccess': 'Access',
@@ -292,6 +314,15 @@ const en: Messages = {
 };
 
 const fr: Messages = {
+  'liveOn': "En direct",
+  'liveUpdated': "{name} vient de modifier quelque chose. Ton affichage est à jour.",
+  'liveConflict': "Modifié en même temps : {what}. Ta version s’applique dès que tu enregistres.",
+  'what.outline': "surface et champs",
+  'what.terrain': "données du terrain",
+  'what.permission': "autorisation",
+  'presentNow': "Planifie en ce moment : {names}",
+  'editingField': "{name} modifie ce champ.",
+  'someone': "Quelqu’un",
   'modeOutline': 'Surface',
   'modeBarrier': 'Ligne interdite',
   'modeAccess': 'Accès',
@@ -403,6 +434,15 @@ const fr: Messages = {
 };
 
 const it: Messages = {
+  'liveOn': "Live",
+  'liveUpdated': "{name} ha appena modificato qualcosa. La tua vista è aggiornata.",
+  'liveConflict': "Modificato contemporaneamente: {what}. Vale la tua versione appena salvi.",
+  'what.outline': "superficie e campi",
+  'what.terrain': "dati del terreno",
+  'what.permission': "permesso",
+  'presentNow': "Sta pianificando ora: {names}",
+  'editingField': "{name} sta modificando questo campo.",
+  'someone': "Qualcuno",
   'modeOutline': 'Superficie',
   'modeBarrier': 'Linea vietata',
   'modeAccess': 'Accesso',

@@ -25,6 +25,10 @@ jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string) => k }) }));
 jest.mock('../exams/i18n', () => ({ useClubExamT: () => (k: string) => k }));
 jest.mock('../exams/groundI18n', () => ({ useExamGroundT: () => (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k) }));
 jest.mock('../exams/GroundMap', () => ({ GroundMap: 'GroundMap' }));
+let mockSignal: ((s: unknown) => void) | null = null;
+let mockPresent: unknown[] = [];
+jest.mock('@/features/tracking-exchange/groups/examLive', () => ({
+  useExamLive: (_x: string, _u: string, cb: (s: unknown) => void) => { mockSignal = cb; return { present: mockPresent, live: true }; } }));
 let mockUser = ANNA;
 const mockServices = {
   get userId() { return mockUser; },
@@ -45,7 +49,7 @@ const field = (over: Record<string, unknown> = {}) => ({ fieldId: 'f0000000-0000
   polygon: [corner(0, 0), corner(100, 0), corner(100, 100), corner(0, 100)], entryId: null, layerUserId: null, layAt: null, searchAt: null, note: null, start: null, ...over });
 
 let tree: ReactTestRenderer;
-afterEach(() => { act(() => tree.unmount()); jest.clearAllMocks(); mockUser = ANNA; mockId = 0; });
+afterEach(() => { act(() => tree.unmount()); jest.clearAllMocks(); mockUser = ANNA; mockId = 0; mockPresent = []; mockSignal = null; });
 const texts = (): string[] => tree.root.findAll(n => typeof n.props.children === 'string' || Array.isArray(n.props.children))
   .flatMap(n => ([] as unknown[]).concat(n.props.children)).filter((x): x is string => typeof x === 'string');
 const button = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'AnyvoButton' && n.props.label === label)[0];
@@ -101,7 +105,8 @@ it('Leitung: erneutes Teilen fragt nach; Konflikt zeigt «Neu laden»', async ()
   expect(mockSave.mock.calls[0][2]).toBe(4);                            // Stand, auf dem geplant wurde
   expect(texts()).toContain('conflict');
   await act(async () => { button('reload').props.onPress(); });
-  expect(mockGroundGet).toHaveBeenCalledTimes(2);
+  expect(mockSave).toHaveBeenCalledTimes(2);                            // nach Abgleich einmal automatisch nochmals versucht
+  expect(mockGroundGet).toHaveBeenCalledTimes(3);
   expect(byId('ground-permission').props.value).toBe(false);
   alert.mockRestore();
 });
@@ -189,4 +194,32 @@ it('Leger:in sieht Skizze und Gelände, Hundeführer:in nicht', async () => {
   const count = (pred: (s: string) => boolean) => texts().filter(pred).length;
   expect(count(s => s.startsWith('sketchInfo:'))).toBe(count(s => s === 'youLay:{"label":"A"}'));
   expect(texts()).toContain('sketchLayer');
+});
+
+it('Live: Änderung von Bea an Feld B kommt dazu, meine Änderung an Feld A bleibt; wer mitplant, ist sichtbar', async () => {
+  const BEA = 'b2222222-2222-4222-8222-222222222222';
+  const FA = 'f0000000-0000-4000-8000-0000000000a1', FB = 'f0000000-0000-4000-8000-0000000000b1';
+  const g = (fields: unknown[], ms: number) => ({ examId: X, outline: field().polygon, permissionOk: false, terrain: null, updatedAtMs: ms, fields });
+  mockPresent = [{ userId: ME, fieldId: FB }];
+  mockGroundGet.mockResolvedValueOnce({ ground: g([field({ fieldId: FA }), field({ fieldId: FB, label: 'B' })], 4), canPlan: true });
+  mockExamGet.mockResolvedValue({ exam, canPlan: true });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  expect(texts()).toContain('editingField:{"name":"Carla"}');
+  expect(texts().some(x => x.includes('presentNow:{"names":"Carla"}'))).toBe(true);
+  act(() => { byId(`ground-search-${FA}`).props.onChangeText('09:00'); });
+  // Bea speichert am Handy Feld B
+  mockGroundGet.mockResolvedValueOnce({ ground: g([field({ fieldId: FA }), field({ fieldId: FB, label: 'B', searchAt: '10:00' })], 9), canPlan: true });
+  await act(async () => { mockSignal!({ examId: X, area: 'ground', atMs: 9, byUserId: BEA }); });
+  expect(map().props.fields.map((f: { searchAt: string | null }) => f.searchAt)).toEqual(['09:00', '10:00']);
+  expect(texts()).toContain('liveUpdated:{"name":"someone"}');
+  mockSave.mockResolvedValue({ ground: g([field({ fieldId: FA, searchAt: '09:00' }), field({ fieldId: FB, label: 'B', searchAt: '10:00' })], 10), canPlan: true });
+  await act(async () => { button('save').props.onPress(); });
+  expect(mockSave.mock.calls[0][2]).toBe(9);                            // auf dem neuen Stand gespeichert
+  // gleiches Feld von beiden geändert: Hinweis, meine Version bleibt
+  expect(texts()).toContain('saved');
+  act(() => { byId(`ground-search-${FB}`).props.onChangeText('11:00'); });
+  mockGroundGet.mockResolvedValueOnce({ ground: g([field({ fieldId: FA, searchAt: '09:00' }), field({ fieldId: FB, label: 'B', searchAt: '12:00' })], 11), canPlan: true });
+  await act(async () => { mockSignal!({ examId: X, area: 'ground', atMs: 11, byUserId: BEA }); });
+  expect(texts().some(x => x.startsWith('liveConflict:'))).toBe(true);
+  expect(map().props.fields[1].searchAt).toBe('11:00');
 });
