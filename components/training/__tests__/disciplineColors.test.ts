@@ -1,5 +1,6 @@
 import { getDiscipline, DISCIPLINES } from '@/constants/disciplines';
 import { C } from '@/constants/colors';
+import { MANTRAIL_ACCENT } from '@/features/mantrailing/ui/controls';
 
 // Grobe „Orange-/Rot"-Heuristik: Rot ist dominanter Kanal UND Grün deutlich
 // niedriger als Rot (typisch für Orange/Rot; Gold hat hohes Grün → nicht rot).
@@ -59,6 +60,11 @@ describe('Sparten-Farben — Palette der Nutzerin (2026-12-02)', () => {
 
   it('keine Orange-/Rot-Töne (Rot bleibt für Fehler)', () => {
     for (const d of DISCIPLINES) expect(isOrangeOrRed(d.accent)).toBe(false);
+  });
+
+  it('Mantrailing-Bildschirme nutzen dieselbe Spartenfarbe wie die Sparten-Liste', () => {
+    expect(MANTRAIL_ACCENT).toBe(C.sparteKarteMantrailing);
+    expect(MANTRAIL_ACCENT).toBe(acc('mantrailing'));
   });
 
   it('Farb-Tokens sind zentral definiert (nicht mehrfach hardcoded)', () => {

@@ -3,8 +3,8 @@ import { C } from '@/constants/colors';
 
 // Kleine Bedienelemente der Mantrailing-Bildschirme (Spec 02). Ziele mind. 44 pt.
 
-/** Sparten-Farbe Mantrailing (constants/disciplines.ts). */
-export const MANTRAIL_ACCENT = '#38BDF8';
+/** Sparten-Farbe Mantrailing (Taupe, gleich wie constants/disciplines.ts). */
+export const MANTRAIL_ACCENT = C.sparteKarteMantrailing;
 const ACCENT = MANTRAIL_ACCENT;
 
 export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
