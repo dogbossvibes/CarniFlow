@@ -96,7 +96,9 @@ wie bei `training_private_*`.
 - Helfer `public.club_plus_member_active(user uuid)`: aktives Mitglied einer Gruppe mit `tier='club_plus'`,
   `active_until > now()` und innerhalb `seat_limit` (älteste Beitritte zuerst).
 - RPC `club_plan_v1(action, request)`: `status`, `start_grant` (nur service_role, für die
-  Gratis-Aktion). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
+  Gratis-Aktion).
+  Für Leitungen ohne ACTIVE: `club_plan_admin_v1('create_group')` legt die Gruppe für das Konto der
+  Leitung an und schaltet sie im selben Schritt frei (Entscheid 02.12.). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
 - **Stufen statt Stückzahl:** Apple kennt keine Abos mit Stückzahl. Darum sechs Stufen (siehe Tabelle oben)
   in **einer eigenen** Abo-Gruppe «Verein». Downgrade unter die belegten Plätze: gilt zum Periodenende;
   danach verlieren die zuletzt ernannten Organisator:innen die Vereinsrechte, bis die Besitzer:in neu verteilt. Keine Daten gehen verloren.

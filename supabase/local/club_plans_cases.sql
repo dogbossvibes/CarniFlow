@@ -1,6 +1,6 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
 -- Verifies 20261130180000_club_plans.sql, 20261130190000_club_group_member_cap.sql and
--- 20261130200000_club_group_status_seats.sql on top of baseline and the training-group chain
+-- 20261130200000_club_group_status_seats.sql and 20261204200000_club_plan_admin_create_group.sql on top of baseline and the training-group chain
 -- (stage1 … plan_notify) plus user_entitlements / active_lifetime.
 -- Spec 06 Vereins-Abo, PR A: Vereinsrechte (Verein), Active für Mitglieder (Verein Plus).
 \set ON_ERROR_STOP on
@@ -217,6 +217,45 @@ select pg_temp.ok('Plan beendet: Limit wieder 50, niemand wird entfernt',
  and (select count(*) from public.training_private_members where group_id='10000000-0000-4000-8000-000000000001' and left_at is null) = 51);
 select pg_temp.ok('Limit-Helfer nicht für die App',
  not has_function_privilege('authenticated','public.training_private_member_cap(uuid)','EXECUTE'));
+
+-- Freischaltung für Leitungen ohne ACTIVE (20261204200000): Gruppe anlegen + freischalten
+reset role;
+update public.qa_sub_flag set on_ = false;
+insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+values ('f6666666-6666-4666-8666-666666666666','authenticated','authenticated','club-fiona@local.test',now(),'{}','{}',now(),now(),false,false);
+set local role authenticated;
+select pg_temp.as_user('f6666666-6666-4666-8666-666666666666');
+select pg_temp.fails('Leitung ohne ACTIVE kann selbst keine Gruppe erstellen','TRACKING_ACTIVE_REQUIRED',
+ $$select pg_temp.g('create','{"groupId":"10000000-0000-4000-8000-000000000009","title":"KV Test","displayName":"Fiona"}')$$);
+select pg_temp.fails('App darf create_group nicht aufrufen','permission denied for function club_plan_admin_v1',
+ $$select public.club_plan_admin_v1('create_group','{"ownerEmail":"club-fiona@local.test","title":"KV Test","displayName":"Fiona","tier":"club","seatLimit":6,"activeUntil":"2099-01-01"}')$$);
+reset role;
+select pg_temp.fails('create_group: unbekanntes Konto abgelehnt','CLUB_INVALID_REQUEST',
+ $$select public.club_plan_admin_v1('create_group','{"ownerEmail":"niemand@local.test","title":"KV Test","displayName":"Fiona","tier":"club","seatLimit":6,"activeUntil":"2099-01-01"}')$$);
+select pg_temp.fails('create_group: ungültige Stufe legt keine Gruppe an','CLUB_INVALID_REQUEST',
+ $$select public.club_plan_admin_v1('create_group','{"ownerEmail":"club-fiona@local.test","title":"KV Test","displayName":"Fiona","tier":"gold","seatLimit":6,"activeUntil":"2099-01-01"}')$$);
+select pg_temp.ok('nach Fehler keine halbe Gruppe',
+ not exists (select 1 from public.training_private_groups where owner_id='f6666666-6666-4666-8666-666666666666'));
+create temporary table qa_cg as select public.club_plan_admin_v1('create_group',
+ '{"ownerEmail":"CLUB-Fiona@local.test","title":"KV Test","displayName":"Fiona","tier":"club","seatLimit":6,"activeUntil":"2099-01-01T00:00:00Z","notes":"Gratis-Aktion"}') r;
+select pg_temp.ok('create_group legt Gruppe mit Besitzerin an und schaltet frei',
+ (select (r->>'createdGroup')::boolean and r->>'tier' = 'club' and (r->>'seatLimit')::int = 6 from qa_cg)
+ and exists (select 1 from public.training_private_groups g join qa_cg on g.id = (qa_cg.r->>'groupId')::uuid
+   where g.owner_id='f6666666-6666-4666-8666-666666666666' and g.title='KV Test' and g.ended_at is null)
+ and exists (select 1 from public.training_private_members m join qa_cg on m.group_id = (qa_cg.r->>'groupId')::uuid
+   where m.user_id='f6666666-6666-4666-8666-666666666666' and m.display_name='Fiona' and m.left_at is null));
+set local role authenticated;
+select pg_temp.as_user('f6666666-6666-4666-8666-666666666666');
+select pg_temp.ok('Leitung sieht die Gruppe als Besitzerin',
+ (select bool_or(x->>'ownerUserId' = 'f6666666-6666-4666-8666-666666666666') from jsonb_array_elements(pg_temp.g('list','{}')->'groups') x));
+select pg_temp.ok('Leitung hat Vereinsrechte, aber kein Active',
+ (pg_temp.c('my_status','{}')->>'clubRights')::boolean and not (pg_temp.c('my_status','{}')->>'clubPlus')::boolean);
+select pg_temp.ok('Leitung kann jetzt weitere Gruppen erstellen',
+ pg_temp.g('create','{"groupId":"10000000-0000-4000-8000-000000000009","title":"Fährtengruppe","displayName":"Fiona"}') ? 'group');
+reset role;
+select pg_temp.fails('create_group mit bestehender Gruppen-ID abgelehnt','CLUB_CONFLICT',
+ $$select public.club_plan_admin_v1('create_group','{"groupId":"10000000-0000-4000-8000-000000000009","ownerEmail":"club-fiona@local.test","title":"X","displayName":"Fiona","tier":"club","seatLimit":6,"activeUntil":"2099-01-01"}')$$);
+update public.qa_sub_flag set on_ = true;
 
 reset role;
 select count(*) as club_assertions from qa_assertions;
