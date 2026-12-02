@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Baut die Browser-Ansicht (Prüfungs- und Geländeplaner) nach dist-web/.
+// Mit --vercel zusätzlich als Vercel Build Output (.vercel/output) mit Weiterleitung aller Pfade auf
+// index.html und Sicherheits-Headern. So braucht das Planer-Projekt keine Änderung an der
+// vercel.json im Repo-Root, die von den bestehenden Vercel-Projekten (Website) gelesen wird.
 // app.json bleibt unverändert (sonst gälte jede Änderung als nativer Build): Die Ausgabe-Art
 // «single» (eine Seite, ohne Vorab-Rendern aller App-Routen) wird nur für diesen Lauf über eine
 // vorübergehende app.config.js gesetzt und danach wieder entfernt.
 import { spawnSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -21,5 +24,20 @@ try {
   status = spawnSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', out], { cwd: root, stdio: 'inherit' }).status ?? 1;
 } finally {
   rmSync(config, { force: true });
+}
+if (status === 0 && process.argv.includes('--vercel')) {
+  const target = resolve(root, '.vercel/output');
+  rmSync(target, { recursive: true, force: true });
+  mkdirSync(target, { recursive: true });
+  cpSync(resolve(root, out), resolve(target, 'static'), { recursive: true });
+  const headers = {
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+  };
+  writeFileSync(resolve(target, 'config.json'), JSON.stringify({
+    version: 3,
+    routes: [{ src: '/(.*)', headers, continue: true }, { handle: 'filesystem' }, { src: '/(.*)', dest: '/index.html' }],
+  }, null, 2));
+  console.log('Vercel Build Output: .vercel/output');
 }
 process.exit(status);

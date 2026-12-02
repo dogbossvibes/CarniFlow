@@ -12,6 +12,8 @@ const FIELD_COLORS = ['#00FFCC', '#FFB800', '#7AA2FF', '#FF7AC8', '#9BE15D', '#F
 export const fieldColor = (i: number) => FIELD_COLORS[i % FIELD_COLORS.length];
 const BARRIER_COLOR = '#FF5A5A';
 const ll = (p: GeoPoint): [number, number] => [p.lat, p.lng];
+const centroid = (ps: GeoPoint[]): GeoPoint | null => (ps.length ? { lat: ps.reduce((a, p) => a + p.lat, 0) / ps.length, lng: ps.reduce((a, p) => a + p.lng, 0) / ps.length } : null);
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const dot = (L: Leaflet, color: string, size = 14) => L.divIcon({
   className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
   html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid #000;box-sizing:border-box"></span>`,
@@ -20,11 +22,11 @@ const dot = (L: Leaflet, color: string, size = 14) => L.divIcon({
 type Props = {
   outline: GeoPoint[]; fields: GroundField[]; selected?: string | null;
   onAdd?: (p: GeoPoint) => void; onMove?: (index: number, p: GeoPoint) => void; onSelect?: (fieldId: string) => void;
-  barriers?: GroundBarrier[]; pending?: GeoPoint[]; access?: GeoPoint | null;
+  barriers?: GroundBarrier[]; pending?: GeoPoint[]; access?: GeoPoint | null; height?: number;
 };
 
 export function GroundMap(props: Props) {
-  const { outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null } = props;
+  const { outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null, height } = props;
   const t = useExamGroundT(), w = useWebT();
   const host = useRef<HTMLDivElement>(null);
   const lib = useRef<Leaflet | null>(null), map = useRef<LeafletMap | null>(null), layer = useRef<LeafletGroup | null>(null);
@@ -85,6 +87,9 @@ export function GroundMap(props: Props) {
         interactive: !!onSelect, bubblingMouseEvents: !onSelect,
       }).addTo(group);
       if (onSelect) poly.on('click', () => handlers.current.onSelect?.(f.fieldId));
+      const c = centroid(f.polygon);
+      if (c) L.marker(ll(c), { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [40, 24], iconAnchor: [20, 12],
+        html: `<span style="display:block;text-align:center;font:800 18px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000">${escapeHtml(f.label)}</span>` }) }).addTo(group);
       if (f.start) L.marker(ll(f.start), { icon: dot(L, fieldColor(i)), title: t('field', { label: f.label }) }).addTo(group);
       if (f.sketch) {
         L.polyline(f.sketch.points.map(ll), { color: fieldColor(i), weight: 3, dashArray: '8 6', interactive: false }).addTo(group);
@@ -114,7 +119,7 @@ export function GroundMap(props: Props) {
 
   return (
     <View style={s.wrap}>
-      <View style={s.map}>
+      <View style={[s.map, height ? { height } : null]}>
         <div ref={host} style={{ position: 'absolute', inset: 0, borderRadius: 18, overflow: 'hidden', background: '#0b1418' }} />
         {state !== 'ready' ? (
           <View style={s.overlay}>
@@ -127,6 +132,12 @@ export function GroundMap(props: Props) {
           </View>
         ) : null}
       </View>
+      <Text style={s.legend}>
+        <Text style={{ color: BARRIER_COLOR }}>━ </Text>{w('legendBarrier')}{'   '}
+        <Text style={{ color: '#7AA2FF' }}>● </Text>{w('legendAccess')}{'   '}
+        <Text style={{ color: C.warning }}>● </Text>{w('legendArticle')}{'   '}
+        <Text style={{ color: '#00FFCC' }}>┅ </Text>{w('legendSketch')}
+      </Text>
       <View style={s.controls}>
         <Pressable accessibilityRole="button" style={s.button} onPress={fit}><Text style={s.text}>{t('fit')}</Text></Pressable>
         <Pressable accessibilityRole="button" style={s.button} onPress={() => { void locate(); }}><Text style={s.text}>{t('myLocation')}</Text></Pressable>
@@ -138,6 +149,7 @@ export function GroundMap(props: Props) {
 const s = StyleSheet.create({
   wrap: { gap: 8 }, map: { height: 420, borderRadius: 18, overflow: 'hidden' },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
+  legend: { color: C.muted, fontSize: 13 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: C.cardAlt, justifyContent: 'center' }, text: { color: C.white },
 });

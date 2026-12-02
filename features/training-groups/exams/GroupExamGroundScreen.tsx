@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as Location from 'expo-location';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,6 +44,9 @@ const WIND_DIRS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 const ACCESS_NEAR_M = 60;
 const stateOf = (g: ExamGround | null): GroundState => ({ outline: g?.outline ?? [], fields: g?.fields ?? [], permissionOk: g?.permissionOk === true,
   terrain: g?.terrain ?? EMPTY_TERRAIN });
+/** Ab dieser Breite zeigt der Browser Karte und Felder nebeneinander (Arbeit am Laptop). */
+const WIDE_MIN = 1000;
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
 const blank = (v: string | null) => (v && v.trim() ? v.trim() : null);
 
 /** Fährtengelände einer Vereinsprüfung: Leitung zeichnet und teilt zu, Mitglieder sehen ihr Feld. */
@@ -77,6 +80,8 @@ export default function GroupExamGroundScreen() {
   const [rounds, setRounds] = useState<Record<string, number>>({});
   const [sketchMsg, setSketchMsg] = useState<Record<string, string>>({});
   const generation = useRef(0);
+  const { width, height } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && width >= WIDE_MIN;
 
   const load = useCallback(async (force = false) => {
     const { grounds, exams, groups } = services;
@@ -247,8 +252,7 @@ export default function GroupExamGroundScreen() {
   const memberName = (uid: string) => members.find(m => m.userId === uid)?.displayName ?? t('formerMember');
   const entryText = (e: ClubExamEntry) => `${e.dog?.name ?? t('dogHidden')} · ${kindLabel(e.examType, e.examLevel, tc('other'))}`;
 
-  const leader = () => (
-    <>
+  const leaderMap = () => (
       <AnyvoCard>
         {editable ? (
           <View style={row}>
@@ -260,7 +264,7 @@ export default function GroupExamGroundScreen() {
         ) : null}
         <Text style={[cs.hint, { marginTop: 6 }]}>{!editable ? t('readOnly') : mode === 'barrier' ? t('barrierHint') : mode === 'access' ? t('accessHint') : t('outlineHint')}</Text>
         <View style={{ marginTop: 8 }}>
-          <GroundMap outline={draft.outline} fields={draft.fields} selected={selected} onSelect={setSelected}
+          <GroundMap outline={draft.outline} fields={draft.fields} selected={selected} onSelect={setSelected} height={wide ? Math.max(420, height - 300) : undefined}
             barriers={draft.terrain.barriers} pending={pending} access={draft.terrain.access}
             onAdd={editable ? tapMap : undefined}
             onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined} />
@@ -292,7 +296,22 @@ export default function GroupExamGroundScreen() {
           </View>
         ) : null}
       </AnyvoCard>
+  );
 
+  /** Kurzfassung eines Feldes (Mitglieder ohne Planungsrecht und nicht gewählte Felder im Browser). */
+  const fieldSummary = (f: GroundField, e: ClubExamEntry | null) => (
+    <>
+      <Text style={cs.body}>{`${t('entry')}: ${e ? entryText(e) : t('entryNone')}`}</Text>
+      <Text style={cs.body}>{`${t('layer')}: ${f.layerUserId ? memberName(f.layerUserId) : t('layerNone')}`}</Text>
+      {f.searchAt ? <Text style={cs.body}>{t('searchAtLine', { time: f.searchAt })}</Text> : null}
+      {f.layAt ? <Text style={cs.body}>{t('layAtLine', { time: f.layAt })}</Text> : null}
+      {terrainText(f) ? <Text style={cs.body}>{t('terrainLine', { text: terrainText(f) })}</Text> : null}
+      {f.note ? <Text style={cs.body}>{f.note}</Text> : null}
+    </>
+  );
+
+  const leaderSide = () => (
+    <>
       {editable && draft.outline.length >= 3 ? (
         <AnyvoCard>
           <Text style={cs.section}>{t('fieldCount')}</Text>
@@ -332,6 +351,8 @@ export default function GroupExamGroundScreen() {
 
       {draft.fields.map(f => {
         const e = entryOf(f.entryId);
+        // Im Browser ist nur das gewählte Feld aufgeklappt; die anderen zeigen ihre Kurzfassung.
+        const open = !wide || f.fieldId === selected;
         const chk = checkField(f.polygon, e?.examType ?? null, e?.examLevel ?? null);
         const ext = fieldExtentM(f.polygon);
         const hint = suggestLayAt(f.searchAt, e?.examType ?? null, e?.examLevel ?? null);
@@ -344,8 +365,16 @@ export default function GroupExamGroundScreen() {
               <Text key={p.userId} style={[cs.hint, { color: '#9db8ff' }]}>{t('editingField', { name: nameOf(p.userId) })}</Text>
             ))}
             {f.sketch ? <Text style={cs.body}>{sketchInfo(f)}</Text> : null}
+            {editable && !open ? (
+              <>
+                {fieldSummary(f, e)}
+                <Pressable accessibilityRole="button" style={ws.openField} onPress={() => setSelected(f.fieldId)} testID={`ground-open-${f.fieldId}`}>
+                  <Text style={ws.openFieldText}>{t('editField')}</Text>
+                </Pressable>
+              </>
+            ) : null}
             {sketchMsg[f.fieldId] ? <Text style={[cs.body, { color: C.warning }]} accessibilityLiveRegion="polite">{sketchMsg[f.fieldId]}</Text> : null}
-            {editable ? (
+            {editable && open ? (
               <>
                 <View style={cs.actions}>
                   <AnyvoButton style={cs.flex} label={f.sketch ? t('suggestAgain') : t('suggest')} variant="secondary" icon="sparkles-outline"
@@ -400,16 +429,7 @@ export default function GroupExamGroundScreen() {
                 <TextInput style={[cs.input, { minHeight: 70, textAlignVertical: 'top', paddingTop: 12 }]} multiline value={f.note ?? ''} maxLength={GROUND_LIMITS.note}
                   accessibilityLabel={t('note')} onChangeText={v => patch(f.fieldId, { note: v })} />
               </>
-            ) : (
-              <>
-                <Text style={cs.body}>{`${t('entry')}: ${e ? entryText(e) : t('entryNone')}`}</Text>
-                <Text style={cs.body}>{`${t('layer')}: ${f.layerUserId ? memberName(f.layerUserId) : t('layerNone')}`}</Text>
-                {f.searchAt ? <Text style={cs.body}>{t('searchAtLine', { time: f.searchAt })}</Text> : null}
-                {f.layAt ? <Text style={cs.body}>{t('layAtLine', { time: f.layAt })}</Text> : null}
-                {terrainText(f) ? <Text style={cs.body}>{t('terrainLine', { text: terrainText(f) })}</Text> : null}
-                {f.note ? <Text style={cs.body}>{f.note}</Text> : null}
-              </>
-            )}
+            ) : !editable ? fieldSummary(f, e) : null}
           </AnyvoCard>
         );
       })}
@@ -433,6 +453,7 @@ export default function GroupExamGroundScreen() {
       ) : null}
     </>
   );
+  const leader = () => <>{leaderMap()}{leaderSide()}</>;
 
   const member = () => {
     const own = ground ? myFields(ground.fields, userId, exam?.entries ?? []) : [];
@@ -463,6 +484,42 @@ export default function GroupExamGroundScreen() {
     );
   };
 
+  function liveLine() {
+    if (!live && present.length === 0) return null;
+    return (
+      <View style={ws.liveRow}>
+        <Text style={[cs.hint, { color: C.trackPrimary }]} accessibilityLiveRegion="polite" testID="ground-live">
+          {[live ? `● ${t('liveOn')}` : null, present.length ? t('presentNow', { names: present.map(p => nameOf(p.userId)).join(', ') }) : null].filter(Boolean).join(' · ')}
+        </Text>
+        {wide ? present.map(p => (
+          <View key={p.userId} style={ws.avatar} accessibilityLabel={nameOf(p.userId)}><Text style={ws.avatarText}>{initials(nameOf(p.userId))}</Text></View>
+        )) : null}
+      </View>
+    );
+  }
+
+  // Browser am Laptop: Karte links, Planung rechts, beide einzeln scrollbar.
+  if (wide && loaded && exam && canPlan) {
+    return (
+      <View style={cs.root}>
+        <ContactScreenHeader title={t('title')} subtitle={`${exam.title} · ${formatExamDate(exam.examDate)}`} />
+        <View style={ws.split}>
+          <ScrollView style={ws.mapCol} contentContainerStyle={ws.colContent} keyboardShouldPersistTaps="handled">
+            {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}
+            {liveLine()}
+            {leaderMap()}
+            <Text style={cs.hint}>{t('planningOnly')}</Text>
+            <Text style={cs.hint}>{t('privacy')}</Text>
+          </ScrollView>
+          <ScrollView style={ws.sideCol} contentContainerStyle={ws.colContent} keyboardShouldPersistTaps="handled">
+            {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+            {leaderSide()}
+          </ScrollView>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={cs.root}>
       <SafeAreaView edges={['top']} style={cs.flex}>
@@ -471,11 +528,7 @@ export default function GroupExamGroundScreen() {
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}
           {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
           {!loaded && !error ? <Text style={cs.hint}>{t('loading')}</Text> : null}
-          {loaded && exam && (live || present.length > 0) ? (
-            <Text style={[cs.hint, { color: C.trackPrimary }]} accessibilityLiveRegion="polite" testID="ground-live">
-              {[live ? `● ${t('liveOn')}` : null, present.length ? t('presentNow', { names: present.map(p => nameOf(p.userId)).join(', ') }) : null].filter(Boolean).join(' · ')}
-            </Text>
-          ) : null}
+          {loaded && exam ? liveLine() : null}
           {loaded && exam ? (canPlan ? leader() : member()) : null}
           {loaded && exam ? <Text style={cs.hint}>{t('planningOnly')}</Text> : null}
           {loaded && exam ? <Text style={cs.hint}>{t('privacy')}</Text> : null}
@@ -484,3 +537,14 @@ export default function GroupExamGroundScreen() {
     </View>
   );
 }
+const ws = StyleSheet.create({
+  split: { flex: 1, flexDirection: 'row', gap: 16, paddingHorizontal: 16 },
+  mapCol: { flex: 1 },
+  sideCol: { width: 440, flexGrow: 0 },
+  colContent: { gap: 12, paddingBottom: 32 },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#9db8ff', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#000000', fontWeight: '800', fontSize: 12 },
+  openField: { minHeight: 44, marginTop: 8, borderRadius: 12, borderWidth: 1, borderColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center' },
+  openFieldText: { color: C.trackPrimary, fontWeight: '800' },
+});

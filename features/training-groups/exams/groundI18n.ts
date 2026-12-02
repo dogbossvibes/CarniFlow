@@ -4,6 +4,7 @@ import { registerGroupResources } from '@/features/training-groups/registerResou
 // Texte des Fährtengelände-Planers (Vereinsprüfung). Eigener Namespace wie clubExam.
 
 const de = {
+  editField: 'Feld bearbeiten',
   'liveOn': "Live",
   'liveUpdated': "{name} hat gerade etwas geändert. Dein Stand ist aktualisiert.",
   'liveConflict': "Gleichzeitig geändert: {what}. Es gilt deine Version, sobald du speicherst.",
@@ -194,6 +195,7 @@ const gsw: Messages = {
 };
 
 const en: Messages = {
+  editField: 'Edit field',
   'liveOn': "Live",
   'liveUpdated': "{name} just changed something. Your view is up to date.",
   'liveConflict': "Changed at the same time: {what}. Your version applies once you save.",
@@ -314,6 +316,7 @@ const en: Messages = {
 };
 
 const fr: Messages = {
+  editField: 'Modifier le champ',
   'liveOn': "En direct",
   'liveUpdated': "{name} vient de modifier quelque chose. Ton affichage est à jour.",
   'liveConflict': "Modifié en même temps : {what}. Ta version s’applique dès que tu enregistres.",
@@ -434,6 +437,7 @@ const fr: Messages = {
 };
 
 const it: Messages = {
+  editField: 'Modifica campo',
   'liveOn': "Live",
   'liveUpdated': "{name} ha appena modificato qualcosa. La tua vista è aggiornata.",
   'liveConflict': "Modificato contemporaneamente: {what}. Vale la tua versione appena salvi.",
