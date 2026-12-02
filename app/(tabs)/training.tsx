@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,9 +8,7 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ContinueTrainingSection } from '@/components/training/ContinueTrainingSection';
-import { useProfile } from '@/hooks/useProfile';
-import { DEFAULT_SPARTEN } from '@/constants/sparten';
-import { MANTRAIL_CATEGORY } from '@/features/mantrailing/model';
+import { SpartenList } from '@/components/training/SpartenList';
 
 
 // Training-Hub: fokussiert auf Timer + Fährten-Tool (+ nachträglich
@@ -19,12 +18,12 @@ export default function TrainingScreen() {
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
   const { t } = useT();
-  const { profile } = useProfile();
-  const mantrailingOn = (profile?.aktive_sparten ?? DEFAULT_SPARTEN).includes(MANTRAIL_CATEGORY);
+  // Während eine Sparte am Griff gezogen wird, darf die Seite nicht scrollen.
+  const [scrollEnabled, setScrollEnabled] = useState(true);
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
-      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.header}>
           <View>
             <Text style={s.eyebrow}>ANYVO</Text>
@@ -74,31 +73,9 @@ export default function TrainingScreen() {
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </AnimatedPressable>
 
-        {/* Fährten-Tool */}
-        <AnimatedPressable accessibilityRole="button" style={[s.faehrteCard, s.trackCard]} scale={0.98} onPress={() => router.push('/track' as never)}>
-          <View style={[s.actionIcon, { backgroundColor: `${C.success}1A` }]}>
-            <Ionicons name="trail-sign-outline" size={28} color={C.success} />
-          </View>
-          <View style={s.flex}>
-            <Text style={s.docTitel}>{t('training.faehrteGps')}</Text>
-            <Text style={s.docSub}>{t('training.faehrteSub')}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={C.muted} />
-        </AnimatedPressable>
-
-        {/* Mantrailing mit GPS (Spec 02) – nur, wenn die Sparte im Profil eingeschaltet ist. */}
-        {mantrailingOn && (
-          <AnimatedPressable accessibilityRole="button" accessibilityLabel={t('mantrail.entryTitle')} style={[s.faehrteCard, { marginTop: 12 }]} scale={0.98} onPress={() => router.push('/mantrail' as never)}>
-            <View style={[s.actionIcon, { backgroundColor: '#38BDF81A' }]}>
-              <Ionicons name="search" size={28} color="#38BDF8" />
-            </View>
-            <View style={s.flex}>
-              <Text style={s.docTitel}>{t('mantrail.entryTitle')}</Text>
-              <Text style={s.docSub}>{t('mantrail.entrySub')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.muted} />
-          </AnimatedPressable>
-        )}
+        {/* Sparten (Fährte, Mantrailing und Profil-Sparten) als farbige Liste mit
+            Griff zum Umsortieren – ersetzt die früheren Einzelkarten Fährten/Mantrailing. */}
+        <SpartenList onDragChange={d => setScrollEnabled(!d)} />
 
         <View style={{ height: 120 }} />
       </ScrollView>
@@ -121,7 +98,6 @@ const s = StyleSheet.create({
   heroTitle: { fontSize: 21, color: C.white, fontWeight: '800' },
   heroBtn: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: C.accent, borderRadius: 16, padding: 12 },
   heroBtnTxt: { fontSize: 16, color: C.accentText, fontWeight: '800' },
-  trackCard: { backgroundColor: '#0B2220', borderColor: '#18534C' },
 
   docBtn:    { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingHorizontal: 16, paddingVertical: 16, marginBottom: 12 },
   faehrteCard:{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingHorizontal: 16, paddingVertical: 16 },
