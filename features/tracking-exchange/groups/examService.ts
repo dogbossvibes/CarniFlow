@@ -170,3 +170,80 @@ export function createGroupExamService(client: Client, userId: string) {
   };
 }
 export type GroupExamService = ReturnType<typeof createGroupExamService>;
+
+// ---- Teil 3: Ergebnis (training_group_exam_result_v1, Migration 20261202120000) ----
+export const CLUB_RESULT_STATES = ['pending', 'accepted', 'declined'] as const;
+export type ClubResultState = typeof CLUB_RESULT_STATES[number];
+export interface ClubResultSection { key: string; label: string; points: number | null; maxPoints: number | null; passed: boolean | null }
+export interface ClubExamResult {
+  entryId: string; examId: string; enteredByUserId: string | null; sections: ClubResultSection[];
+  totalPoints: number | null; maxPoints: number | null; rating: string | null; passed: boolean | null;
+  placement: number | null; notes: string | null; state: ClubResultState; updatedAtMs: number;
+}
+export interface ClubResultInput {
+  sections: ClubResultSection[]; totalPoints?: number | null; maxPoints?: number | null; rating?: string | null;
+  passed?: boolean | null; placement?: number | null; notes?: string | null;
+}
+
+const points = (v: unknown): number | null => {
+  const n = nullable(v, number);
+  return n !== null && (n < 0 || n > 99999) ? bad() : n;
+};
+
+export function parseResultSection(value: unknown): ClubResultSection {
+  const r = record(value);
+  const s = { key: text(r.key, 10), label: text(r.label, 80), points: points(r.points), maxPoints: points(r.maxPoints), passed: nullable(r.passed, bool) };
+  if (s.points !== null && s.maxPoints !== null && s.points > s.maxPoints) bad();
+  return s;
+}
+
+export function parseExamResult(value: unknown): ClubExamResult {
+  const r = record(value);
+  const sections = values(r.sections, parseResultSection, 12);
+  if (new Set(sections.map(s => s.key)).size !== sections.length) bad();
+  const placement = nullable(r.placement, number);
+  if (placement !== null && (!Number.isInteger(placement) || placement < 1 || placement > 10000)) bad();
+  return {
+    entryId: id(r.entryId), examId: id(r.examId), enteredByUserId: nullable(r.enteredByUserId, id), sections,
+    totalPoints: points(r.totalPoints), maxPoints: points(r.maxPoints), rating: nullable(r.rating, v => text(v, 30)),
+    passed: nullable(r.passed, bool), placement, notes: nullable(r.notes, v => text(v, 500)),
+    state: oneOf(r.state, CLUB_RESULT_STATES), updatedAtMs: number(r.updatedAtMs),
+  };
+}
+
+export function resultFields(input: ClubResultInput) {
+  return {
+    sections: input.sections.map(s => ({
+      key: s.key, label: s.label.trim() || s.key,
+      ...(s.points != null ? { points: s.points } : {}), ...(s.maxPoints != null ? { maxPoints: s.maxPoints } : {}),
+      ...(s.passed != null ? { passed: s.passed } : {}),
+    })),
+    ...(input.totalPoints != null ? { totalPoints: input.totalPoints } : {}),
+    ...(input.maxPoints != null ? { maxPoints: input.maxPoints } : {}),
+    ...opt('rating', input.rating),
+    ...(input.passed != null ? { passed: input.passed } : {}),
+    ...(input.placement != null ? { placement: Math.round(input.placement) } : {}),
+    ...opt('notes', input.notes),
+  };
+}
+
+export function createGroupExamResultService(client: Client, userId: string) {
+  const call = (action: string, request: Record<string, unknown>) => client.call(userId, 'training_group_exam_result_v1', action, request);
+  const one = async (action: string, request: Record<string, unknown>, examId: string, entryId: string) => {
+    const result = parseExamResult((await call(action, request)).result);
+    if (result.examId !== examId || result.entryId !== entryId) bad();
+    return result;
+  };
+  return {
+    /** Leitung: alle Ergebnisse; Mitglied: nur die eigenen (Server entscheidet). */
+    async list(examId: string): Promise<{ results: ClubExamResult[]; canEnter: boolean }> {
+      const data = await call('list', { examId });
+      const results = values(data.results, parseExamResult, CLUB_EXAM_MAX_STARTERS);
+      if (data.examId !== examId || results.some(r => r.examId !== examId)) bad();
+      return { results, canEnter: data.canEnter === true };
+    },
+    set: (examId: string, entryId: string, input: ClubResultInput) => one('set', { examId, entryId, ...resultFields(input) }, examId, entryId),
+    respond: (examId: string, entryId: string, response: 'accept' | 'decline') => one('respond', { examId, entryId, response }, examId, entryId),
+  };
+}
+export type GroupExamResultService = ReturnType<typeof createGroupExamResultService>;

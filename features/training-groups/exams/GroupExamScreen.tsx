@@ -13,16 +13,18 @@ import { saveClubExamPlan } from '@/features/exam-plan/store';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import {
-  CLUB_ENTRY_STATES, type ClubEntryState, type ClubExamDetail, type ClubExamEntry, type ClubExamKind, type ClubHelperRole,
+  CLUB_ENTRY_STATES, type ClubEntryState, type ClubExamDetail, type ClubExamEntry, type ClubExamKind, type ClubExamResult, type ClubHelperRole,
+  type ClubResultState,
 } from '@/features/tracking-exchange/groups/examService';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { Chip } from './Chip';
-import { canEditExam, canEnter, helperSummary, isFull, kindLabel, levelsFor, localStatus, myEntry, ROLE_ICON } from './examLogic';
+import { canEditExam, canEnter, canEnterResult, helperSummary, isFull, kindLabel, levelsFor, localStatus, myEntry, resultSnapshot, ROLE_ICON } from './examLogic';
 import { formatExamDate } from './format';
 import { useClubExamT } from './i18n';
 
 const STATE_COLOR: Record<ClubEntryState, string> = { interest: C.trackTextMut, registered: C.trackText, confirmed: C.trackPrimary };
+const RESULT_COLOR: Record<ClubResultState, string> = { pending: '#ffd34d', accepted: C.trackPrimary, declined: C.trackDanger };
 const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginTop: 6 };
 
 /** Vereinsprüfung: Ausschreibung, «Ich starte», Startliste, Helfer:innen; Leitung plant (Prüfungsplaner Teil 2). */
@@ -43,18 +45,22 @@ export default function GroupExamScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, ClubExamResult>>({});
   const [form, setForm] = useState<{ dogId: string | null; kind: ClubExamKind | null; level: string | null; state: ClubEntryState }>({ dogId: null, kind: null, level: null, state: 'interest' });
   const generation = useRef(0);
 
   const load = useCallback(async () => {
-    const { exams, groups } = services;
+    const { exams, groups, examResults } = services;
     if (!exams || !examId) return;
     const token = ++generation.current;
     setLoading(true);
     try {
-      const [r, list] = await Promise.all([exams.get(examId), groups ? groups.list().catch(() => null) : Promise.resolve(null)]);
+      const [r, list, res] = await Promise.all([exams.get(examId), groups ? groups.list().catch(() => null) : Promise.resolve(null),
+        // Ergebnisse (Teil 3): ohne Server-Stand still leer.
+        examResults ? examResults.list(examId).catch(() => null) : Promise.resolve(null)]);
       if (token !== generation.current) return;
       setExam(r.exam); setCanPlan(r.canPlan);
+      setResults(Object.fromEntries((res?.results ?? []).map(x => [x.entryId, x])));
       setGroupTitle(list?.groups.find(g => g.groupId === r.exam.groupId)?.title ?? null);
       setError(null);
     } catch (e) { if (token === generation.current) setError(groupErrorCode(e)); }
@@ -93,12 +99,54 @@ export default function GroupExamScreen() {
     { text: t('cancel'), style: 'cancel' },
     { text: t('withdraw'), style: 'destructive', onPress: () => { if (exams && exam) void run(`wd-${e.entryId}`, () => exams.withdraw(exam.examId, e.entryId)); } },
   ]);
-  const manageEntry = (e: ClubExamEntry) => Alert.alert(t('setState'), `${e.handlerName ?? t('formerMember')} · ${kindLabel(e.examType, e.examLevel, t('other'))}`, [
-    ...CLUB_ENTRY_STATES.filter(s => s !== e.state).map(s => ({
-      text: t(`state.${s}`), onPress: () => { if (exams && exam) void run(`state-${e.entryId}`, () => exams.setState(exam.examId, e.entryId, s)); },
-    })),
-    { text: t('withdraw'), style: 'destructive' as const, onPress: () => withdraw(e) },
-    { text: t('cancel'), style: 'cancel' as const },
+  const openResult = (e: ClubExamEntry) => {
+    if (exam) router.push({ pathname: '/groups/exam/result', params: { examId: exam.examId, entryId: e.entryId, groupId: exam.groupId } } as never);
+  };
+  const manageEntry = (e: ClubExamEntry) => {
+    if (!exam) return;
+    const editable = canEditExam(exam.status);
+    if (!editable) { openResult(e); return; }   // abgeschlossen: nur noch Ergebnis
+    Alert.alert(t('setState'), `${e.handlerName ?? t('formerMember')} · ${kindLabel(e.examType, e.examLevel, t('other'))}`, [
+      ...(canEnterResult(exam.status) ? [{ text: t('resultEnter'), onPress: () => openResult(e) }] : []),
+      ...CLUB_ENTRY_STATES.filter(s => s !== e.state).map(s => ({
+        text: t(`state.${s}`), onPress: () => { if (exams) void run(`state-${e.entryId}`, () => exams.setState(exam.examId, e.entryId, s)); },
+      })),
+      { text: t('withdraw'), style: 'destructive' as const, onPress: () => withdraw(e) },
+      { text: t('cancel'), style: 'cancel' as const },
+    ]);
+  };
+
+  /** «Ins Prüfungsbuch übernehmen»: bestätigen, Werte in die geplante Prüfung, Prüfungsbuch vorausgefüllt öffnen. */
+  const takeOver = async (e: ClubExamEntry, result: ClubExamResult) => {
+    const examResults = services.examResults;
+    if (!examResults || !exam || !userId || !e.dog || busy) return;
+    setBusy(`take-${e.entryId}`); setError(null); setNotice(null);
+    try {
+      const next = result.state === 'accepted' ? result : await examResults.respond(exam.examId, e.entryId, 'accept');
+      setResults(r => ({ ...r, [e.entryId]: next }));
+      const dogId = e.dog.dogId;
+      const plan = await saveClubExamPlan(userId, exam.examId, {
+        dog_id: dogId, exam_date: exam.examDate, exam_type: e.examType, exam_level: e.examLevel, location: exam.location,
+        club: groupTitle, status: localStatus(e.state), own_url: exam.officialUrl, club_result: resultSnapshot(next),
+      }).catch(() => null);
+      if (!plan) { setNotice(t('resultTakeFailed')); return; }
+      // Schon übernommen → Prüfungsbuch zeigen statt einen zweiten Eintrag anzulegen.
+      if (plan.result_exam_id) router.push({ pathname: '/dog-exams/[id]', params: { id: dogId, name: e.dog.name } } as never);
+      else router.push({ pathname: '/dog-exam/edit', params: { dogId, planId: plan.id } } as never);
+    } catch (err) { setError(groupErrorCode(err)); }
+    finally { setBusy(null); }
+  };
+  const declineResult = (e: ClubExamEntry) => Alert.alert(t('resultDecline'), t('resultDeclineText'), [
+    { text: t('cancel'), style: 'cancel' },
+    { text: t('resultDecline'), onPress: () => {
+      const examResults = services.examResults;
+      if (!examResults || !exam) return;
+      setBusy(`decline-${e.entryId}`); setError(null);
+      examResults.respond(exam.examId, e.entryId, 'decline')
+        .then(next => setResults(r => ({ ...r, [e.entryId]: next })))
+        .catch(err => setError(groupErrorCode(err)))
+        .finally(() => setBusy(null));
+    } },
   ]);
   const help = (role: ClubHelperRole, on: boolean, helperId?: string) => {
     if (exams && exam) void run(`help-${role}`, () => exams.help(exam.examId, role, on, helperId));
@@ -169,7 +217,8 @@ export default function GroupExamScreen() {
                       </View>
                     </>
                   ) : <Text style={cs.hint}>{t(`state.${e.state}`)}</Text>}
-                  {exam.status === 'done' ? <Text style={[cs.hint, { marginTop: 6 }]}>{t('resultHint')}</Text> : null}
+                  {results[e.entryId] ? <MyResult result={results[e.entryId]} busy={busy} onTake={() => void takeOver(e, results[e.entryId])}
+                    onDecline={() => declineResult(e)} canTake={!!e.dog} /> : exam.status === 'done' ? <Text style={[cs.hint, { marginTop: 6 }]}>{t('resultHint')}</Text> : null}
                 </AnyvoCard>
               ))}
 
@@ -217,16 +266,19 @@ export default function GroupExamScreen() {
                 <Text style={cs.section}>{t('startList')}</Text>
                 {exam.entries.length === 0 ? <Text style={cs.body}>{t('startListEmpty')}</Text> : null}
                 {exam.entries.map((e, i) => {
-                  const editable = canPlan && canEditExam(exam.status);
+                  const editable = canPlan && (canEditExam(exam.status) || canEnterResult(exam.status));
+                  const res = canPlan ? results[e.entryId] : undefined;
                   return (
                     <View key={e.entryId} testID={`exam-entry-${e.entryId}`}>
                       {i > 0 ? <View style={cs.divider} /> : null}
                       <TouchableOpacity style={cs.row} accessibilityRole={editable ? 'button' : undefined} disabled={!editable || !!busy} onPress={() => manageEntry(e)}>
                         <View style={cs.rowText}>
                           <Text style={cs.rowTitle}>{`${e.dog?.name ?? t('dogHidden')} · ${kindLabel(e.examType, e.examLevel, t('other'))}`}</Text>
-                          <Text style={cs.rowSub}>{e.handlerName ?? t('formerMember')}</Text>
+                          <Text style={cs.rowSub}>{[e.handlerName ?? t('formerMember'), res?.totalPoints != null ? t('resultPoints', { n: res.totalPoints }) : null].filter(Boolean).join(' · ')}</Text>
                         </View>
-                        <Text style={{ color: STATE_COLOR[e.state], fontWeight: '600' }}>{t(`state.${e.state}`)}</Text>
+                        {res ? <Text style={{ color: RESULT_COLOR[res.state], fontWeight: '600' }}>{t(`result.${res.state}`)}</Text>
+                          : canPlan && exam.status === 'done' ? <Text style={{ color: C.trackTextMut, fontWeight: '600' }}>{t('resultMissing')}</Text>
+                          : <Text style={{ color: STATE_COLOR[e.state], fontWeight: '600' }}>{t(`state.${e.state}`)}</Text>}
                       </TouchableOpacity>
                     </View>
                   );
@@ -284,4 +336,40 @@ export default function GroupExamScreen() {
       await syncLocal(next, { examType: input.examType, examLevel: input.examLevel, state: input.state }, dogId);
     }
   }
+}
+
+/** Eigenes Ergebnis: Abteilungen, Total, bestätigen oder «Stimmt nicht». */
+function MyResult({ result, busy, onTake, onDecline, canTake }: {
+  result: ClubExamResult; busy: string | null; onTake: () => void; onDecline: () => void; canTake: boolean;
+}) {
+  const t = useClubExamT();
+  const summary = [
+    result.totalPoints != null ? `${result.totalPoints}${result.maxPoints != null ? ` / ${result.maxPoints}` : ''}` : null,
+    result.rating, result.placement != null ? t('resultPlace', { n: result.placement }) : null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <View style={{ marginTop: 10 }} testID="my-result">
+      <View style={cs.row}>
+        <Text style={[cs.section, { flex: 1 }]}>{t('resultTitle')}</Text>
+        {result.passed != null ? <Text style={{ color: result.passed ? C.trackPrimary : C.trackDanger, fontWeight: '700' }}>{t(result.passed ? 'resultPassed' : 'resultFailed')}</Text> : null}
+      </View>
+      <Text style={cs.hint}>{t('resultByLeader')}</Text>
+      {result.sections.map(s => (
+        <View key={s.key} style={cs.row}>
+          <Text style={[cs.body, { flex: 1 }]}>{`${s.key} · ${s.label}`}</Text>
+          <Text style={cs.body}>{s.points != null ? String(s.points) : s.passed != null ? t(s.passed ? 'resultPassed' : 'resultFailed') : '–'}</Text>
+        </View>
+      ))}
+      {summary ? <View style={cs.row}><Text style={[cs.rowTitle, { flex: 1 }]}>{t('resultTotal')}</Text><Text style={cs.rowTitle}>{summary}</Text></View> : null}
+      {result.notes ? <Text style={[cs.body, { marginTop: 4 }]}>{result.notes}</Text> : null}
+      {canTake ? (
+        <View style={cs.actions}>
+          <AnyvoButton style={cs.flex} label={t(result.state === 'accepted' ? 'resultOpenBook' : 'resultTake')} icon="book-outline"
+            loading={busy?.startsWith('take-') ?? false} disabled={!!busy} onPress={onTake} />
+          {result.state === 'pending' ? <AnyvoButton style={cs.flex} label={t('resultDecline')} variant="secondary" disabled={!!busy} onPress={onDecline} /> : null}
+        </View>
+      ) : null}
+      <Text style={[cs.hint, { marginTop: 6 }]}>{t(result.state === 'declined' ? 'resultDeclined' : result.state === 'accepted' ? 'resultAcceptedHint' : 'resultTakeHint')}</Text>
+    </View>
+  );
 }

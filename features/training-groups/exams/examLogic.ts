@@ -1,8 +1,9 @@
 import { examDisplayName, examTypeByKey } from '@/features/exam-book/catalog';
-import type { PlanStatus as LocalPlanStatus } from '@/features/exam-plan/model';
+import { sectionsFromTemplate, suggestFromSections } from '@/features/exam-book/model';
+import type { ClubResultSnapshot, PlanStatus as LocalPlanStatus } from '@/features/exam-plan/model';
 import {
   CLUB_HELPER_ROLES, type ClubEntryState, type ClubExam, type ClubExamDetail, type ClubExamInput, type ClubExamKind,
-  type ClubExamStatus, type ClubHelperRole,
+  type ClubExamResult, type ClubExamStatus, type ClubHelperRole, type ClubResultInput, type ClubResultSection,
 } from '@/features/tracking-exchange/groups/examService';
 
 // Reine Anzeige- und Ablauflogik der Vereinsprüfung (Prüfungsplaner Teil 2). Kein React, kein Netz.
@@ -63,3 +64,36 @@ export function validateExamInput(input: ClubExamInput): ExamFormIssue | null {
 }
 
 export const ROLE_ICON: Record<ClubHelperRole, string> = { layer: 'footsteps-outline', decoy: 'shield-outline', setup: 'construct-outline', catering: 'cafe-outline' };
+
+// ---- Teil 3: Ergebnis ----
+/** Bestätigtes Vereinsergebnis → Vorbelegung im Prüfungsbuch (nur Werte, keine Kennungen). */
+export function resultSnapshot(r: ClubExamResult): ClubResultSnapshot {
+  return {
+    sections: r.sections.map(s => ({ key: s.key, label: s.label, points: s.points, maxPoints: s.maxPoints, passed: s.passed })),
+    total_points: r.totalPoints, max_points: r.maxPoints, rating: r.rating, passed: r.passed, placement: r.placement,
+  };
+}
+
+/** Leere Abteilungen für die Prüfungsart (aus dem Katalog des Prüfungsbuchs). */
+export function resultSectionsFor(kind: ClubExamKind): ClubResultSection[] {
+  return sectionsFromTemplate(kind).map(s => ({ key: s.key, label: s.label, points: null, maxPoints: s.maxPoints, passed: null }));
+}
+
+/** Ergebnis eintragen geht, solange die Prüfung ausgeschrieben oder abgeschlossen ist. */
+export const canEnterResult = (s: ClubExamStatus) => s === 'published' || s === 'done';
+
+export type ResultIssue = 'points' | 'placement';
+export function validateResult(input: ClubResultInput): ResultIssue | null {
+  if (input.sections.some(s => s.points != null && (s.points < 0 || s.points > 99999 || (s.maxPoints != null && s.points > s.maxPoints)))) return 'points';
+  if (input.placement != null && (!Number.isInteger(input.placement) || input.placement < 1 || input.placement > 10000)) return 'placement';
+  return null;
+}
+
+/** Zahl aus einem Textfeld («92», «92,5»); leer → null, ungültig → NaN. */
+export function parsePoints(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!t) return null;
+  return /^\d{1,5}(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+}
+
+export { suggestFromSections };
