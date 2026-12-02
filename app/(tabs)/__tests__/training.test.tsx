@@ -13,9 +13,13 @@ let mockCurrentLabels: Record<string, string> = {};
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
-// Mantrailing-Karte (Spec 02) hängt an den im Profil eingeschalteten Sparten.
-let mockSparten: string[] | null = null;
-jest.mock('@/hooks/useProfile', () => ({ useProfile: () => ({ profile: mockSparten ? { aktive_sparten: mockSparten } : null }) }));
+// Sparten-Liste (Fährte, Mantrailing, Profil-Sparten) hat eigene Tests
+// (components/training/__tests__/SpartenList.test.tsx); hier nur Platzhalter.
+let mockDragChange: ((dragging: boolean) => void) | undefined;
+jest.mock('@/components/training/SpartenList', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { SpartenList: ({ onDragChange }: { onDragChange?: (d: boolean) => void }) => { mockDragChange = onDragChange; return <Text testID="spartenList">SPARTEN_LISTE</Text>; } };
+});
 // T-184 Etappe 2: Abschnitt „Weitermachen“ hat eigene Tests.
 jest.mock('@/components/training/ContinueTrainingSection', () => ({ ContinueTrainingSection: () => null }));
 
@@ -89,13 +93,15 @@ describe('Training-Tab — Trainingstagebuch-Karte', () => {
     expect(s).toContain(deCH['training.journalSub']);
   });
 
-  it('korrekte Position: zwischen "Training dokumentieren" und "Fährte (GPS)"', () => {
+  it('korrekte Position: nach "Training dokumentieren", danach folgt die Sparten-Liste', () => {
     const node = render(deCH as unknown as Record<string, string>);
     const texts = pressableTexts(node);
     const idx = texts.findIndex((t) => t.includes(deCH['training.journal']));
     expect(idx).toBeGreaterThan(-1);
     expect(texts[idx - 1]).toContain(deCH['training.document']);
-    expect(texts[idx + 1]).toContain(deCH['training.faehrteGps']);
+    expect(idx).toBe(texts.length - 1);
+    const all = allStrings(node);
+    expect(all.indexOf('SPARTEN_LISTE')).toBeGreaterThan(all.indexOf(deCH['training.journalSub']));
   });
 
   it('Navigation öffnet /training-journal', () => {
@@ -114,7 +120,7 @@ describe('Training-Tab — Trainingstagebuch-Karte', () => {
     ['EN', en as unknown as Record<string, string>],
   ])('zeigt korrekte Übersetzung (%s) ohne rohe Keys', (_label, labels) => {
     const node = render(labels);
-    const s = allStrings(node);
+    const s = allStrings(node).filter((x) => x !== 'SPARTEN_LISTE');
     expect(s).toContain(labels['training.journal']);
     expect(s).toContain(labels['training.journalSub']);
     const rawKeys = s.filter((x) => /^[a-z]+\.(?:[a-zA-Z0-9]+\.?)+$/.test(x));
@@ -129,7 +135,6 @@ describe('Training-Tab — überarbeitete Darstellung ohne neue Geschäftslogik'
     ['Timer', 'training.startTimer', '/unit/timer'],
     ['Dokumentation', 'training.document', '/unit/document'],
     ['Journal', 'training.journal', '/training-journal'],
-    ['Fährte', 'training.faehrteGps', '/track'],
   ])('behält die Navigation für %s bei', (_name, key, route) => {
     const labels = deCH as unknown as Record<string, string>;
     const node = render(labels);
@@ -139,14 +144,14 @@ describe('Training-Tab — überarbeitete Darstellung ohne neue Geschäftslogik'
     expect(mockPush).toHaveBeenCalledWith(route);
   });
 
-  it('bietet den Timer-Hinweis übersetzt und die vier Aktionskarten als Buttons an', () => {
+  it('bietet den Timer-Hinweis übersetzt und die drei Aktionskarten als Buttons an', () => {
     const labels = deCH as unknown as Record<string, string>;
     const node = render(labels);
     expect(allStrings(node)).toContain(labels['training.timerHint']);
     // React Native's Pressable may expose several renderer nodes per single button.
     // Count distinct visible actions, not testID occurrences in the Fiber tree.
-    expect(pressableTexts(node)).toHaveLength(4);
-    for (const key of ['training.startTimer', 'training.document', 'training.journal', 'training.faehrteGps']) {
+    expect(pressableTexts(node)).toHaveLength(3);
+    for (const key of ['training.startTimer', 'training.document', 'training.journal']) {
       const accessible = cards(node).some((card) =>
         textOf(card).includes(labels[key]) &&
         (card as unknown as { props: { accessibilityRole?: string } }).props.accessibilityRole === 'button');
@@ -164,21 +169,24 @@ describe('Training-Tab — überarbeitete Darstellung ohne neue Geschäftslogik'
   });
 });
 
-describe('Training-Tab — Mantrailing-Karte (Spec 02)', () => {
-  beforeEach(() => { mockPush.mockReset(); mockSparten = null; });
+describe('Training-Tab — Sparten-Liste', () => {
+  beforeEach(() => { mockPush.mockReset(); mockDragChange = undefined; });
 
-  it('ohne eingeschaltete Sparte: keine Karte (Standard-Sparten)', () => {
+  it('zeigt die Sparten-Liste statt der früheren Einzelkarten Fährten/Mantrailing', () => {
     const node = render(deCH as unknown as Record<string, string>);
+    expect(node.root.findAll((n) => n.props.testID === 'spartenList').length).toBeGreaterThan(0);
+    expect(cardContaining(node, deCH['training.faehrteGps'])).toBeUndefined();
     expect(cardContaining(node, deCH['mantrail.entryTitle'])).toBeUndefined();
-    expect(pressableTexts(node)).toHaveLength(4);
   });
 
-  it('mit Sparte «Mantrailing»: Karte öffnet die Mantrailing-Übersicht', () => {
-    mockSparten = ['Fährte', 'Mantrailing'];
+  it('sperrt das Scrollen, solange eine Sparte gezogen wird', () => {
     const node = render(deCH as unknown as Record<string, string>);
-    const card = cardContaining(node, deCH['mantrail.entrySub']);
-    expect(card).toBeDefined();
-    act(() => { card?.props.onPress?.(); });
-    expect(mockPush).toHaveBeenCalledWith('/mantrail');
+    const { ScrollView } = jest.requireActual('react-native');
+    const scroll = () => node.root.findByType(ScrollView);
+    expect(scroll().props.scrollEnabled).toBe(true);
+    act(() => { mockDragChange?.(true); });
+    expect(scroll().props.scrollEnabled).toBe(false);
+    act(() => { mockDragChange?.(false); });
+    expect(scroll().props.scrollEnabled).toBe(true);
   });
 });
