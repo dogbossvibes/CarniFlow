@@ -1052,6 +1052,7 @@ export const deCH = {
   'home.addFirstDog': 'Ersten Hund hinzufügen',
   'home.tapToStart': 'Tippe hier, um loszulegen',
   'home.quickStart': 'Schnell starten',
+  'home.quickSparten': 'Sparten',
   'home.customizeEyebrow': 'ERSCHEINUNGSBILD',
   'home.customizeTitle': 'Startbildschirm anpassen',
   'home.preview': 'VORSCHAU',

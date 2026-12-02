@@ -1460,6 +1460,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.addFirstDog": "Ajouter le premier chien",
   "home.tapToStart": "Touche ici pour commencer",
   "home.quickStart": "Démarrage rapide",
+  "home.quickSparten": "Disciplines",
   "home.customizeEyebrow": "APPARENCE",
   "home.customizeTitle": "Personnaliser l’écran d’accueil",
   "home.preview": "APERÇU",
