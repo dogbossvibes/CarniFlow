@@ -132,3 +132,61 @@ it('Mitglied ohne Feld bzw. ohne Plan', async () => {
   await act(async () => { tree = renderer.create(<Screen />); });
   expect(texts()).toContain('noField');
 });
+
+it('Leitung: Geländeangaben eingeben und Fährten per Knopfdruck vorschlagen lassen', async () => {
+  const big = (x0: number) => [corner(x0, 0), corner(x0 + 200, 0), corner(x0 + 200, 200), corner(x0, 200)];
+  const FA = 'f0000000-0000-4000-8000-0000000000a1', FB = 'f0000000-0000-4000-8000-0000000000b1';
+  mockGroundGet.mockResolvedValue({ ground: { examId: X, outline: [corner(0, 0), corner(420, 0), corner(420, 200), corner(0, 200)], permissionOk: true,
+    terrain: null, updatedAtMs: 4, fields: [field({ fieldId: FA, polygon: big(0), entryId: E1 }), field({ fieldId: FB, label: 'B', polygon: big(220), entryId: E2 })] }, canPlan: true });
+  mockExamGet.mockResolvedValue({ exam, canPlan: true });
+  mockSave.mockImplementation(async () => ({ ground: null, canPlan: true }));
+  await act(async () => { tree = renderer.create(<Screen />); });
+  // Sperrlinie (Weg) zwischen den Feldern und Zufahrt einzeichnen
+  act(() => { press('ground-mode-barrier'); });
+  expect(texts()).toContain('barrierHint');
+  act(() => { map().props.onAdd(corner(210, 0)); });
+  act(() => { map().props.onAdd(corner(210, 200)); });
+  expect(map().props.pending).toHaveLength(2);
+  act(() => { button('barrierDone').props.onPress(); });
+  expect(map().props.barriers).toEqual([{ kind: 'path', points: [corner(210, 0), corner(210, 200)] }]);
+  act(() => { press('ground-mode-access'); });
+  act(() => { map().props.onAdd(corner(15, 15)); });
+  expect(map().props.access).toEqual(corner(15, 15));
+  expect(map().props.outline).toHaveLength(4);                           // Fläche unverändert
+  // Wind und Bodenart
+  act(() => { press('ground-wind-270'); });
+  act(() => { press('ground-leg-against'); });
+  act(() => { press(`ground-soil-${FA}-meadow`); });
+  act(() => { button('suggestAll').props.onPress(); });
+  const [a, b] = map().props.fields;
+  expect(a.sketch.points).toHaveLength(4);                               // IGP 1: 3 Schenkel
+  expect(a.sketch.articles).toHaveLength(3);
+  expect(a.start).toEqual(a.sketch.points[0]);
+  expect(b.sketch ?? null).toBeNull();                                   // FH: keine Vorlage
+  expect(texts()).toContain('sketchNoTemplate');
+  expect(texts().some(s => s.startsWith('sketchInfo:'))).toBe(true);
+  const first = a.sketch.points;
+  act(() => { tree.root.findAll(n => (n.type as unknown) === 'AnyvoButton' && n.props.label === 'suggestAgain')[0].props.onPress(); });
+  expect(map().props.fields[0].sketch.points).not.toEqual(first);        // neue Variante
+  await act(async () => { button('save').props.onPress(); });
+  const input = mockSave.mock.calls[0][1];
+  expect(input.terrain).toEqual({ barriers: [{ kind: 'path', points: [corner(210, 0), corner(210, 200)] }], access: corner(15, 15), windFrom: 270, firstLeg: 'against' });
+  expect(input.fields[0].soil).toBe('meadow');
+  expect(input.fields[0].sketch.points).toHaveLength(4);
+});
+
+it('Leger:in sieht Skizze und Gelände, Hundeführer:in nicht', async () => {
+  mockUser = ME;
+  const sketch = { points: [corner(10, 10), corner(80, 10), corner(80, 80)], articles: [corner(40, 10), corner(80, 70)] };
+  mockGroundGet.mockResolvedValue({ ground: { examId: X, outline: null, permissionOk: null, terrain: { barriers: [], access: null, windFrom: null, firstLeg: null }, updatedAtMs: 4,
+    fields: [field({ layerUserId: ME, entryId: E1, sketch, soil: 'stubble' }), field({ fieldId: 'f0000000-0000-4000-8000-0000000000bb', label: 'B', entryId: E2 })] }, canPlan: false });
+  mockExamGet.mockResolvedValue({ exam, canPlan: false });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  expect(texts()).toContain('youLay:{"label":"A"}');
+  expect(texts()).toContain('yourField:{"label":"B"}');
+  expect(texts()).toContain('terrainLine:{"text":"soil.stubble"}');
+  // nur auf der Leger-Karte (jeder Text erscheint im Testbaum gleich oft wie die Überschrift seiner Karte)
+  const count = (pred: (s: string) => boolean) => texts().filter(pred).length;
+  expect(count(s => s.startsWith('sketchInfo:'))).toBe(count(s => s === 'youLay:{"label":"A"}'));
+  expect(texts()).toContain('sketchLayer');
+});

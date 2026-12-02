@@ -53,3 +53,21 @@ it('verwirft eine Antwort zu einer anderen Prüfung', async () => {
   const client = { call: jest.fn(async () => ok({ examId: '90000000-0000-4000-8000-000000000002', ground: null, canPlan: false })), dispose: jest.fn() } as never;
   await expect(createGroupGroundService(client, ME).get(EXAM)).rejects.toThrow(GroupApiError);
 });
+
+it('Skizze, Gelände und Bodenart: streng lesen, nur Gesetztes senden', () => {
+  const sketch = { points: poly, articles: [poly[1]] };
+  const g = parseGround(ground({ terrain: { barriers: [{ kind: 'ditch', points: poly.slice(0, 2) }], windFrom: 225, firstLeg: 'with' },
+    fields: [field({ sketch, soil: 'forest', growth: 'high', slope: 'steep' })] }));
+  expect(g.terrain).toEqual({ barriers: [{ kind: 'ditch', points: poly.slice(0, 2) }], access: null, windFrom: 225, firstLeg: 'with' });
+  expect(g.fields[0]).toMatchObject({ sketch, soil: 'forest', growth: 'high', slope: 'steep' });
+  expect(parseGround(ground()).terrain).toBeNull();                       // Hundeführer:in: keine Geländeangaben
+  expectBad(() => parseGround(ground({ terrain: { windFrom: 30 } })));
+  expectBad(() => parseGround(ground({ terrain: { barriers: [{ kind: 'river', points: poly }] } })));
+  expectBad(() => parseGround(ground({ fields: [field({ soil: 'sand' })] })));
+  expectBad(() => parseGround(ground({ fields: [field({ sketch: { points: [poly[0]], articles: [] } })] })));
+  const body = groundFields({ outline: poly, permissionOk: true, terrain: { barriers: [], access: null, windFrom: 0, firstLeg: null },
+    fields: [{ ...field({ sketch, soil: 'meadow' }), growth: null, slope: null } as never] });
+  expect(body.terrain).toEqual({ windFrom: 0 });
+  expect(body.fields[0]).toMatchObject({ soil: 'meadow', sketch });
+  expect(body.fields[0]).not.toHaveProperty('growth');
+});

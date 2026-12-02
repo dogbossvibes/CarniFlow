@@ -80,12 +80,13 @@ select pg_temp.as_user('a1111111-1111-4111-8111-111111111111');
 create temporary table qa_plan(j jsonb);
 grant all on qa_plan to authenticated;
 insert into qa_plan values ('{"examId":"90000000-0000-4000-8000-000000000001","permissionOk":true,
+ "terrain":{"barriers":[{"kind":"path","points":[{"lat":47.30,"lng":8.5049},{"lat":47.31,"lng":8.5049}]}],"access":{"lat":47.30,"lng":8.50},"windFrom":270,"firstLeg":"against"},
  "outline":[{"lat":47.30,"lng":8.50},{"lat":47.30,"lng":8.51},{"lat":47.31,"lng":8.51},{"lat":47.31,"lng":8.50}],
  "fields":[
   {"fieldId":"f1000000-0000-4000-8000-000000000001","label":"1","polygon":[{"lat":47.30,"lng":8.50},{"lat":47.30,"lng":8.505},{"lat":47.31,"lng":8.505},{"lat":47.31,"lng":8.50}],
-   "entryId":"a1000000-0000-4000-8000-000000000001","layerUserId":"c3333333-3333-4333-8333-333333333333","layAt":"07:30","searchAt":"08:15","note":"Abgang am Feldweg","start":{"lat":47.3001,"lng":8.5001}},
+   "entryId":"a1000000-0000-4000-8000-000000000001","layerUserId":"c3333333-3333-4333-8333-333333333333","layAt":"07:30","searchAt":"08:15","note":"Abgang am Feldweg","start":{"lat":47.3001,"lng":8.5001},"soil":"meadow","growth":"short","slope":"flat","sketch":{"points":[{"lat":47.302,"lng":8.501},{"lat":47.305,"lng":8.501},{"lat":47.305,"lng":8.503}],"articles":[{"lat":47.303,"lng":8.501},{"lat":47.305,"lng":8.5029}]}},
   {"fieldId":"f1000000-0000-4000-8000-000000000002","label":"2","polygon":[{"lat":47.30,"lng":8.505},{"lat":47.30,"lng":8.51},{"lat":47.31,"lng":8.51},{"lat":47.31,"lng":8.505}],
-   "entryId":"a1000000-0000-4000-8000-000000000002","layerUserId":"b2222222-2222-4222-8222-222222222222","layAt":"07:40","searchAt":"08:10"},
+   "entryId":"a1000000-0000-4000-8000-000000000002","layerUserId":"b2222222-2222-4222-8222-222222222222","layAt":"07:40","searchAt":"08:10","sketch":{"points":[{"lat":47.302,"lng":8.506},{"lat":47.305,"lng":8.506},{"lat":47.305,"lng":8.508}],"articles":[{"lat":47.303,"lng":8.506},{"lat":47.305,"lng":8.5079}]}},
   {"fieldId":"f1000000-0000-4000-8000-000000000003","label":"Reserve","polygon":[{"lat":47.30,"lng":8.50},{"lat":47.30,"lng":8.501},{"lat":47.301,"lng":8.501}]}]}');
 select pg_temp.fails('Zeit nur HH:MM','GROUP_INVALID_REQUEST',
  $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,layAt}', '"7:30"'))$$);
@@ -95,10 +96,22 @@ select pg_temp.fails('Nicht-Mitglied als Leger:in','GROUP_CONFLICT',
  $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,layerUserId}', '"d4444444-4444-4444-8444-444444444444"'))$$);
 select pg_temp.fails('Anmeldung nicht zweimal','GROUP_CONFLICT',
  $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,1,entryId}', '"a1000000-0000-4000-8000-000000000001"'))$$);
-select pg_temp.fails('Linien/Gegenstände werden nicht angenommen','GROUP_INVALID_REQUEST',
+select pg_temp.fails('Aufgezeichnete Linien werden nicht angenommen','GROUP_INVALID_REQUEST',
  $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,track}', '[]'))$$);
+select pg_temp.fails('Wind nur in 45°-Schritten','GROUP_INVALID_REQUEST',
+ $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{terrain,windFrom}', '30'))$$);
+select pg_temp.fails('Sperrlinie nur bekannter Art','GROUP_INVALID_REQUEST',
+ $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{terrain,barriers,0,kind}', '"river"'))$$);
+select pg_temp.fails('Bodenart nur aus Liste','GROUP_INVALID_REQUEST',
+ $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,soil}', '"sand"'))$$);
+select pg_temp.fails('Skizze nur mit Punkten und Gegenständen','GROUP_INVALID_REQUEST',
+ $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,sketch,steps}', '[]'))$$);
+select pg_temp.fails('Skizze braucht mindestens 2 Punkte','GROUP_INVALID_REQUEST',
+ $$select pg_temp.gr('save', jsonb_set((select j from qa_plan), '{fields,0,sketch,points}', '[{"lat":47.3,"lng":8.5}]'))$$);
 select pg_temp.ok('Leitung speichert und sieht alles',
  (select jsonb_array_length(g->'fields')=3 and jsonb_array_length(g->'outline')=4 and (g->>'permissionOk')::boolean
+  and jsonb_array_length(g->'fields'->1->'sketch'->'points')=3 and g->'fields'->2->'sketch'='null'::jsonb
+  and (g->'terrain'->>'windFrom')::int=270 and g->'terrain'->'barriers'->0->>'kind'='path' and g->'fields'->0->>'soil'='meadow'
   from (select pg_temp.gr('save', (select j from qa_plan))->'ground' g) y));
 create temporary table qa_ver as select (pg_temp.gr('get','{"examId":"90000000-0000-4000-8000-000000000001"}')->'ground'->>'updatedAtMs')::numeric ms;
 grant all on qa_ver to authenticated;
@@ -111,11 +124,14 @@ select pg_temp.ok('Änderung mit Basis',
 
 -- Sichtbarkeit
 select pg_temp.as_user('c3333333-3333-4333-8333-333333333333');
-select pg_temp.ok('Carl: legt Feld 1 (mit Notiz und Start) und sucht in Feld 2 (ohne Notiz); keine Fläche, keine Reserve',
+select pg_temp.ok('Carl: legt Feld 1 (mit Notiz, Start, Skizze) und sucht in Feld 2 (ohne Notiz, ohne Skizze); keine Fläche, keine Reserve',
  (select g->'outline'='null'::jsonb and jsonb_array_length(g->'fields')=2
    and g->'fields'->0->>'note'='Abgang am Feldweg' and g->'fields'->0->>'layAt'='07:30' and g->'fields'->0->'start' is not null
    and g->'fields'->1->'note'='null'::jsonb and g->'fields'->1->'layAt'='null'::jsonb and g->'fields'->1->>'searchAt'='08:10'
    and g->'fields'->1->'layerUserId'='null'::jsonb and (r->>'canPlan')::boolean=false
+   and jsonb_array_length(g->'fields'->0->'sketch'->'points')=3 and jsonb_array_length(g->'fields'->0->'sketch'->'articles')=2
+   and not (g->'fields'->1 ? 'sketch') and not (g->'fields'->1 ? 'soil')
+   and g->'fields'->0->>'growth'='short' and g->'terrain'->>'firstLeg'='against'
   from (select r, r->'ground' g from (select pg_temp.gr('get','{"examId":"90000000-0000-4000-8000-000000000001"}') r) z) y));
 select pg_temp.fails('Mitglied speichert nicht','GROUP_UNAVAILABLE', $$select pg_temp.gr('save', (select j from qa_plan))$$);
 select pg_temp.as_user('d4444444-4444-4444-8444-444444444444');

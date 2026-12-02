@@ -23,9 +23,13 @@ describe('Migration training_group_exam_grounds', () => {
     expect(branch('save')).toContain('perform public.gd_active();');
     expect(branch('save')).toContain('base is distinct from public.training_private_ms(gr.updated_at)');
   });
-  it('Sichtbarkeit: Fläche nur Leitung; sonst nur eigene Felder; nie Linien oder Gegenstände', () => {
+  it('Sichtbarkeit: Fläche nur Leitung; sonst nur eigene Felder; Skizze nie für Hundeführer:innen', () => {
     expect(sql).toContain("'outline', case when mgr then gr.outline else null end");
     expect(sql).toContain('where mgr or (f->>\'layerUserId\')::uuid = u or (e.handler_id = u and e.withdrawn_at is null)');
-    expect(sql).toContain("k not in ('fieldId','label','polygon','entryId','layerUserId','layAt','searchAt','note','start')");
+    expect(sql).toContain("k not in ('fieldId','label','polygon','entryId','layerUserId','layAt','searchAt','note','start','sketch','soil','growth','slope')");
+    // Hundeführer:in bekommt ein ausdrücklich gebautes Objekt ohne Skizze und Notiz
+    const handler = sql.slice(sql.indexOf("else jsonb_build_object('fieldId', f->'fieldId'"), sql.indexOf('end order by ord'));
+    expect(handler).not.toMatch(/sketch|soil|growth|slope|note'\s*,\s*f->/);
+    expect(sql).toContain("when mgr or (f->>'layerUserId')::uuid = u then f");
   });
 });

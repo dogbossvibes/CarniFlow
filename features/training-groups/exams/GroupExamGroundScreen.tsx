@@ -12,23 +12,34 @@ import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { ClubExamDetail, ClubExamEntry } from '@/features/tracking-exchange/groups/examService';
 import type { GroupMember } from '@/features/tracking-exchange/groups/groupModels';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
-import { GROUND_LIMITS, newFieldId, type ExamGround, type GeoPoint, type GroundField } from '@/features/tracking-exchange/groups/groundService';
+import { metersToSteps } from '@/features/tracking/utils/steps';
+import {
+  BARRIER_KINDS, EMPTY_TERRAIN, GROUND_GROWTHS, GROUND_LIMITS, GROUND_SLOPES, GROUND_SOILS, newFieldId,
+  type BarrierKind, type ExamGround, type GeoPoint, type GroundField, type GroundTerrain,
+} from '@/features/tracking-exchange/groups/groundService';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { Chip } from './Chip';
 import { kindLabel } from './examLogic';
 import { formatExamDate } from './format';
 import { GroundMap } from './GroundMap';
 import {
-  areaM2, badTimes, checkField, distanceToFieldM, fieldExtentM, fieldsFromSplit, myFields, splitIntoFields, suggestLayAt, TRACK_KINDS,
+  areaM2, badTimes, checkField, distanceToFieldM, fieldExtentM, fieldsFromSplit, firstHeading, myFields, pathLengthM, seedFor,
+  splitIntoFields, suggestLayAt, templateFor, TRACK_KINDS,
 } from './groundLogic';
+import { suggestTrack } from './trackSuggest';
 import { useExamGroundT } from './groundI18n';
 import { useClubExamT } from './i18n';
 
 const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginTop: 6 };
 const isTrack = (e: ClubExamEntry) => (TRACK_KINDS as readonly string[]).includes(e.examType);
 const PLANNABLE = new Set(['draft', 'published']);
-type Draft = { outline: GeoPoint[]; fields: GroundField[]; permissionOk: boolean; base: number | null };
-const fromGround = (g: ExamGround | null): Draft => ({ outline: g?.outline ?? [], fields: g?.fields ?? [], permissionOk: g?.permissionOk === true, base: g?.updatedAtMs ?? null });
+type Draft = { outline: GeoPoint[]; fields: GroundField[]; permissionOk: boolean; terrain: GroundTerrain; base: number | null };
+const fromGround = (g: ExamGround | null): Draft => ({ outline: g?.outline ?? [], fields: g?.fields ?? [], permissionOk: g?.permissionOk === true,
+  terrain: g?.terrain ?? EMPTY_TERRAIN, base: g?.updatedAtMs ?? null });
+type Mode = 'outline' | 'barrier' | 'access';
+const WIND_DIRS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+/** Zufahrt zählt für ein Feld, wenn sie höchstens so weit davon entfernt ist (m). */
+const ACCESS_NEAR_M = 60;
 const blank = (v: string | null) => (v && v.trim() ? v.trim() : null);
 
 /** Fährtengelände einer Vereinsprüfung: Leitung zeichnet und teilt zu, Mitglieder sehen ihr Feld. */
@@ -54,6 +65,11 @@ export default function GroupExamGroundScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [where, setWhere] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('outline');
+  const [pending, setPending] = useState<GeoPoint[]>([]);
+  const [barrierKind, setBarrierKind] = useState<BarrierKind>('path');
+  const [rounds, setRounds] = useState<Record<string, number>>({});
+  const [sketchMsg, setSketchMsg] = useState<Record<string, string>>({});
   const generation = useRef(0);
 
   const load = useCallback(async (force = false) => {
@@ -111,13 +127,58 @@ export default function GroupExamGroundScreen() {
     setBusy(true); setError(null); setProblem(null); setNotice(null);
     try {
       const fields = draft.fields.map(f => ({ ...f, layAt: blank(f.layAt), searchAt: blank(f.searchAt), note: blank(f.note) }));
-      const r = await grounds.save(examId, { outline: draft.outline, fields, permissionOk: draft.permissionOk }, draft.base);
+      const r = await grounds.save(examId, { outline: draft.outline, fields, permissionOk: draft.permissionOk, terrain: draft.terrain }, draft.base);
       setGround(r.ground); setEdit(null); setNotice(t('saved'));
     } catch (e) {
       const code = groupErrorCode(e);
       if (code === 'GROUP_CONFLICT') setProblem('conflict'); else setError(code);
     } finally { setBusy(false); }
   };
+
+  const setTerrain = (p: Partial<GroundTerrain>) => change(d => ({ ...d, terrain: { ...d.terrain, ...p } }));
+  const tapMap = (p: GeoPoint) => {
+    if (mode === 'access') { setTerrain({ access: p }); return; }
+    if (mode === 'barrier') { if (pending.length < GROUND_LIMITS.barrierPoints) setPending(x2 => [...x2, p]); return; }
+    if (draft.outline.length < GROUND_LIMITS.outline) change(d => ({ ...d, outline: [...d.outline, p] }));
+  };
+  const finishBarrier = () => {
+    if (pending.length >= 2 && draft.terrain.barriers.length < GROUND_LIMITS.barriers) {
+      setTerrain({ barriers: [...draft.terrain.barriers, { kind: barrierKind, points: pending }] });
+    }
+    setPending([]);
+  };
+
+  /** Fährte(n) nach Vorlage vorschlagen; next = neue Variante statt der bisherigen. */
+  const suggest = (ids: string[], next: boolean) => {
+    const terrain = draft.terrain;
+    const nextRounds = { ...rounds }, msgs: Record<string, string> = { ...sketchMsg };
+    let fields = draft.fields;
+    for (const id of ids) {
+      const f = fields.find(x2 => x2.fieldId === id);
+      if (!f) continue;
+      const e = entryOf(f.entryId);
+      const tpl = e ? templateFor(e.examType, e.examLevel) : null;
+      if (!tpl) { msgs[id] = t('sketchNoTemplate'); continue; }
+      const round = (nextRounds[id] ?? 0) + (next ? 1 : 0);
+      nextRounds[id] = round;
+      const access = terrain.access && distanceToFieldM(terrain.access, f.polygon) <= ACCESS_NEAR_M ? terrain.access : null;
+      const sketch = suggestTrack(f.polygon, tpl, {
+        seed: seedFor(id, round), firstHeadingDeg: firstHeading(terrain.windFrom, terrain.firstLeg), access,
+        barriers: terrain.barriers.map(b => b.points),
+        avoid: fields.filter(o => o.fieldId !== id && o.sketch).map(o => o.sketch!.points),
+      });
+      if (!sketch) { msgs[id] = t('sketchNoFit', { label: f.label }); continue; }
+      delete msgs[id];
+      fields = fields.map(o => (o.fieldId === id ? { ...o, sketch: { points: sketch.points, articles: sketch.articles }, start: sketch.points[0] } : o));
+    }
+    setRounds(nextRounds); setSketchMsg(msgs);
+    change(d => ({ ...d, fields }));
+  };
+  const sketchInfo = (f: GroundField) => (f.sketch ? t('sketchInfo', {
+    legs: f.sketch.points.length - 1, articles: f.sketch.articles.length, steps: metersToSteps(pathLengthM(f.sketch.points)),
+  }) : null);
+  const terrainText = (f: GroundField) => [f.soil ? t(`soil.${f.soil}`) : null, f.growth ? `${t('growth')} ${t(`growth.${f.growth}`)}` : null,
+    f.slope ? `${t('slope')} ${t(`slope.${f.slope}`)}` : null].filter(Boolean).join(' · ');
 
   const checkWhere = async (fs: GroundField[]) => {
     setWhere(null);
@@ -139,15 +200,41 @@ export default function GroupExamGroundScreen() {
   const leader = () => (
     <>
       <AnyvoCard>
-        <Text style={cs.hint}>{editable ? t('outlineHint') : t('readOnly')}</Text>
+        {editable ? (
+          <View style={row}>
+            {(['outline', 'barrier', 'access'] as const).map(m => (
+              <Chip key={m} label={t(m === 'outline' ? 'modeOutline' : m === 'barrier' ? 'modeBarrier' : 'modeAccess')} on={mode === m}
+                onPress={() => { if (mode === 'barrier' && m !== 'barrier') finishBarrier(); setMode(m); }} testID={`ground-mode-${m}`} />
+            ))}
+          </View>
+        ) : null}
+        <Text style={[cs.hint, { marginTop: 6 }]}>{!editable ? t('readOnly') : mode === 'barrier' ? t('barrierHint') : mode === 'access' ? t('accessHint') : t('outlineHint')}</Text>
         <View style={{ marginTop: 8 }}>
           <GroundMap outline={draft.outline} fields={draft.fields} selected={selected} onSelect={setSelected}
-            onAdd={editable && draft.outline.length < GROUND_LIMITS.outline ? p => change(d => ({ ...d, outline: [...d.outline, p] })) : undefined}
-            onMove={editable ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined} />
+            barriers={draft.terrain.barriers} pending={pending} access={draft.terrain.access}
+            onAdd={editable ? tapMap : undefined}
+            onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined} />
         </View>
+        {editable && mode === 'barrier' ? (
+          <>
+            <Text style={[cs.hint, { marginTop: 8 }]}>{t('barrierKind')}</Text>
+            <View style={row}>
+              {BARRIER_KINDS.map(k => <Chip key={k} label={t(`barrier.${k}`)} on={barrierKind === k} onPress={() => setBarrierKind(k)} testID={`ground-barrier-${k}`} />)}
+            </View>
+            <View style={cs.actions}>
+              <AnyvoButton style={cs.flex} label={t('barrierDone')} disabled={pending.length < 2} onPress={finishBarrier} />
+              <AnyvoButton style={cs.flex} label={t('barrierUndo')} variant="ghost" disabled={!draft.terrain.barriers.length && !pending.length}
+                onPress={() => { if (pending.length) setPending([]); else setTerrain({ barriers: draft.terrain.barriers.slice(0, -1) }); }} />
+            </View>
+          </>
+        ) : null}
+        {editable && mode === 'access' && draft.terrain.access ? (
+          <View style={cs.actions}><AnyvoButton style={cs.flex} label={t('accessClear')} variant="ghost" onPress={() => setTerrain({ access: null })} /></View>
+        ) : null}
+        {draft.terrain.barriers.length ? <Text style={cs.hint}>{t('barrierCount', { n: draft.terrain.barriers.length })}</Text> : null}
         {draft.outline.length >= 3 ? <Text style={[cs.body, { marginTop: 8 }]}>{t('area', { ha: (areaM2(draft.outline) / 10_000).toFixed(2) })}</Text> : null}
         {draft.outline.length >= GROUND_LIMITS.outline ? <Text style={cs.hint}>{t('outlineLimit')}</Text> : null}
-        {editable ? (
+        {editable && mode === 'outline' ? (
           <View style={cs.actions}>
             <AnyvoButton style={cs.flex} label={t('undo')} variant="secondary" disabled={!draft.outline.length}
               onPress={() => change(d => ({ ...d, outline: d.outline.slice(0, -1) }))} />
@@ -169,6 +256,30 @@ export default function GroupExamGroundScreen() {
         </AnyvoCard>
       ) : null}
 
+      {editable && draft.fields.length > 0 ? (
+        <AnyvoCard>
+          <Text style={cs.section}>{t('sketchCard')}</Text>
+          <Text style={[cs.hint, { marginTop: 6 }]}>{t('wind')}</Text>
+          <View style={row}>
+            <Chip label={t('windNone')} on={draft.terrain.windFrom == null} onPress={() => setTerrain({ windFrom: null })} />
+            {WIND_DIRS.map(d => <Chip key={d} label={t(`dir.${d}`)} on={draft.terrain.windFrom === d} onPress={() => setTerrain({ windFrom: d })} testID={`ground-wind-${d}`} />)}
+          </View>
+          {draft.terrain.windFrom != null ? (
+            <>
+              <Text style={[cs.hint, { marginTop: 6 }]}>{t('firstLeg')}</Text>
+              <View style={row}>
+                <Chip label={t('withWind')} on={draft.terrain.firstLeg !== 'against'} onPress={() => setTerrain({ firstLeg: 'with' })} testID="ground-leg-with" />
+                <Chip label={t('againstWind')} on={draft.terrain.firstLeg === 'against'} onPress={() => setTerrain({ firstLeg: 'against' })} testID="ground-leg-against" />
+              </View>
+            </>
+          ) : null}
+          <View style={cs.actions}>
+            <AnyvoButton style={cs.flex} label={t('suggestAll')} icon="sparkles-outline" onPress={() => suggest(draft.fields.map(f => f.fieldId), false)} />
+          </View>
+          <Text style={cs.hint}>{t('sketchHint')}</Text>
+        </AnyvoCard>
+      ) : null}
+
       {draft.fields.map(f => {
         const e = entryOf(f.entryId);
         const chk = checkField(f.polygon, e?.examType ?? null, e?.examLevel ?? null);
@@ -179,8 +290,27 @@ export default function GroupExamGroundScreen() {
             <Text style={[cs.section, f.fieldId === selected ? { color: C.trackPrimary } : null]} onPress={() => setSelected(f.fieldId)}>{t('field', { label: f.label })}</Text>
             <Text style={cs.hint}>{t('extent', { long: Math.round(ext.long), short: Math.round(ext.short) })}</Text>
             {chk.check !== 'unknown' ? <Text style={[cs.body, { color: chk.check === 'ok' ? C.trackPrimary : C.warning }]}>{t(chk.check === 'ok' ? 'checkOk' : 'checkSmall', { m: chk.legM ?? 0 })}</Text> : null}
+            {f.sketch ? <Text style={cs.body}>{sketchInfo(f)}</Text> : null}
+            {sketchMsg[f.fieldId] ? <Text style={[cs.body, { color: C.warning }]} accessibilityLiveRegion="polite">{sketchMsg[f.fieldId]}</Text> : null}
             {editable ? (
               <>
+                <View style={cs.actions}>
+                  <AnyvoButton style={cs.flex} label={f.sketch ? t('suggestAgain') : t('suggest')} variant="secondary" icon="sparkles-outline"
+                    onPress={() => suggest([f.fieldId], !!f.sketch)} />
+                  {f.sketch ? <AnyvoButton style={cs.flex} label={t('sketchRemove')} variant="ghost" onPress={() => patch(f.fieldId, { sketch: null })} /> : null}
+                </View>
+                <Text style={[cs.hint, { marginTop: 8 }]}>{t('soil')}</Text>
+                <View style={row}>
+                  {GROUND_SOILS.map(v => <Chip key={v} label={t(`soil.${v}`)} on={f.soil === v} onPress={() => patch(f.fieldId, { soil: f.soil === v ? null : v })} testID={`ground-soil-${f.fieldId}-${v}`} />)}
+                </View>
+                <Text style={[cs.hint, { marginTop: 8 }]}>{t('growth')}</Text>
+                <View style={row}>
+                  {GROUND_GROWTHS.map(v => <Chip key={v} label={t(`growth.${v}`)} on={f.growth === v} onPress={() => patch(f.fieldId, { growth: f.growth === v ? null : v })} />)}
+                </View>
+                <Text style={[cs.hint, { marginTop: 8 }]}>{t('slope')}</Text>
+                <View style={row}>
+                  {GROUND_SLOPES.map(v => <Chip key={v} label={t(`slope.${v}`)} on={f.slope === v} onPress={() => patch(f.fieldId, { slope: f.slope === v ? null : v })} />)}
+                </View>
                 <Text style={[cs.hint, { marginTop: 8 }]}>{t('label')}</Text>
                 <TextInput style={cs.input} value={f.label} maxLength={GROUND_LIMITS.label} accessibilityLabel={t('label')} onChangeText={v => patch(f.fieldId, { label: v })} />
                 <Text style={[cs.hint, { marginTop: 8 }]}>{t('entry')}</Text>
@@ -223,6 +353,7 @@ export default function GroupExamGroundScreen() {
                 <Text style={cs.body}>{`${t('layer')}: ${f.layerUserId ? memberName(f.layerUserId) : t('layerNone')}`}</Text>
                 {f.searchAt ? <Text style={cs.body}>{t('searchAtLine', { time: f.searchAt })}</Text> : null}
                 {f.layAt ? <Text style={cs.body}>{t('layAtLine', { time: f.layAt })}</Text> : null}
+                {terrainText(f) ? <Text style={cs.body}>{t('terrainLine', { text: terrainText(f) })}</Text> : null}
                 {f.note ? <Text style={cs.body}>{f.note}</Text> : null}
               </>
             )}
@@ -257,7 +388,7 @@ export default function GroupExamGroundScreen() {
     const ownFields = [...new Map(own.map(o => [o.field.fieldId, o.field])).values()];
     return (
       <>
-        <AnyvoCard><GroundMap outline={[]} fields={ownFields} /></AnyvoCard>
+        <AnyvoCard><GroundMap outline={[]} fields={ownFields} barriers={ground.terrain?.barriers ?? []} access={ground.terrain?.access ?? null} /></AnyvoCard>
         {own.map(({ field: f, role }) => {
           const e = entryOf(f.entryId);
           return (
@@ -266,6 +397,9 @@ export default function GroupExamGroundScreen() {
               {e ? <Text style={cs.body}>{t('forEntry', { dog: e.dog?.name ?? t('dogHidden'), kind: kindLabel(e.examType, e.examLevel, tc('other')) })}</Text> : null}
               {role === 'layer' && f.layAt ? <Text style={cs.body}>{t('layAtLine', { time: f.layAt })}</Text> : null}
               {f.searchAt ? <Text style={cs.body}>{t('searchAtLine', { time: f.searchAt })}</Text> : null}
+              {role === 'layer' && terrainText(f) ? <Text style={cs.body}>{t('terrainLine', { text: terrainText(f) })}</Text> : null}
+              {role === 'layer' && f.sketch ? <Text style={cs.body}>{sketchInfo(f)}</Text> : null}
+              {role === 'layer' && f.sketch ? <Text style={cs.hint}>{t('sketchLayer')}</Text> : null}
               {role === 'layer' && f.note ? <Text style={[cs.body, { marginTop: 6 }]}>{f.note}</Text> : null}
             </AnyvoCard>
           );

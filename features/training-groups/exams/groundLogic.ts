@@ -6,11 +6,12 @@ import type { GeoPoint, GroundField } from '@/features/tracking-exchange/groups/
 // Lokale ebene Näherung (Meter um den Schwerpunkt): für Felder von einigen hundert Metern genau genug.
 // Ergebnis ist eine Planungshilfe; GPS weicht im Gelände einige Meter ab.
 
-type XY = { x: number; y: number };
+export type XY = { x: number; y: number };
 const M_PER_DEG_LAT = 110_540;
 const M_PER_DEG_LNG = 111_320;
 
-function frame(points: readonly GeoPoint[]) {
+/** Lokales ebenes Koordinatensystem in Metern um den Schwerpunkt der Punkte. */
+export function frame(points: readonly GeoPoint[]) {
   const lat0 = points.reduce((a, p) => a + p.lat, 0) / points.length;
   const lng0 = points.reduce((a, p) => a + p.lng, 0) / points.length;
   const k = Math.cos((lat0 * Math.PI) / 180) * M_PER_DEG_LNG;
@@ -88,7 +89,7 @@ export function splitIntoFields(outline: readonly GeoPoint[], n: number): GeoPoi
   return out;
 }
 
-function inside(p: XY, poly: readonly XY[]): boolean {
+export function inside(p: XY, poly: readonly XY[]): boolean {
   let on = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];
@@ -191,3 +192,29 @@ export function badTimes(fields: readonly GroundField[]): boolean {
   return fields.some(f => (f.layAt != null && f.layAt !== '' && !isTime(f.layAt)) || (f.searchAt != null && f.searchAt !== '' && !isTime(f.searchAt)));
 }
 export const hasTrackKind = (kinds: readonly string[]) => kinds.some(k => (TRACK_KINDS as readonly string[]).includes(k));
+
+/** Länge einer Linie in Metern. */
+export function pathLengthM(points: readonly GeoPoint[]): number {
+  if (points.length < 2) return 0;
+  const f = frame(points);
+  const xy = points.map(f.to);
+  let m = 0;
+  for (let i = 1; i < xy.length; i++) m += Math.hypot(xy[i].x - xy[i - 1].x, xy[i].y - xy[i - 1].y);
+  return m;
+}
+
+/**
+ * Richtung des ersten Schenkels aus dem Wind (Grad, 0 = Nord). «with» = mit dem Wind
+ * (Wind von hinten), «against» = gegen den Wind. Ohne Windangabe frei (null).
+ */
+export function firstHeading(windFrom: number | null, firstLeg: 'with' | 'against' | null): number | null {
+  if (windFrom == null) return null;
+  return firstLeg === 'against' ? windFrom : (windFrom + 180) % 360;
+}
+
+/** Fester Startwert je Feld, damit «Neuer Vorschlag» reproduzierbar weiterzählt. */
+export function seedFor(fieldId: string, round: number): number {
+  let h = 2166136261;
+  for (let i = 0; i < fieldId.length; i++) h = Math.imul(h ^ fieldId.charCodeAt(i), 16777619);
+  return (h + round * 7919) >>> 0;
+}
