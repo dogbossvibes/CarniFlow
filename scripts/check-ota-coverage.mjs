@@ -16,7 +16,10 @@
  *      derselben Linie (neuste OTA derselben Runtime/Plattform) entspricht: Datei
  *      identisch, oder die Linie hat sie gegenüber dem gemeinsamen Vorfahren mit dem
  *      Kandidaten nicht verändert (Kandidat hat sie nur weiterentwickelt), oder
- *   4. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
+ *   4. jede dann noch fehlende Datei im Verlauf des Kandidaten einmal genau den
+ *      Stand dieser OTA hatte (der Kandidat hat sie danach bewusst weiterentwickelt;
+ *      eine spätere Rücknahme auf dem Kandidaten erkennt diese Regel nicht), oder
+ *   5. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
  *
  * Nur lesend: kein Checkout, kein Schreiben in den Worktree (temporärer Git-Index
  * im Temp-Ordner), keine EAS-Schreibaktion. Das Verzeichnis aller OTAs wird in
@@ -120,6 +123,33 @@ export function stillMissingAfterLaneHead(git, files, head, candidate) {
 }
 
 /** Prüft eine OTA gegen den Kandidaten. Liefert { status, files }. */
+const fileHistoryCache = new WeakMap();
+
+/** Alle Blob-Stände, die `file` im Verlauf von `candidate` je hatte (ein Git-Aufruf je Datei). */
+function blobsInHistory(git, candidate, file) {
+  if (!fileHistoryCache.has(git)) fileHistoryCache.set(git, new Map());
+  const cache = fileHistoryCache.get(git);
+  const key = `${candidate}\0${file}`;
+  if (!cache.has(key)) {
+    const blobs = new Set();
+    try {
+      for (const line of git(['log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', candidate, '--', file]).split('\n')) {
+        if (line.startsWith(':')) blobs.add(line.split(/\s+/)[3]);
+      }
+    } catch { /* kein Verlauf lesbar → Regel greift nicht */ }
+    cache.set(key, blobs);
+  }
+  return cache.get(key);
+}
+
+/** Dateien, deren OTA-Stand im Verlauf des Kandidaten nie genau so vorkam. */
+export function stillMissingAfterHistory(git, files, otaCommit, candidate) {
+  return files.filter(f => {
+    const atOta = blobAt(git, otaCommit, f);
+    return !atOta || !blobsInHistory(git, candidate, f).has(atOta);
+  });
+}
+
 export function checkEntry(git, entry, candidate, indexFile) {
   const sha = entry.gitCommitHash;
   if (!hasCommit(git, sha)) {
@@ -150,9 +180,11 @@ export function checkEntry(git, entry, candidate, indexFile) {
   }
   if (!missing.length) return { status: 'ENTHALTEN', via: 'Inhalt vorhanden', files: [] };
   const open = stillMissingAfterLaneHead(git, missing, entry.head, candidate);
-  return open.length
-    ? { status: 'FEHLT', files: open, total: files.length }
-    : { status: 'ENTHALTEN', via: 'abgelöst (aktueller Production-Stand der Linie im Kandidaten)', files: [] };
+  if (!open.length) return { status: 'ENTHALTEN', via: 'abgelöst (aktueller Production-Stand der Linie im Kandidaten)', files: [] };
+  const rest = stillMissingAfterHistory(git, open, entry.gitCommitHash, candidate);
+  return rest.length
+    ? { status: 'FEHLT', files: rest, total: files.length }
+    : { status: 'ENTHALTEN', via: 'weiterentwickelt (OTA-Stand im Verlauf des Kandidaten)', files: [] };
 }
 
 function readJson(path, fallback) {

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   planChecks, findException, validateExceptions, isBundleRelevant, checkEntry, main, stillMissingAfterLaneHead,
+  stillMissingAfterHistory,
 } from '../check-ota-coverage.mjs';
 
 const sha = n => String(n).repeat(40).slice(0, 40);
@@ -126,7 +127,7 @@ test('main: exit 1 for missing OTA, exit 0 once excepted, exit 2 without ledger'
   } finally { cleanup(); }
 });
 
-test('checkEntry: older OTA superseded by the lane head counts as contained, real gaps stay open', () => {
+test('checkEntry: OTA superseded by the lane head or by later candidate work counts as contained, real gaps stay open', () => {
   const { dir, g, base, cleanup } = repoFixture();
   try {
     // main entwickelt a.ts in zwei Schritten; die Release-Linie übernimmt main per Merge.
@@ -145,7 +146,15 @@ test('checkEntry: older OTA superseded by the lane head counts as contained, rea
     const git = gitFor(dir);
     const idx = join(dir, '.git', 'tmp-index');
     const e1 = entry({ gitCommitHash: ota1, base });
-    assert.equal(checkEntry(git, e1, candidate, idx).status, 'FEHLT', 'ohne Linienkopf wie bisher');
+    // Ohne Linienkopf greift die Verlaufs-Regel: main hatte a.ts einmal genau im Stand von OTA 1.
+    const viaHistory = checkEntry(git, e1, candidate, idx);
+    assert.equal(viaHistory.status, 'ENTHALTEN');
+    assert.match(viaHistory.via, /weiterentwickelt/);
+    assert.deepEqual(stillMissingAfterHistory(git, ['app/a.ts'], ota1, candidate), []);
+    // Ein Kandidat VOR diesem Stand hatte ihn nie → Verlaufs-Regel greift nicht.
+    assert.deepEqual(stillMissingAfterHistory(git, ['app/a.ts'], ota1, base), ['app/a.ts']);
+    // Datei, die es in der OTA nicht gibt → Regel greift nicht.
+    assert.deepEqual(stillMissingAfterHistory(git, ['app/gibtsnicht.ts'], ota1, candidate), ['app/gibtsnicht.ts']);
     const r = checkEntry(git, { ...e1, head: ota2 }, candidate, idx);
     assert.equal(r.status, 'ENTHALTEN');
     assert.match(r.via, /abgelöst/);
@@ -154,11 +163,13 @@ test('checkEntry: older OTA superseded by the lane head counts as contained, rea
     g('switch', '-q', 'release');
     writeFileSync(join(dir, 'app/a.ts'), 'line1\nline2 v2 umgebaut\nline3\nnur auf der Linie\n'); g('commit', '-qam', 'release only');
     const ota3 = g('rev-parse', 'HEAD');
-    const open = checkEntry(git, { ...e1, head: ota3 }, candidate, idx);
+    assert.deepEqual(stillMissingAfterLaneHead(git, ['app/a.ts'], ota3, candidate), ['app/a.ts'], 'Linienkopf-Regel greift nicht');
+    // OTA 1 selbst gilt trotzdem als enthalten: ihr Stand von a.ts stand einmal auf main.
+    assert.match(checkEntry(git, { ...e1, head: ota3 }, candidate, idx).via, /weiterentwickelt/);
+    // Der Linienkopf mit der Änderung, die main nie hatte, bleibt offen.
+    const open = checkEntry(git, entry({ gitCommitHash: ota3, base: ota2, head: ota3 }), candidate, idx);
     assert.equal(open.status, 'FEHLT');
     assert.deepEqual(open.files, ['app/a.ts']);
-    // Der Linienkopf selbst bleibt ebenfalls offen.
-    assert.equal(checkEntry(git, entry({ gitCommitHash: ota3, base: ota2, head: ota3 }), candidate, idx).status, 'FEHLT');
 
     // Datei, die die Linie nie angefasst hat, main aber weiterentwickelt hat → kein Fehlen.
     assert.deepEqual(stillMissingAfterLaneHead(git, ['app/b.ts'], ota3, candidate), []);
