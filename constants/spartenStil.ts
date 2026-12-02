@@ -1,41 +1,39 @@
-import type { ImageSourcePropType } from 'react-native';
 import { C } from '@/constants/colors';
 
-// Aussehen der Sparten-Karten im Training-Tab: Grundfarbe, leichter Verlauf
-// (oben etwas heller, unten etwas dunkler), Schriftfarbe und Bild.
+// Aussehen der Sparten im Training-Tab und in der Startauswahl: Grundfarbe,
+// leichter Verlauf der Karte (oben heller, unten dunkler), Schriftfarbe auf
+// der Karte und das Buchstaben-Icon (components/training/SparteBadge).
 //
-// Die Bilder sind die Vorlagen der Nutzerin (Form 1:1, nur eingefärbt:
-// Figur dunkel, Akzente weiss). «Eigene» behält bewusst das bisherige
-// Stern-Icon (kein Bild).
-//
-// Diese Werte gelten vorerst NUR für die Sparten-Liste im Training-Tab.
-// `DISCIPLINES[].accent` (Journal, Startauswahl, Statistik …) bleibt
-// unverändert, bis die übrigen Stellen in einem eigenen Schritt folgen.
+// Buchstaben-Icons (Entscheid Nutzerin 2026-12-02): dunkle Kachel, Buchstabe
+// in der hellen Spartenfarbe (auf #16181b mindestens 5:1). «Eigene» zeigt den
+// Stern wie bisher.
 
 export interface SparteStil {
-  /** Grundfarbe (Chip-Punkt, Bedienhilfen-Kontrast geprüft gegen `text`). */
+  /** Grundfarbe der Sparte. */
   farbe: string;
   /** Verlauf der Karte, oben → unten. */
   verlauf: readonly [string, string];
   /** Schrift- und Iconfarbe auf der Karte. */
   text: string;
-  /** Bild der Sparte; ohne Bild wird `icon` gezeigt. */
-  bild?: ImageSourcePropType;
+  /** Buchstabe(n) im Icon; ohne Buchstaben zeigt das Icon den Stern. */
+  buchstabe?: string;
+  /** Farbe des Buchstabens auf der dunklen Icon-Kachel. */
+  buchstabenFarbe: string;
 }
 
 const DUNKEL = '#08090b';
 const HELL = '#ffffff';
 
 export const SPARTEN_STIL: Record<string, SparteStil> = {
-  faehrte:      { farbe: C.sparteKarteFaehrte,      verlauf: ['#80BCC2', '#5AA8B0'], text: DUNKEL, bild: require('@/assets/images/sparten/faehrte.png') },
-  mantrailing:  { farbe: C.sparteKarteMantrailing,  verlauf: ['#C2A28B', '#AF8566'], text: DUNKEL, bild: require('@/assets/images/sparten/mantrailing.png') },
-  unterordnung: { farbe: C.sparteKarteUnterordnung, verlauf: ['#CDB580', '#BD9D58'], text: DUNKEL, bild: require('@/assets/images/sparten/unterordnung.png') },
-  mondioring:   { farbe: C.sparteKarteMondioring,   verlauf: ['#B4C28B', '#9CAF66'], text: DUNKEL, bild: require('@/assets/images/sparten/mondioring.png') },
-  agility:      { farbe: C.sparteKarteAgility,      verlauf: ['#92A7C3', '#6E8AAF'], text: DUNKEL, bild: require('@/assets/images/sparten/agility.png') },
-  schutzdienst: { farbe: C.sparteKarteSchutzdienst, verlauf: ['#6E745F', '#515546'], text: HELL,   bild: require('@/assets/images/sparten/schutzdienst.png') },
-  obedience:    { farbe: C.sparteKarteObedience,    verlauf: ['#B18BC2', '#9966AF'], text: DUNKEL, bild: require('@/assets/images/sparten/obedience.png') },
-  rally:        { farbe: C.sparteKarteRally,        verlauf: ['#D2C7E4', '#B4A1D2'], text: DUNKEL, bild: require('@/assets/images/sparten/rally.png') },
-  eigene:       { farbe: C.sparteKarteEigene,       verlauf: ['#847B74', '#665F5A'], text: HELL },
+  faehrte:      { farbe: C.sparteKarteFaehrte,      verlauf: ['#80BCC2', '#5AA8B0'], text: DUNKEL, buchstabe: 'F',  buchstabenFarbe: '#6BB1B8' },
+  mantrailing:  { farbe: C.sparteKarteMantrailing,  verlauf: ['#C2A28B', '#AF8566'], text: DUNKEL, buchstabe: 'M',  buchstabenFarbe: '#B89277' },
+  unterordnung: { farbe: C.sparteKarteUnterordnung, verlauf: ['#CDB580', '#BD9D58'], text: DUNKEL, buchstabe: 'U',  buchstabenFarbe: '#C4A86A' },
+  mondioring:   { farbe: C.sparteKarteMondioring,   verlauf: ['#B4C28B', '#9CAF66'], text: DUNKEL, buchstabe: 'MR', buchstabenFarbe: '#A7B877' },
+  agility:      { farbe: C.sparteKarteAgility,      verlauf: ['#92A7C3', '#6E8AAF'], text: DUNKEL, buchstabe: 'A',  buchstabenFarbe: '#8FA6C4' },
+  schutzdienst: { farbe: C.sparteKarteSchutzdienst, verlauf: ['#6E745F', '#515546'], text: HELL,   buchstabe: 'S',  buchstabenFarbe: C.sparteAkzentSchutzdienst },
+  obedience:    { farbe: C.sparteKarteObedience,    verlauf: ['#B18BC2', '#9966AF'], text: DUNKEL, buchstabe: 'O',  buchstabenFarbe: '#B48BC6' },
+  rally:        { farbe: C.sparteKarteRally,        verlauf: ['#D2C7E4', '#B4A1D2'], text: DUNKEL, buchstabe: 'RO', buchstabenFarbe: '#C2B2DA' },
+  eigene:       { farbe: C.sparteKarteEigene,       verlauf: ['#847B74', '#665F5A'], text: HELL,                  buchstabenFarbe: C.sparteAkzentEigene },
 };
 
 export function sparteStil(key: string): SparteStil {

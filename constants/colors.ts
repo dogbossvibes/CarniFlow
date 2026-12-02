@@ -61,6 +61,10 @@ export const C = {
   sparteKarteObedience:    '#A477B8',   // Violett
   sparteKarteRally:        '#C2B2DA',   // helles Lavendel
   sparteKarteEigene:       '#746C66',   // warmes Grau (weisse Schrift)
+  // Auf dunklem Grund (Journal, Startauswahl, Chips) brauchen die zwei dunklen
+  // Sparten eine hellere Stufe derselben Farbe (Kontrast ≥ 5:1 auf #16181b).
+  sparteAkzentSchutzdienst: '#818C74',
+  sparteAkzentEigene:       '#928A84',
 
   // Fährtenmodul-Palette — auf anyvo-Tokens (design_handoff_faehrten/anyvo.css)
   // angeglichen, damit alle Fährten-Screens denselben Mint-Look haben wie der
