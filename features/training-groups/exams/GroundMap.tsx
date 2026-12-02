@@ -17,10 +17,11 @@ const BARRIER_COLOR = '#FF5A5A';
  * Karte des Fährtengeländes. onAdd = Tipp auf die Karte (Fläche, Sperrlinie oder Zufahrt, je nach Modus
  * der Leitung), onMove = Eckpunkt der Fläche verschoben. Skizzen sehen nur Leitung und Leger:in.
  */
-export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null }: {
+export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null, height }: {
   outline: GeoPoint[]; fields: GroundField[]; selected?: string | null;
   onAdd?: (p: GeoPoint) => void; onMove?: (index: number, p: GeoPoint) => void; onSelect?: (fieldId: string) => void;
   barriers?: GroundBarrier[]; pending?: GeoPoint[]; access?: GeoPoint | null;
+  /** Kartenhöhe; ohne Angabe 340. */ height?: number;
 }) {
   const t = useExamGroundT();
   const map = useRef<MapView>(null), alive = useRef(true), busy = useRef(false);
@@ -50,7 +51,7 @@ export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, 
   const Map = RNMaps.default, { Marker, Polygon, Polyline } = RNMaps;
   return (
     <View style={s.wrap}>
-      <Map ref={map} style={s.map} mapType="hybrid" showsScale={false} showsUserLocation showsMyLocationButton={false} onMapReady={() => setReady(true)}
+      <Map ref={map} style={[s.map, height ? { height } : null]} mapType="hybrid" showsScale={false} showsUserLocation showsMyLocationButton={false} onMapReady={() => setReady(true)}
         initialRegion={{ latitude: initial?.lat ?? 47.3769, longitude: initial?.lng ?? 8.5417, latitudeDelta: 0.005, longitudeDelta: 0.005 }}
         onPress={e => { if (onAdd && e.nativeEvent.action !== 'marker-press') onAdd({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude }); }}>
         {outline.length >= 3 ? <Polygon coordinates={outline.map(ll)} strokeColor="#FFFFFF" strokeWidth={2} fillColor="rgba(255,255,255,0.08)" /> : null}

@@ -4,6 +4,12 @@ import { registerGroupResources } from '@/features/training-groups/registerResou
 // Texte der Browser-Ansicht. Eigener Namespace, damit die App-Texte unberührt bleiben.
 
 const de = {
+  plannerTag: 'Planer',
+  myGroups: 'Meine Gruppen',
+  legendBarrier: "Sperrlinie",
+  legendAccess: "Zufahrt",
+  legendArticle: "Gegenstand",
+  legendSketch: "Fährtenskizze",
   mapLoading: 'Karte wird geladen …',
   mapFailed: 'Die Karte konnte nicht geladen werden. Prüfe die Verbindung.',
   retry: 'Erneut versuchen',
@@ -16,6 +22,12 @@ const de = {
 };
 const gsw: typeof de = { ...de };
 const en: typeof de = {
+  plannerTag: 'Planner',
+  myGroups: 'My groups',
+  legendBarrier: "Barrier",
+  legendAccess: "Access",
+  legendArticle: "Article",
+  legendSketch: "Track sketch",
   mapLoading: 'Loading map …',
   mapFailed: 'The map could not be loaded. Check your connection.',
   retry: 'Try again',
@@ -27,6 +39,12 @@ const en: typeof de = {
   toGroups: 'To my groups',
 };
 const fr: typeof de = {
+  plannerTag: 'Planificateur',
+  myGroups: 'Mes groupes',
+  legendBarrier: "Ligne d'obstacle",
+  legendAccess: "Accès",
+  legendArticle: "Objet",
+  legendSketch: "Esquisse de piste",
   mapLoading: 'Chargement de la carte …',
   mapFailed: "La carte n'a pas pu être chargée. Vérifie la connexion.",
   retry: 'Réessayer',
@@ -38,6 +56,12 @@ const fr: typeof de = {
   toGroups: 'Vers mes groupes',
 };
 const it: typeof de = {
+  plannerTag: 'Pianificatore',
+  myGroups: 'I miei gruppi',
+  legendBarrier: "Linea di sbarramento",
+  legendAccess: "Accesso",
+  legendArticle: "Oggetto",
+  legendSketch: "Schizzo della pista",
   mapLoading: 'Caricamento mappa …',
   mapFailed: 'Impossibile caricare la mappa. Controlla la connessione.',
   retry: 'Riprova',
