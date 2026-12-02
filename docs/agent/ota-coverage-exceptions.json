@@ -805,5 +805,11 @@
     "reason": "Nutzerentscheid 23.11.2026: «Explicit step calibration …» (alte Runtime 1.0.3). Die dort eingeführte Rückfrage vor «Auf Standard zurücksetzen» in app/track/kalibrierung.tsx wurde mit der Rückgängig-Charge (PR 237) absichtlich durch «Erledigt · Rückgängig» ersetzt (gespeichert erst nach Ablauf der Frist, nie während Aufnahme/Absuche). Kalibrierung und gespeicherte Schrittlänge bleiben erhalten; der Zeilenabgleich schlägt nur wegen der entfernten Rückfrage an. Im Code geprüft, nicht auf Gerät.",
     "decidedBy": "Nutzerin via Claude-MASTER (Untersuchung 2026-11-23)",
     "date": "2026-11-23"
+  },
+  {
+    "group": "ce5617a7-cd32-4a7e-ab54-b756fe43dc43",
+    "reason": "Nutzerentscheid 21.11.2026: Android-OTA «Android 53: fremd gelegte Gruppenfährte nur mit Absuche weitergeben». Einzige offene Datei ist app.json (Android-Buildnummer und Plugin-Liste weichen zwischen main und der Android-Linie bewusst ab). Reine Build-Konfiguration, kein fehlender App-Inhalt; alle übrigen Dateien dieser OTA sind auf main enthalten.",
+    "decidedBy": "Nutzerin via Claude-Aufgaben-Sitzung (OTA-Abdeckung main 2026-11-20)",
+    "date": "2026-11-21"
   }
 ]
