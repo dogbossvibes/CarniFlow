@@ -14,6 +14,7 @@ import { useT, type TranslationKey } from '@/i18n';
 import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
 import { getCommands } from '@/features/dogs/dogCommands';
+import { formatCareChangedAt } from '@/features/dogs/careChangedAt';
 import { CARE_FIELD_LIMITS, CARE_TEXT_FIELDS, EMPTY_CARE_INPUT, loadDogCareProfile, normalizeCareInput, saveDogCareProfileChecked, type CareProfileSnapshot, type CareTextField, type DogCareProfileInput } from '@/services/dogCareService';
 
 const FIELDS: { key: CareTextField; label: TranslationKey; placeholder: TranslationKey }[] = [
@@ -36,7 +37,7 @@ export default function DogCareProfileRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dogId = typeof id === 'string' ? id : '';
   const { user } = useSession();
-  const { t } = useT();
+  const { t, locale } = useT();
   const { showToast, toast } = useToast();
   const [values, setValues] = useState<Record<CareTextField, string>>(EMPTY);
   const [dogName, setDogName] = useState('');
@@ -88,10 +89,17 @@ export default function DogCareProfileRoute() {
       // Felder, die auf einem anderen Gerät geändert wurden, im Formular nachziehen.
       const saved = asText(result.snapshot.values);
       setValues(current => ({ ...current, ...Object.fromEntries(result.fromOtherDevice.map(field => [field, saved[field]])) }));
-      showToast(t('care.savedMerged', { fields: result.fromOtherDevice.map(field => t(LABEL[field])).join(', ') }));
+      const fields = result.fromOtherDevice.map(field => t(LABEL[field])).join(', ');
+      const when = formatCareChangedAt(result.otherChangedAt, t, locale);
+      showToast(when ? t('care.savedMergedAt', { when, fields }) : t('care.savedMerged', { fields }));
       return;
     }
     showToast(t('care.saved'));
+  };
+  const conflictBody = (current: CareConflict) => {
+    const fields = current.conflicts.map(field => t(LABEL[field])).join(', ');
+    const when = formatCareChangedAt(current.current.version, t, locale);
+    return when ? t('care.conflictBodyAt', { fields, when }) : t('care.conflictBody', { fields });
   };
   const save = () => submit(normalizeCareInput(values), base);
   const resolveConflict = () => {
@@ -123,7 +131,7 @@ export default function DogCareProfileRoute() {
   </SafeAreaView>
   <AnyvoBottomSheet visible={!!conflict} onClose={() => setConflict(null)} title={t('care.conflictTitle')}>
     {conflict ? <View style={s.sheet}>
-      <Text style={s.muted}>{t('care.conflictBody', { fields: conflict.conflicts.map(field => t(LABEL[field])).join(', ') })}</Text>
+      <Text style={s.muted}>{conflictBody(conflict)}</Text>
       {conflict.conflicts.map(field => <View key={field} style={s.conflictField}>
         <Text style={s.conflictLabel}>{t(LABEL[field])}</Text>
         {(['mine', 'theirs'] as const).map(option => {

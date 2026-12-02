@@ -3594,4 +3594,8 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "care.conflictBody": "Uf emne andere Gerät isch «{fields}» gänderet worde. Weli Fassig söll gälte? Alli andere Änderige bliibed erhalte.",
   "care.conflictMine": "Mini Fassig",
   "care.conflictTheirs": "Anderi Fassig",
+  "care.changedAtTime": "um {time}",
+  "care.changedAtDate": "am {date} um {time}",
+  "care.savedMergedAt": "Steckbrief gspeicheret. Uf emne andere Gerät {when} gänderet und übernoh: {fields}",
+  "care.conflictBodyAt": "Uf emne andere Gerät isch «{fields}» {when} gänderet worde. Weli Fassig söll gälte? Alli andere Änderige bliibed erhalte.",
 };

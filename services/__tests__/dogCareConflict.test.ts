@@ -72,6 +72,7 @@ describe('saveDogCareProfileChecked', () => {
     expect(result.status).toBe('saved');
     expect(mockRow?.feeding).toBe('A2');
     expect(result.status === 'saved' && result.fromOtherDevice).toEqual([]);
+    expect(result.status === 'saved' && result.otherChangedAt).toBeNull();
   });
 
   it('merges different fields changed on another device instead of overwriting them', async () => {
@@ -81,6 +82,8 @@ describe('saveDogCareProfileChecked', () => {
     expect(result.status).toBe('saved');
     expect(mockRow).toMatchObject({ feeding: 'A-meine', daily_routine: 'R-andere' });
     expect(result.status === 'saved' && result.fromOtherDevice).toEqual(['daily_routine']);
+    // Zeitpunkt der übernommenen fremden Fassung, nicht der eigenen Speicherung.
+    expect(result.status === 'saved' && result.otherChangedAt).toBe('v2');
   });
 
   it('mockWrites nothing and asks when the same field was changed on another device', async () => {

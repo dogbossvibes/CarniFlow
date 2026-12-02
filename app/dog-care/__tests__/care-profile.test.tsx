@@ -5,7 +5,7 @@ import DogCareProfileRoute from '../[id]';
 
 const mockLoadProfile = jest.fn(); const mockSave = jest.fn(); const mockDog = jest.fn(); const mockToast = jest.fn();
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: 'owner' } }) }));
-jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string, params?: Record<string, string>) => params ? `${key}:${Object.values(params).join('|')}` : key }) }));
+jest.mock('@/i18n', () => ({ useT: () => ({ locale: 'de', t: (key: string, params?: Record<string, string>) => params ? `${key}:${Object.values(params).join('|')}` : key }) }));
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return { useLocalSearchParams: () => ({ id: 'd' }), useRouter: () => ({ back: jest.fn() }), useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
@@ -33,7 +33,7 @@ async function render() { await act(async () => { node = TestRenderer.create(<Do
 beforeEach(() => {
   mockDog.mockReset().mockResolvedValue({ data: { id: 'd', name: 'Malu', owner_id: 'owner' }, error: null });
   mockLoadProfile.mockReset().mockResolvedValue({ data: { ...EMPTY, feeding: 'Bestehend' }, version: 'v1', error: null });
-  mockSave.mockReset().mockImplementation(async (_dog: string, input: unknown) => ({ status: 'saved', snapshot: { values: input, version: 'v2' }, fromOtherDevice: [] })); mockToast.mockReset();
+  mockSave.mockReset().mockImplementation(async (_dog: string, input: unknown) => ({ status: 'saved', snapshot: { values: input, version: 'v2' }, fromOtherDevice: [], otherChangedAt: null })); mockToast.mockReset();
 });
 afterEach(() => { if (node) act(() => node.unmount()); });
 
@@ -72,7 +72,7 @@ it('does not open the editor for a dog owned by someone else', async () => {
 });
 
 it('shows fields taken over from another device and fills them into the form', async () => {
-  mockSave.mockResolvedValue({ status: 'saved', snapshot: { values: { ...EMPTY, feeding: 'Bestehend', good_to_know: 'Vom Tablet' }, version: 'v3' }, fromOtherDevice: ['good_to_know'] });
+  mockSave.mockResolvedValue({ status: 'saved', snapshot: { values: { ...EMPTY, feeding: 'Bestehend', good_to_know: 'Vom Tablet' }, version: 'v3' }, fromOtherDevice: ['good_to_know'], otherChangedAt: null });
   await render();
   await act(async () => { buttons('care.save')[0].props.onPress(); });
   expect(mockToast).toHaveBeenCalledWith('care.savedMerged:care.goodToKnow');
@@ -109,4 +109,35 @@ it('keeps own input when the conflict dialog is cancelled', async () => {
   await act(async () => { buttons('health.shareCancel')[0].props.onPress(); });
   expect(text()).not.toContain('care.conflictBody');
   expect(node.root.findAllByType(TextInput)[0].props.value).toBe('Meine');
+});
+
+// Uhrzeit der anderen Änderung (Entscheid Nutzerin 02.12.2026).
+const at = (hours: number, minutes: number, daysAgo = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hours, minutes, 0, 0); return d; };
+
+it('names the time of the other change when fields were taken over', async () => {
+  const changed = at(14, 32);
+  mockSave.mockResolvedValue({ status: 'saved', snapshot: { values: { ...EMPTY, feeding: 'Bestehend', good_to_know: 'Vom Tablet' }, version: 'v3' }, fromOtherDevice: ['good_to_know'], otherChangedAt: changed.toISOString() });
+  await render();
+  await act(async () => { buttons('care.save')[0].props.onPress(); });
+  expect(mockToast).toHaveBeenCalledWith('care.savedMergedAt:care.changedAtTime:14:32|care.goodToKnow');
+});
+
+it('names date and time in the conflict dialog when the other change was on another day', async () => {
+  const changed = at(9, 5, 1);
+  const date = `${String(changed.getDate()).padStart(2, '0')}.${String(changed.getMonth() + 1).padStart(2, '0')}.${changed.getFullYear() === new Date().getFullYear() ? '' : changed.getFullYear()}`;
+  mockSave.mockResolvedValueOnce({ status: 'conflict', current: { values: { ...EMPTY, feeding: 'Andere' }, version: changed.toISOString() }, proposal: { ...EMPTY, feeding: 'Meine' }, conflicts: ['feeding'] });
+  await render();
+  await act(async () => { node.root.findAllByType(TextInput)[0].props.onChangeText('Meine'); });
+  await act(async () => { buttons('care.save')[0].props.onPress(); });
+  expect(text()).toContain(`care.conflictBodyAt:care.feeding|care.changedAtDate:${date}|09:05`);
+  expect(node.root.findAllByType(TextInput)[0].props.value).toBe('Meine');
+});
+
+it('falls back to the text without time when the version is no valid timestamp', async () => {
+  mockSave.mockResolvedValueOnce({ status: 'conflict', current: { values: { ...EMPTY, feeding: 'Andere' }, version: 'kaputt' }, proposal: { ...EMPTY, feeding: 'Meine' }, conflicts: ['feeding'] });
+  await render();
+  await act(async () => { node.root.findAllByType(TextInput)[0].props.onChangeText('Meine'); });
+  await act(async () => { buttons('care.save')[0].props.onPress(); });
+  expect(text()).toContain('care.conflictBody:care.feeding');
+  expect(text()).not.toContain('care.conflictBodyAt');
 });

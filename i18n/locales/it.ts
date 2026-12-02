@@ -3586,4 +3586,8 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "care.conflictBody": "{fields} è stato modificato su un altro dispositivo. Quale versione deve valere? Tutte le altre modifiche restano.",
   "care.conflictMine": "La mia versione",
   "care.conflictTheirs": "Altra versione",
+  "care.changedAtTime": "alle {time}",
+  "care.changedAtDate": "il {date} alle {time}",
+  "care.savedMergedAt": "Scheda salvata. Modificata su un altro dispositivo {when} e ripresa: {fields}",
+  "care.conflictBodyAt": "{fields} è stato modificato su un altro dispositivo {when}. Quale versione deve valere? Tutte le altre modifiche restano.",
 };
