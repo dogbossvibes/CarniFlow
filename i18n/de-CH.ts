@@ -3637,6 +3637,10 @@ export const deCH = {
   "care.conflictBody": "Auf einem anderen Gerät wurde «{fields}» geändert. Welche Fassung soll gelten? Alle anderen Änderungen bleiben erhalten.",
   "care.conflictMine": "Meine Fassung",
   "care.conflictTheirs": "Andere Fassung",
+  "care.changedAtTime": "um {time}",
+  "care.changedAtDate": "am {date} um {time}",
+  "care.savedMergedAt": "Steckbrief gespeichert. Auf einem anderen Gerät {when} geändert und übernommen: {fields}",
+  "care.conflictBodyAt": "Auf einem anderen Gerät wurde «{fields}» {when} geändert. Welche Fassung soll gelten? Alle anderen Änderungen bleiben erhalten.",
 } as const;
 
 // Alle gültigen Text-Keys leiten sich aus dem Basis-Dictionary ab. Andere

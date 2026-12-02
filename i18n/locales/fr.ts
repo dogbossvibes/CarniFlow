@@ -3612,4 +3612,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "care.conflictBody": "{fields} a été modifié sur un autre appareil. Quelle version doit s’appliquer ? Toutes les autres modifications sont conservées.",
   "care.conflictMine": "Ma version",
   "care.conflictTheirs": "Autre version",
+  "care.changedAtTime": "à {time}",
+  "care.changedAtDate": "le {date} à {time}",
+  "care.savedMergedAt": "Fiche enregistrée. Modifiée sur un autre appareil {when} et reprise : {fields}",
+  "care.conflictBodyAt": "{fields} a été modifié sur un autre appareil {when}. Quelle version doit s’appliquer ? Toutes les autres modifications sont conservées.",
 };

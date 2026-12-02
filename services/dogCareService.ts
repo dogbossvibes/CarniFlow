@@ -73,7 +73,8 @@ export function mergeCareValues(base: DogCareProfileInput, mine: DogCareProfileI
 }
 
 export type CareSaveResult =
-  | { status: 'saved'; snapshot: CareProfileSnapshot; fromOtherDevice: CareTextField[] }
+  // otherChangedAt: updated_at der zuletzt übernommenen fremden Fassung (für die Uhrzeit im Hinweis).
+  | { status: 'saved'; snapshot: CareProfileSnapshot; fromOtherDevice: CareTextField[]; otherChangedAt: string | null }
   | { status: 'conflict'; current: CareProfileSnapshot; proposal: DogCareProfileInput; conflicts: CareTextField[] }
   | { status: 'error'; error: { message: string } };
 
@@ -94,6 +95,7 @@ export async function saveDogCareProfileChecked(dogId: string, input: DogCarePro
   const commandPatch = careCommands.length ? { care_commands: careCommands } : {};
   let current: CareProfileSnapshot = { values: normalizeCareInput(base.values), version: base.version };
   const fromOtherDevice = new Set<CareTextField>();
+  let otherChangedAt: string | null = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const updatedAt = new Date().toISOString();
     let saved: string | null = null;
@@ -112,7 +114,7 @@ export async function saveDogCareProfileChecked(dogId: string, input: DogCarePro
       const rows = (result.data ?? []) as { updated_at?: string }[];
       if (rows.length) saved = rows[0].updated_at ?? updatedAt;
     }
-    if (saved) return { status: 'saved', snapshot: { values, version: saved }, fromOtherDevice: [...fromOtherDevice] };
+    if (saved) return { status: 'saved', snapshot: { values, version: saved }, fromOtherDevice: [...fromOtherDevice], otherChangedAt: fromOtherDevice.size ? otherChangedAt : null };
     // Inzwischen geändert: frisch lesen und pro Feld zusammenführen.
     const latest = await loadDogCareProfile(dogId);
     if (latest.error) return { status: 'error', error: latest.error };
@@ -120,6 +122,7 @@ export async function saveDogCareProfileChecked(dogId: string, input: DogCarePro
     const merge = mergeCareValues(current.values, values, theirs.values);
     if (merge.conflicts.length) return { status: 'conflict', current: theirs, proposal: merge.merged, conflicts: merge.conflicts };
     merge.fromTheirs.forEach(field => fromOtherDevice.add(field));
+    if (merge.fromTheirs.length) otherChangedAt = theirs.version;
     values = merge.merged;
     current = theirs;
   }
