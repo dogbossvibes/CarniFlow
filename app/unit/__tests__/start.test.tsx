@@ -49,10 +49,13 @@ jest.mock('@/components/training/HeroImage', () => {
 jest.mock('@/components/training/DisciplineGridCard', () => {
   const { Pressable: NativePressable, Text } = jest.requireActual('react-native');
   return {
-    DisciplineGridCard: ({ discipline, onPress }: { discipline: { label: string }; onPress: () => void }) => (
-      <NativePressable testID={`discipline-${discipline.label}`} onPress={onPress}>
-        <Text>{discipline.label}</Text>
-      </NativePressable>
+    DisciplineGridCard: ({ discipline, onPress, onStartWith }: { discipline: { label: string }; onPress: () => void; onStartWith?: (names: string[]) => void }) => (
+      <>
+        <NativePressable testID={`discipline-${discipline.label}`} onPress={onPress}>
+          <Text>{discipline.label}</Text>
+        </NativePressable>
+        {onStartWith ? <NativePressable testID={`discipline-with-${discipline.label}`} onPress={() => onStartWith(['Sitz', 'Platz'])} /> : null}
+      </>
     ),
   };
 });
@@ -112,6 +115,19 @@ describe('UnitStartScreen single-dog selection', () => {
     expect(strings(node)).toContain('Malu');
     expect(mockCreateTrainingUnit).toHaveBeenCalledWith('owner-1', 'dog-1');
     expect(mockStartUnit).toHaveBeenCalledWith(expect.objectContaining({ unitId: 'unit-1', dogId: 'dog-1', dogName: 'Malu', ownerId: 'owner-1', sourceFingerprint: expect.any(String) }));
+    expect(mockReplace).toHaveBeenCalledWith('/unit/live');
+  });
+
+  it('Klappkarte: startet mit den gewählten Übungen, je Übung ein Eintrag der Sparte', async () => {
+    mockDogs = [{ id: 'dog-1', name: 'Malu' }];
+    mockCreateTrainingUnit.mockResolvedValue({ data: { id: 'unit-1' }, error: null });
+    const node = render();
+    const btn = node.root.findAll((n) => n.props.testID === 'discipline-with-Unterordnung' && typeof n.props.onPress === 'function')[0];
+    expect(btn).toBeDefined();
+    await act(async () => { btn.props.onPress(); });
+    expect(mockAddExercise).toHaveBeenCalledTimes(2);
+    expect(mockAddExercise).toHaveBeenNthCalledWith(1, expect.objectContaining({ discipline: 'Unterordnung', exercise_name: 'Sitz' }));
+    expect(mockAddExercise).toHaveBeenNthCalledWith(2, expect.objectContaining({ discipline: 'Unterordnung', exercise_name: 'Platz' }));
     expect(mockReplace).toHaveBeenCalledWith('/unit/live');
   });
 

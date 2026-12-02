@@ -316,6 +316,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'training.spartenOpen': 'Öffne',
   'training.spartenStart': 'Training starte',
   'training.spartenStartShort': 'Starte',
+  'training.spartenStartWith': '{name} starte',
   'training.spartenTop': 'Ganz nach obe',
   'training.spartenBottom': 'Ganz nach une',
   'training.spartenHide': 'Usblände',

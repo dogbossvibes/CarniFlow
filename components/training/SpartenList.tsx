@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { DISCIPLINES, type Discipline } from '@/constants/disciplines';
@@ -274,11 +273,13 @@ function SparteRow({ item, lifted, onPress, onLongPress, onStart, onHide, onMove
         leftActions={[{ key: 'start', label: t('training.spartenStartShort'), icon: 'play', onPress: onStart }]}
         rightActions={[{ key: 'hide', label: t('training.spartenHide'), icon: 'eye-off-outline', onPress: onHide }]}
       >
-        <LinearGradient colors={stil.verlauf} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={s.row}>
-          <SparteBadge sparteKey={k} size={52} />
+        <View style={s.row}>
+          {/* Variante A (Nutzerin 2026-12-02): dunkle Karte wie die übrigen, Spartenfarbe nur im Streifen und Buchstaben. */}
+          <View style={[s.stripe, { backgroundColor: stil.buchstabenFarbe }]} />
+          <SparteBadge sparteKey={k} size={46} borderColor={`${stil.buchstabenFarbe}33`} />
           <View style={s.tx}>
-            <Text style={[s.name, { color: stil.text }]} numberOfLines={1}>{item.name}</Text>
-            <Text style={[s.sub, { color: stil.text }]} numberOfLines={1}>{item.disc.subtitle}</Text>
+            <Text style={s.name} numberOfLines={1}>{item.name}</Text>
+            <Text style={s.sub} numberOfLines={1}>{item.disc.subtitle}</Text>
           </View>
           {/* Griff: eigener Responder (tiefstes Element gewinnt), Antippen der Zeile bleibt frei. */}
           <View
@@ -291,9 +292,9 @@ function SparteRow({ item, lifted, onPress, onLongPress, onStart, onHide, onMove
             onAccessibilityAction={e => onMoveBy(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
             testID={`sparte-handle-${k}`}
           >
-            <Ionicons name="reorder-three" size={24} color={stil.text} />
+            <Ionicons name="reorder-three" size={24} color={C.muted} />
           </View>
-        </LinearGradient>
+        </View>
       </AnyvoSwipeRow>
     </View>
   );
@@ -302,13 +303,14 @@ function SparteRow({ item, lifted, onPress, onLongPress, onStart, onHide, onMove
 const s = StyleSheet.create({
   title:   { fontSize: 13, color: C.muted, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginTop: 8, marginBottom: 10, marginLeft: 2 },
   slot:    { position: 'absolute', left: 0, right: 0, height: ROW_H },
-  rowWrap: { height: ROW_H, borderRadius: 22, overflow: 'hidden' },
+  rowWrap: { height: ROW_H, borderRadius: 20, overflow: 'hidden', backgroundColor: C.card },
   lifted:  { transform: [{ scale: 1.02 }], shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 16, shadowOffset: { width: 0, height: 10 } },
-  row:     { height: ROW_H, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, borderRadius: 22 },
+  row:     { height: ROW_H, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 4, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, overflow: 'hidden' },
+  stripe:  { width: 4, alignSelf: 'stretch', marginRight: 6 },
   tx:      { flex: 1, minWidth: 0 },
-  name:    { fontSize: 17, fontWeight: '900' },
-  sub:     { fontSize: 13, fontWeight: '600', opacity: 0.78, marginTop: 1 },
-  handle:  { width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.12)', alignItems: 'center', justifyContent: 'center' },
+  name:    { fontSize: 17, fontWeight: '700', color: C.white },
+  sub:     { fontSize: 13, fontWeight: '500', color: C.muted, marginTop: 2 },
+  handle:  { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   hiddenBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 4, minHeight: 44 },
   hiddenTxt: { fontSize: 14, color: C.muted, fontWeight: '700' },
 });

@@ -327,6 +327,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "training.spartenOpen": "Ouvrir",
   "training.spartenStart": "Démarrer l’entraînement",
   "training.spartenStartShort": "Démarrer",
+  "training.spartenStartWith": "Démarrer {name}",
   "training.spartenTop": "Tout en haut",
   "training.spartenBottom": "Tout en bas",
   "training.spartenHide": "Masquer",
