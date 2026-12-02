@@ -89,8 +89,8 @@ export default function TrainingScreen() {
         {/* Mantrailing mit GPS (Spec 02) – nur, wenn die Sparte im Profil eingeschaltet ist. */}
         {mantrailingOn && (
           <AnimatedPressable accessibilityRole="button" accessibilityLabel={t('mantrail.entryTitle')} style={[s.faehrteCard, { marginTop: 12 }]} scale={0.98} onPress={() => router.push('/mantrail' as never)}>
-            <View style={[s.actionIcon, { backgroundColor: '#38BDF81A' }]}>
-              <Ionicons name="search" size={28} color="#38BDF8" />
+            <View style={[s.actionIcon, { backgroundColor: `${C.success}1A` }]}>
+              <Ionicons name="walk-outline" size={28} color={C.success} />
             </View>
             <View style={s.flex}>
               <Text style={s.docTitel}>{t('mantrail.entryTitle')}</Text>
