@@ -175,6 +175,14 @@ test('checkEntry: OTA superseded by the lane head or by later candidate work cou
     assert.deepEqual(stillMissingAfterLaneHead(git, ['app/b.ts'], ota3, candidate), []);
     // Unbekannter Linienkopf → Regel greift nicht.
     assert.deepEqual(stillMissingAfterLaneHead(git, ['app/a.ts'], sha('9'), candidate), ['app/a.ts']);
+    // Rücknahme: main fällt bei a.ts auf den Stand VOR OTA 1 zurück → Verlaufs-Regel darf nicht greifen.
+    g('switch', '-q', 'main');
+    assert.match(checkEntry(git, e1, g('rev-parse', 'HEAD'), idx).via, /weiterentwickelt/);
+    assert.deepEqual(checkEntry(git, e1, g('rev-parse', 'HEAD'), idx).review, ['app/a.ts'], 'Hinweisliste nennt die Datei');
+    g('checkout', '-q', base, '--', 'app/a.ts'); g('commit', '-qm', 'main: a.ts versehentlich auf alten Stand');
+    const reverted = g('rev-parse', 'HEAD');
+    assert.deepEqual(stillMissingAfterHistory(git, ['app/a.ts'], ota1, reverted), ['app/a.ts']);
+    assert.equal(checkEntry(git, e1, reverted, idx).status, 'FEHLT');
     assert.equal(g('status', '--porcelain'), '', 'worktree untouched');
   } finally { cleanup(); }
 });
