@@ -15,12 +15,12 @@ const FONT = Platform.select({
 
 export const BADGE_BG = '#16181b';
 
-export function SparteBadge({ sparteKey, size = 52 }: { sparteKey: string; size?: number }) {
+export function SparteBadge({ sparteKey, size = 52, borderColor }: { sparteKey: string; size?: number; borderColor?: string }) {
   const stil = sparteStil(sparteKey);
   const two = (stil.buchstabe?.length ?? 0) > 1;
   return (
     <View
-      style={[s.tile, { width: size, height: size, borderRadius: Math.round(size * 0.3) }]}
+      style={[s.tile, { width: size, height: size, borderRadius: Math.round(size * 0.3) }, borderColor ? { borderColor, borderWidth: 1 } : null]}
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >

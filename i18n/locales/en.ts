@@ -326,6 +326,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "training.spartenOpen": "Open",
   "training.spartenStart": "Start training",
   "training.spartenStartShort": "Start",
+  "training.spartenStartWith": "Start {name}",
   "training.spartenTop": "Move to top",
   "training.spartenBottom": "Move to bottom",
   "training.spartenHide": "Hide",

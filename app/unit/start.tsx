@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, LayoutAnimation, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -39,7 +39,9 @@ export default function UnitStartScreen() {
   const [selectedDogId, setSelectedDogId] = useState<string | null>(
     addMode ? active.dogId : dogs.length === 1 ? dogs[0].id : null,
   );
-  const [dogPickerOpen, setDogPickerOpen] = useState(false);   // nur UI-Disclosure; Auswahllogik unverändert
+  const [dogPickerOpen, setDogPickerOpen] = useState(false);
+  // Klappkarten: höchstens eine Sparte ist offen.
+  const [openKey, setOpenKey] = useState<string | null>(null);   // nur UI-Disclosure; Auswahllogik unverändert
 
   // useDogs lädt asynchron: Genau einen Hund erst nach abgeschlossenem Load
   // übernehmen. Ohne Auswahlfeld gibt es sonst keinen Weg, die für den Start
@@ -59,7 +61,7 @@ export default function UnitStartScreen() {
 
   // Standard-Sparten (Fährte, Unterordnung, Schutzdienst) direkt ohne
   // Übungs-/Unterkategorie-Auswahl ins Live-Tracking starten.
-  const startDirect = async (disc: Discipline, dogId: string, dogName: string | null) => {
+  const startDirect = async (disc: Discipline, dogId: string, dogName: string | null, names: string[] = []) => {
     const ownerId = session?.user.id;
     if (active.hydrating) return;
     if (active.hydrationError && ownerId) { Alert.alert(t('common.error'), t('trainingDoc.draftError'), [{ text: t('common.retry'), onPress: () => retryActiveTrainingLoad(ownerId) }]); return; }
@@ -77,12 +79,17 @@ export default function UnitStartScreen() {
       if (startUnit({ unitId: data.id, dogId, dogName: dogName || null, ownerId, sourceFingerprint: trainingUnitFingerprint(data as TrainingUnit) }) === false) return;
       haptic.medium();   // Training gestartet
     }
-    // Eintrag auf Sparten-Ebene (kein Unterkategorie-Name).
-    addExercise({ discipline: disc.label, exercise_name: disc.label, rating: null, notes: null, duration_sec: null }, ownerId);
+    // Ohne gewählte Übung: Eintrag auf Sparten-Ebene (kein Unterkategorie-Name).
+    // Mit gewählten Übungen (Klappkarte): je Übung ein Eintrag dieser Sparte.
+    if (names.length) {
+      for (const name of names) addExercise({ discipline: disc.label, exercise_name: name, rating: null, notes: null, duration_sec: null }, ownerId);
+    } else {
+      addExercise({ discipline: disc.label, exercise_name: disc.label, rating: null, notes: null, duration_sec: null }, ownerId);
+    }
     router.replace('/unit/live');
   };
 
-  const handleDiscipline = (disc: Discipline) => {
+  const handleDiscipline = (disc: Discipline, names: string[] = []) => {
     const dogId   = addMode ? active.dogId : selectedDogId;
     const dogName = addMode ? active.dogName : dogs.find(d => d.id === dogId)?.name ?? null;
     if (!dogId) {
@@ -94,7 +101,7 @@ export default function UnitStartScreen() {
     // Standard-Sparten starten direkt ohne Unterkategorie.
     const isCustom = disc.key.startsWith('custom:');
     if (!isCustom) {
-      startDirect(disc, dogId, dogName);
+      startDirect(disc, dogId, dogName, names);
       return;
     }
 
@@ -193,7 +200,7 @@ export default function UnitStartScreen() {
         )}
 
         <Text style={s.label}>{t('training.disciplineLabel')}</Text>
-        {/* 2-Spalten-Raster (2x2 im Standardfall) — Auswahl folgt aktive_sparten */}
+        {/* Klappkarten (Auswahl folgt aktive_sparten): aufklappen, Übungen wählen, starten */}
         <View style={s.grid}>
           {cards.map(d => {
             const customId = d.key.startsWith('custom:') ? d.key.slice('custom:'.length) : null;
@@ -202,6 +209,9 @@ export default function UnitStartScreen() {
                 key={d.key}
                 discipline={d}
                 onPress={() => handleDiscipline(d)}
+                onStartWith={names => handleDiscipline(d, names)}
+                open={openKey === d.key}
+                onToggle={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setOpenKey(k => (k === d.key ? null : d.key)); }}
                 onEdit={customId ? () => router.push({ pathname: '/unit/new-category', params: { id: customId } }) : undefined}
               />
             );
@@ -261,7 +271,7 @@ const s = StyleSheet.create({
   dogChipTxtActive: { color: C.accentText, fontWeight: '700' },
 
   // 2-Spalten-Sparten-Raster (robust: Breite je Karte + space-between)
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  grid: { rowGap: 6 },
 
   // Eigene Kategorie — Outline-Aktion, volle Breite, Mint
   createBtn:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, paddingVertical: 16, borderRadius: 16, borderWidth: 1, borderColor: C.accent, borderStyle: 'dashed', backgroundColor: C.accentDim },

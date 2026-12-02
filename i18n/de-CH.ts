@@ -342,6 +342,7 @@ export const deCH = {
   'training.spartenOpen': 'Öffnen',
   'training.spartenStart': 'Training starten',
   'training.spartenStartShort': 'Starten',
+  'training.spartenStartWith': '{name} starten',
   'training.spartenTop': 'Ganz nach oben',
   'training.spartenBottom': 'Ganz nach unten',
   'training.spartenHide': 'Ausblenden',
