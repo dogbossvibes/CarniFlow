@@ -23,7 +23,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Nasenarbeit & Präzision',
     emoji:    '👣',
     icon:     'footsteps',
-    accent:   C.accent,          // Lime Green
+    accent:   C.sparteKarteFaehrte,       // Petrol (Palette 2026-12-02)
     hero:     true,
     exercises: [
       'Fährte legen',
@@ -41,7 +41,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Präzision & Teamarbeit',
     emoji:    '🎯',
     icon:     'locate',
-    accent:   C.sparteUnterordnung,   // Gold (gedämpft)
+    accent:   C.sparteKarteUnterordnung,  // gedämpftes Gold
     hero:     false,
     exercises: [
       'Fussarbeit',
@@ -61,7 +61,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Mut, Kontrolle & Belastbarkeit',
     emoji:    '🛡',
     icon:     'shield',
-    accent:   C.sparteSchutzdienst,   // Salbei / Jade (kein Orange)
+    accent:   C.sparteAkzentSchutzdienst, // Oliv-Grau, helle Stufe für dunklen Grund
     hero:     false,
     exercises: [
       'Revieren',
@@ -80,7 +80,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Präzision & Freude an der Arbeit',
     emoji:    '🎪',
     icon:     'ribbon',
-    accent:   C.sparteObedience,   // Lavendel / Violett (kein Pink)
+    accent:   C.sparteKarteObedience,     // Violett
     hero:     false,
     exercises: [
       'Fussarbeit',
@@ -103,7 +103,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Tempo, Geschicklichkeit & Führung',
     emoji:    '🏃',
     icon:     'flash',
-    accent:   '#FBBF24',         // Amber
+    accent:   C.sparteKarteAgility,       // gedämpftes Blau
     hero:     false,
     exercises: [
       'Hürde',
@@ -125,7 +125,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Team-Parcours nach Schildern',
     emoji:    '🚩',
     icon:     'flag',
-    accent:   '#38BDF8',         // Sky
+    accent:   C.sparteKarteRally,         // helles Lavendel
     hero:     false,
     exercises: [
       'Fussarbeit',
@@ -148,7 +148,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Gehorsam, Sprünge & Schutz',
     emoji:    '🔵',
     icon:     'shield-half',
-    accent:   '#FB7185',         // Rose
+    accent:   C.sparteKarteMondioring,    // Olive
     hero:     false,
     exercises: [
       'Fussfolge',
@@ -173,7 +173,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Personensuche mit Geruchsträger',
     emoji:    '🔍',
     icon:     'search',
-    accent:   '#38BDF8',          // Himmelblau
+    accent:   C.sparteKarteMantrailing,   // Taupe
     hero:     false,
     exercises: [
       'Starttraining',
@@ -193,7 +193,7 @@ export const DISCIPLINES: Discipline[] = [
     subtitle: 'Individuelles Training',
     emoji:    '⭐',
     icon:     'star',
-    accent:   '#A78BFA',         // Lila
+    accent:   C.sparteAkzentEigene,       // warmes Grau, helle Stufe
     hero:     false,
     custom:   true,
     exercises: [],

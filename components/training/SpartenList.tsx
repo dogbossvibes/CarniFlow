@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,7 @@ import { C } from '@/constants/colors';
 import { DISCIPLINES, type Discipline } from '@/constants/disciplines';
 import { DEFAULT_SPARTEN } from '@/constants/sparten';
 import { sparteStil } from '@/constants/spartenStil';
+import { SparteBadge } from '@/components/training/SparteBadge';
 import { MANTRAIL_CATEGORY } from '@/features/mantrailing/model';
 import { useProfile } from '@/hooks/useProfile';
 import { useSession } from '@/hooks/useSession';
@@ -274,11 +275,7 @@ function SparteRow({ item, lifted, onPress, onLongPress, onStart, onHide, onMove
         rightActions={[{ key: 'hide', label: t('training.spartenHide'), icon: 'eye-off-outline', onPress: onHide }]}
       >
         <LinearGradient colors={stil.verlauf} start={{ x: 0, y: 0 }} end={{ x: 0.35, y: 1 }} style={s.row}>
-          <View style={s.av}>
-            {stil.bild
-              ? <Image source={stil.bild} style={s.img} resizeMode="contain" accessibilityIgnoresInvertColors />
-              : <Ionicons name={item.disc.icon} size={26} color={stil.text} />}
-          </View>
+          <SparteBadge sparteKey={k} size={52} />
           <View style={s.tx}>
             <Text style={[s.name, { color: stil.text }]} numberOfLines={1}>{item.name}</Text>
             <Text style={[s.sub, { color: stil.text }]} numberOfLines={1}>{item.disc.subtitle}</Text>
@@ -308,8 +305,6 @@ const s = StyleSheet.create({
   rowWrap: { height: ROW_H, borderRadius: 22, overflow: 'hidden' },
   lifted:  { transform: [{ scale: 1.02 }], shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 16, shadowOffset: { width: 0, height: 10 } },
   row:     { height: ROW_H, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, borderRadius: 22 },
-  av:      { width: 52, height: 52, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center' },
-  img:     { width: 46, height: 46 },
   tx:      { flex: 1, minWidth: 0 },
   name:    { fontSize: 17, fontWeight: '900' },
   sub:     { fontSize: 13, fontWeight: '600', opacity: 0.78, marginTop: 1 },

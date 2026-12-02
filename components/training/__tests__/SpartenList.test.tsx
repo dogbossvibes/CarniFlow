@@ -71,10 +71,11 @@ const texts = (node: ReactTestRenderer) => node.root.findAllByType(Text).map(t =
 describe('SpartenList', () => {
   beforeEach(async () => { mockPush.mockReset(); mockUndo.mockReset(); mockSparten = null; await AsyncStorage.clear(); });
 
-  it('jede feste Sparte hat einen Kartenstil; Eigene ohne Bild (Stern wie bisher)', () => {
+  it('jede feste Sparte hat einen Kartenstil und einen Buchstaben; Eigene zeigt den Stern', () => {
     for (const d of DISCIPLINES) expect(SPARTEN_STIL[d.key]).toBeDefined();
-    expect(SPARTEN_STIL.eigene.bild).toBeUndefined();
-    expect(SPARTEN_STIL.faehrte.bild).toBeDefined();
+    expect(SPARTEN_STIL.eigene.buchstabe).toBeUndefined();
+    expect(['faehrte', 'mantrailing', 'unterordnung', 'mondioring', 'agility', 'schutzdienst', 'obedience', 'rally']
+      .map(k => SPARTEN_STIL[k].buchstabe)).toEqual(['F', 'M', 'U', 'MR', 'A', 'S', 'O', 'RO']);
   });
 
   it('zeigt Fährte immer, Profil-Sparten, Mantrailing nur wenn eingeschaltet, Eigene zuletzt', async () => {
