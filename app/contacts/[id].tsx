@@ -13,6 +13,7 @@ import { blockContact, removeContact } from '@/services/contactService';
 import type { ConnectionPermissions, PermissionKey } from '@/types/connection';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
+import { useCommunityT } from '@/features/community/i18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -31,6 +32,7 @@ export default function ContactSharesScreen() {
   const { id, userId, name } = useLocalSearchParams<{ id: string; userId?: string; name?: string }>();
   const router = useRouter();
   const { t } = useT();
+  const tc = useCommunityT();
   const { showToast, toast } = useToast();
   const [perm, setPerm] = useState<ConnectionPermissions | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,6 +121,10 @@ export default function ContactSharesScreen() {
 
               {userId ? (
                 <>
+                  <AnyvoButton label={tc('menuProfile')} icon="person-circle-outline" variant="secondary"
+                    onPress={() => router.push({ pathname: '/community/profile/[userId]', params: { userId, name: displayName, connectionId: id } } as never)} />
+                  <AnyvoButton label={tc('report')} icon="flag-outline" variant="secondary"
+                    onPress={() => router.push({ pathname: '/community/report', params: { userId, name: displayName } } as never)} />
                   <AnyvoButton label={t('contacts.remove')} variant="secondary" disabled={busy} onPress={confirmRemove} />
                   <AnyvoButton label={t('contacts.block')} variant="danger" disabled={busy} onPress={confirmBlock} />
                 </>
