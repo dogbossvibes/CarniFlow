@@ -8,7 +8,7 @@ import '@/features/tracking/native/searchKeepalive';         // T-209: Android-A
 import '../global.css';                         // NativeWind (Tailwind) — Theme/Tokens
 
 import { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider } from '@/lib/session-context';
@@ -32,6 +32,10 @@ import { OtaStartGate } from '@/components/OtaStartGate';
 import { UndoToastHost } from '@/components/ui/UndoToast';
 import { registerCareCommandsSync } from '@/features/dogs/careCommandsSync';
 import { useT } from '@/i18n';
+import { WebRoot } from '@/features/web/WebRoot';
+
+// Browser-Ansicht (Planer): ohne lokalen Speicher und Hintergrunddienste der App.
+const IS_WEB = Platform.OS === 'web';
 
 // Crash-/Error-Reporting initialisieren (no-op ohne DSN oder bei Opt-out).
 void initMonitoring();
@@ -40,13 +44,13 @@ void initMonitoring();
 // überleben App-Neustart). Einmalig, unabhängig vom Login — rein lokal, kein Netz.
 // Die Selbstheilung aus Pending-Puffern läuft NICHT hier, sondern erst mit bekannter
 // Session + Hunden (ActiveFaehrtenSelfHeal im SessionProvider).
-void useActiveFaehrten.getState().hydrate();
+if (!IS_WEB) void useActiveFaehrten.getState().hydrate();
 
 // Ersten App-Start merken (Bewertungsabfrage frühestens 7 Tage danach). Rein lokal.
-void noteFirstLaunch();
+if (!IS_WEB) void noteFirstLaunch();
 
 // Kommando-Kopie im Betreuungs-Steckbrief nach lokalen Änderungen nachführen.
-registerCareCommandsSync();
+if (!IS_WEB) registerCareCommandsSync();
 
 // Globaler Fehler-Fallback: fängt Render-Fehler im gesamten Baum ab,
 // meldet sie und bietet einen Neustart-Button (statt Blank-Crash).
@@ -75,6 +79,10 @@ const eb = StyleSheet.create({
 });
 
 export default function RootLayout() {
+  return IS_WEB ? <WebRoot /> : <NativeRoot />;
+}
+
+function NativeRoot() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     {/* Kaltstart: neue OTA sofort statt erst beim nächsten Start (nie während einer Aufnahme). */}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { useSession } from '@/hooks/useSession';
@@ -49,6 +49,8 @@ export default function Index() {
     );
   }
 
+  // Im Browser gibt es nur den Planer der Gruppen.
+  if (Platform.OS === 'web') return <Redirect href={session ? '/groups' : '/(auth)/login'} />;
   return <Redirect href={session ? '/(tabs)/home' : '/(auth)/login'} />;
 }
 
