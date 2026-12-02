@@ -24,6 +24,7 @@ import { formatExamDate } from './format';
 import { useExamGroundT } from './groundI18n';
 import { hasTrackKind } from './groundLogic';
 import { useClubExamT } from './i18n';
+import { useExamLive } from '@/features/tracking-exchange/groups/examLive';
 
 const STATE_COLOR: Record<ClubEntryState, string> = { interest: C.trackTextMut, registered: C.trackText, confirmed: C.trackPrimary };
 const RESULT_COLOR: Record<ClubResultState, string> = { pending: '#ffd34d', accepted: C.trackPrimary, declined: C.trackDanger };
@@ -70,6 +71,8 @@ export default function GroupExamScreen() {
     finally { if (token === generation.current) setLoading(false); }
   }, [services, examId]);
   useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; }; }, [load]));
+  // Live: Änderungen von anderen (Startliste, Helfer:innen, Ergebnisse) sofort nachladen.
+  useExamLive(examId, userId, useCallback(() => { void load(); }, [load]));
 
   const exams = services.exams;
   const run = async (key: string, op: () => Promise<ClubExamDetail>) => {

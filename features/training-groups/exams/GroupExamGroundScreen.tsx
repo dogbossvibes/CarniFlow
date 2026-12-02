@@ -27,6 +27,8 @@ import {
   splitIntoFields, suggestLayAt, templateFor, TRACK_KINDS,
 } from './groundLogic';
 import { suggestTrack } from './trackSuggest';
+import { mergeGround, type GroundState, type MergeConflict } from './groundMerge';
+import { useExamLive, type ExamLiveSignal } from '@/features/tracking-exchange/groups/examLive';
 import { useExamGroundT } from './groundI18n';
 import { useClubExamT } from './i18n';
 
@@ -40,6 +42,8 @@ type Mode = 'outline' | 'barrier' | 'access';
 const WIND_DIRS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 /** Zufahrt zählt für ein Feld, wenn sie höchstens so weit davon entfernt ist (m). */
 const ACCESS_NEAR_M = 60;
+const stateOf = (g: ExamGround | null): GroundState => ({ outline: g?.outline ?? [], fields: g?.fields ?? [], permissionOk: g?.permissionOk === true,
+  terrain: g?.terrain ?? EMPTY_TERRAIN });
 const blank = (v: string | null) => (v && v.trim() ? v.trim() : null);
 
 /** Fährtengelände einer Vereinsprüfung: Leitung zeichnet und teilt zu, Mitglieder sehen ihr Feld. */
@@ -58,6 +62,8 @@ export default function GroupExamGroundScreen() {
   const [loaded, setLoaded] = useState(false);
   /** Ungespeicherte Planung; null = gespeicherter Stand. */
   const [edit, setEdit] = useState<Draft | null>(null);
+  /** Server-Stand, auf dem die ungespeicherte Planung beruht (für den Abgleich beim gleichzeitigen Planen). */
+  const [editBase, setEditBase] = useState<ExamGround | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<GroupErrorCode | null>(null);
@@ -81,7 +87,7 @@ export default function GroupExamGroundScreen() {
       if (token !== generation.current) return;
       setGround(gr.ground); setCanPlan(gr.canPlan); setExam(ex.exam);
       setMembers(list?.groups.find(x2 => x2.groupId === ex.exam.groupId)?.members ?? []);
-      if (force) setEdit(null);
+      if (force) { setEdit(null); setEditBase(null); }
       setError(null);
     } catch (e) { if (token === generation.current) setError(groupErrorCode(e)); }
     finally { if (token === generation.current) setLoaded(true); }
@@ -90,7 +96,10 @@ export default function GroupExamGroundScreen() {
 
   const draft = edit ?? fromGround(ground);
   const dirty = edit !== null;
-  const change = (next: (d: Draft) => Draft) => { setEdit(e => next(e ?? fromGround(ground))); setNotice(null); setProblem(null); };
+  const change = (next: (d: Draft) => Draft) => {
+    if (edit === null) setEditBase(ground);
+    setEdit(e => next(e ?? fromGround(ground))); setNotice(null); setProblem(null);
+  };
   const patch = (fieldId: string, p: Partial<GroundField>) => change(d => ({
     ...d, fields: d.fields.map(f => {
       if (f.fieldId === fieldId) return { ...f, ...p };
@@ -119,20 +128,61 @@ export default function GroupExamGroundScreen() {
     { text: t('clear'), style: 'destructive', onPress: () => change(d => ({ ...d, outline: [], fields: [] })) },
   ]);
 
-  const save = async () => {
+  const conflictText = (cs2: MergeConflict[]) => t('liveConflict', {
+    what: cs2.map(c => (c.kind === 'field' ? t('field', { label: c.label }) : t(`what.${c.kind}`))).join(', '),
+  });
+  /** Neuen Server-Stand übernehmen; eigene ungespeicherte Änderungen bleiben (Abgleich pro Feld). */
+  const applyServer = (next: ExamGround | null, current: Draft | null, base: ExamGround | null): { draft: Draft | null; conflicts: MergeConflict[] } => {
+    setGround(next);
+    if (!current) return { draft: null, conflicts: [] };
+    const { merged, conflicts } = mergeGround(stateOf(base), { outline: current.outline, fields: current.fields, permissionOk: current.permissionOk, terrain: current.terrain }, stateOf(next));
+    const d = { ...merged, base: next?.updatedAtMs ?? null };
+    setEdit(d); setEditBase(next);
+    return { draft: d, conflicts };
+  };
+  const refreshGround = async (by: string | null) => {
     const grounds = services.grounds;
-    if (!grounds || busy) return;
+    if (!grounds) return;
+    try {
+      const r = await grounds.get(examId);
+      if (r.ground?.updatedAtMs === ground?.updatedAtMs) return;
+      const { conflicts } = applyServer(r.ground, edit, editBase);
+      if (conflicts.length) setNotice(conflictText(conflicts));
+      else if (by && by !== userId) setNotice(t('liveUpdated', { name: members.find(m => m.userId === by)?.displayName ?? t('someone') }));
+    } catch { /* nächster Versuch beim nächsten Signal oder Öffnen */ }
+  };
+  const onSignal = (sig: ExamLiveSignal) => {
+    if (sig.area === 'ground') void refreshGround(sig.byUserId);
+    else void services.exams?.get(examId).then(r => setExam(r.exam)).catch(() => undefined);
+  };
+  const { present, live } = useExamLive(examId, userId, onSignal, canPlan ? selected : null);
+  const nameOf = (uid: string) => members.find(m => m.userId === uid)?.displayName ?? t('someone');
+
+  const save = async (override?: Draft, retried = false): Promise<void> => {
+    const grounds = services.grounds;
+    if (!grounds || (busy && !retried)) return;
+    const draft = override ?? (edit ?? fromGround(ground));
     if (draft.outline.length < 3) { setProblem('needOutline'); return; }
     if (badTimes(draft.fields)) { setProblem('badTime'); return; }
     setBusy(true); setError(null); setProblem(null); setNotice(null);
     try {
       const fields = draft.fields.map(f => ({ ...f, layAt: blank(f.layAt), searchAt: blank(f.searchAt), note: blank(f.note) }));
       const r = await grounds.save(examId, { outline: draft.outline, fields, permissionOk: draft.permissionOk, terrain: draft.terrain }, draft.base);
-      setGround(r.ground); setEdit(null); setNotice(t('saved'));
+      setGround(r.ground); setEdit(null); setEditBase(null); setNotice(t('saved'));
     } catch (e) {
       const code = groupErrorCode(e);
-      if (code === 'GROUP_CONFLICT') setProblem('conflict'); else setError(code);
-    } finally { setBusy(false); }
+      if (code !== 'GROUP_CONFLICT') { setError(code); return; }
+      // Jemand hat inzwischen gespeichert: abgleichen und, wenn nichts doppelt geändert ist, gleich nochmals speichern.
+      if (!retried) {
+        try {
+          const now = await grounds.get(examId);
+          const { draft: merged, conflicts } = applyServer(now.ground, draft, editBase);
+          if (merged && conflicts.length === 0) { await save(merged, true); return; }
+          if (conflicts.length) { setNotice(conflictText(conflicts)); return; }
+        } catch { /* fällt auf «Neu laden» zurück */ }
+      }
+      setProblem('conflict');
+    } finally { if (!retried) setBusy(false); }
   };
 
   const setTerrain = (p: Partial<GroundTerrain>) => change(d => ({ ...d, terrain: { ...d.terrain, ...p } }));
@@ -290,6 +340,9 @@ export default function GroupExamGroundScreen() {
             <Text style={[cs.section, f.fieldId === selected ? { color: C.trackPrimary } : null]} onPress={() => setSelected(f.fieldId)}>{t('field', { label: f.label })}</Text>
             <Text style={cs.hint}>{t('extent', { long: Math.round(ext.long), short: Math.round(ext.short) })}</Text>
             {chk.check !== 'unknown' ? <Text style={[cs.body, { color: chk.check === 'ok' ? C.trackPrimary : C.warning }]}>{t(chk.check === 'ok' ? 'checkOk' : 'checkSmall', { m: chk.legM ?? 0 })}</Text> : null}
+            {present.filter(p => p.fieldId === f.fieldId).map(p => (
+              <Text key={p.userId} style={[cs.hint, { color: '#9db8ff' }]}>{t('editingField', { name: nameOf(p.userId) })}</Text>
+            ))}
             {f.sketch ? <Text style={cs.body}>{sketchInfo(f)}</Text> : null}
             {sketchMsg[f.fieldId] ? <Text style={[cs.body, { color: C.warning }]} accessibilityLiveRegion="polite">{sketchMsg[f.fieldId]}</Text> : null}
             {editable ? (
@@ -418,6 +471,11 @@ export default function GroupExamGroundScreen() {
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}
           {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
           {!loaded && !error ? <Text style={cs.hint}>{t('loading')}</Text> : null}
+          {loaded && exam && (live || present.length > 0) ? (
+            <Text style={[cs.hint, { color: C.trackPrimary }]} accessibilityLiveRegion="polite" testID="ground-live">
+              {[live ? `● ${t('liveOn')}` : null, present.length ? t('presentNow', { names: present.map(p => nameOf(p.userId)).join(', ') }) : null].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
           {loaded && exam ? (canPlan ? leader() : member()) : null}
           {loaded && exam ? <Text style={cs.hint}>{t('planningOnly')}</Text> : null}
           {loaded && exam ? <Text style={cs.hint}>{t('privacy')}</Text> : null}
