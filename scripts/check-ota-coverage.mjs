@@ -12,7 +12,16 @@
  *   1. ihr Commit Vorfahre des Kandidaten ist, oder
  *   2. ihre App-relevante Änderung (gegenüber der vorherigen OTA derselben
  *      Runtime/Plattform) im Kandidaten bereits vorhanden ist (Reverse-Apply), oder
- *   3. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
+ *   3. jede sonst fehlende Datei im Kandidaten dem aktuellen Production-Stand
+ *      derselben Linie (neuste OTA derselben Runtime/Plattform) entspricht: Datei
+ *      identisch, oder die Linie hat sie gegenüber dem gemeinsamen Vorfahren mit dem
+ *      Kandidaten nicht verändert (Kandidat hat sie nur weiterentwickelt), oder
+ *   4. jede dann noch fehlende Datei im Verlauf des Kandidaten einmal genau den
+ *      Stand dieser OTA hatte und seither nicht auf einen älteren Stand zurückgefallen
+ *      ist (Kandidat hat sie weiterentwickelt). Eine teilweise Rücknahme mitten in
+ *      neuer Arbeit ist so nicht erkennbar; diese OTAs listet der Bericht deshalb als
+ *      Hinweis auf, ausser es gibt für sie bereits eine Ausnahme, oder
+ *   5. sie in docs/agent/ota-coverage-exceptions.json begründet ausgenommen ist.
  *
  * Nur lesend: kein Checkout, kein Schreiben in den Worktree (temporärer Git-Index
  * im Temp-Ordner), keine EAS-Schreibaktion. Das Verzeichnis aller OTAs wird in
@@ -58,6 +67,8 @@ export function planChecks(ledger, { platform, since } = {}) {
     if (since && e.createdAt.slice(0, 10) < since) continue;
     plan.push({ ...e, base });
   }
+  // head = neuste OTA derselben Linie: das, was Kundinnen dieser Runtime heute haben.
+  for (const p of plan) p.head = lastByLane.get(`${p.platform}|${p.runtimeVersion}`) ?? null;
   return plan;
 }
 
@@ -89,7 +100,67 @@ function hasCommit(git, sha) {
   try { git(['cat-file', '-e', `${sha}^{commit}`]); return true; } catch { return false; }
 }
 
+function blobAt(git, ref, file) {
+  try { return git(['rev-parse', '--verify', '-q', `${ref}:${file}`]).trim() || null; } catch { return null; }
+}
+
+/**
+ * Abgelöst-Regel: Eine ältere OTA wurde später weiterentwickelt (auf main und in
+ * Folge-OTAs), ihr Zwischenstand passt darum nicht mehr zeilenweise. Massgebend ist
+ * dann der aktuelle Production-Stand der Linie (head). Liefert die Dateien, die
+ * auch danach fehlen.
+ *   - Datei im Kandidaten identisch mit head → enthalten.
+ *   - Datei in head identisch mit einem gemeinsamen Vorfahren von head und Kandidat →
+ *     die Linie hat nichts Eigenes; der Kandidat hat die Datei nur weiterentwickelt.
+ */
+export function stillMissingAfterLaneHead(git, files, head, candidate) {
+  if (!head || !hasCommit(git, head)) return files;
+  let bases = [];
+  try { bases = git(['merge-base', '--all', head, candidate]).split('\n').filter(Boolean); } catch { /* keine gemeinsame Basis */ }
+  return files.filter(f => {
+    const atHead = blobAt(git, head, f);
+    if (atHead === blobAt(git, candidate, f)) return false;
+    return !bases.some(b => blobAt(git, b, f) === atHead);
+  });
+}
+
 /** Prüft eine OTA gegen den Kandidaten. Liefert { status, files }. */
+const fileHistoryCache = new WeakMap();
+
+/** Blob-Stände, die `file` im Verlauf von `candidate` hatte, neuster zuerst (ein Git-Aufruf je Datei). */
+function blobsInHistory(git, candidate, file) {
+  if (!fileHistoryCache.has(git)) fileHistoryCache.set(git, new Map());
+  const cache = fileHistoryCache.get(git);
+  const key = `${candidate}\0${file}`;
+  if (!cache.has(key)) {
+    const blobs = [];
+    try {
+      for (const line of git(['log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', candidate, '--', file]).split('\n')) {
+        if (line.startsWith(':')) blobs.push(line.split(/\s+/)[3]);
+      }
+    } catch { /* kein Verlauf lesbar → Regel greift nicht */ }
+    cache.set(key, blobs);
+  }
+  return cache.get(key);
+}
+
+/**
+ * Dateien, deren OTA-Stand im Verlauf des Kandidaten nie genau so vorkam – oder die
+ * im Kandidaten wieder auf einen Stand VOR dem OTA-Stand zurückgefallen sind
+ * (Rücknahme, z. B. falsch gelöste Zusammenführung): beides bleibt offen.
+ */
+export function stillMissingAfterHistory(git, files, otaCommit, candidate) {
+  return files.filter(f => {
+    const atOta = blobAt(git, otaCommit, f);
+    if (!atOta) return true;
+    const history = blobsInHistory(git, candidate, f);
+    const newestOta = history.indexOf(atOta);
+    if (newestOta < 0) return true;
+    const now = blobAt(git, candidate, f);
+    return Boolean(now) && history.indexOf(now, newestOta + 1) >= 0;
+  });
+}
+
 export function checkEntry(git, entry, candidate, indexFile) {
   const sha = entry.gitCommitHash;
   if (!hasCommit(git, sha)) {
@@ -118,9 +189,13 @@ export function checkEntry(git, entry, candidate, indexFile) {
     const addsLines = /^\+(?!\+\+)/m.test(patch);
     if (!applies([]) && !(addsLines && applies(['-C0']))) missing.push(f);
   }
-  return missing.length
-    ? { status: 'FEHLT', files: missing, total: files.length }
-    : { status: 'ENTHALTEN', via: 'Inhalt vorhanden', files: [] };
+  if (!missing.length) return { status: 'ENTHALTEN', via: 'Inhalt vorhanden', files: [] };
+  const open = stillMissingAfterLaneHead(git, missing, entry.head, candidate);
+  if (!open.length) return { status: 'ENTHALTEN', via: 'abgelöst (aktueller Production-Stand der Linie im Kandidaten)', files: [] };
+  const rest = stillMissingAfterHistory(git, open, entry.gitCommitHash, candidate);
+  return rest.length
+    ? { status: 'FEHLT', files: rest, total: files.length }
+    : { status: 'ENTHALTEN', via: 'weiterentwickelt (OTA-Stand im Verlauf des Kandidaten)', files: [], review: open };
 }
 
 function readJson(path, fallback) {
@@ -225,6 +300,8 @@ export function main(argv = process.argv.slice(2), repo = process.cwd()) {
     for (const entry of planChecks(ledger, opts)) {
       const ex = findException(exceptions, entry);
       const r = checkEntry(git, entry, candidate, indexFile);
+      // Nur über die Verlaufs-Regel enthalten und ohne Nutzerentscheid → als Hinweis ausweisen.
+      if (r.review && ex) delete r.review;
       results.push({ ...entry, ...r, exception: r.status === 'ENTHALTEN' ? null : ex?.reason ?? null });
     }
   } finally {
@@ -232,8 +309,9 @@ export function main(argv = process.argv.slice(2), repo = process.cwd()) {
   }
 
   const open = results.filter(r => r.status !== 'ENTHALTEN' && !r.exception);
+  const review = results.filter(r => r.review?.length);
   if (opts.json) {
-    console.log(JSON.stringify({ candidate, checked: results.length, open: open.length, results }, null, 2));
+    console.log(JSON.stringify({ candidate, checked: results.length, open: open.length, review: review.length, results }, null, 2));
   } else {
     const count = s => results.filter(r => r.status === s).length;
     console.log(`Kandidat ${candidate.slice(0, 12)}: ${results.length} Production-OTAs geprüft – `
@@ -242,6 +320,14 @@ export function main(argv = process.argv.slice(2), repo = process.cwd()) {
       console.log(`\n✗ ${r.status}: ${r.createdAt.slice(0, 10)} ${r.platform} ${r.runtimeVersion} – ${r.message.slice(0, 80)}`);
       console.log(`  Gruppe ${r.group}, Commit ${r.gitCommitHash.slice(0, 12)}`);
       if (r.files.length) console.log(`  fehlt in: ${r.files.slice(0, 8).join(', ')}${r.files.length > 8 ? ` (+${r.files.length - 8})` : ''}`);
+    }
+    if (review.length) {
+      console.log(`\nHinweis (blockiert nicht): ${review.length} OTA(s) gelten nur als enthalten, weil der Kandidat die Datei einmal genau`
+        + ' im OTA-Stand hatte und sie seither weiterentwickelt hat. Vor einem neuen Build kurz durchsehen:');
+      for (const r of review) {
+        console.log(`  · ${r.createdAt.slice(0, 10)} ${r.platform} ${r.runtimeVersion} – ${r.message.slice(0, 60)}: `
+          + `${r.review.slice(0, 4).join(', ')}${r.review.length > 4 ? ` (+${r.review.length - 4})` : ''}`);
+      }
     }
     console.log(open.length
       ? `\nSTOP: ${open.length} frühere OTA(s) fehlen im Kandidaten. Nachziehen oder in ${EXCEPTIONS_PATH} begründet ausnehmen.`

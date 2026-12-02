@@ -49,6 +49,19 @@ export const C = {
   sparteSchutzdienst: '#6FB49B',   // Salbei / Jade (ruhig, kühl, nicht neon)
   sparteObedience:    '#B3A4E6',   // Lavendel / Violett (ruhig, nicht pink)
 
+  // Sparten-Karten im Training-Tab (Palette der Nutzerin, 2026-12-02): gedämpfte
+  // Töne, je Sparte eine Grundfarbe. Die Karten zeigen einen leichten Verlauf
+  // (spartenKarte in constants/spartenStil.ts). Mint bleibt die Hauptfarbe der App.
+  sparteKarteFaehrte:      '#6BB1B8',   // Petrol
+  sparteKarteMantrailing:  '#B89277',   // Taupe
+  sparteKarteUnterordnung: '#C4A86A',   // gedämpftes Gold
+  sparteKarteMondioring:   '#A7B877',   // Olive
+  sparteKarteAgility:      '#7E97B8',   // gedämpftes Blau
+  sparteKarteSchutzdienst: '#5E6351',   // dunkles Oliv-Grau (weisse Schrift)
+  sparteKarteObedience:    '#A477B8',   // Violett
+  sparteKarteRally:        '#C2B2DA',   // helles Lavendel
+  sparteKarteEigene:       '#746C66',   // warmes Grau (weisse Schrift)
+
   // Fährtenmodul-Palette — auf anyvo-Tokens (design_handoff_faehrten/anyvo.css)
   // angeglichen, damit alle Fährten-Screens denselben Mint-Look haben wie der
   // neue Legen/Ausarbeiten-Flow (FT). Eigene Tokens, brechen bestehende C.* nicht.
