@@ -1,13 +1,14 @@
 import { C } from '@/constants/colors';
 
 // Aussehen der Sparten im Training-Tab und in der Startauswahl: Grundfarbe
-// und das Buchstaben-Icon (components/training/SparteBadge). Die Karten sind
-// dunkel wie der Rest der App; die Spartenfarbe zeigt sich im Streifen links
-// und im Buchstaben (Entscheid Nutzerin 2026-12-02, Variante A).
+// und Streifenfarbe. Die Karten sind dunkel wie der Rest der App; die
+// Spartenfarbe zeigt sich im Streifen links (Entscheid Nutzerin 2026-12-02,
+// Variante A). Das Icon ist seit 2026-12-03 ein Bild
+// (components/training/SparteBadge, assets/images/sparten).
 //
-// Buchstaben-Icons (Entscheid Nutzerin 2026-12-02): dunkle Kachel, Buchstabe
-// in der hellen Spartenfarbe (auf #16181b mindestens 5:1). «Eigene» zeigt den
-// Stern wie bisher.
+// `buchstabe` bleibt als Kurzzeichen erhalten (z. B. für Tests/Fallbacks),
+// wird aber nicht mehr als Icon gezeigt. `buchstabenFarbe` ist die helle
+// Spartenfarbe für Streifen und Text (auf #16181b mindestens 5:1).
 
 export interface SparteStil {
   /** Grundfarbe der Sparte. */

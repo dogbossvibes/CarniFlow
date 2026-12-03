@@ -1,51 +1,47 @@
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { sparteStil } from '@/constants/spartenStil';
+import { Image, type ImageSourcePropType, StyleSheet, View } from 'react-native';
 
-// Sparten-Icon als Buchstabe (Entscheid Nutzerin 2026-12-02): dunkle Kachel,
-// Buchstabe in der hellen Spartenfarbe, schmale hohe Schrift.
-// Keine eigene Schriftdatei nötig: iOS hat «Avenir Next Condensed» eingebaut,
-// Android die schmale Systemschrift (Roboto Condensed). «Eigene» zeigt den Stern.
+// Sparten-Icon als Bild (Entscheid Nutzerin 2026-12-03, «umsetzen ganz»):
+// matte, erhabene Kachel in der Sparten-Farbe mit hellem Symbol, ohne Hund.
+// Löst die Buchstaben-Kacheln ab. Die Bilder sind 200 × 200 px; die Kachel
+// selbst nimmt 80 % ein (Rand = weicher Schatten). Darum wird das Bild um
+// den Faktor 1.25 grösser gezeichnet, damit die Kachel genau `size` misst.
+// Unbekannte Schlüssel fallen auf «Eigene» (Stern) zurück.
 
-const FONT = Platform.select({
-  ios: { fontFamily: 'AvenirNextCondensed-Heavy', fontWeight: undefined },
-  android: { fontFamily: 'sans-serif-condensed', fontWeight: '700' as const },
-  default: { fontFamily: undefined, fontWeight: '800' as const },
-});
+export const SPARTEN_BILD: Record<string, ImageSourcePropType> = {
+  faehrte: require('@/assets/images/sparten/faehrte.png'),
+  mantrailing: require('@/assets/images/sparten/mantrailing.png'),
+  unterordnung: require('@/assets/images/sparten/unterordnung.png'),
+  mondioring: require('@/assets/images/sparten/mondioring.png'),
+  agility: require('@/assets/images/sparten/agility.png'),
+  schutzdienst: require('@/assets/images/sparten/schutzdienst.png'),
+  obedience: require('@/assets/images/sparten/obedience.png'),
+  rally: require('@/assets/images/sparten/rally.png'),
+  eigene: require('@/assets/images/sparten/eigene.png'),
+};
 
-export const BADGE_BG = '#16181b';
+const SCALE = 1024 / 820;
 
-export function SparteBadge({ sparteKey, size = 52, borderColor }: { sparteKey: string; size?: number; borderColor?: string }) {
-  const stil = sparteStil(sparteKey);
-  const two = (stil.buchstabe?.length ?? 0) > 1;
+export function sparteBild(key: string): ImageSourcePropType {
+  return SPARTEN_BILD[key] ?? SPARTEN_BILD.eigene;
+}
+
+// `borderColor` bleibt aus Kompatibilität in der Signatur; die Bild-Kachel
+// hat ihren eigenen Rand und braucht keinen zusätzlichen.
+export function SparteBadge({ sparteKey, size = 52 }: { sparteKey: string; size?: number; borderColor?: string }) {
+  const img = size * SCALE;
+  const off = (size - img) / 2;
   return (
     <View
-      style={[s.tile, { width: size, height: size, borderRadius: Math.round(size * 0.3) }, borderColor ? { borderColor, borderWidth: 1 } : null]}
+      style={[s.box, { width: size, height: size }]}
       accessible={false}
       importantForAccessibility="no-hide-descendants"
+      testID={`sparte-badge-${SPARTEN_BILD[sparteKey] ? sparteKey : 'eigene'}`}
     >
-      {stil.buchstabe ? (
-        <Text
-          style={[s.txt, FONT, { color: stil.buchstabenFarbe, fontSize: size * (two ? 0.5 : 0.68), letterSpacing: two ? -0.5 : 0 }]}
-          allowFontScaling={false}
-          numberOfLines={1}
-        >
-          {stil.buchstabe}
-        </Text>
-      ) : (
-        <Ionicons name="star" size={Math.round(size * 0.5)} color={stil.buchstabenFarbe} />
-      )}
+      <Image source={sparteBild(sparteKey)} style={{ position: 'absolute', width: img, height: img, left: off, top: off }} resizeMode="contain" />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  tile: {
-    backgroundColor: BADGE_BG,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  txt: { includeFontPadding: false, textAlign: 'center' },
+  box: { overflow: 'visible' },
 });

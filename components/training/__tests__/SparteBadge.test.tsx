@@ -1,9 +1,9 @@
 import TestRenderer, { act, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
-import { Text } from 'react-native';
-import { SparteBadge, BADGE_BG } from '@/components/training/SparteBadge';
+import { Image } from 'react-native';
+import { SparteBadge, SPARTEN_BILD } from '@/components/training/SparteBadge';
 import { SPARTEN_STIL } from '@/constants/spartenStil';
 
-jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+const BADGE_BG = '#16181b';
 
 function contrast(a: string, b: string): number {
   const lum = (hex: string) => {
@@ -18,18 +18,31 @@ function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-describe('SparteBadge – Buchstaben-Icon', () => {
-  it('zeigt den Buchstaben der Sparte', () => {
+describe('SparteBadge – Bild-Icon', () => {
+  const render = (k: string, size?: number) => {
     let node!: ReactTestRenderer;
-    act(() => { node = TestRenderer.create(<SparteBadge sparteKey="mondioring" />); });
-    expect(node.root.findByType(Text).props.children).toBe('MR');
+    act(() => { node = TestRenderer.create(<SparteBadge sparteKey={k} size={size} />); });
+    return node;
+  };
+
+  it('zeigt das Bild der Sparte, ohne Buchstaben', () => {
+    const node = render('mondioring');
+    expect(node.root.findByType(Image).props.source).toBe(SPARTEN_BILD.mondioring);
+    expect(node.root.findAll((n: ReactTestInstance) => n.props.testID === 'sparte-badge-mondioring').length).toBeGreaterThan(0);
   });
 
-  it('Eigene zeigt den Stern statt eines Buchstabens', () => {
-    let node!: ReactTestRenderer;
-    act(() => { node = TestRenderer.create(<SparteBadge sparteKey="eigene" />); });
-    expect(node.root.findAllByType(Text)).toHaveLength(0);
-    expect(node.root.findAll((n: ReactTestInstance) => (n.type as unknown) === 'Ionicons' && n.props.name === 'star').length).toBeGreaterThan(0);
+  it('jede Sparte hat ein eigenes Bild', () => {
+    for (const k of Object.keys(SPARTEN_STIL)) expect(SPARTEN_BILD[k]).toBeDefined();
+  });
+
+  it('unbekannte Sparte zeigt das Bild von «Eigene»', () => {
+    expect(render('custom:x').root.findByType(Image).props.source).toBe(SPARTEN_BILD.eigene);
+  });
+
+  it('die Kachel im Bild misst genau die gewünschte Grösse (Schattenrand aussen)', () => {
+    const st = render('faehrte', 40).root.findByType(Image).props.style;
+    expect(st.width).toBeCloseTo(40 * 1024 / 820);
+    expect(st.left).toBeCloseTo((40 - st.width) / 2);
   });
 
   it('jeder Buchstabe ist auf der dunklen Kachel gut lesbar (≥ 5:1)', () => {

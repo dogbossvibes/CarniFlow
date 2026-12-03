@@ -24,12 +24,13 @@ function render(layout: 'grid' | 'list' | 'compact'): ReactTestRenderer {
 }
 const texts = (node: ReactTestRenderer) => node.root.findAllByType(Text).map(t => t.props.children).flat();
 const letters = (node: ReactTestRenderer) =>
-  node.root.findAllByType(Text).map(t => t.props.children).filter((c: unknown) => c === 'F' || c === 'U');
+  node.root.findAll((n: ReactTestInstance) => typeof n.props.testID === 'string' && n.props.testID.startsWith('sparte-badge-') && typeof n.type === 'string')
+    .map(n => n.props.testID.replace('sparte-badge-', ''));
 
 describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
   beforeEach(() => mockPush.mockReset());
 
-  it('Raster: allgemeine Aktionen oben, Sparten-Aktionen darunter mit Buchstaben', () => {
+  it('Raster: allgemeine Aktionen oben, Sparten-Aktionen darunter mit Sparten-Icon', () => {
     const node = render('grid');
     const t = texts(node);
     expect(t).toContain('home.quickSparten');
@@ -38,7 +39,7 @@ describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
     expect(t.indexOf('home.actionDocumentTraining')).toBeLessThan(iSparten);
     expect(t.indexOf('home.actionTrackGps')).toBeGreaterThan(iSparten);
     expect(t.indexOf('home.actionStartObedience')).toBeGreaterThan(iSparten);
-    expect(letters(node)).toEqual(['F', 'F', 'U']);
+    expect(letters(node)).toEqual(['faehrte', 'faehrte', 'unterordnung']);
   });
 
   it('Sparten-Aktionen behalten ihre Route', () => {
@@ -48,11 +49,11 @@ describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
     expect(mockPush).toHaveBeenCalledWith('/unit/document?discipline=unterordnung');
   });
 
-  it('Liste: Reihenfolge bleibt, Sparten-Zeilen zeigen den Buchstaben', () => {
+  it('Liste: Reihenfolge bleibt, Sparten-Zeilen zeigen das Sparten-Icon', () => {
     const node = render('list');
     const t = texts(node);
     expect(t).not.toContain('home.quickSparten');
     expect(t.indexOf('home.actionTrackGps')).toBeLessThan(t.indexOf('home.actionDocumentTraining'));
-    expect(letters(node)).toEqual(['F', 'F', 'U']);
+    expect(letters(node)).toEqual(['faehrte', 'faehrte', 'unterordnung']);
   });
 });
