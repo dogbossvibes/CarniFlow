@@ -29,16 +29,23 @@ beforeEach(() => {
   mockRefresh.mockResolvedValue(undefined); jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 afterEach(() => { if (view) act(() => view.unmount()); jest.restoreAllMocks(); });
-it('shows the original cancelled track recovery directly in its dog profile, bound to account and dog', async () => {
+const byTestId = (id: string) => view.root.findAll((n: any) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+const expandCancelled = async () => { await act(async () => { byTestId('dog-cancelled-toggle').props.onPress(); }); };
+it('abgebrochene Fährten sind eingeklappt; nach Aufklappen Recovery der Original-Fährte, an Konto und Hund gebunden', async () => {
   await mount(); expect(mockGetTracks).toHaveBeenCalledWith('u', 'd');
+  expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+  expect(byTestId('dog-cancelled-toggle').props.accessibilityState).toEqual({ expanded: false });
+  expect(mockRemote).not.toHaveBeenCalled();
+  await expandCancelled();
+  expect(byTestId('dog-cancelled-toggle').props.accessibilityState).toEqual({ expanded: true });
   expect(view.root.findByType(TrackResumeCta).props).toMatchObject({ sessionId: 's', dogId: 'd', userId: 'u', hasRemoteSearchRun: false });
 });
 it('blocks recovery for a remotely completed search', async () => {
   mockRemote.mockResolvedValue({ data: { id: 's', dog_id: 'd', owner_id: 'u', runs: [{ ended_at: '2026-10-08' }] } });
-  await mount(); expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+  await mount(); await expandCancelled(); expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
 });
 it('retains offline recovery when the server is unavailable', async () => {
-  mockRemote.mockRejectedValue(new Error('offline')); await mount();
+  mockRemote.mockRejectedValue(new Error('offline')); await mount(); await expandCancelled();
   expect(view.root.findByType(TrackResumeCta).props.sessionId).toBe('s');
 });
 const openColors = () => { const btn = view.root.findAll((n: any) => n.props.testID === 'dog-track-color-toggle')[0]; act(() => btn.props.onPress()); };
@@ -96,6 +103,8 @@ describe('abgebrochene Fährte «abgeschlossen»', () => {
   it('nur noch Eintrag «Datum · Abgebrochen» mit Link zur Fährte; keine Karte, kein «Wiederaufnahme prüfen»', async () => {
     mockGetTracks.mockResolvedValue([{ id: 'c', date: '2026-11-27T17:00:00.000Z', cancelled: true, closed: true }]);
     await mount();
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-c')).toHaveLength(0);   // eingeklappt
+    await expandCancelled();
     expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
     expect(texts()).not.toContain('track.profile.details');
     expect(mockRemote).not.toHaveBeenCalled();   // nichts mehr offen → keine Prüfung
@@ -104,19 +113,42 @@ describe('abgebrochene Fährte «abgeschlossen»', () => {
     act(() => row.props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/track/c');
   });
-  it('offene Fährte bleibt vorausgewählt und fortsetzbar, abgeschlossene nur als Eintrag', async () => {
+  it('aufgeklappt: noch nicht abgeschlossene Abgebrochene vorausgewählt mit Karte, abgeschlossene nur als Eintrag', async () => {
     mockGetTracks.mockResolvedValue([
       { id: 'c', date: '2026-11-27T17:00:00.000Z', cancelled: true, closed: true },
       { id: 'o', date: '2026-11-20T17:00:00.000Z', cancelled: true, closed: false },
     ]);
     await mount();
+    expect(texts()).toContain('track.profile.cancelledToggle (2)');
+    expect(texts()).toContain('track.profile.noOpen');
+    await expandCancelled();
     expect(view.root.findByType(TrackResumeCta).props.sessionId).toBe('o');
     expect(texts()).toContain('track.profile.details');
-    expect(view.root.findAll((n: any) => n.props.testID === 'dog-recovery-choose')).toHaveLength(0);   // nur eine offene
     expect(view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-c').length).toBeGreaterThan(0);
   });
-  it('nach «Abschliessen» lädt das Profil die Liste neu', async () => {
+  it('offene (nicht abgebrochene) Fährte bleibt direkt sichtbar und vorausgewählt; Abgebrochene eingeklappt daneben', async () => {
+    mockGetTracks.mockResolvedValue([
+      { id: 'x', date: '2026-11-27T17:00:00.000Z', cancelled: true, closed: false },
+      { id: 'r', date: '2026-11-20T17:00:00.000Z', cancelled: false, closed: false },
+    ]);
     await mount();
+    expect(view.root.findByType(TrackResumeCta).props.sessionId).toBe('r');
+    expect(texts()).not.toContain('track.profile.noOpen');
+    expect(texts()).toContain('track.profile.cancelledToggle (1)');
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-recovery-track-x')).toHaveLength(0);
+    await expandCancelled();
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-recovery-track-x').length).toBeGreaterThan(0);
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(1);   // nur die ausgewählte offene
+  });
+  it('zuklappen versteckt die Karte wieder, nichts wird geschrieben', async () => {
+    await mount(); await expandCancelled();
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(1);
+    await expandCancelled();
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+  it('nach «Abschliessen» lädt das Profil die Liste neu, Bereich bleibt aufgeklappt', async () => {
+    await mount(); await expandCancelled();
     expect(mockGetTracks).toHaveBeenCalledTimes(1);
     mockGetTracks.mockResolvedValue([{ id: 's', date: '2026-10-08', cancelled: true, closed: true }]);
     await act(async () => { view.root.findByType(TrackResumeCta).props.onClosed(); });
