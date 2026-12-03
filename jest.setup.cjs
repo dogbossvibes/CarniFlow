@@ -45,3 +45,13 @@ jest.mock('@/lib/reviewPrompt', () => ({
 jest.mock('@/hooks/useTabScrollToTop', () => ({
   useTabScrollToTop: () => require('react').useRef(null),
 }));
+
+// Sentry-SDK ist reines ESM und im Test ohne Gerät ohnehin wirkungslos. Global als
+// No-op mocken, damit Module mit Fehlermeldung (lib/monitoring) überall ladbar sind.
+// Gezielte Monitoring-Tests überschreiben das mit eigenem jest.mock.
+jest.mock('@sentry/react-native', () => ({
+  init: jest.fn(),
+  close: jest.fn(async () => {}),
+  captureException: jest.fn(),
+  withScope: jest.fn((fn) => fn({ setTag: jest.fn(), setExtras: jest.fn() })),
+}));
