@@ -1,4 +1,4 @@
--- 20261205120000_club_web_access.sql
+-- 20261208120000_club_web_access.sql
 -- Browser-Planer nur für Vereine: Wer darf die Browser-Ansicht nach der Anmeldung öffnen?
 --
 -- Regel (serverseitig entschieden, nicht im Browser):

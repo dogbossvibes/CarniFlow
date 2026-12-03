@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 
 // Statischer Vertrag. Wirkung: supabase/local/club_web_access_cases.sql.
-const sql = readFileSync('supabase/migrations/20261205120000_club_web_access.sql', 'utf8').replace(/--.*$/gm, '');
+const sql = readFileSync('supabase/migrations/20261208120000_club_web_access.sql', 'utf8').replace(/--.*$/gm, '');
 
 describe('Migration club_web_access', () => {
   it('ändert und löscht keine Daten', () => {

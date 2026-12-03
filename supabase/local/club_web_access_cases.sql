@@ -1,5 +1,5 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
--- Verifies 20261205120000_club_web_access.sql (Browser-Planer nur für Vereine) on top of the club plan chain.
+-- Verifies 20261208120000_club_web_access.sql (Browser-Planer nur für Vereine) on top of the club plan chain.
 -- 20261130200000_club_group_status_seats.sql and 20261204200000_club_plan_admin_create_group.sql on top of baseline and the training-group chain
 -- (stage1 … plan_notify) plus user_entitlements / active_lifetime.
 -- Spec 06 Vereins-Abo, PR A: Vereinsrechte (Verein), Active für Mitglieder (Verein Plus).
