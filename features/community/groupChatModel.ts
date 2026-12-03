@@ -1,4 +1,5 @@
-// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql.
+// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql
+// und 20261207120000_group_chat_deleted_account.sql.
 
 export const GROUP_CHAT_MAX = 2000;
 
@@ -10,6 +11,8 @@ export interface GroupChatMessage {
   id: string;
   senderId: string | null;
   senderName: string;
+  /** Konto der schreibenden Person gelöscht: Anzeige «Gelöschtes Konto». */
+  senderDeleted: boolean;
   senderIsLeader: boolean;
   mine: boolean;
   body: string | null;
@@ -37,10 +40,14 @@ export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
   const id = str(r.id); const createdAt = str(r.created_at);
   if (!id || !createdAt) return null;
   const state: GroupChatState = r.state === 'hidden' || r.state === 'withdrawn' ? r.state : 'visible';
+  const senderId = str(r.sender_id);
+  // Ältere Server senden kein sender_deleted; ohne sender_id ist das Konto gelöscht.
+  const senderDeleted = r.sender_deleted === true || (!senderId && r.mine !== true);
   return {
     id,
-    senderId: str(r.sender_id),
-    senderName: str(r.sender_name) ?? '—',
+    senderId,
+    senderName: senderDeleted ? '' : str(r.sender_name) ?? '—',
+    senderDeleted,
     senderIsLeader: r.sender_is_leader === true,
     mine: r.mine === true,
     body: state === 'visible' ? str(r.body) : null,
@@ -92,4 +99,9 @@ export function nameColor(senderId: string | null): string {
 
 export function isSendError(v: unknown): v is Exclude<GroupChatSendError, 'failed'> {
   return v === 'no_access' || v === 'closed' || v === 'invalid' || v === 'rate_limited';
+}
+
+/** Name für die Anzeige; gelöschte Konten bekommen den übergebenen Text. */
+export function senderLabel(m: Pick<GroupChatMessage, 'senderName' | 'senderDeleted'>, deletedLabel: string): string {
+  return m.senderDeleted ? deletedLabel : m.senderName;
 }
