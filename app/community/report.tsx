@@ -11,13 +11,14 @@ import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import { useCommunityT } from '@/features/community/i18n';
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '@/features/community/model';
 import { submitReport } from '@/services/communityService';
+import { reportGroupChatMessage } from '@/services/groupChatService';
 import { haptic } from '@/lib/haptics';
 
 // Meldung an das ANYVO-Team: eine Nachricht (messageId) oder eine Person.
 // Der Server prüft, ob gemeldet werden darf, und hält den Zusammenhang fest.
 export default function CommunityReportScreen() {
-  const { userId, name, messageId, excerpt } = useLocalSearchParams<{
-    userId: string; name?: string; messageId?: string; excerpt?: string;
+  const { userId, name, messageId, groupMessageId, excerpt } = useLocalSearchParams<{
+    userId: string; name?: string; messageId?: string; groupMessageId?: string; excerpt?: string;
   }>();
   const router = useRouter();
   const t = useCommunityT();
@@ -29,13 +30,15 @@ export default function CommunityReportScreen() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const displayName = name?.trim() || t('someone');
-  const isMessage = Boolean(messageId);
+  const isMessage = Boolean(messageId || groupMessageId);
 
   const send = async () => {
-    if (!userId || busy) return;
+    if ((!userId && !groupMessageId) || busy) return;
     if (!reason) { Alert.alert(t('chooseReason')); return; }
     setBusy(true);
-    const result = await submitReport({ reportedUserId: userId, reason, note, messageId: messageId || null, alsoBlock });
+    const result = groupMessageId
+      ? await reportGroupChatMessage({ messageId: groupMessageId, reason, note, alsoBlock })
+      : await submitReport({ reportedUserId: userId, reason, note, messageId: messageId || null, alsoBlock });
     if (!alive.current) return;
     setBusy(false);
     if (result === 'ok') {

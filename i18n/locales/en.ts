@@ -1276,6 +1276,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "track.profile.finished": "This track has already been completed.",
   "track.profile.details": "View track and recovery options",
   "track.profile.noOpen": "No open saved track on this device.",
+  "track.profile.cancelledToggle": "Cancelled tracks",
   "dog.trackColor.section": "TRACK COLOR",
   "dog.trackColor.title": "Track color",
   "dog.trackColor.hint": "This color marks your dog's tracks on the map.",

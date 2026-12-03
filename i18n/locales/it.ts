@@ -1306,6 +1306,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "track.profile.finished": "Questa pista è già stata completata.",
   "track.profile.details": "Vedi pista e opzioni di ripresa",
   "track.profile.noOpen": "Nessuna pista aperta salvata su questo dispositivo.",
+  "track.profile.cancelledToggle": "Piste interrotte",
   "dog.trackColor.section": "COLORE DELLA PISTA",
   "dog.trackColor.title": "Colore della pista",
   "dog.trackColor.hint": "Questo colore contraddistingue le piste del tuo cane sulla mappa.",

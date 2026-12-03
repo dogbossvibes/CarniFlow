@@ -24,6 +24,7 @@ import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
 import { GroupExamsCard } from './exams/GroupExamsCard';
 import { GroupClubCard } from './GroupClubCard';
+import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
@@ -170,6 +171,9 @@ export default function GroupDetailScreen() {
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
 
           {club ? <GroupClubCard club={club} /> : null}
+
+          {/* Community Stufe 3: Gruppenchat (beendete Gruppe: nur lesen). */}
+          {group ? <GroupChatCard groupId={groupId} groupTitle={group.title} /> : null}
 
           {group?.status === 'active' && (
             <AnyvoCard>

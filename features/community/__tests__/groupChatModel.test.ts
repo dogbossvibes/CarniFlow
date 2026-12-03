@@ -1,0 +1,63 @@
+import { groupNotificationPath } from '@/features/training-groups/groupNotificationPath';
+import {
+  isNewDay, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary,
+  type GroupChatMessage,
+} from '../groupChatModel';
+
+const raw = (id: string, at: string, over: Record<string, unknown> = {}) => ({
+  id, sender_id: 'u-' + id, sender_name: 'Max', sender_is_leader: false, mine: false, body: 'Hallo ' + id, state: 'visible', created_at: at, ...over,
+});
+
+describe('Gruppenchat: Modell', () => {
+  it('liest eine Seite und dreht sie auf älteste zuerst', () => {
+    const page = parseGroupChatPage({ role: 'leader', can_write: true, messages: [raw('b', '2026-12-03T10:00:00Z'), raw('a', '2026-12-03T09:00:00Z'), { bad: 1 }] });
+    expect(page?.role).toBe('leader');
+    expect(page?.messages.map(m => m.id)).toEqual(['a', 'b']);
+  });
+
+  it('kein Zugang oder unbekannte Rolle ergibt null', () => {
+    expect(parseGroupChatPage(null)).toBeNull();
+    expect(parseGroupChatPage({ role: 'admin', messages: [] })).toBeNull();
+  });
+
+  it('ausgeblendete oder zurückgezogene Nachrichten tragen nie Text', () => {
+    expect(parseGroupChatMessage(raw('x', '2026-12-03T10:00:00Z', { state: 'hidden', body: 'geheim' }))?.body).toBeNull();
+    expect(parseGroupChatMessage(raw('y', '2026-12-03T10:00:00Z', { state: 'withdrawn', body: 'weg' }))?.state).toBe('withdrawn');
+  });
+
+  it('Zusammenfassung zählt ungelesen nie negativ', () => {
+    expect(parseGroupChatSummary({ last: null, unread: '3' })).toEqual({ last: null, unread: 3 });
+    expect(parseGroupChatSummary({ last: null, unread: -2 })?.unread).toBe(0);
+  });
+
+  it('fügt neue Nachrichten ohne Doppelte nach Zeit ein', () => {
+    const a = parseGroupChatMessage(raw('a', '2026-12-03T09:00:00Z'))!;
+    const b = parseGroupChatMessage(raw('b', '2026-12-03T10:00:00Z'))!;
+    const bHidden: GroupChatMessage = { ...b, state: 'hidden', body: null };
+    expect(mergeMessages([b], [a, bHidden]).map(m => [m.id, m.state])).toEqual([['a', 'visible'], ['b', 'hidden']]);
+  });
+
+  it('erkennt Tageswechsel', () => {
+    const a = parseGroupChatMessage(raw('a', '2026-12-02T12:00:00'))!;
+    const b = parseGroupChatMessage(raw('b', '2026-12-03T12:00:00'))!;
+    expect(isNewDay(undefined, a)).toBe(true);
+    expect(isNewDay(a, b)).toBe(true);
+    expect(isNewDay(b, b)).toBe(false);
+  });
+
+  it('Namensfarbe ist stabil pro Person', () => {
+    expect(nameColor('abc')).toBe(nameColor('abc'));
+    expect(nameColor(null)).toMatch(/^#/);
+  });
+
+  it('kennt die Fehlercodes beim Senden', () => {
+    expect(isSendError('closed')).toBe(true);
+    expect(isSendError('boom')).toBe(false);
+  });
+
+  it('Mitteilung öffnet den Chat der Gruppe', () => {
+    const G = '9b000000-0000-0000-0000-0000000c0a01';
+    expect(groupNotificationPath({ groupId: G, chat: true })).toBe(`/groups/chat/${G}`);
+    expect(groupNotificationPath({ groupId: 'evil', chat: true })).toBe('/groups');
+  });
+});
