@@ -1659,6 +1659,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "track.profile.finished": "Cette piste est déjà terminée.",
   "track.profile.details": "Voir la piste et les options de reprise",
   "track.profile.noOpen": "Aucune piste ouverte enregistrée sur cet appareil.",
+  "track.profile.cancelledToggle": "Pistes interrompues",
   "dog.trackColor.section": "COULEUR DE PISTE",
   "dog.trackColor.title": "Couleur de piste",
   "dog.trackColor.hint": "Cette couleur identifie les pistes de ton chien sur la carte.",
