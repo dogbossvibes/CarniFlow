@@ -1091,6 +1091,8 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "home.backpackWidgets": "Widget Backpack",
   "home.backpackWidgetsHint": "Scegli quali Backpack mostrare nella schermata iniziale.",
   "home.backpackWidgetToggle": "Mostra/nascondi il Backpack di {name}",
+  "home.widgetConnect": "ANYVO Connect",
+  "home.widgetConnectDesc": "Ultimi messaggi da contatti, istruttori e gruppi",
   "home.widgetWeek": "Panoramica settimanale",
   "home.widgetWeekDesc": "Giorni di allenamento della settimana",
   "home.widgetSmartAnalysis": "Smart Analyse",

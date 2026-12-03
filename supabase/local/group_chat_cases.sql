@@ -1,6 +1,7 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
 -- Verifies 20261206140000_group_chat.sql (Gruppenchat) and
--- 20261207120000_group_chat_deleted_account.sql («Gelöschtes Konto»).
+-- 20261207120000_group_chat_deleted_account.sql («Gelöschtes Konto») and
+-- 20261207130000_group_chat_inbox.sql (ANYVO Connect).
 \set ON_ERROR_STOP on
 begin;
 do $$ begin if inet_server_addr() is not null then raise exception 'Local Unix socket required'; end if; end $$;
@@ -183,6 +184,26 @@ select pg_temp.ok('living sender not flagged', (
   select bool_and(not (x->>'sender_deleted')::boolean and x->>'sender_name' is not null)
   from jsonb_array_elements(public.group_chat_list('9b000000-0000-0000-0000-0000000c0a01')->'messages') x
   where x->>'sender_id' is not null));
+
+set local role authenticated;
+-- Übersicht aller Gruppenchats (ANYVO Connect)
+select pg_temp.as_user('33333333-3333-3333-3333-3333333c0a03');
+select pg_temp.ok('inbox lists own group with title', (
+  select count(*) = 1 and bool_and(x->>'title' = 'KV Chatdorf') from jsonb_array_elements(public.group_chat_inbox()) x));
+select pg_temp.ok('inbox unread matches summary', (
+  select (x->>'unread')::int = (public.group_chat_summary('9b000000-0000-0000-0000-0000000c0a01')->>'unread')::int
+  from jsonb_array_elements(public.group_chat_inbox()) x));
+select pg_temp.ok('inbox last matches summary', (
+  select x->'last'->>'id' is not distinct from public.group_chat_summary('9b000000-0000-0000-0000-0000000c0a01')->'last'->>'id'
+  from jsonb_array_elements(public.group_chat_inbox()) x));
+select pg_temp.as_user('55555555-5555-5555-5555-5555555c0a05');
+select pg_temp.ok('inbox empty after leaving', jsonb_array_length(public.group_chat_inbox()) = 0);
+select pg_temp.as_user('66666666-6666-6666-6666-6666666c0a06');
+select pg_temp.ok('inbox empty for stranger', jsonb_array_length(public.group_chat_inbox()) = 0);
+select pg_temp.as_user('11111111-1111-1111-1111-1111111c0a01');
+select pg_temp.ok('inbox lists group for owner', jsonb_array_length(public.group_chat_inbox()) = 1);
+reset role;
+select pg_temp.denied('anon cannot call inbox', $q$set local role anon; select public.group_chat_inbox()$q$);
 
 reset role;
 select 'GROUP_CHAT|PASS|assertions=' || count(*) from qa_assertions;

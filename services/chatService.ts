@@ -28,6 +28,32 @@ export async function getOrCreateChat(connectionId: string): Promise<string | nu
   return data?.id as string;
 }
 
+/**
+ * Kontakte: Zu jeder Person gibt es zwei Verbindungen (je Richtung). Früher hat
+ * jede Seite den Chat ihrer eigenen Verbindung benutzt. Liefert den Chat der
+ * Gegenrichtung (nur lesen, nichts anlegen), damit beide Verläufe zusammen
+ * angezeigt werden. Keine Nachricht wird verschoben oder gelöscht.
+ */
+export async function findContactPairChat(meId: string, otherId: string, ownConnectionId: string): Promise<string | null> {
+  const { data: pair } = await supabase
+    .from('connections').select('id')
+    .eq('owner_user_id', otherId).eq('connected_user_id', meId).eq('connection_type', 'contact')
+    .maybeSingle();
+  const pairId = (pair?.id as string | undefined) ?? null;
+  if (!pairId || pairId === ownConnectionId) return null;
+  const { data: chat } = await supabase
+    .from('connection_chats').select('id').eq('connection_id', pairId).maybeSingle();
+  return (chat?.id as string | undefined) ?? null;
+}
+
+/** Nachrichten zusammenführen: ohne Doppelte, älteste zuerst. */
+export function mergeChatMessages(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const m of a) byId.set(m.id, m);
+  for (const m of b) byId.set(m.id, m);
+  return [...byId.values()].sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id));
+}
+
 export async function getMessages(chatId: string): Promise<ChatMessage[]> {
   const { data } = await supabase
     .from('connection_messages').select('*')

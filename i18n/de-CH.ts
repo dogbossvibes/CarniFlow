@@ -1107,6 +1107,8 @@ export const deCH = {
   'home.backpackWidgets': 'Backpack-Widgets',
   'home.backpackWidgetsHint': 'Wähle, welche Backpacks auf deiner Startseite erscheinen.',
   'home.backpackWidgetToggle': 'Backpack-Widget für {name} an-/abwählen',
+  'home.widgetConnect': 'ANYVO Connect',
+  'home.widgetConnectDesc': 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen',
   'home.widgetWeek': 'Wochenübersicht',
   'home.widgetWeekDesc': 'Trainingstage dieser Woche',
   'home.widgetSmartAnalysis': 'Smart Analyse',

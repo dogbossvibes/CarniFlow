@@ -15,6 +15,9 @@ import { useProfile } from "@/hooks/useProfile";
 import { useTrainingFeed } from "@/hooks/useTrainingFeed";
 import { useFeedDelete } from "@/hooks/useFeedDelete";
 import type { FeedItem } from "@/services/trainingFeed";
+import { ConnectHeaderButton } from "@/features/anyvo-connect/ConnectHeaderButton";
+import { ConnectHomeWidget } from "@/features/anyvo-connect/ConnectHomeWidget";
+import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
 import { TrackWeatherCard } from "@/features/track-weather/components";
 import { doesMantrailing, doesTracking } from "@/features/track-weather/trackingDogs";
@@ -92,6 +95,8 @@ export default function HomeScreen() {
   const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
+  // ANYVO Connect: eine Abfrage für Zahl oben rechts und Widget.
+  const { overview: connect } = useConnectOverview();
 
   useFocusEffect(
     useCallback(() => {
@@ -148,6 +153,8 @@ export default function HomeScreen() {
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
+      case "connect":
+        return <ConnectHomeWidget key={id} overview={connect} />;
       case "week":
         return (
           <View key={id} style={{ marginBottom: 24 }}>
@@ -305,6 +312,7 @@ export default function HomeScreen() {
             />
             <Text style={s.logoText}>ANYVO</Text>
           </View>
+          <ConnectHeaderButton count={connect?.badge ?? 0} />
         </View>
 
         {/* ── HERO-BANNER ── */}
