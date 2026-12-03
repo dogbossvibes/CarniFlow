@@ -1,5 +1,5 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
--- Verifies 20261206120000_group_chat.sql (Gruppenchat).
+-- Verifies 20261206140000_group_chat.sql (Gruppenchat).
 \set ON_ERROR_STOP on
 begin;
 do $$ begin if inet_server_addr() is not null then raise exception 'Local Unix socket required'; end if; end $$;

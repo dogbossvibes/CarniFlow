@@ -5,7 +5,7 @@ import {
 } from '@/features/community/groupChatModel';
 import { isReportResult, type ReportReason, type ReportResult } from '@/features/community/model';
 
-// Gruppenchat: alles über die RPCs aus 20261206120000_group_chat.sql. Die App hat
+// Gruppenchat: alles über die RPCs aus 20261206140000_group_chat.sql. Die App hat
 // keine direkten Rechte auf die Tabellen.
 
 export async function listGroupChat(groupId: string, before?: string | null): Promise<{ page: GroupChatPage | null; error: boolean }> {

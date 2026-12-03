@@ -1,4 +1,4 @@
-// Gruppenchat — reine Logik. Server: supabase/migrations/20261206120000_group_chat.sql.
+// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql.
 
 export const GROUP_CHAT_MAX = 2000;
 

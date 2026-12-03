@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 
 // Statischer Vertrag: Push an das Team bei neuen Meldungen über den bestehenden Gruppen-Ausgang.
 const strip = (s: string) => s.replace(/--.*$/gm, '');
@@ -37,6 +37,15 @@ describe('Migration community_report_notify', () => {
     expect(fn).toContain('exception when others then return null;');
     expect(sql).toContain('revoke all on function public.community_report_notify() from public, anon, authenticated;');
     expect(sql).toContain('after insert on public.community_reports');
+  });
+
+  it('spätere Migrationen, die die Arten neu setzen, behalten community_report', () => {
+    const later = readdirSync('supabase/migrations').filter(f => /^\d{14}_.*\.sql$/.test(f) && f > '20261206120000_community_report_notify.sql');
+    for (const f of later) {
+      const src = strip(readFileSync(`supabase/migrations/${f}`, 'utf8'));
+      if (!src.includes('group_notify_outbox_kind_check')) continue;
+      expect([f, src.includes("'community_report'")]).toEqual([f, true]);
+    }
   });
 
   it('jeder Meldegrund hat einen Text', () => {

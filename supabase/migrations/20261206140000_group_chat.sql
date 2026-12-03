@@ -10,6 +10,7 @@
 --   * group_notify_settings.group_chat (Standard an),
 --   * group_notify_outbox.kind erlaubt zusätzlich 'group_chat' (alle bisher
 --     erlaubten und vorhandenen Arten bleiben erlaubt),
+--     ausdrücklich auch 'community_report' aus 20261206120000_community_report_notify.sql,
 --   * community_reports: Quelle 'group_message' und Spalte group_id.
 --
 -- Moderation: Jede:r kann eine Nachricht melden (community_reports). Die Leitung
@@ -59,7 +60,7 @@ declare r record; kinds text[];
 begin
   select array_agg(distinct k) into kinds from (
     select unnest(array['join_request','track_ready','track_searched','training_started',
-                        'plan_published','plan_changed','plan_lay_turn','group_chat']) k
+                        'plan_published','plan_changed','plan_lay_turn','community_report','group_chat']) k
     union select distinct kind from public.group_notify_outbox
   ) x;
   for r in select c.conname from pg_constraint c where c.conrelid='public.group_notify_outbox'::regclass and c.contype='c'
