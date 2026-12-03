@@ -4,6 +4,7 @@ import { gpsCaptureScope } from '@/features/tracking/storage/gpsCaptureScope';
 import { mutateOwnTransfer } from '@/features/tracking-transfer/runtime';
 import { restoreLayContinuity } from '../utils/trackContinuity';
 import { supabase } from '@/lib/supabase';
+import { captureError } from '@/lib/monitoring';
 import { validSessionRating } from '@/features/tracking/utils/sessionRating';
 import { humidityPercent } from '@/features/tracking/utils/humidityPercent';
 import type { MarkerSample, TrackPointSample } from '@/features/tracking/store/trackingStore';
@@ -16,6 +17,7 @@ export interface Result<T> { data: T | null; error: string | null; }
 function fail<T>(scope: string, error: unknown): Result<T> {
   const msg = (error as { message?: string })?.message ?? String(error);
   console.error(`[trackService:${scope}]`, error);
+  captureError(error, { scope: `track-service:${scope}` });
   return { data: null, error: msg };
 }
 

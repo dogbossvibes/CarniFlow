@@ -64,6 +64,7 @@ import {
   registerLaySession, getLaySessionStatus, deliverLayFix, stopLaySession, beginFinalizeLaySession,
   bindBackgroundLaySession,
 } from '@/features/tracking/engine/laySessionRuntime';
+import { captureError } from '@/lib/monitoring';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Robuste Live-Aufnahme der Fährte. Bewusst eigenständig und einfach gehalten,
@@ -264,6 +265,7 @@ export function useTrackRecorder(opts?: TrackRecorderOptions) {
       void recordBackgroundLayEvent(sid, 'flushFailure').catch(() => {});
       void recordBackgroundLayEvent(sid, 'persistFailure', batch.length).catch(() => {});
       console.warn('[trackRecorder] flush', e);
+      captureError(e, { scope: 'track-local:flush' });
       throw e;
     }
   });
@@ -403,7 +405,7 @@ export function useTrackRecorder(opts?: TrackRecorderOptions) {
           resolveDbId(dbId);
           if (qa) qaNoteMarker(dbId, qa.source, qa.scale, qaApexIndex, qaContext);
           return true;
-        } catch (e) { resolveDbId(null); console.warn('[trackRecorder] marker', e); return false; }
+        } catch (e) { resolveDbId(null); console.warn('[trackRecorder] marker', e); captureError(e, { scope: 'track-local:marker' }); return false; }
       })();
       markerWritesRef.current.track(localWrite);
       await localWrite;
@@ -757,7 +759,7 @@ export function useTrackRecorder(opts?: TrackRecorderOptions) {
     // weiterhin auf die lokale Session, selbst wenn die UI bereits aktiv ist.
     localSessionCreationRef.current = localSessionInputRef.current
       ? createLocalTrainingSession(localSessionInputRef.current).then(() => {})
-        .catch(e => { console.warn('[trackRecorder] local session', e); })
+        .catch(e => { console.warn('[trackRecorder] local session', e); captureError(e, { scope: 'track-local:session' }); })
       : Promise.resolve();
     void recordSupportProvenance(input.localId, 'lay', !!input.resume, undefined, supportEnvironment,
       { parentReady: localSessionCreationRef.current, expectedOwner: input.ownerId });
@@ -1105,6 +1107,7 @@ export function useTrackRecorder(opts?: TrackRecorderOptions) {
         if (isCurrentStoreOwner()) store.getState().setSaveState('saved');   // lokal durabel → Erfolg (auch offline)
       } catch (e) {
         console.warn('[trackRecorder] local finalize', e);
+        captureError(e, { scope: 'track-local:finalize' });
         if (isCurrentStoreOwner()) store.getState().setSaveState('error');   // ehrlich: lokale Persistenz fehlgeschlagen
         return;
       }
@@ -1116,7 +1119,7 @@ export function useTrackRecorder(opts?: TrackRecorderOptions) {
       if (!lid) return;
       try {
         await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: lid, operation: 'create', priority: 1 });
-      } catch (e) { console.warn('[trackRecorder] enqueue', e); return; }
+      } catch (e) { console.warn('[trackRecorder] enqueue', e); captureError(e, { scope: 'track-local:enqueue' }); return; }
       void syncNow().catch(() => { /* Queue bleibt pending → Retry später */ });
     })().finally(() => { finalizationRef.current = null; });
   }, [stopAll, store, flushPoints, completedDetectorSectionsRef, persistConfirmedCorner, commitMarker, qaRel, angleDbgRef, detectPointsRef, lastCornerAtRef, liveTurnsRef, pointsRef, qaAcceptedCountRef, qaMotionCaptureRef, qaOriginRef, qaRawCountRef, qaRawFixesRef, rawTailRef, rejectedRef, turnEvidenceRef]);

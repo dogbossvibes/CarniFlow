@@ -74,6 +74,16 @@ describe('Production-Environment-Preflight', () => {
     expect(r.out).not.toContain(PROD_URL);
     expect(r.out).toMatch(/git HEAD: [0-9a-f]{40}/);
   });
+  it('fehlende Sentry-Adresse → Warnung, aber kein Abbruch; vorhandene → keine Warnung', () => {
+    const without = run(['--platform', 'ios', '--dry-run', '--message', 'x'], envFileWith(FULL_ENV));
+    expect(without.code).toBe(0);
+    expect(without.out).toContain('EXPO_PUBLIC_SENTRY_DSN fehlt');
+    const withDsn = run(['--platform', 'ios', '--dry-run', '--message', 'x'],
+      envFileWith(`${FULL_ENV}\nEXPO_PUBLIC_SENTRY_DSN=https://key@example.invalid/1`));
+    expect(withDsn.code).toBe(0);
+    expect(withDsn.out).not.toContain('EXPO_PUBLIC_SENTRY_DSN fehlt');
+    expect(withDsn.out).not.toContain('example.invalid');
+  });
   it('Android nur explizit, mit denselben Pflichtargumenten', () => {
     const r = run(['--platform', 'android', '--dry-run', '--message', 'x'], envFileWith(FULL_ENV));
     expect(r.code).toBe(0);

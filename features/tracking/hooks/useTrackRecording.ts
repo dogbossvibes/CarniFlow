@@ -12,6 +12,7 @@ import { precisionLocationClient } from '@/features/tracking/native/precisionLoc
 import { computeSessionStats, type StatsGnssSample } from '@/features/tracking/engine/trackingStats';
 import { createLocalTrainingSession, updateTrainingSyncStatus } from '@/features/training/repositories/localTrainingRepository';
 import { createLocalTrackPointsBatch, createLocalTrackMarker } from '@/features/tracking/repositories/localTrackRepository';
+import { captureError } from '@/lib/monitoring';
 import { TrackingSessionEngine } from '@/features/tracking/engine/trackingSessionEngine';
 import type { GnssStatusAndroid, ProviderStatus } from '@/features/tracking/native/types';
 
@@ -51,7 +52,7 @@ export function useTrackRecording() {
     const sid = localSessionId.current;
     if (!sid || ptBuffer.current.length === 0) return;
     const batch = ptBuffer.current; ptBuffer.current = [];
-    try { await createLocalTrackPointsBatch(sid, batch); } catch (e) { console.warn('[localTrack] flush', e); ptBuffer.current.unshift(...batch); }
+    try { await createLocalTrackPointsBatch(sid, batch); } catch (e) { console.warn('[localTrack] flush', e); captureError(e, { scope: 'track-local:flush' }); ptBuffer.current.unshift(...batch); }
   }, []);
 
   const stopAll = useCallback(() => {

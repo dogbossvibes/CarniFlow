@@ -5,6 +5,7 @@ import { fetchIsOnline } from '@/features/sync/services/netinfo';
 import { syncTrackLinks } from '@/features/training/trackLinks/sync';
 import { syncExamBook } from '@/features/exam-book/sync';
 import { supabase } from '@/lib/supabase';
+import { captureError } from '@/lib/monitoring';
 import { useSyncStore } from '@/features/sync/store/syncStore';
 import {
   getPendingSyncOperations, markSyncProcessing, markSyncCompleted, markSyncFailed,
@@ -166,6 +167,7 @@ async function processQueueItem(item: Awaited<ReturnType<typeof getPendingSyncOp
       await markSyncCompleted(item.id);
     }
   } catch (e: any) {
+    captureError(e, { scope: `sync:${item.entity_type}`, operation: item.operation });
     await markSyncFailed(item.id, e?.message ?? 'Unbekannter Fehler');
     await updateTrainingSyncStatus(item.entity_local_id, 'failed', e?.message).catch(() => {});
   }
@@ -176,7 +178,7 @@ async function syncMediaItem(queueId: string, mediaLocalId: string) {
   const m = pending.find(x => x.local_id === mediaLocalId);
   if (!m) { await markSyncCompleted(queueId); return; }
   const res = await uploadRemoteMediaFile(m);
-  if (res.error || !res.data) { await markMediaUploadFailed(m.local_id, res.error ?? 'Upload fehlgeschlagen'); await markSyncFailed(queueId, res.error ?? 'Upload fehlgeschlagen'); return; }
+  if (res.error || !res.data) { captureError(new Error(res.error ?? 'Upload fehlgeschlagen'), { scope: 'sync:media-upload' }); await markMediaUploadFailed(m.local_id, res.error ?? 'Upload fehlgeschlagen'); await markSyncFailed(queueId, res.error ?? 'Upload fehlgeschlagen'); return; }
   await markMediaUploaded(m.local_id, res.data.url);
   await markSyncCompleted(queueId);
 }
@@ -213,6 +215,7 @@ export async function syncNow(): Promise<void> {
     await syncExamBook(session.user.id, { sessionVerified: true }).catch(() => {});
     st.setLastSyncAt(Date.now());
   } catch (e: any) {
+    captureError(e, { scope: 'sync:run' });
     st.setLastError(e?.message ?? 'Sync-Fehler');
   } finally {
     try {
