@@ -1,5 +1,6 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
--- Verifies 20261206140000_group_chat.sql (Gruppenchat).
+-- Verifies 20261206140000_group_chat.sql (Gruppenchat) and
+-- 20261207120000_group_chat_deleted_account.sql («Gelöschtes Konto»).
 \set ON_ERROR_STOP on
 begin;
 do $$ begin if inet_server_addr() is not null then raise exception 'Local Unix socket required'; end if; end $$;
@@ -157,6 +158,31 @@ set local role authenticated;
 select pg_temp.as_user('33333333-3333-3333-3333-3333333c0a03');
 select pg_temp.ok('ended group read-only', (public.group_chat_list('9b000000-0000-0000-0000-0000000c0a01')->>'can_write')::boolean = false);
 select pg_temp.ok('ended group refuses send', public.group_chat_send('9b000000-0000-0000-0000-0000000c0a01','x')->>'error' = 'closed');
+
+-- Konto gelöscht: Name weg, Text bleibt, Anzeige «Gelöschtes Konto»
+reset role;
+select pg_temp.ok('max has messages before delete', exists (select 1 from public.group_chat_messages where sender_id = '22222222-2222-2222-2222-2222222c0a02'));
+create temporary table qa_max_msgs as select id, body from public.group_chat_messages where sender_id = '22222222-2222-2222-2222-2222222c0a02';
+grant all on qa_max_msgs to authenticated;
+update public.group_chat_messages set body = body where sender_id = '22222222-2222-2222-2222-2222222c0a02';
+select pg_temp.ok('other updates keep name', not exists (select 1 from public.group_chat_messages where sender_id = '22222222-2222-2222-2222-2222222c0a02' and sender_name = '—'));
+-- Minimalschema: Sperren ohne cascade, vorher entfernen.
+delete from public.contact_blocks where '22222222-2222-2222-2222-2222222c0a02' in (blocker_id, blocked_id);
+delete from auth.users where id = '22222222-2222-2222-2222-2222222c0a02';
+select pg_temp.ok('deleted account: stored name replaced', not exists (
+  select 1 from public.group_chat_messages m join qa_max_msgs q on q.id = m.id where m.sender_name <> '—' or m.sender_id is not null));
+select pg_temp.ok('deleted account: text kept', not exists (
+  select 1 from public.group_chat_messages m join qa_max_msgs q on q.id = m.id where m.body is distinct from q.body));
+set local role authenticated;
+select pg_temp.as_user('33333333-3333-3333-3333-3333333c0a03');
+select pg_temp.ok('deleted account: list shows deleted flag, no name', (
+  select bool_and((x->>'sender_deleted')::boolean and x->>'sender_name' is null)
+  from jsonb_array_elements(public.group_chat_list('9b000000-0000-0000-0000-0000000c0a01')->'messages') x
+  where (x->>'id')::uuid in (select id from qa_max_msgs)));
+select pg_temp.ok('living sender not flagged', (
+  select bool_and(not (x->>'sender_deleted')::boolean and x->>'sender_name' is not null)
+  from jsonb_array_elements(public.group_chat_list('9b000000-0000-0000-0000-0000000c0a01')->'messages') x
+  where x->>'sender_id' is not null));
 
 reset role;
 select 'GROUP_CHAT|PASS|assertions=' || count(*) from qa_assertions;

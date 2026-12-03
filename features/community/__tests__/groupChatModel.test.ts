@@ -1,6 +1,6 @@
 import { groupNotificationPath } from '@/features/training-groups/groupNotificationPath';
 import {
-  isNewDay, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary,
+  isNewDay, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary, senderLabel,
   type GroupChatMessage,
 } from '../groupChatModel';
 
@@ -59,5 +59,24 @@ describe('Gruppenchat: Modell', () => {
     const G = '9b000000-0000-0000-0000-0000000c0a01';
     expect(groupNotificationPath({ groupId: G, chat: true })).toBe(`/groups/chat/${G}`);
     expect(groupNotificationPath({ groupId: 'evil', chat: true })).toBe('/groups');
+  });
+});
+
+describe('deleted account', () => {
+  const base = { id: 'm1', created_at: '2026-12-03T10:00:00Z', body: 'Hallo', state: 'visible' };
+  it('flags messages of deleted accounts and hides the stored name', () => {
+    const m = parseGroupChatMessage({ ...base, sender_id: null, sender_name: null, sender_deleted: true })!;
+    expect(m.senderDeleted).toBe(true);
+    expect(senderLabel(m, 'Gelöschtes Konto')).toBe('Gelöschtes Konto');
+    expect(m.body).toBe('Hallo');
+  });
+  it('treats a missing sender_id from an older server as deleted', () => {
+    const m = parseGroupChatMessage({ ...base, sender_id: null, sender_name: 'Max' })!;
+    expect(senderLabel(m, 'Gelöschtes Konto')).toBe('Gelöschtes Konto');
+  });
+  it('keeps the name of a living sender', () => {
+    const m = parseGroupChatMessage({ ...base, sender_id: 'u1', sender_name: 'Max', sender_deleted: false })!;
+    expect(m.senderDeleted).toBe(false);
+    expect(senderLabel(m, 'Gelöschtes Konto')).toBe('Max');
   });
 });
