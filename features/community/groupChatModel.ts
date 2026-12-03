@@ -1,0 +1,95 @@
+// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql.
+
+export const GROUP_CHAT_MAX = 2000;
+
+export type GroupChatState = 'visible' | 'hidden' | 'withdrawn';
+export type GroupChatRole = 'leader' | 'member';
+export type GroupChatSendError = 'no_access' | 'closed' | 'invalid' | 'rate_limited' | 'failed';
+
+export interface GroupChatMessage {
+  id: string;
+  senderId: string | null;
+  senderName: string;
+  senderIsLeader: boolean;
+  mine: boolean;
+  body: string | null;
+  state: GroupChatState;
+  createdAt: string;
+}
+
+export interface GroupChatPage {
+  role: GroupChatRole;
+  canWrite: boolean;
+  /** Älteste zuerst (Anzeigereihenfolge). */
+  messages: GroupChatMessage[];
+}
+
+export interface GroupChatSummary {
+  last: GroupChatMessage | null;
+  unread: number;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+
+export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = str(r.id); const createdAt = str(r.created_at);
+  if (!id || !createdAt) return null;
+  const state: GroupChatState = r.state === 'hidden' || r.state === 'withdrawn' ? r.state : 'visible';
+  return {
+    id,
+    senderId: str(r.sender_id),
+    senderName: str(r.sender_name) ?? '—',
+    senderIsLeader: r.sender_is_leader === true,
+    mine: r.mine === true,
+    body: state === 'visible' ? str(r.body) : null,
+    state,
+    createdAt,
+  };
+}
+
+/** Server liefert neueste zuerst; die Anzeige braucht älteste zuerst. */
+export function parseGroupChatPage(raw: unknown): GroupChatPage | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.role !== 'leader' && r.role !== 'member') return null;
+  const list = Array.isArray(r.messages) ? r.messages : [];
+  const messages = list.map(parseGroupChatMessage).filter((m): m is GroupChatMessage => m !== null).reverse();
+  return { role: r.role, canWrite: r.can_write === true, messages };
+}
+
+export function parseGroupChatSummary(raw: unknown): GroupChatSummary | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const unread = typeof r.unread === 'number' ? r.unread : Number(r.unread);
+  return { last: parseGroupChatMessage(r.last), unread: Number.isFinite(unread) && unread > 0 ? Math.floor(unread) : 0 };
+}
+
+/** Neue Nachrichten (Senden, Nachladen) ohne Doppelte einfügen, sortiert nach Zeit. */
+export function mergeMessages(current: readonly GroupChatMessage[], incoming: readonly GroupChatMessage[]): GroupChatMessage[] {
+  const byId = new Map<string, GroupChatMessage>();
+  for (const m of current) byId.set(m.id, m);
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+}
+
+/** Tageswechsel zwischen zwei Nachrichten (lokales Datum). */
+export function isNewDay(prev: GroupChatMessage | undefined, next: GroupChatMessage): boolean {
+  if (!prev) return true;
+  const a = new Date(prev.createdAt); const b = new Date(next.createdAt);
+  return a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth() || a.getDate() !== b.getDate();
+}
+
+/** Ruhige, feste Farbe pro Person (aus der Sparten-Palette), damit Namen unterscheidbar sind. */
+const NAME_COLORS = ['#6BB1B8', '#B89277', '#C4A86A', '#A7B877', '#8FA6C4', '#B48BC6', '#C2B2DA'] as const;
+export function nameColor(senderId: string | null): string {
+  if (!senderId) return NAME_COLORS[0];
+  let h = 0;
+  for (let i = 0; i < senderId.length; i++) h = (h * 31 + senderId.charCodeAt(i)) >>> 0;
+  return NAME_COLORS[h % NAME_COLORS.length];
+}
+
+export function isSendError(v: unknown): v is Exclude<GroupChatSendError, 'failed'> {
+  return v === 'no_access' || v === 'closed' || v === 'invalid' || v === 'rate_limited';
+}
