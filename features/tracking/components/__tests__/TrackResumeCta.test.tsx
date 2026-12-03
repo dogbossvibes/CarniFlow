@@ -13,6 +13,7 @@ const mockApply = jest.fn();
 const mockComplete = jest.fn();
 const mockDiscard = jest.fn();
 const mockReopen = jest.fn();
+const mockClose = jest.fn();
 const mockPush = jest.fn();
 jest.mock('@/features/tracking/services/trackRecoveryService', () => ({
   evaluateTrackRecovery: (...a: unknown[]) => mockEvaluate(...a),
@@ -20,6 +21,7 @@ jest.mock('@/features/tracking/services/trackRecoveryService', () => ({
   completeTrackWithoutApp: (...a: unknown[]) => mockComplete(...a),
   discardSearchAttempt: (...a: unknown[]) => mockDiscard(...a),
   reopenCancelledTrack: (...a: unknown[]) => mockReopen(...a),
+  closeCancelledTrack: (...a: unknown[]) => mockClose(...a),
 }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 // NEWBIE-Kontingent beim Wiederöffnen: Standard = nichts zurückgegeben (wie bisher, keine Buchung).
@@ -50,7 +52,7 @@ let alertSpy: jest.SpyInstance;
 beforeAll(async () => { await i18n.changeLanguage('de'); });   // Kundentexte kommen aus i18n (de)
 beforeEach(() => {
   mockQa = false;
-  [mockEvaluate, mockApply, mockComplete, mockPush, mockDiscard, mockReopen].forEach(m => m.mockReset());
+  [mockEvaluate, mockApply, mockComplete, mockPush, mockDiscard, mockReopen, mockClose].forEach(m => m.mockReset());
   alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 afterEach(() => { act(() => { renderer?.unmount(); }); renderer = null; jest.restoreAllMocks(); });
@@ -225,12 +227,15 @@ describe('TrackResumeCta', () => {
     expect(texts(r)).toContain('Fährte fortsetzen');
   });
 
-  it('abgebrochene Fährte: verständliche Karte + Mint „Fährte wieder öffnen" statt Sackgasse; kein Entwicklerbegriff', async () => {
+  it('abgebrochene Fährte: kompakte Karte mit «Wieder öffnen» und «Abschliessen»; kein Entwicklerbegriff', async () => {
     mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled', detail: { lifecycleSource: 'resting_abort', lifecycleAt: 'x' } });
     const r = await mount();
     const t = texts(r);
-    expect(t).toContain('Diese Fährte wurde abgebrochen');
+    expect(t).toContain('Fährte abgebrochen');
+    expect(t).not.toContain('Diese Fährte wurde abgebrochen');   // kein grosser Block mehr
+    expect(t).not.toContain('Du kannst sie wieder öffnen und fortsetzen');
     expect(byId(r, 'track-reopen-cancelled')).toBeDefined();
+    expect(byId(r, 'track-close-cancelled')).toBeDefined();
     expect(byId(r, 'track-complete-without-app')).toBeUndefined();
     expect(t).not.toMatch(/recovery|cancelled|lifecycle|pending/i);
     expect(mockVisible).toHaveBeenLastCalledWith(true);
@@ -257,29 +262,48 @@ describe('TrackResumeCta', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  describe('Abgebrochene Fährte: Mint-Action „Fährte wieder öffnen"', () => {
+  describe('Abgebrochene Fährte: kompakte Karte (Mockup 2026-12-02)', () => {
     const { C } = jest.requireActual('@/constants/colors');
     const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
     const lum = (h: string) => { const [r, g, b] = hex(h).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
     const mountCancelled = async () => { mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled' }); return mount(); };
 
-    it('Theme-Mint für Text, Icon, Rahmen und getönte Fläche; Touch-Höhe ≥ 48; statischer Style', async () => {
+    it('«Wieder öffnen» sekundär, «Abschliessen» Mint-primär; Touch-Höhe ≥ 44; statische Styles', async () => {
       const r = await mountCancelled();
-      const btn = byId(r, 'track-reopen-cancelled');
-      expect(typeof btn.props.style).not.toBe('function');
-      const st = StyleSheet.flatten(btn.props.style) as { minHeight: number; borderColor: string; backgroundColor: string };
-      expect(st.minHeight).toBeGreaterThanOrEqual(48);
-      expect(st.borderColor.startsWith(C.trackPrimary)).toBe(true);
-      expect(st.backgroundColor.startsWith(C.trackPrimary)).toBe(true);
-      const label = btn.findAll((n: Rendered) => n.type === 'Text' && [].concat(n.props.children).join('') === 'Fährte wieder öffnen')[0];
-      expect(StyleSheet.flatten(label.props.style).color).toBe(C.trackPrimary);
-      const icon = btn.findAll((n: Rendered) => n.props.name === 'refresh')[0];
-      expect(icon.props.color).toBe(C.trackPrimary);
+      const reopen = byId(r, 'track-reopen-cancelled');
+      const close = byId(r, 'track-close-cancelled');
+      for (const btn of [reopen, close]) {
+        expect(typeof btn.props.style).not.toBe('function');
+        expect((StyleSheet.flatten(btn.props.style) as { minHeight: number }).minHeight).toBeGreaterThanOrEqual(44);
+      }
+      expect((StyleSheet.flatten(close.props.style) as { backgroundColor: string }).backgroundColor).toBe(C.trackPrimary);
+      expect((StyleSheet.flatten(reopen.props.style) as { backgroundColor: string }).backgroundColor).toBe(C.trackCardAlt);
+      const labels = (btn: Rendered) => btn.findAll((n: Rendered) => n.type === 'Text').map((n: Rendered) => [].concat(n.props.children).join(''));
+      expect(labels(reopen)).toContain('Wieder öffnen');
+      expect(labels(close)).toContain('Abschliessen');
+      expect(reopen.props.accessibilityLabel).toBe('Fährte wieder öffnen');
     });
 
-    it('gut sichtbar: Mint-Text auf Karten-Hintergrund mit Kontrast ≥ 4.5:1 (WCAG AA)', () => {
-      expect(contrast(C.trackPrimary, C.trackCard)).toBeGreaterThanOrEqual(4.5);
+    it('gut sichtbar: Text auf Mint-Primär und auf Sekundärfläche mit Kontrast ≥ 4.5:1 (WCAG AA)', () => {
+      expect(contrast(C.trackBg, C.trackPrimary)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(C.trackText, C.trackCardAlt)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('Untertitel: Datum · Grund (Liegezeit / Legen); Altbestand ohne Angaben → nur Titel', async () => {
+      const at = new Date(2026, 10, 27, 18, 5).toISOString();
+      mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled', detail: { lifecycleSource: 'resting_abort', lifecycleAt: at } });
+      let r = await mount();
+      expect([].concat(byId(r, 'track-cancelled-subtitle').props.children).join('')).toBe('27.11.2026 · Liegezeit abgebrochen');
+      act(() => { r.unmount(); }); renderer = null;
+      mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled', detail: { lifecycleSource: 'lay_conflict', lifecycleAt: at } });
+      r = await mount();
+      expect([].concat(byId(r, 'track-cancelled-subtitle').props.children).join('')).toBe('27.11.2026 · Beim Legen ersetzt');
+      act(() => { r.unmount(); }); renderer = null;
+      mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled' });
+      r = await mount();
+      expect(byId(r, 'track-cancelled-subtitle')).toBeUndefined();
+      expect(texts(r)).toContain('Fährte abgebrochen');
     });
 
     it('Dark/Light: App erzwingt Dark-UI, Karten-Tokens sind statisch → identische Darstellung in beiden System-Modi', async () => {
@@ -313,6 +337,67 @@ describe('TrackResumeCta', () => {
   });
 });
 
+
+describe('Abgebrochene Fährte «Abschliessen»', () => {
+  const closedDecision = { ok: false, reason: 'cancelled', detail: { lifecycleSource: 'resting_abort', lifecycleAt: '2026-11-27T17:00:00.000Z', closedAt: '2026-12-02T08:00:00.000Z' } };
+  const lastAlertButtons = () => alertSpy.mock.calls[alertSpy.mock.calls.length - 1][2] as { text: string; style?: string; onPress?: () => void }[];
+
+  it('Rückfrage mit freigegebenem Text; «Zurück» schreibt nichts, Karte bleibt', async () => {
+    mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled' });
+    const r = await mount();
+    act(() => { byId(r, 'track-close-cancelled').props.onPress(); });
+    expect(alertSpy).toHaveBeenCalledWith('Fährte abschliessen?',
+      'Die Fährte bleibt im Journal als abgebrochen gespeichert. Danach kann sie nicht mehr fortgesetzt werden.', expect.any(Array));
+    const [back, confirm] = lastAlertButtons();
+    expect(back).toMatchObject({ text: 'Zurück', style: 'cancel' });
+    expect(confirm.text).toBe('Abschliessen');
+    back.onPress?.();
+    await act(async () => { await Promise.resolve(); });
+    expect(mockClose).not.toHaveBeenCalled();
+    expect(byId(r, 'track-close-cancelled')).toBeDefined();
+    expect(byId(r, 'track-reopen-cancelled')).toBeDefined();
+  });
+
+  it('bestätigt → schliesst ab (Hund/Nutzer), Karte verschwindet, onClosed + unsichtbar gemeldet; kein Löschen/Fortsetzen', async () => {
+    mockEvaluate.mockResolvedValueOnce({ ok: false, reason: 'cancelled' }).mockResolvedValue(closedDecision);
+    mockClose.mockResolvedValue({ ok: true });
+    const onClosed = jest.fn();
+    await act(async () => { renderer = TestRenderer.create(<TrackResumeCta sessionId="sess-A" dogId="dog-A" userId="user-1" hasRemoteSearchRun={false} showUnavailable onVisibleChange={mockVisible} onClosed={onClosed} />); });
+    await act(async () => { await Promise.resolve(); });
+    act(() => { byId(renderer, 'track-close-cancelled').props.onPress(); });
+    await act(async () => { lastAlertButtons()[1].onPress?.(); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(mockClose).toHaveBeenCalledWith('sess-A', 'dog-A', 'user-1');
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(renderer.toJSON()).toBeNull();   // auch kein «nicht fortsetzbar»-Hinweis (showUnavailable)
+    expect(mockVisible).toHaveBeenLastCalledWith(false);
+    expect(mockReopen).not.toHaveBeenCalled();
+    expect(mockComplete).not.toHaveBeenCalled();
+    expect(mockDiscard).not.toHaveBeenCalled();
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it('Abschliessen fehlgeschlagen → Meldung, Karte bleibt mit beiden Knöpfen', async () => {
+    mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled' });
+    mockClose.mockResolvedValue({ ok: false, reason: 'failed' });
+    const r = await mount();
+    act(() => { byId(r, 'track-close-cancelled').props.onPress(); });
+    await act(async () => { lastAlertButtons()[1].onPress?.(); await Promise.resolve(); });
+    expect(alertSpy).toHaveBeenLastCalledWith('Fährte abschliessen?', 'Die Fährte konnte nicht abgeschlossen werden. Bitte versuche es erneut.');
+    expect(byId(r, 'track-close-cancelled')).toBeDefined();
+    expect(byId(r, 'track-reopen-cancelled')).toBeDefined();
+  });
+
+  it('Neustart: bereits abgeschlossene Fährte zeigt keine Karte (Auswertung und Hundeprofil)', async () => {
+    mockEvaluate.mockResolvedValue(closedDecision);
+    const r = await mount();
+    expect(r.toJSON()).toBeNull();
+    act(() => { r.unmount(); }); renderer = null;
+    await act(async () => { renderer = TestRenderer.create(<TrackResumeCta sessionId="sess-A" dogId="dog-A" hasRemoteSearchRun={false} showUnavailable />); });
+    await act(async () => { await Promise.resolve(); });
+    expect(renderer.toJSON()).toBeNull();
+  });
+});
 
 describe('Recovery-Async-Isolation', () => {
   it('Doppeltippen startet nur einen Recovery-Auftrag', async () => {
