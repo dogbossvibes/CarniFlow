@@ -90,3 +90,38 @@ it('verlinkt die Fährten-Einstellungen des Hundes mit Kurzübersicht', async ()
   act(() => { link.props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/dog-track-settings/[id]', params: { id: 'dog-1', name: 'Aron' } });
 });
+
+describe('abgebrochene Fährte «abgeschlossen»', () => {
+  const texts = () => view.root.findAll((n: any) => n.type === 'Text').map((n: any) => [].concat(n.props.children).join(''));
+  it('nur noch Eintrag «Datum · Abgebrochen» mit Link zur Fährte; keine Karte, kein «Wiederaufnahme prüfen»', async () => {
+    mockGetTracks.mockResolvedValue([{ id: 'c', date: '2026-11-27T17:00:00.000Z', cancelled: true, closed: true }]);
+    await mount();
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+    expect(texts()).not.toContain('track.profile.details');
+    expect(mockRemote).not.toHaveBeenCalled();   // nichts mehr offen → keine Prüfung
+    const row = view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-c' && typeof n.props.onPress === 'function')[0];
+    expect(texts()).toContain('27.11.2026 · track.profile.cancelled');
+    act(() => row.props.onPress());
+    expect(mockPush).toHaveBeenCalledWith('/track/c');
+  });
+  it('offene Fährte bleibt vorausgewählt und fortsetzbar, abgeschlossene nur als Eintrag', async () => {
+    mockGetTracks.mockResolvedValue([
+      { id: 'c', date: '2026-11-27T17:00:00.000Z', cancelled: true, closed: true },
+      { id: 'o', date: '2026-11-20T17:00:00.000Z', cancelled: true, closed: false },
+    ]);
+    await mount();
+    expect(view.root.findByType(TrackResumeCta).props.sessionId).toBe('o');
+    expect(texts()).toContain('track.profile.details');
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-recovery-choose')).toHaveLength(0);   // nur eine offene
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-c').length).toBeGreaterThan(0);
+  });
+  it('nach «Abschliessen» lädt das Profil die Liste neu', async () => {
+    await mount();
+    expect(mockGetTracks).toHaveBeenCalledTimes(1);
+    mockGetTracks.mockResolvedValue([{ id: 's', date: '2026-10-08', cancelled: true, closed: true }]);
+    await act(async () => { view.root.findByType(TrackResumeCta).props.onClosed(); });
+    expect(mockGetTracks).toHaveBeenCalledTimes(2);
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+    expect(view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-s').length).toBeGreaterThan(0);
+  });
+});

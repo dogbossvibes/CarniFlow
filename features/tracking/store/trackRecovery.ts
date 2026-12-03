@@ -16,6 +16,13 @@ export const TRACK_LIFECYCLE_KEY = 'trackLifecycleStatus';
 export const TRACK_LIFECYCLE_UPDATED_KEY = 'trackLifecycleUpdatedAt';
 /** Wodurch der Abschluss gesetzt wurde (nur Diagnose; ändert keine Entscheidung). */
 export const TRACK_LIFECYCLE_SOURCE_KEY = 'trackLifecycleSource';
+/**
+ * «Abschliessen» einer abgebrochenen Fährte (Zeitpunkt, ISO). Rein additiv neben dem Marker
+ * 'cancelled', der unverändert bleibt: die Fährte bleibt «abgebrochen», wird aber nicht mehr als
+ * offen/wiederöffenbar angeboten. Nur lokal (payload_json), der Remote-Sync liest ihn nicht.
+ * Ältere App-Stände ignorieren den Schlüssel und sehen weiterhin nur 'cancelled' (sicher gesperrt).
+ */
+export const TRACK_CANCELLED_CLOSED_KEY = 'trackCancelledClosedAt';
 /** Endgültige, vom Nutzer gesetzte lokale Lifecycle-Abschlüsse. */
 export type TrackLifecycleStatus = 'cancelled' | 'completed_without_app';
 /**
@@ -101,6 +108,8 @@ export type RecoveryDecision =
 export interface RecoveryRejectDetail {
   lifecycleSource: string | null;
   lifecycleAt: string | null;
+  /** Abgebrochene Fährte wurde bewusst «abgeschlossen» (Zeitpunkt) — keine Karte, kein Wiederöffnen. */
+  closedAt?: string | null;
 }
 
 export interface LocalSessionSnapshot {
@@ -183,6 +192,27 @@ export function lifecycleDetail(session: Pick<LocalTrainingSession, 'payload_jso
   const src = p?.[TRACK_LIFECYCLE_SOURCE_KEY];
   const at = p?.[TRACK_LIFECYCLE_UPDATED_KEY];
   return { lifecycleSource: typeof src === 'string' ? src : null, lifecycleAt: typeof at === 'string' ? at : null };
+}
+
+/**
+ * Abgebrochene Fährte bewusst abgeschlossen? Nur zusammen mit dem Abbruch-Marker 'cancelled'
+ * gültig — ein verwaister Schlüssel ohne Abbruch (z. B. nach Wiederöffnen in einer älteren
+ * App-Version) zählt nicht.
+ */
+export function cancelledClosedAt(session: Pick<LocalTrainingSession, 'payload_json'> | null | undefined): string | null {
+  if (!session || durableLifecycle(session) !== 'cancelled') return null;
+  const p = parseObj(session.payload_json);
+  const v = p?.[TRACK_CANCELLED_CLOSED_KEY];
+  if (typeof v !== 'string' || !Number.isFinite(Date.parse(v))) return null;
+  // Ein späterer, erneuter Abbruch (neuer Zeitpunkt) macht einen älteren Abschluss ungültig.
+  const at = p?.[TRACK_LIFECYCLE_UPDATED_KEY];
+  if (typeof at === 'string' && Number.isFinite(Date.parse(at)) && Date.parse(v) < Date.parse(at)) return null;
+  return v;
+}
+
+/** Recovery-Entscheidung einer abgebrochenen UND abgeschlossenen Fährte (keine Karte mehr). */
+export function isClosedCancelled(d: RecoveryDecision | null | undefined): boolean {
+  return !!d && !d.ok && d.reason === 'cancelled' && !!d.detail?.closedAt;
 }
 
 /** Dauerhafter lokaler Lifecycle-Abschluss einer Session (null = keiner / Altbestand). */
@@ -312,8 +342,10 @@ export function decideTrackRecovery(input: {
   if (blocked) {
     // Dauerhafter Abschluss: Quelle/Zeitpunkt mitgeben, damit „cancelled" künftig erklärbar ist.
     // Rein additiv: `detail` nur, wenn die Session Quelle/Zeitpunkt trägt (Altbestand unverändert).
-    const detail = blocked === 'cancelled' || blocked === 'completed_without_app' ? lifecycleDetail(local?.session) : null;
-    return detail && (detail.lifecycleSource || detail.lifecycleAt) ? { ok: false, reason: blocked, detail } : { ok: false, reason: blocked };
+    const base = blocked === 'cancelled' || blocked === 'completed_without_app' ? lifecycleDetail(local?.session) : null;
+    const closedAt = blocked === 'cancelled' ? cancelledClosedAt(local?.session) : null;
+    const detail = base && closedAt ? { ...base, closedAt } : base;
+    return detail && (detail.lifecycleSource || detail.lifecycleAt || closedAt) ? { ok: false, reason: blocked, detail } : { ok: false, reason: blocked };
   }
 
   const reg = isValidEntry(registry[dogId]) ? registry[dogId] : null;
@@ -526,6 +558,8 @@ export function planReopenCancelled(input: {
 }): ReopenPlan {
   const { local, pending, sessionId } = input;
   if (!local || durableLifecycle(local.session) !== 'cancelled') return { ok: false, reason: 'not_cancelled' };
+  // Bewusst abgeschlossen: bleibt abgebrochen, kein Wiederöffnen mehr.
+  if (cancelledClosedAt(local.session)) return { ok: false, reason: 'cancelled' };
   const reopenedPending = pending && pending.sessionId === sessionId && pendingStatus(pending) === 'cancelled'
     ? { ...pending, status: 'resting' as SessionStatus, paused: false }
     : null;

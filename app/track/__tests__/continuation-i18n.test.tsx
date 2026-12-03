@@ -48,12 +48,13 @@ import { deCH } from '@/i18n/de-CH';
 type Btn = { text: string; onPress?: () => void };
 type Rendered = any;
 const LANGS = ['de', 'gsw', 'en', 'fr', 'it'] as const;
-const CANCELLED_TEXT: Record<string, string> = {
-  de: 'Die Fährte ist weiterhin gespeichert. Du kannst sie wieder öffnen und fortsetzen.',
-  gsw: 'D Fährte isch wiiterhin gspeicheret. Du chasch si wieder ufmache und wiitermache.',
-  en: 'The track is still saved. You can reopen it and continue.',
-  fr: 'La piste est toujours enregistrée. Tu peux la rouvrir et la poursuivre.',
-  it: 'La pista è ancora salvata. Puoi riaprirla e riprenderla.',
+// Kompakte Karte (Mockup 2026-12-02): Titel, «Wieder öffnen», «Abschliessen» + Rückfrage.
+const CANCELLED_CARD: Record<string, { title: string; reopen: string; close: string; confirmTitle: string; confirmText: string; back: string }> = {
+  de: { title: 'Fährte abgebrochen', reopen: 'Wieder öffnen', close: 'Abschliessen', confirmTitle: 'Fährte abschliessen?', confirmText: 'Die Fährte bleibt im Journal als abgebrochen gespeichert. Danach kann sie nicht mehr fortgesetzt werden.', back: 'Zurück' },
+  gsw: { title: 'Fährte abbroche', reopen: 'Wieder ufmache', close: 'Abschliesse', confirmTitle: 'Fährte abschliesse?', confirmText: 'D Fährte bliibt im Journal als abbroche gspeicheret. Dänn chasch si nüme wiitermache.', back: 'Zrugg' },
+  en: { title: 'Track cancelled', reopen: 'Reopen', close: 'Close', confirmTitle: 'Close track?', confirmText: 'The track stays in the journal, saved as cancelled. It can no longer be continued afterwards.', back: 'Back' },
+  fr: { title: 'Piste interrompue', reopen: 'Rouvrir', close: 'Clôturer', confirmTitle: 'Clôturer la piste ?', confirmText: 'La piste reste dans le journal, enregistrée comme interrompue. Elle ne pourra plus être poursuivie ensuite.', back: 'Retour' },
+  it: { title: 'Pista interrotta', reopen: 'Riapri', close: 'Chiudi', confirmTitle: 'Chiudere la pista?', confirmText: 'La pista resta nel diario, salvata come interrotta. Dopo non potrà più essere ripresa.', back: 'Indietro' },
 };
 const EXPECT: Record<typeof LANGS[number], { leave: string; bg: string; hold: string; back: string; old: string[]; abort: string; confirm: string; resume: string; reopen: string; cancelledTitle: string }> = {
   de:  { leave: 'Liegezeit läuft', bg: 'Im Hintergrund weiterlaufen', hold: 'Zum endgültigen Abbrechen gedrückt halten', back: 'Zurück', old: ['Weiterlaufen lassen', 'Liegezeit beenden'], abort: 'Fährte endgültig abbrechen', confirm: 'Endgültig abbrechen', resume: 'Fährte fortsetzen', reopen: 'Fährte wieder öffnen', cancelledTitle: 'Diese Fährte wurde abgebrochen' },
@@ -119,9 +120,19 @@ describe.each(LANGS)('Sprache %s', lng => {
     mockEvaluate.mockResolvedValue({ ok: false, reason: 'cancelled' });
     const b = await render(<TrackResumeCta sessionId="sess-A" dogId="dog-A" hasRemoteSearchRun={false} />);
     const t = texts(b);
-    expect(t).toContain(e.reopen);
-    expect(t).toContain(e.cancelledTitle);
-    expect(t).toContain(CANCELLED_TEXT[lng]);   // gekürzter Kurztext
+    const c = CANCELLED_CARD[lng];
+    expect(t).toContain(c.title);
+    expect(t).toContain(c.reopen);
+    expect(t).toContain(c.close);
+    expect(t).not.toContain(e.cancelledTitle);   // kein grosser Block mehr
+    const reopenBtn = b.root.findAll((n: Rendered) => n.props.testID === 'track-reopen-cancelled')[0];
+    expect(reopenBtn.props.accessibilityLabel).toBe(e.reopen);
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    act(() => { b.root.findAll((n: Rendered) => n.props.testID === 'track-close-cancelled')[0].props.onPress(); });
+    const [title, msg, btns] = alertSpy.mock.calls[alertSpy.mock.calls.length - 1] as [string, string, Btn[]];
+    expect([title, msg, btns.map(x => x.text)]).toEqual([c.confirmTitle, c.confirmText, [c.back, c.close]]);
+    if (lng === 'en' || lng === 'fr' || lng === 'it') expect([title, msg].join('|')).not.toMatch(GERMAN_WORDS);
+    alertSpy.mockRestore();
     // Keine rohen Keys / technische Reason-Zeile / interne Begriffe (das englische Kundenwort „cancelled" ist erlaubt).
     expect(t).not.toMatch(/track\.continuation\.|Recovery:|lifecycle|pending|resting_abort/i);
     if (lng === 'en' || lng === 'fr' || lng === 'it') expect(t).not.toMatch(GERMAN_WORDS);

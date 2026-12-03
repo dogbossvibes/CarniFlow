@@ -15,7 +15,7 @@ import {
   type LocalSessionSnapshot, type RecoveryDecision, type RecoveryRejectReason,
 } from '@/features/tracking/store/trackRecovery';
 import {
-  clearLocalTrackCancelled, getLocalTrainingSessionById, markLocalTrackCancelled, setLocalTrackLifecycle,
+  clearLocalTrackCancelled, closeLocalCancelledTrack, getLocalTrainingSessionById, markLocalTrackCancelled, setLocalTrackLifecycle,
 } from '@/features/training/repositories/localTrainingRepository';
 import { endLiegezeitNotification } from '@/features/tracking/native/liegezeitNotification';
 import { cancelLayReminder } from '@/features/tracking/native/liegezeitReminder';
@@ -147,6 +147,34 @@ export async function reopenCancelledTrack(
     return { ok: true, decision: await evaluateTrackRecovery({ sessionId, dogId: dog, hasRemoteSearchRun: opts.hasRemoteSearchRun, userId: opts.userId }) };
   } catch (e) {
     console.warn('[trackRecovery] reopen cancelled', e);
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+export type CloseCancelledResult = { ok: true } | { ok: false; reason: 'no_session' | 'not_found' | 'not_cancelled' | 'failed' };
+
+/**
+ * «Abschliessen» einer abgebrochenen Fährte: bewusste Nutzeraktion nach Rückfrage. Die Fährte
+ * bleibt im Journal als «abgebrochen» gespeichert (Abbruch-Marker unverändert), zählt aber nicht
+ * mehr als offen und wird nicht mehr zum Wiederöffnen angeboten. Schreibt nur den lokalen
+ * Abschluss-Zeitpunkt (SQLite, payload_json) und entfernt höchstens einen Registry-Eintrag, der
+ * GENAU zu dieser Session gehört. Löscht nichts: kein Puffer, keine Punkte/Marker/Gegenstände,
+ * keine Absuche. Keine neue Session, kein Quota-Claim, kein Remote-Write. Offline-fähig.
+ */
+export async function closeCancelledTrack(
+  sessionId: string | null | undefined, dogId: string | null | undefined, userId?: string | null,
+): Promise<CloseCancelledResult> {
+  if (!sessionId || !dogId) return { ok: false, reason: 'no_session' };
+  try {
+    const session = await getLocalTrainingSessionById(sessionId);
+    if (!session || session.dog_id !== dogId || (userId && session.user_id !== userId)) return { ok: false, reason: 'not_found' };
+    if (durableLifecycle(session) !== 'cancelled') return { ok: false, reason: 'not_cancelled' };
+    if (!(await closeLocalCancelledTrack(sessionId, dogId))) return { ok: false, reason: 'not_cancelled' };
+    await ensureHydrated();
+    if (useActiveFaehrten.getState().get(dogId)?.sessionId === sessionId) useActiveFaehrten.getState().remove(dogId);
+    return { ok: true };
+  } catch (e) {
+    console.warn('[trackRecovery] close cancelled', e);
     return { ok: false, reason: 'failed' };
   }
 }

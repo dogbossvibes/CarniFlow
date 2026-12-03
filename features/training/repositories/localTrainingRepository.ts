@@ -2,7 +2,7 @@ import { getLocalDb } from '@/lib/localDb/client';
 import { newLocalId, nowIso } from '@/lib/localDb/ids';
 import type { LocalTrainingSession, SyncStatus } from '@/features/sync/types/sync';
 import {
-  TRACK_LIFECYCLE_KEY, TRACK_LIFECYCLE_SOURCE_KEY, TRACK_LIFECYCLE_UPDATED_KEY, type TrackCancelSource, type TrackLifecycleStatus,
+  TRACK_CANCELLED_CLOSED_KEY, TRACK_LIFECYCLE_KEY, TRACK_LIFECYCLE_SOURCE_KEY, TRACK_LIFECYCLE_UPDATED_KEY, type TrackCancelSource, type TrackLifecycleStatus,
 } from '@/features/tracking/store/trackRecovery';
 
 // payload_json = neuer Wert (Parameter 1), aber ein vorhandener lokaler Lifecycle-Marker der
@@ -199,8 +199,30 @@ export async function clearLocalTrackCancelled(sessionLocalId: string, dogId: st
   const db = await getLocalDb();
   const res = await db.runAsync(
     `update local_training_sessions set payload_json=json_remove(payload_json, '$.${TRACK_LIFECYCLE_KEY}', '$.${TRACK_LIFECYCLE_UPDATED_KEY}', '$.${TRACK_LIFECYCLE_SOURCE_KEY}') ` +
-    `where local_id=? and dog_id=? and json_valid(payload_json) and json_extract(payload_json, '$.${TRACK_LIFECYCLE_KEY}')='cancelled'`,
+    `where local_id=? and dog_id=? and json_valid(payload_json) and json_extract(payload_json, '$.${TRACK_LIFECYCLE_KEY}')='cancelled' ` +
+    // Bewusst «abgeschlossen» (gültiger Abschluss nach dem Abbruch): nicht mehr wieder öffnen.
+    // (NULL-sicher: ohne Abschluss-Schlüssel bleibt die Bedingung wahr.)
+    `and (coalesce(json_type(payload_json, '$.${TRACK_CANCELLED_CLOSED_KEY}'), '') <> 'text' ` +
+    `or json_extract(payload_json, '$.${TRACK_CANCELLED_CLOSED_KEY}') < coalesce(json_extract(payload_json, '$.${TRACK_LIFECYCLE_UPDATED_KEY}'), ''))`,
     sessionLocalId, dogId,
+  );
+  return (res?.changes ?? 0) > 0;
+}
+
+// «Abschliessen» einer abgebrochenen Fährte (bewusste Nutzeraktion): ergänzt AUSSCHLIESSLICH den
+// Zeitpunkt TRACK_CANCELLED_CLOSED_KEY. Der Abbruch-Marker (Status/Zeitpunkt/Quelle) bleibt, ebenso
+// Punkte, Marker, Gegenstände, Absuche, Bewertung und alle übrigen payload-Felder (json_set).
+// Nur bei gültigem JSON (nie durch '{}' ersetzen), nur für einen vorhandenen Abbruch dieser Session
+// UND dieses Hundes, nur nach abgeschlossenem Legen (ended_at gesetzt — das Lege-Finalize schreibt
+// payload_json danach nicht mehr neu). sync_status bleibt unberührt (der Remote-Sync liest den
+// Schlüssel nicht); offline-fähig. Idempotent (ein erneuter Aufruf setzt nur den Zeitpunkt neu).
+export async function closeLocalCancelledTrack(sessionLocalId: string, dogId: string): Promise<boolean> {
+  const db = await getLocalDb();
+  const res = await db.runAsync(
+    `update local_training_sessions set payload_json=json_set(payload_json, '$.${TRACK_CANCELLED_CLOSED_KEY}', ?) ` +
+    `where local_id=? and dog_id=? and ended_at is not null and deleted_at is null and json_valid(payload_json) ` +
+    `and json_extract(payload_json, '$.${TRACK_LIFECYCLE_KEY}')='cancelled'`,
+    nowIso(), sessionLocalId, dogId,
   );
   return (res?.changes ?? 0) > 0;
 }
