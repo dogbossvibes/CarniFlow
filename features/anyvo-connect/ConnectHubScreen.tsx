@@ -11,7 +11,7 @@ import { useConnectOverview } from './useConnectOverview';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-// ANYVO Connect: ein Ort für Kontakte, Trainer:innen, Gruppen und alle Chats.
+// Anyvis: ein Ort für Kontakte, Trainer:innen, Gruppen und alle Chats.
 // Bestehende Bildschirme bleiben; dies ist nur der gemeinsame Einstieg.
 export function ConnectHubScreen() {
   const router = useRouter();

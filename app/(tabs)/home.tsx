@@ -95,7 +95,7 @@ export default function HomeScreen() {
   const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
-  // ANYVO Connect: eine Abfrage für Zahl oben rechts und Widget.
+  // Anyvis: eine Abfrage für Zahl oben rechts und Widget.
   const { overview: connect } = useConnectOverview();
 
   useFocusEffect(

@@ -154,7 +154,7 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 };
 
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
-  connect:         { label: 'ANYVO Connect',    icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
+  connect:         { label: 'Anyvis',           icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
   week:            { label: 'Wochenübersicht',  icon: 'calendar-outline', description: 'Trainingstage dieser Woche' },
   track_weather:   { label: 'Trainingswetter',  icon: 'partly-sunny-outline', description: 'Ampel fürs Training, je nach Sparte auch für Fährte und Mantrailing' },
   smart_analysis:  { label: 'Smart Analyse',    icon: 'sparkles-outline', description: 'Coach & deterministische Hinweise' },
@@ -245,7 +245,7 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
     // Fährtenwetter einmalig gleich nach «Woche» einsetzen (sichtbar, nicht ganz unten);
     // danach gilt die eigene Reihenfolge der Nutzer:in.
     // Abzeichen einmalig nach «Letzte Einheiten» einsetzen.
-    // ANYVO Connect einmalig ganz oben einsetzen.
+    // Anyvis einmalig ganz oben einsetzen.
     const after = w === 'track_weather' ? widgetOrder.indexOf('week')
       : w === 'badges' ? widgetOrder.indexOf('recent_sessions') : -1;
     if (w === 'connect') widgetOrder.unshift(w);

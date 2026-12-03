@@ -47,7 +47,7 @@ describe('app/trainer/plan/[id].tsx: intentionally dual-use, no capability gate'
 });
 
 describe('Every "Trainer verbinden" entry point still routes to the now-ungated /trainer (Meine Trainer), not a professional screen', () => {
-  it('Profile → ANYVO Connect → Meine Trainer → /trainer', () => {
+  it('Profile → Anyvis → Meine Trainer → /trainer', () => {
     const profile = readFileSync('app/(tabs)/profile.tsx', 'utf8');
     expect(profile).toMatch(/router\.push\('\/anyvo-connect' as never\)/);
     const hub = readFileSync('features/anyvo-connect/ConnectHubScreen.tsx', 'utf8');

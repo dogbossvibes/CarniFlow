@@ -1,4 +1,4 @@
--- ANYVO Connect: alle Gruppenchats der Person in einem Aufruf
+-- Anyvis: alle Gruppenchats der Person in einem Aufruf
 -- (Übersicht und Ungelesen-Zahl, Mockup freigegeben 2026-12-03).
 --
 -- Rein additiv: eine neue lesende Funktion, keine Tabellen- oder Datenänderung.

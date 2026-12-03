@@ -8,7 +8,7 @@ import type { ConnectOverview } from './connectModel';
 const REFRESH_MS = 30_000;
 
 /**
- * Übersicht für ANYVO Connect. Lädt beim Fokus und danach alle 30 s, solange
+ * Übersicht für Anyvis. Lädt beim Fokus und danach alle 30 s, solange
  * der Bildschirm sichtbar ist. Fehler lassen den letzten Stand stehen.
  */
 export function useConnectOverview() {

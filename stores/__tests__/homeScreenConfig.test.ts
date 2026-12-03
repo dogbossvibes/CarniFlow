@@ -531,7 +531,7 @@ it('routes training quick actions to the timer or the new capture screen, never 
   expect(Object.values(HOME_QUICK_ACTIONS_META).map(meta => meta.route)).not.toContain('/unit/start');
 });
 
-test('ANYVO Connect: bestehende Configs bekommen es einmalig ganz oben, eigene Position bleibt danach', () => {
+test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position bleibt danach', () => {
   const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
   const out = sanitizeHomeScreenConfig(legacy);
   expect(out.widgetOrder[0]).toBe('connect');

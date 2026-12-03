@@ -5,7 +5,7 @@ import { C } from '@/constants/colors';
 import { useCommunityT } from '@/features/community/i18n';
 import { badgeText } from './connectModel';
 
-// Startbildschirm oben rechts: öffnet ANYVO Connect, Zahl = Ungelesenes + Anfragen.
+// Startbildschirm oben rechts: öffnet Anyvis, Zahl = Ungelesenes + Anfragen.
 export function ConnectHeaderButton({ count }: { count: number }) {
   const router = useRouter();
   const t = useCommunityT();

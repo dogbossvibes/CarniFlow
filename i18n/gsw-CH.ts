@@ -1085,7 +1085,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.backpackWidgets': 'Backpack-Widgets',
   'home.backpackWidgetsHint': 'Wähl, weli Backpacks uf diner Startsite söue erschine.',
   'home.backpackWidgetToggle': 'Backpack-Widget für {name} aa-/uswähle',
-  'home.widgetConnect': 'ANYVO Connect',
+  'home.widgetConnect': 'Anyvis',
   'home.widgetConnectDesc': 'Neusti Nachrichte vo Kontäkt, Trainer:innen und Gruppe',
   'home.widgetWeek': 'Wucheüberblick',
   'home.widgetWeekDesc': 'Trainingstäg i dere Wuche',

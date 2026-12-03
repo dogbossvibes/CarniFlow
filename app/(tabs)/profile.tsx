@@ -519,7 +519,7 @@ export default function ProfilScreen() {
             onPress={() => router.push('/account-security' as never)}
           />
           <View style={s.trenner} />
-          {/* ANYVO Connect bündelt Kontakte, Mein Profil, Meine Trainer und Nachrichten. */}
+          {/* Anyvis bündelt Kontakte, Mein Profil, Meine Trainer und Nachrichten. */}
           <EinstellungZeile
             icon="chatbubbles-outline"
             label={tc('cxTitle')}

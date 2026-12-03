@@ -1,7 +1,7 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
 -- Verifies 20261206140000_group_chat.sql (Gruppenchat) and
 -- 20261207120000_group_chat_deleted_account.sql («Gelöschtes Konto») and
--- 20261207130000_group_chat_inbox.sql (ANYVO Connect).
+-- 20261207130000_group_chat_inbox.sql (Anyvis).
 \set ON_ERROR_STOP on
 begin;
 do $$ begin if inet_server_addr() is not null then raise exception 'Local Unix socket required'; end if; end $$;
@@ -186,7 +186,7 @@ select pg_temp.ok('living sender not flagged', (
   where x->>'sender_id' is not null));
 
 set local role authenticated;
--- Übersicht aller Gruppenchats (ANYVO Connect)
+-- Übersicht aller Gruppenchats (Anyvis)
 select pg_temp.as_user('33333333-3333-3333-3333-3333333c0a03');
 select pg_temp.ok('inbox lists own group with title', (
   select count(*) = 1 and bool_and(x->>'title' = 'KV Chatdorf') from jsonb_array_elements(public.group_chat_inbox()) x));

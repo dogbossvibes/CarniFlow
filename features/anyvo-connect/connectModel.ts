@@ -1,4 +1,4 @@
-// ANYVO Connect — reine Logik: Kontakte, Trainer:innen und Gruppenchats in
+// Anyvis — reine Logik: Kontakte, Trainer:innen und Gruppenchats in
 // einer Gesprächsliste. Keine Netzwerkaufrufe, damit testbar.
 
 export type ConnectKind = 'contact' | 'trainer' | 'client' | 'group';

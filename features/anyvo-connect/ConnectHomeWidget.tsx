@@ -8,7 +8,7 @@ import { ConversationRow, openConversation } from './ConversationRow';
 
 const SHOWN = 3;
 
-// Widget «ANYVO Connect» im Startbildschirm: neueste Gespräche und offene Anfragen.
+// Widget «Anyvis» im Startbildschirm: neueste Gespräche und offene Anfragen.
 export function ConnectHomeWidget({ overview }: { overview: ConnectOverview | null }) {
   const router = useRouter();
   const t = useCommunityT();

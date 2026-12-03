@@ -1499,7 +1499,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.actionDocumentTraining": "Documenter l’entraînement",
   "home.actionStartObedience": "Obéissance",
   "home.actionShowAnalysis": "Voir l’analyse",
-  "home.widgetConnect": "ANYVO Connect",
+  "home.widgetConnect": "Anyvis",
   "home.widgetConnectDesc": "Derniers messages de tes contacts, entraîneurs et groupes",
   "home.widgetWeek": "Vue hebdomadaire",
   "home.widgetWeekDesc": "Jours d’entraînement de la semaine",

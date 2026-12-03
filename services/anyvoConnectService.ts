@@ -5,7 +5,7 @@ import {
   type ConnectOverview, type PreviewLabels, type RawConnection, type RawLastMessage,
 } from '@/features/anyvo-connect/connectModel';
 
-// ANYVO Connect: liest Kontakte, Trainer-Verbindungen, 1:1-Chats, Gruppenchats
+// Anyvis: liest Kontakte, Trainer-Verbindungen, 1:1-Chats, Gruppenchats
 // und offene Kontaktanfragen. Nur lesend; schreibt nichts.
 
 const LAST_MESSAGE_WINDOW = 400;
