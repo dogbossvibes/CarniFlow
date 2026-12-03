@@ -4,6 +4,11 @@ import { registerGroupResources } from '@/features/training-groups/registerResou
 // Texte der Browser-Ansicht. Eigener Namespace, damit die App-Texte unberührt bleiben.
 
 const de = {
+  clubOnlyTitle: "Nur für Vereine",
+  clubOnlyBody: "Der Planer im Browser ist für Besitzer:innen und Organisator:innen einer Vereinsgruppe mit Vereins-Abo und Vereinsplatz. Deine Prüfungen und dein Feld siehst du in der ANYVO-App.",
+  accessFailedTitle: "Zugang konnte nicht geprüft werden",
+  accessFailedBody: "Aus Sicherheitsgründen bleibt der Planer gesperrt, bis die Prüfung klappt. Prüfe die Verbindung und versuche es erneut.",
+  signOut: "Abmelden",
   plannerTag: 'Planer',
   myGroups: 'Meine Gruppen',
   legendBarrier: "Sperrlinie",
@@ -22,6 +27,11 @@ const de = {
 };
 const gsw: typeof de = { ...de };
 const en: typeof de = {
+  clubOnlyTitle: "Clubs only",
+  clubOnlyBody: "The browser planner is for owners and organisers of a club group with a club plan and club seat. You can see your exams and your field in the ANYVO app.",
+  accessFailedTitle: "Access could not be checked",
+  accessFailedBody: "For security the planner stays locked until the check succeeds. Check your connection and try again.",
+  signOut: "Sign out",
   plannerTag: 'Planner',
   myGroups: 'My groups',
   legendBarrier: "Barrier",
@@ -39,6 +49,11 @@ const en: typeof de = {
   toGroups: 'To my groups',
 };
 const fr: typeof de = {
+  clubOnlyTitle: "Réservé aux clubs",
+  clubOnlyBody: "Le planificateur dans le navigateur est réservé aux propriétaires et organisateurs·rices d'un groupe de club avec abonnement club et place de club. Tes examens et ton champ sont dans l'app ANYVO.",
+  accessFailedTitle: "Accès non vérifié",
+  accessFailedBody: "Par sécurité, le planificateur reste verrouillé jusqu'à ce que la vérification réussisse. Vérifie la connexion et réessaie.",
+  signOut: "Se déconnecter",
   plannerTag: 'Planificateur',
   myGroups: 'Mes groupes',
   legendBarrier: "Ligne d'obstacle",
@@ -56,6 +71,11 @@ const fr: typeof de = {
   toGroups: 'Vers mes groupes',
 };
 const it: typeof de = {
+  clubOnlyTitle: "Solo per club",
+  clubOnlyBody: "Il pianificatore nel browser è per proprietari e organizzatori di un gruppo club con abbonamento club e posto club. Le tue prove e il tuo campo sono nell'app ANYVO.",
+  accessFailedTitle: "Accesso non verificato",
+  accessFailedBody: "Per sicurezza il pianificatore resta bloccato finché la verifica non riesce. Controlla la connessione e riprova.",
+  signOut: "Esci",
   plannerTag: 'Pianificatore',
   myGroups: 'I miei gruppi',
   legendBarrier: "Linea di sbarramento",
