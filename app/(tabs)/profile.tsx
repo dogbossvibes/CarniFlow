@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { badgeText } from "@/features/anyvo-connect/connectModel";
+import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useCommunityT } from "@/features/community/i18n";
 import { HOME_ZONE_NS } from "@/features/home-zone/i18n";
 import { OFFLINE_MAPS_NS } from "@/features/offline-maps/i18n";
@@ -104,6 +106,8 @@ function EinstellungZeile({
 export default function ProfilScreen() {
   const router = useRouter();
   const tc = useCommunityT();
+  const { overview: connectOverview } = useConnectOverview();
+  const connectBadge = badgeText(connectOverview?.badge ?? 0);
   const scrollRef = useTabScrollToTop();
   const { user } = useSession();
   const { dogs } = useDogs();
@@ -522,16 +526,12 @@ export default function ProfilScreen() {
             onPress={() => router.push('/account-security' as never)}
           />
           <View style={s.trenner} />
+          {/* Anyvis bündelt Kontakte, Mein Profil, Meine Trainer und Nachrichten. */}
           <EinstellungZeile
-            icon="people-outline"
-            label={t('contacts.profileRow')}
-            onPress={() => router.push('/contacts' as never)}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="person-circle-outline"
-            label={tc('myRow')}
-            onPress={() => router.push('/community/my-profile' as never)}
+            icon="chatbubbles-outline"
+            label={tc('cxTitle')}
+            wert={connectBadge ?? undefined}
+            onPress={() => router.push('/anyvo-connect' as never)}
           />
           <View style={s.trenner} />
           <EinstellungZeile
@@ -670,21 +670,9 @@ export default function ProfilScreen() {
         <Text style={s.abschnitt}>{t('profile.secTrainer')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
           <EinstellungZeile
-            icon="people-outline"
-            label={t('profile.myTrainers')}
-            onPress={() => router.push('/trainer')}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
             icon="clipboard-outline"
             label={t('profile.myPlans')}
             onPress={() => router.push('/plaene')}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="chatbubbles-outline"
-            label={t('profile.messages')}
-            onPress={() => router.push('/chat')}
           />
           <View style={s.trenner} />
           <EinstellungZeile

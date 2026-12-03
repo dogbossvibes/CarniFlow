@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n';
 // ──────────────────────────────────────────────────────────────────────────
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
-export type HomeWidgetId      = 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
+export type HomeWidgetId      = 'connect' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
 export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
@@ -78,7 +78,7 @@ export interface HomeScreenConfig {
 }
 
 export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact'];
-export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
+export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
 export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = ['add_dog', 'start_timer', 'track_gps', 'lay_track', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack'];
 export const MAX_QUICK_ACTIONS = 6;
 
@@ -154,6 +154,7 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 };
 
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
+  connect:         { label: 'Anyvis',           icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
   week:            { label: 'Wochenübersicht',  icon: 'calendar-outline', description: 'Trainingstage dieser Woche' },
   track_weather:   { label: 'Trainingswetter',  icon: 'partly-sunny-outline', description: 'Ampel fürs Training, je nach Sparte auch für Fährte und Mantrailing' },
   smart_analysis:  { label: 'Smart Analyse',    icon: 'sparkles-outline', description: 'Coach & deterministische Hinweise' },
@@ -169,7 +170,7 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
   quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'lay_track', 'start_obedience'],
-  widgetOrder:   ['week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
+  widgetOrder:   ['connect', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
   hiddenWidgets: [],
   widgetConfigs: [],
   fabActionId:   DEFAULT_FAB_ACTION,
@@ -244,9 +245,11 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
     // Fährtenwetter einmalig gleich nach «Woche» einsetzen (sichtbar, nicht ganz unten);
     // danach gilt die eigene Reihenfolge der Nutzer:in.
     // Abzeichen einmalig nach «Letzte Einheiten» einsetzen.
+    // Anyvis einmalig ganz oben einsetzen.
     const after = w === 'track_weather' ? widgetOrder.indexOf('week')
       : w === 'badges' ? widgetOrder.indexOf('recent_sessions') : -1;
-    if (after >= 0) widgetOrder.splice(after + 1, 0, w);
+    if (w === 'connect') widgetOrder.unshift(w);
+    else if (after >= 0) widgetOrder.splice(after + 1, 0, w);
     else widgetOrder.push(w);   // neue Widgets ergänzen
   }
 

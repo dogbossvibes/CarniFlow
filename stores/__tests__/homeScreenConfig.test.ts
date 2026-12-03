@@ -99,7 +99,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten
   it('12) fehlende Widgets werden ergänzt, vorhandene Reihenfolge bleibt', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'] });
-    expect(out.widgetOrder.slice(0, 2)).toEqual(['dogs', 'week']);
+    expect(out.widgetOrder.slice(0, 3)).toEqual(['connect', 'dogs', 'week']);
     expect(new Set(out.widgetOrder)).toEqual(new Set(ALL_HOME_WIDGETS));
     expect(out.widgetOrder.length).toBe(ALL_HOME_WIDGETS.length);
   });
@@ -111,7 +111,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
       hiddenWidgets: ['dogs'],
     };
     const out = sanitizeHomeScreenConfig(legacy);
-    expect(out.widgetOrder).toEqual(['recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
+    expect(out.widgetOrder).toEqual(['connect', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
     expect(out.hiddenWidgets).toEqual(['dogs']);
     expect(visibleWidgets(out)).toContain('track_weather');
     // eigene spätere Reihenfolge bleibt
@@ -529,4 +529,14 @@ it('routes training quick actions to the timer or the new capture screen, never 
   expect(HOME_QUICK_ACTIONS_META.start_obedience.route).toBe('/unit/document?discipline=unterordnung');
   expect(resolveQuickAction('start_training', [])).toEqual({ type: 'route', route: '/unit/timer' });
   expect(Object.values(HOME_QUICK_ACTIONS_META).map(meta => meta.route)).not.toContain('/unit/start');
+});
+
+test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position bleibt danach', () => {
+  const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
+  const out = sanitizeHomeScreenConfig(legacy);
+  expect(out.widgetOrder[0]).toBe('connect');
+  expect(visibleWidgets(out)).toContain('connect');
+  const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'connect'), 'connect'] });
+  expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('connect');
+  expect(visibleWidgets(sanitizeHomeScreenConfig({ ...out, hiddenWidgets: ['connect'] }))).not.toContain('connect');
 });

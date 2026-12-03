@@ -106,7 +106,8 @@ export default function TabLayout() {
   useEffect(() => {
     const route = (data: { type?: string; sessionId?: string; groupId?: string; trackId?: string } | undefined) => {
       switch (data?.type) {
-        case 'message':     router.push('/chat'); break;
+        // Nachricht: Anyvis zeigt alle Chats (Kontakte, Trainer, Gruppen).
+        case 'message':     router.push('/anyvo-connect' as never); break;
         case 'plan':        router.push('/plaene'); break;
         case 'activity':    router.push('/(tabs)/activity'); break;
         case 'appointment': router.push('/training-hub'); break;

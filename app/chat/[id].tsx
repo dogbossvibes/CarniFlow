@@ -20,7 +20,9 @@ import { useProfile } from '@/hooks/useProfile';
 import { useT } from '@/i18n';
 import { uploadAudio, uploadVideo, uploadImage } from '@/services/mediaService';
 import { signMediaUrl } from '@/lib/mediaUrl';
-import { getMessages, getOrCreateChat, markRead, sendMessage, subscribeChat } from '@/services/chatService';
+import {
+  findContactPairChat, getMessages, getOrCreateChat, markRead, mergeChatMessages, sendMessage, subscribeChat,
+} from '@/services/chatService';
 import { tapHaptic, haptic } from '@/lib/haptics';
 import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
 import { useCommunityT } from '@/features/community/i18n';
@@ -45,6 +47,9 @@ export default function ChatThreadScreen() {
   const connectionId = id;
 
   const [chatId, setChatId]   = useState<string | null>(null);
+  // Kontakte haben je Richtung eine Verbindung und damit evtl. einen zweiten Chat.
+  // Beide werden zusammen angezeigt, damit beide Seiten denselben Verlauf sehen.
+  const [pairChatId, setPairChatId] = useState<string | null>(null);
   const [counterpartId, setCounterpartId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading]   = useState(true);
@@ -67,21 +72,23 @@ export default function ChatThreadScreen() {
     let active = true;
     (async () => {
       const { data: conn } = await supabase
-        .from('connections').select('owner_user_id, connected_user_id')
+        .from('connections').select('owner_user_id, connected_user_id, connection_type')
         .eq('id', connectionId).maybeSingle();
-      if (conn && active) {
-        setCounterpartId(conn.owner_user_id === meId ? conn.connected_user_id : conn.owner_user_id);
-      }
+      const other = conn ? (conn.owner_user_id === meId ? conn.connected_user_id : conn.owner_user_id) : null;
+      if (other && active) setCounterpartId(other);
       const cid = await getOrCreateChat(connectionId);
+      const pid = conn?.connection_type === 'contact' && other ? await findContactPairChat(meId, other, connectionId) : null;
       if (!active) return;
       setChatId(cid);
+      setPairChatId(pid);
       if (cid) {
         // Nach einer Blockierung sperrt der Server das Schreiben; hier nur die Anzeige.
         void canSendInChat(cid).then(ok => { if (active) setBlocked(!ok); });
-        const msgs = await getMessages(cid);
+        const [msgs, pairMsgs] = await Promise.all([getMessages(cid), pid ? getMessages(pid) : Promise.resolve([])]);
         if (!active) return;
-        setMessages(msgs);
+        setMessages(mergeChatMessages(msgs, pairMsgs));
         markRead(cid, meId);
+        if (pid) markRead(pid, meId);
       }
       setLoading(false);
     })();
@@ -92,11 +99,20 @@ export default function ChatThreadScreen() {
   useEffect(() => {
     if (!chatId || !meId) return;
     const unsub = subscribeChat(chatId, meId, m => {
-      setMessages(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
+      setMessages(prev => mergeChatMessages(prev, [m]));
       markRead(chatId, meId);
     });
     return unsub;
   }, [chatId, meId]);
+
+  useEffect(() => {
+    if (!pairChatId || !meId) return;
+    const unsub = subscribeChat(pairChatId, meId, m => {
+      setMessages(prev => mergeChatMessages(prev, [m]));
+      markRead(pairChatId, meId);
+    });
+    return unsub;
+  }, [pairChatId, meId]);
 
   const push = (m: ChatMessage) => setMessages(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
 

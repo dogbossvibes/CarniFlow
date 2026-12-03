@@ -31,6 +31,9 @@ jest.mock('@/features/ai/components/AiCoachCard', () => ({ AiCoachCard: 'AiCoach
 jest.mock('@/components/dogs/HomeHeatCard', () => ({ HomeHeatCard: 'HomeHeatCard' }));
 jest.mock('@/features/sync/components/OfflineBanner', () => ({ OfflineBanner: 'OfflineBanner' }));
 jest.mock('@/components/ui/Glass', () => ({ Glass: 'Glass', isGlass: false }));
+jest.mock('@/features/anyvo-connect/useConnectOverview', () => ({ useConnectOverview: () => ({ overview: null, failed: false, loading: false, reload: jest.fn() }) }));
+jest.mock('@/features/anyvo-connect/ConnectHeaderButton', () => ({ ConnectHeaderButton: 'ConnectHeaderButton' }));
+jest.mock('@/features/anyvo-connect/ConnectHomeWidget', () => ({ ConnectHomeWidget: 'ConnectHomeWidget' }));
 
 let tree: ReactTestRenderer;
 afterEach(() => { act(() => tree?.unmount()); });
