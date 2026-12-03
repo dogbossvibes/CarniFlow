@@ -3635,4 +3635,16 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "care.changedAtDate": "le {date} à {time}",
   "care.savedMergedAt": "Fiche enregistrée. Modifiée sur un autre appareil {when} et reprise : {fields}",
   "care.conflictBodyAt": "{fields} a été modifié sur un autre appareil {when}. Quelle version doit s’appliquer ? Toutes les autres modifications sont conservées.",
+  // Geteilte Hunde (03.12.2026)
+  "sharing.sharedTab": "Partagés",
+  "sharing.sharedDogsTitle": "Chiens partagés",
+  "sharing.iShare": "Je partage",
+  "sharing.activeCount": "{count} actifs",
+  "sharing.iShareEmpty": "Tu ne partages encore aucun chien. Configure les partages dans le dossier santé du chien via l’icône personnes.",
+  "sharing.iShareLoadFailed": "Tes partages n’ont pas pu être chargés.",
+  "sharing.openShares": "Ouvrir les partages",
+  "sharing.personOne": "1 personne",
+  "sharing.personMany": "{count} personnes",
+  "sharing.until": "jusqu’au {date}",
+  "sharing.unlimited": "sans limite",
 };

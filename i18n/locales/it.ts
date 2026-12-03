@@ -3614,4 +3614,16 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "care.changedAtDate": "il {date} alle {time}",
   "care.savedMergedAt": "Scheda salvata. Modificata su un altro dispositivo {when} e ripresa: {fields}",
   "care.conflictBodyAt": "{fields} è stato modificato su un altro dispositivo {when}. Quale versione deve valere? Tutte le altre modifiche restano.",
+  // Geteilte Hunde (03.12.2026)
+  "sharing.sharedTab": "Condivisi",
+  "sharing.sharedDogsTitle": "Cani condivisi",
+  "sharing.iShare": "Condivido",
+  "sharing.activeCount": "{count} attivi",
+  "sharing.iShareEmpty": "Non condividi ancora nessun cane. Imposta le condivisioni nella cartella salute del cane con l’icona persone.",
+  "sharing.iShareLoadFailed": "Impossibile caricare le tue condivisioni.",
+  "sharing.openShares": "Apri condivisioni",
+  "sharing.personOne": "1 persona",
+  "sharing.personMany": "{count} persone",
+  "sharing.until": "fino al {date}",
+  "sharing.unlimited": "senza limite",
 };
