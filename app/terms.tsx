@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
-const UPDATED = '1. August 2026';
+const UPDATED = '3. Dezember 2026';
 
 const PROVIDER = 'Sandra Müller (ANYVO), Heid 196A, 3159 Riedstätt, Schweiz';
 const CONTACT  = 'shadesofym@gmail.com';
@@ -35,30 +35,34 @@ const SECTIONS: Section[] = [
   },
   {
     title: '5. Zulässige Nutzung',
-    body:  'Du verpflichtest dich, die App nicht missbräuchlich oder rechtswidrig zu nutzen, keine fremden Rechte zu verletzen und keine schädlichen Inhalte hochzuladen. Wir können Konten bei erheblichen Verstössen sperren.',
+    body:  'Du verpflichtest dich, die App nicht missbräuchlich oder rechtswidrig zu nutzen, keine fremden Rechte zu verletzen, andere nicht zu belästigen oder zu beleidigen, keinen Spam zu versenden und keine schädlichen oder tierschutzwidrigen Inhalte hochzuladen. Inhalte und Personen kannst du im Chat über «Melden» melden. Wir prüfen Meldungen und können Inhalte entfernen sowie Konten bei Verstössen verwarnen, einschränken oder sperren. Auf eine Meldung besteht kein Anspruch auf eine bestimmte Massnahme oder Antwort.',
   },
   {
     title: '6. Deine Inhalte',
     body:  'Die Rechte an deinen Inhalten (Fotos, Videos, Notizen, Sprachnotizen, Trainingsdaten) verbleiben bei dir. Du räumst uns das einfache Recht ein, diese Inhalte ausschliesslich zum Betrieb der App zu speichern und zu verarbeiten. Markierst du eine Einheit als „geteilt", machst du sie für deine verbundene Trainer:in zugänglich.',
   },
   {
-    title: '7. Smart Coach / Smart Analyse',
+    title: '7. Kontakte, Chat und Profil',
+    body:  'Kontakte entstehen nur mit Zustimmung beider Seiten. Du kannst Kontakte jederzeit blockieren; danach kann im gemeinsamen Chat niemand mehr schreiben, der bisherige Verlauf bleibt lesbar. Was dein Profil für Kontakte zeigt, bestimmst du selbst unter «Mein Profil». Für Inhalte, die du anderen schickst oder zeigst, bist du selbst verantwortlich.',
+  },
+  {
+    title: '8. Smart Coach / Smart Analyse',
     body:  'Smart Coach und Smart Analyse sind regel- und statistikbasierte Trainingsauswertungen. Die Hinweise basieren ausschließlich auf den von dir dokumentierten Trainingsdaten; es werden keine externen KI-/LLM-Dienste eingesetzt und keine Daten an externe KI-Anbieter übermittelt. Sprachnotizen bleiben als Audio möglich, eine automatische externe Transkription findet nicht statt. Die Auswertungen können unvollständig sein und ersetzen keine professionelle, medizinische oder tierärztliche Beratung; Entscheidungen zum Training oder zur Gesundheit deines Hundes triffst du eigenverantwortlich.',
   },
   {
-    title: '8. Haftung',
+    title: '9. Haftung',
     body:  'Soweit gesetzlich zulässig, haften wir nicht für leichte Fahrlässigkeit. Unberührt bleibt die Haftung für Vorsatz, grobe Fahrlässigkeit sowie für Personenschäden. Zwingende Verbraucherschutzrechte bleiben unberührt. Für Trainingsentscheidungen und deren Folgen übernehmen wir keine Haftung.',
   },
   {
-    title: '9. Verfügbarkeit & Änderungen',
+    title: '10. Verfügbarkeit & Änderungen',
     body:  'Wir bemühen uns um eine möglichst unterbrechungsfreie Verfügbarkeit, schulden diese aber nicht zu 100 %. Wir dürfen die App weiterentwickeln, Funktionen ändern oder einstellen. Wesentliche Änderungen dieser Bedingungen kündigen wir in der App an.',
   },
   {
-    title: '10. Anwendbares Recht & Gerichtsstand',
+    title: '11. Anwendbares Recht & Gerichtsstand',
     body:  'Es gilt schweizerisches Recht unter Ausschluss der Kollisionsnormen. Gerichtsstand ist – soweit zulässig – der Sitz des Anbieters. Für Verbraucher:innen in der EU/im EWR bleiben die zwingenden Schutzvorschriften und der Gerichtsstand ihres Wohnsitzlandes unberührt.',
   },
   {
-    title: '11. Kontakt',
+    title: '12. Kontakt',
     body:  `Fragen zu diesen Bedingungen:\n${CONTACT}`,
   },
 ];
