@@ -430,13 +430,13 @@ const s = StyleSheet.create({
   compactBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   compactSecondary: {
     flexGrow: 1, flexBasis: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    minHeight: 44, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder,
+    minHeight: 44, paddingHorizontal: 8, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder,
     backgroundColor: C.trackCardAlt,
   },
   compactSecondaryText: { color: C.trackText, fontSize: 14, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
   compactPrimary: {
     flexGrow: 1, flexBasis: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    minHeight: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.trackPrimary,
+    minHeight: 44, paddingHorizontal: 8, borderRadius: 14, backgroundColor: C.trackPrimary,
   },
   compactPrimaryText: { color: C.trackBg, fontSize: 14, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
   diagWrap: { gap: 4 },
