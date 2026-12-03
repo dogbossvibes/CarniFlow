@@ -43,7 +43,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '7. Kontakte, Chat und Profil',
-    body:  'Kontakte entstehen nur mit Zustimmung beider Seiten. Du kannst Kontakte jederzeit blockieren; danach kann im gemeinsamen Chat niemand mehr schreiben, der bisherige Verlauf bleibt lesbar. Was dein Profil für Kontakte zeigt, bestimmst du selbst unter «Mein Profil». Für Inhalte, die du anderen schickst oder zeigst, bist du selbst verantwortlich.',
+    body:  'Kontakte entstehen nur mit Zustimmung beider Seiten. Du kannst Kontakte jederzeit blockieren; danach kann im gemeinsamen Chat niemand mehr schreiben, der bisherige Verlauf bleibt lesbar. In Trainingsgruppen gibt es einen gemeinsamen Gruppenchat für die Leitung und die aktiven Mitglieder. Eigene Nachrichten kannst du zurückziehen; die Gruppenleitung kann Nachrichten ausblenden. Auch im Gruppenchat kannst du Nachrichten melden. Was dein Profil für Kontakte zeigt, bestimmst du selbst unter «Mein Profil». Für Inhalte, die du anderen schickst oder zeigst, bist du selbst verantwortlich.',
   },
   {
     title: '8. Smart Coach / Smart Analyse',

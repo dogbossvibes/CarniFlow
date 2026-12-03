@@ -18,7 +18,9 @@ import {
   groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat, withdrawGroupChatMessage,
 } from '@/services/groupChatService';
 import { useCommunityT } from './i18n';
-import { GROUP_CHAT_MAX, isNewDay, mergeMessages, nameColor, type GroupChatMessage, type GroupChatRole } from './groupChatModel';
+import {
+  GROUP_CHAT_MAX, isNewDay, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
+} from './groupChatModel';
 import { messageExcerpt } from './model';
 
 const POLL_MS = 10_000;
@@ -196,7 +198,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
         </TouchableOpacity>
       </View>
       <AnyvoActionMenu visible={menuOpen} onClose={() => { setMenuOpen(false); setSelected(null); }}
-        title={selected ? (selected.body ? messageExcerpt('text', selected.body, labels) : selected.senderName)
+        title={selected ? (selected.body ? messageExcerpt('text', selected.body, labels) : senderLabel(selected, t('gcDeletedAccount')))
           : `${t('gcNotify')}: ${notify ? t('gcNotifyOn') : t('gcNotifyOff')}`}
         actions={menuActions} />
 
@@ -237,7 +239,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                     onAccessibilityAction={() => { setSelected(m); setMenuOpen(true); }}>
                     {showName ? (
                       <Text style={[s.name, { color: nameColor(m.senderId) }]}>
-                        {m.senderName}{m.senderIsLeader ? <Text style={s.leader}>{`  ${t('gcLeader')}`}</Text> : null}
+                        {senderLabel(m, t('gcDeletedAccount'))}{m.senderIsLeader ? <Text style={s.leader}>{`  ${t('gcLeader')}`}</Text> : null}
                       </Text>
                     ) : null}
                     <View style={[s.bubble, m.mine ? s.bubbleMine : s.bubbleOther, muted && s.bubbleMuted,
