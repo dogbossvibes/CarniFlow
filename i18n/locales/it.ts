@@ -1036,6 +1036,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "home.addFirstDog": "Aggiungi il primo cane",
   "home.tapToStart": "Tocca qui per iniziare",
   "home.quickStart": "Avvio rapido",
+  "home.quickSparten": "Discipline",
   "home.customizeEyebrow": "ASPETTO",
   "home.customizeTitle": "Personalizza la schermata iniziale",
   "home.preview": "ANTEPRIMA",

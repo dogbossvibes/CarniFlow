@@ -1030,6 +1030,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.addFirstDog': 'Erschte Hund hinzufüege',
   'home.tapToStart': 'Tipp da, zum loszlege',
   'home.quickStart': 'Schnäll starte',
+  'home.quickSparten': 'Sparte',
   'home.customizeEyebrow': 'ERSCHIINIG',
   'home.customizeTitle': 'Startbildschirm aapasse',
   'home.preview': 'VORSCHAU',
