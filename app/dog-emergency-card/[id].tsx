@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import { C } from '@/constants/colors';
+import { AnyvoButton } from '@/components/ui/AnyvoButton';
+import { AnyvoCard } from '@/components/ui/AnyvoCard';
+import { DateField } from '@/components/ui/DateField';
+import { useToast } from '@/components/ui/Toast';
+import { ContactQrCode } from '@/features/contacts/ContactQrCode';
+import { formatDate, formatTime } from '@/i18n/format';
+import { useT, type TranslationKey } from '@/i18n';
+import { useSession } from '@/lib/session-context';
+import { getDogById } from '@/services/dogs';
+import {
+  createEmergencyCard, DEFAULT_EMERGENCY_FIELDS, EMERGENCY_FIELDS, emergencyCardLink, getStoredEmergencyToken,
+  isEmergencyCardActive, loadEmergencyCards, revokeEmergencyCard, updateEmergencyCardFields,
+  type EmergencyCard, type EmergencyField, type EmergencyFields,
+} from '@/services/emergencyCardService';
+
+const FIELD_LABELS: Record<EmergencyField, TranslationKey> = {
+  show_breed: 'emergency.fieldBreed', show_allergies: 'emergency.fieldAllergies', show_medications: 'emergency.fieldMedications',
+  show_vet: 'emergency.fieldVet', show_contact: 'emergency.fieldContact', show_microchip: 'emergency.fieldMicrochip',
+};
+const pickFields = (card: EmergencyCard): EmergencyFields => Object.fromEntries(EMERGENCY_FIELDS.map(f => [f, !!card[f]])) as EmergencyFields;
+const inDays = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(23, 59, 0, 0); return d; };
+
+type State = { status: 'loading' | 'error' | 'notOwner' | 'ready'; dogName: string; card: EmergencyCard | null; token: string | null };
+
+// Notfallkarte (Teil 4): Link/QR für Personen ohne Konto. Nur der Besitzer.
+export default function DogEmergencyCardRoute() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const dogId = typeof id === 'string' ? id : '';
+  const { user } = useSession();
+  const { t } = useT();
+  const { showToast, toast } = useToast();
+  const [state, setState] = useState<State>({ status: 'loading', dogName: '', card: null, token: null });
+  const [fields, setFields] = useState<EmergencyFields>(DEFAULT_EMERGENCY_FIELDS);
+  const [permanent, setPermanent] = useState(false);
+  const [until, setUntil] = useState<Date>(() => inDays(7));
+  const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!dogId || !user) return;
+    const run = ++generation.current;
+    try {
+      const [dog, cards] = await Promise.all([getDogById(dogId), loadEmergencyCards(dogId)]);
+      if (run !== generation.current) return;
+      if (dog.error || !dog.data) throw new Error('load');
+      if (dog.data.owner_id !== user.id) { setState({ status: 'notOwner', dogName: dog.data.name, card: null, token: null }); return; }
+      if (cards.error) throw new Error('load');
+      const card = cards.data.find(c => isEmergencyCardActive(c)) ?? null;
+      const token = card ? await getStoredEmergencyToken(card.id) : null;
+      if (run !== generation.current) return;
+      if (card) setFields(pickFields(card));
+      setState({ status: 'ready', dogName: dog.data.name, card, token });
+    } catch { if (run === generation.current) setState(current => ({ ...current, status: 'error' })); }
+  }, [dogId, user]);
+
+  useFocusEffect(useCallback(() => { if (state.status === 'loading') void load(); }, [load, state.status]));
+  useEffect(() => () => { generation.current += 1; }, []);
+
+  const create = async (replace?: EmergencyCard) => {
+    if (busy) return;
+    if (!permanent && until.getTime() <= Date.now()) { showToast(t('emergency.endInPast')); return; }
+    setBusy(true);
+    if (replace) {
+      const revoked = await revokeEmergencyCard(replace.id);
+      if (revoked.error) { setBusy(false); showToast(t('emergency.saveFailed')); return; }
+    }
+    const result = await createEmergencyCard(dogId, fields, permanent ? null : until.toISOString());
+    setBusy(false);
+    if (result.error || !result.card) { showToast(t('emergency.saveFailed')); if (replace) setState(s => ({ ...s, card: null, token: null })); return; }
+    setState(s => ({ ...s, card: result.card, token: result.token }));
+    showToast(t('emergency.created'));
+  };
+
+  const saveFields = async () => {
+    if (!state.card || busy) return;
+    setBusy(true);
+    const result = await updateEmergencyCardFields(state.card.id, fields);
+    setBusy(false);
+    if (result.error) { showToast(t('emergency.saveFailed')); return; }
+    setState(s => (s.card ? { ...s, card: { ...s.card, ...fields } } : s));
+    showToast(t('emergency.saved'));
+  };
+
+  const revoke = () => {
+    const card = state.card;
+    if (!card) return;
+    Alert.alert(t('emergency.revokeTitle'), t('emergency.revokeBody'), [
+      { text: t('health.shareCancel'), style: 'cancel' },
+      { text: t('emergency.revoke'), style: 'destructive', onPress: async () => {
+        const result = await revokeEmergencyCard(card.id);
+        if (result.error) { showToast(t('emergency.saveFailed')); return; }
+        setState(s => ({ ...s, card: null, token: null })); setFields(DEFAULT_EMERGENCY_FIELDS);
+        showToast(t('emergency.revoked'));
+      } },
+    ]);
+  };
+
+  const replace = () => {
+    const card = state.card;
+    if (!card) return;
+    Alert.alert(t('emergency.replaceTitle'), t('emergency.replaceBody'), [
+      { text: t('health.shareCancel'), style: 'cancel' },
+      { text: t('emergency.replace'), onPress: () => void create(card) },
+    ]);
+  };
+
+  const link = state.token ? emergencyCardLink(state.token) : null;
+  const card = state.card;
+  const fieldsChanged = !!card && EMERGENCY_FIELDS.some(f => !!card[f] !== fields[f]);
+
+  const toggles = <AnyvoCard><Text style={s.label}>{t('emergency.onCard')}</Text>
+    <View style={s.fixedRow}><Text style={s.rowText}>{t('emergency.fieldName')}</Text><Ionicons name="lock-closed-outline" size={16} color={C.trackTextMut} /></View>
+    {EMERGENCY_FIELDS.map(field => <View key={field} style={s.row}><Text style={s.rowText}>{t(FIELD_LABELS[field])}</Text>
+      <Switch accessibilityLabel={t(FIELD_LABELS[field])} value={fields[field]} onValueChange={value => setFields(current => ({ ...current, [field]: value }))} trackColor={{ false: C.trackCardAlt, true: C.trackPrimary }} thumbColor="#fff" /></View>)}
+    <Text style={s.hint}>{t('emergency.neverOnCard')}</Text>
+    <Text style={s.hint}>{t('emergency.contactFromSheet')}</Text>
+  </AnyvoCard>;
+
+  return <View style={s.root}><SafeAreaView edges={['top', 'bottom']} style={s.flex}>
+    <View style={s.header}>
+      <TouchableOpacity style={s.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
+      <View style={s.headerText}><Text style={s.headerTitle}>{t('emergency.title')}</Text>{state.dogName ? <Text style={s.headerDog}>{state.dogName}</Text> : null}</View>
+      <View style={s.iconButton} />
+    </View>
+    {state.status === 'loading' ? <View style={s.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
+      : state.status === 'error' ? <View style={s.center}><Text style={s.hint}>{t('emergency.loadFailed')}</Text><AnyvoButton label={t('health.uxRetry')} onPress={() => setState(x => ({ ...x, status: 'loading' }))} /></View>
+      : state.status === 'notOwner' ? <View style={s.center}><Text style={s.hint}>{t('health.shareOwnerOnly')}</Text></View>
+      : <ScrollView contentContainerStyle={s.scroll}>
+        {card ? <>
+          <AnyvoCard><View style={s.qrBox}>
+            <Text style={s.pill}>{card.expires_at ? t('emergency.activeUntil', { date: formatDate(new Date(card.expires_at)) }) : t('emergency.activePermanent')}</Text>
+            {link ? <>
+              <ContactQrCode value={link} size={200} accessibilityLabel={t('emergency.qrLabel')} />
+              <Text style={s.hint} selectable numberOfLines={1}>{link.slice(0, 40)}…</Text>
+              <View style={s.buttons}>
+                <View style={s.flex}><AnyvoButton label={t('emergency.share')} icon="share-outline" onPress={() => void Share.share({ message: `${t('emergency.shareMessage', { name: state.dogName })}\n${link}` })} /></View>
+                <View style={s.flex}><AnyvoButton label={t('emergency.copy')} icon="copy-outline" variant="secondary" onPress={() => { void Clipboard.setStringAsync(link).then(() => showToast(t('emergency.copied'))); }} /></View>
+              </View>
+            </> : <><Text style={s.hint}>{t('emergency.tokenMissing')}</Text><AnyvoButton label={t('emergency.replace')} variant="secondary" onPress={replace} loading={busy} /></>}
+          </View></AnyvoCard>
+          <AnyvoCard><View style={s.kv}><Text style={s.hint}>{t('emergency.lastOpened')}</Text><Text style={s.rowText}>{card.last_opened_at ? `${formatDate(new Date(card.last_opened_at))} · ${formatTime(new Date(card.last_opened_at))}` : t('emergency.neverOpened')}</Text></View></AnyvoCard>
+          {toggles}
+          {fieldsChanged ? <AnyvoButton label={t('emergency.saveContent')} icon="checkmark" onPress={() => void saveFields()} loading={busy} /> : null}
+          <AnyvoButton label={t('emergency.revoke')} icon="close-circle-outline" variant="secondary" onPress={revoke} />
+          <Text style={[s.hint, { textAlign: 'center' }]}>{t('emergency.newLinkHint')}</Text>
+        </> : <>
+          <AnyvoCard><Text style={s.rowText}>{t('emergency.intro')}</Text></AnyvoCard>
+          {toggles}
+          <AnyvoCard><Text style={s.label}>{t('emergency.validity')}</Text>
+            <View style={s.buttons}>
+              {([false, true] as const).map(value => <TouchableOpacity key={String(value)} style={[s.choice, permanent === value && s.choiceActive]} onPress={() => setPermanent(value)} accessibilityRole="radio" accessibilityState={{ checked: permanent === value }}>
+                <Text style={s.rowText}>{t(value ? 'emergency.permanent' : 'emergency.untilDate')}</Text>
+                <Text style={s.hint}>{value ? t('emergency.permanentHint') : formatDate(until)}</Text>
+              </TouchableOpacity>)}
+            </View>
+            {!permanent ? <DateField label={t('health.shareEnd')} value={until} onChange={date => setUntil(date)} minimumDate={new Date()} /> : null}
+          </AnyvoCard>
+          <AnyvoButton label={t('emergency.create')} icon="qr-code-outline" onPress={() => void create()} loading={busy} />
+        </>}
+      </ScrollView>}
+  </SafeAreaView>{toast}</View>;
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.trackBg }, flex: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
+  iconButton: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
+  headerText: { flex: 1, alignItems: 'center' }, headerTitle: { color: C.trackText, fontWeight: '900', fontSize: 16 }, headerDog: { color: C.trackTextSec, fontSize: 12, marginTop: 2 },
+  scroll: { padding: 16, gap: 14, paddingBottom: 40 },
+  label: { color: C.trackTextMut, fontSize: 12, fontWeight: '800', marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderBottomWidth: 1, borderBottomColor: C.trackBorder },
+  fixedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderBottomWidth: 1, borderBottomColor: C.trackBorder },
+  rowText: { color: C.trackText, fontSize: 14, flexShrink: 1 },
+  hint: { color: C.trackTextSec, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  qrBox: { alignItems: 'center', gap: 10 },
+  pill: { color: C.trackPrimary, backgroundColor: C.accentDim, fontWeight: '800', fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  buttons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 4 },
+  kv: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  choice: { flex: 1, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard },
+  choiceActive: { borderColor: C.trackPrimary, backgroundColor: C.accentDim },
+});
