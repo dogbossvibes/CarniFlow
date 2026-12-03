@@ -57,6 +57,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SparteBadge } from "@/components/training/SparteBadge";
 import { DISCIPLINES } from "@/constants/disciplines";
 import { SPARTEN_STIL } from "@/constants/spartenStil";
+import { isSpartenCollapsed, useSpartenCollapsed } from "@/stores/spartenCollapsed";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -143,6 +144,12 @@ export default function ProfilScreen() {
   const [aktiveSparten, setAktiveSparten] = useState<string[]>(DEFAULT_SPARTEN);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production 2f7a1e7f; Logik bewusst unverändert
   useEffect(() => { setAktiveSparten(profile?.aktive_sparten ?? DEFAULT_SPARTEN); }, [profile?.aktive_sparten]);
+
+  // Karte „Meine Sparten“ einklappbar (nur Darstellung; Wahl lokal pro Konto).
+  const spartenCollapse = useSpartenCollapsed(user?.id);
+  const aktiveSpartenListe = ALLE_SPARTEN.filter(sp => aktiveSparten.includes(sp.id));
+  const spartenZu = isSpartenCollapsed(spartenCollapse.choice, aktiveSpartenListe.length);
+  const spartenUmschalten = () => spartenCollapse.setChoice(spartenZu ? 'expanded' : 'collapsed');
 
   const toggleSparte = async (id: string) => {
     const neu = aktiveSparten.includes(id) ? aktiveSparten.filter(x => x !== id) : [...aktiveSparten, id];
@@ -737,6 +744,47 @@ export default function ProfilScreen() {
 
         <Text style={s.abschnitt}>{t('profile.secDisciplines')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+          <TouchableOpacity
+            style={s.spartenKopf}
+            onPress={spartenUmschalten}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={t(spartenZu ? 'profile.disciplinesExpandA11y' : 'profile.disciplinesCollapseA11y')}
+            accessibilityState={{ expanded: !spartenZu }}
+            testID="profile-sparten-toggle"
+          >
+            <Text style={s.spartenKopfTitel} numberOfLines={1}>
+              {t('profile.disciplinesCardTitle')}
+              <Text style={s.spartenKopfZahl}>{` · ${t('profile.disciplinesActiveCount', { count: aktiveSpartenListe.length })}`}</Text>
+            </Text>
+            <Text style={s.spartenKopfToggle}>{t(spartenZu ? 'profile.disciplinesEdit' : 'profile.disciplinesCollapse')}</Text>
+            <Ionicons name={spartenZu ? 'chevron-down' : 'chevron-up'} size={14} color={C.accent} />
+          </TouchableOpacity>
+          {spartenZu ? (
+            <View style={s.spartenChips} testID="profile-sparten-chips">
+              {aktiveSpartenListe.map(sp => (
+                <TouchableOpacity
+                  key={sp.id}
+                  style={s.spartenChip}
+                  onPress={spartenUmschalten}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={sp.label}
+                  accessibilityHint={t('profile.disciplinesExpandA11y')}
+                >
+                  {badgeKey(sp.label) ? (
+                    <SparteBadge sparteKey={badgeKey(sp.label)!} size={28} />
+                  ) : (
+                    <View style={[s.sparteIcon, s.sparteIconOn, s.spartenChipIcon]}>
+                      <Text style={{ fontSize: 13 }}>{sp.icon}</Text>
+                    </View>
+                  )}
+                  <Text style={s.spartenChipName} numberOfLines={1}>{sp.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : (
+          <>
           <Text style={s.sparteHint}>{t('profile.disciplinesHint')}</Text>
           {ALLE_SPARTEN.map((sp, i) => {
             const aktiv = aktiveSparten.includes(sp.id);
@@ -762,6 +810,8 @@ export default function ProfilScreen() {
               </View>
             );
           })}
+          </>
+          )}
         </View>
 
         {/* Intern: Diagnose-Zugang NUR mit persönlicher Diagnoseberechtigung (
@@ -1057,6 +1107,14 @@ const s = StyleSheet.create({
   sparteIcon:    { width: 36, height: 36, borderRadius: 10, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
   sparteIconOn:  { backgroundColor: C.accentDim, borderColor: `${C.accent}40` },
   sparteBadgeOff: { opacity: 0.55 },
+  spartenKopf:      { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 14, paddingVertical: 12 },
+  spartenKopfTitel: { flex: 1, fontSize: 15, color: C.white, fontWeight: "700" },
+  spartenKopfZahl:  { color: C.muted, fontWeight: "600" },
+  spartenKopfToggle: { fontSize: 13, color: C.accent, fontWeight: "800" },
+  spartenChips:     { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 14, paddingBottom: 16 },
+  spartenChip:      { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 40, maxWidth: "100%", paddingVertical: 6, paddingLeft: 6, paddingRight: 12, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.cardAlt },
+  spartenChipIcon:  { width: 28, height: 28, borderRadius: 8 },
+  spartenChipName:  { flexShrink: 1, fontSize: 14, color: C.white, fontWeight: "800" },
   karte: {
     backgroundColor: C.card,
     borderRadius: 18,

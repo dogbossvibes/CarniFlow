@@ -23,29 +23,34 @@ export function isCollapsed(choice: CollapsedChoice | null, dogCount: number): b
 }
 
 export function useDogListCollapsed(userId: string | null | undefined) {
-  const uid = userId ?? null;
+  return useStoredCollapsedChoice(keyForUser(userId));
+}
+
+// Gemeinsamer Hook für einklappbare Karten: liest/schreibt die Wahl unter
+// `storageKey` (enthält die Konto-ID). Wird auch von „Meine Sparten“ genutzt.
+export function useStoredCollapsedChoice(storageKey: string) {
   // `touched`: Wahl schon in dieser Sitzung getroffen → später fertig geladener
   // Speicherwert überschreibt sie nicht.
-  type Loaded = { uid: string | null; choice: CollapsedChoice | null; touched: boolean };
-  const [loaded, setLoaded] = useState<Loaded>({ uid, choice: null, touched: false });
+  type Loaded = { key: string; choice: CollapsedChoice | null; touched: boolean };
+  const [loaded, setLoaded] = useState<Loaded>({ key: storageKey, choice: null, touched: false });
 
   useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem(keyForUser(uid))
+    AsyncStorage.getItem(storageKey)
       .then(raw => parseChoice(raw), () => null)
       .then(choice => {
-        if (alive) setLoaded(prev => (prev.uid === uid && prev.touched ? prev : { uid, choice, touched: false }));
+        if (alive) setLoaded(prev => (prev.key === storageKey && prev.touched ? prev : { key: storageKey, choice, touched: false }));
       });
     return () => { alive = false; };
-  }, [uid]);
+  }, [storageKey]);
 
   // Wert eines anderen Kontos nie anzeigen (Kontowechsel vor dem Laden).
-  const choice = loaded.uid === uid ? loaded.choice : null;
+  const choice = loaded.key === storageKey ? loaded.choice : null;
 
   const setChoice = useCallback((next: CollapsedChoice) => {
-    setLoaded({ uid, choice: next, touched: true });
-    AsyncStorage.setItem(keyForUser(uid), next).catch(() => { /* best-effort */ });
-  }, [uid]);
+    setLoaded({ key: storageKey, choice: next, touched: true });
+    AsyncStorage.setItem(storageKey, next).catch(() => { /* best-effort */ });
+  }, [storageKey]);
 
   return { choice, setChoice };
 }
