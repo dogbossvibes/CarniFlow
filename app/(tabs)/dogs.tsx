@@ -76,7 +76,7 @@ export default function HundeScreen() {
       </View>
 
       <View style={s.segments}>
-        {(['owned', 'shared'] as const).map(value => <TouchableOpacity key={value} accessibilityRole="tab" accessibilityState={{ selected: section === value }} style={[s.segment, section === value && s.segmentActive]} onPress={() => setSection(value)}><Text style={[s.segmentText, section === value && s.segmentTextActive]}>{t(value === 'owned' ? 'sharing.myDogs' : 'sharing.withMe')}</Text></TouchableOpacity>)}
+        {(['owned', 'shared'] as const).map(value => <TouchableOpacity key={value} accessibilityRole="tab" accessibilityState={{ selected: section === value }} style={[s.segment, section === value && s.segmentActive]} onPress={() => setSection(value)}><Text style={[s.segmentText, section === value && s.segmentTextActive]}>{t(value === 'owned' ? 'sharing.myDogs' : 'sharing.sharedTab')}</Text></TouchableOpacity>)}
       </View>
       {section === 'shared' ? <><SharedExamBooksCard /><SharedDogsInbox /></> : loading ? (
         <View style={s.mitte}>

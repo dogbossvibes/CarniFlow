@@ -3622,4 +3622,16 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "care.changedAtDate": "am {date} um {time}",
   "care.savedMergedAt": "Steckbrief gspeicheret. Uf emne andere Gerät {when} gänderet und übernoh: {fields}",
   "care.conflictBodyAt": "Uf emne andere Gerät isch «{fields}» {when} gänderet worde. Weli Fassig söll gälte? Alli andere Änderige bliibed erhalte.",
+  // Geteilte Hunde (03.12.2026)
+  "sharing.sharedTab": "Teilt",
+  "sharing.sharedDogsTitle": "Teilti Hünd",
+  "sharing.iShare": "Ich teile",
+  "sharing.activeCount": "{count} aktiv",
+  "sharing.iShareEmpty": "Du teilsch no kein Hund. Freigabe richtisch i de Gsundheitsakte vom Hund über s Persone-Symbol ii.",
+  "sharing.iShareLoadFailed": "Dini Freigabe händ nöd chönne glade werde.",
+  "sharing.openShares": "Freigabe öffne",
+  "sharing.personOne": "1 Person",
+  "sharing.personMany": "{count} Persone",
+  "sharing.until": "bis {date}",
+  "sharing.unlimited": "unbegrenzt",
 };

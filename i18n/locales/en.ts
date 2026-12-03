@@ -3614,4 +3614,16 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "care.changedAtDate": "on {date} at {time}",
   "care.savedMergedAt": "Care sheet saved. Changed on another device {when} and taken over: {fields}",
   "care.conflictBodyAt": "{fields} was changed on another device {when}. Which version should apply? All other changes are kept.",
+  // Geteilte Hunde (03.12.2026)
+  "sharing.sharedTab": "Shared",
+  "sharing.sharedDogsTitle": "Shared dogs",
+  "sharing.iShare": "I share",
+  "sharing.activeCount": "{count} active",
+  "sharing.iShareEmpty": "You aren’t sharing any dog yet. Set up sharing in the dog’s health record using the people icon.",
+  "sharing.iShareLoadFailed": "Your sharing could not be loaded.",
+  "sharing.openShares": "Open sharing",
+  "sharing.personOne": "1 person",
+  "sharing.personMany": "{count} people",
+  "sharing.until": "until {date}",
+  "sharing.unlimited": "no end date",
 };

@@ -3660,6 +3660,18 @@ export const deCH = {
   "care.changedAtDate": "am {date} um {time}",
   "care.savedMergedAt": "Steckbrief gespeichert. Auf einem anderen Gerät {when} geändert und übernommen: {fields}",
   "care.conflictBodyAt": "Auf einem anderen Gerät wurde «{fields}» {when} geändert. Welche Fassung soll gelten? Alle anderen Änderungen bleiben erhalten.",
+  // Geteilte Hunde (03.12.2026)
+  "sharing.sharedTab": "Geteilt",
+  "sharing.sharedDogsTitle": "Geteilte Hunde",
+  "sharing.iShare": "Ich teile",
+  "sharing.activeCount": "{count} aktiv",
+  "sharing.iShareEmpty": "Du teilst noch keinen Hund. Freigaben richtest du in der Gesundheitsakte des Hundes über das Personen-Symbol ein.",
+  "sharing.iShareLoadFailed": "Deine Freigaben konnten nicht geladen werden.",
+  "sharing.openShares": "Freigaben öffnen",
+  "sharing.personOne": "1 Person",
+  "sharing.personMany": "{count} Personen",
+  "sharing.until": "bis {date}",
+  "sharing.unlimited": "unbegrenzt",
 } as const;
 
 // Alle gültigen Text-Keys leiten sich aus dem Basis-Dictionary ab. Andere

@@ -33,6 +33,8 @@ export function ConnectHubScreen() {
       sub: t('cxGroupsCount', { count: overview?.groups ?? 0 }), route: '/groups' },
     { key: 'profile', icon: 'person-circle', color: C.trackPurple, title: t('cxMyProfile'),
       sub: t('cxMyProfileSub'), route: '/community/my-profile' },
+    { key: 'shared-dogs', icon: 'paw-outline', color: C.trackPrimary, title: t('cxSharedDogs'),
+      sub: t('cxSharedDogsSub'), route: '/shared-dogs' },
   ];
 
   const list = overview?.conversations ?? [];
