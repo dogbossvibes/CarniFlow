@@ -46,7 +46,7 @@ export function MySharesSection({ refreshKey = 0 }: { refreshKey?: number }) {
   useEffect(() => { if (refreshKey) load(); }, [refreshKey, load]);
   useEffect(() => () => { run.current += 1; }, []);
   const current = state.account === account ? state : { account, dogs: [], error: false, loading: true };
-  const count = current.dogs.reduce((sum, dog) => sum + dog.grants.filter(g => g.status === 'active').length, 0);
+  const count = current.dogs.reduce((sum, dog) => sum + dog.grants.filter(g => g.status === 'active').length + (dog.emergencyCard ? 1 : 0), 0);
   return <View style={styles.copy}>
     <Text style={styles.sectionLabel}>{t('sharing.iShare')}{current.loading || current.error ? '' : ` · ${t('sharing.activeCount', { count })}`}</Text>
     {current.loading ? <ActivityIndicator color={C.accent} />
@@ -56,9 +56,11 @@ export function MySharesSection({ refreshKey = 0 }: { refreshKey?: number }) {
           onPress={() => router.push({ pathname: '/dog-health-sharing/[id]', params: { id: dog.dogId } } as never)}>
           <View style={styles.row}><Ionicons name="paw" size={22} color={C.accent} />
             <View style={styles.flex}><Text style={[styles.text, { fontWeight: '800' }]}>{dog.dogName}</Text>
-              <Text style={styles.muted}>{t(dog.grants.length === 1 ? 'sharing.personOne' : 'sharing.personMany', { count: dog.grants.length })}</Text></View>
+              <Text style={styles.muted}>{dog.grants.length ? t(dog.grants.length === 1 ? 'sharing.personOne' : 'sharing.personMany', { count: dog.grants.length }) : t('emergency.open')}</Text></View>
             <Ionicons name="chevron-forward" size={20} color={C.muted} /></View>
           {dog.grants.map(grant => <GrantLine key={grant.id} grant={grant} />)}
+          {dog.emergencyCard ? <View style={[styles.row, { minHeight: 28, gap: 8 }]}><Text style={[styles.muted, styles.flex]}>{t('emergency.listLine')}</Text>
+            <Text style={[styles.muted, { color: dog.emergencyCard.expiresAt ? C.warning : C.white, fontWeight: '700' }]}>{dog.emergencyCard.expiresAt ? t('sharing.until', { date: formatDate(new Date(dog.emergencyCard.expiresAt)) }) : t('sharing.unlimited')}</Text></View> : null}
         </TouchableOpacity>)}
   </View>;
 }

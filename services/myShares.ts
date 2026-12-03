@@ -9,12 +9,20 @@ export interface MyShareGrant {
   id: string; personName: string | null; role: HealthRolePreset;
   startsAt: string; expiresAt: string | null; status: 'active' | 'future';
 }
-export interface MyShareDog { dogId: string; dogName: string; grants: MyShareGrant[]; }
+export interface MyShareDog { dogId: string; dogName: string; grants: MyShareGrant[]; emergencyCard?: { expiresAt: string | null } | null; }
+type CardRow = { dog_id: string; expires_at: string | null; revoked_at: string | null; dogs?: { name?: string | null } | null };
 
 type Row = { id: string; dog_id: string; grantee_user_id: string; role_preset: HealthRolePreset; starts_at: string; expires_at: string | null; revoked_at: string | null; dogs?: { name?: string | null } | null };
 
-export function groupMyShares(rows: Row[], names: Map<string, string | null>, now = new Date()): MyShareDog[] {
+export function groupMyShares(rows: Row[], names: Map<string, string | null>, now = new Date(), cards: CardRow[] = []): MyShareDog[] {
   const byDog = new Map<string, MyShareDog>();
+  // Notfallkarten (Teil 4): nur aktive, eine pro Hund reicht für die Übersicht.
+  for (const card of cards) {
+    if (card.revoked_at || (card.expires_at && Date.parse(card.expires_at) <= now.getTime())) continue;
+    const dog = byDog.get(card.dog_id) ?? { dogId: card.dog_id, dogName: card.dogs?.name ?? '', grants: [] };
+    dog.emergencyCard = { expiresAt: card.expires_at };
+    byDog.set(card.dog_id, dog);
+  }
   for (const row of rows) {
     const status = healthGrantStatus(row, now);
     if (status !== 'active' && status !== 'future') continue;
@@ -32,13 +40,15 @@ export function groupMyShares(rows: Row[], names: Map<string, string | null>, no
 export async function loadMyShares(): Promise<MyShareDog[]> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('not_signed_in');
-  const [grants, connections] = await Promise.all([
+  const [grants, connections, cards] = await Promise.all([
     supabase.from('dog_health_access_grants')
       .select('id,dog_id,grantee_user_id,role_preset,starts_at,expires_at,revoked_at,dogs(name)')
       .eq('owner_id', user.id).is('revoked_at', null).order('created_at', { ascending: false }).limit(200),
     loadHealthGrantConnections(),
+    // Fehlt die Tabelle noch (Migration 20261209120000), bleibt die Übersicht ohne Notfallkarte.
+    supabase.from('dog_emergency_cards').select('dog_id,expires_at,revoked_at,dogs(name)').eq('owner_id', user.id).is('revoked_at', null).limit(100),
   ]);
   if (grants.error) throw new Error('my_shares_unavailable');
   const names = new Map<string, string | null>((connections.data ?? []).map(c => [c.counterpartId, c.counterpartName || c.counterpartUsername || null]));
-  return groupMyShares((grants.data ?? []) as unknown as Row[], names);
+  return groupMyShares((grants.data ?? []) as unknown as Row[], names, new Date(), cards.error ? [] : (cards.data ?? []) as unknown as CardRow[]);
 }
