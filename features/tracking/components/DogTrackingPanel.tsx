@@ -52,7 +52,8 @@ export function DogTrackingPanel({ userId, dogId, dogName, lastTrackId }: { user
     if (!userId) { setLoading(false); return; }
     getDogRecoveryTracks(userId, dogId).then(rows => {
       if (!alive) return;
-      setTracks(rows); setSelected(rows[0]?.id ?? null); setLoadedScope(scope);
+      // Bewusst abgeschlossene Abbrüche sind nicht mehr offen: nie vorausgewählt.
+      setTracks(rows); setSelected(rows.find(r => !r.closed)?.id ?? null); setLoadedScope(scope);
     }).catch(() => { if (alive) setFailed(true); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [userId, dogId, scope]));
@@ -84,6 +85,8 @@ export function DogTrackingPanel({ userId, dogId, dogName, lastTrackId }: { user
     const stamp = Date.parse(date ?? '');
     return Number.isFinite(stamp) ? new Date(stamp).toLocaleDateString(locale === 'gsw' ? 'de-CH' : locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
   };
+  const openTracks = tracks.filter(track => !track.closed);
+  const closedTracks = tracks.filter(track => track.closed);
   return <View style={s.panel} testID="dog-tracking-panel">
     <View style={s.header}><Ionicons name="footsteps-outline" size={21} color={color} /><Text style={s.title}>{t('track.profile.title')}</Text></View>
     <TouchableOpacity testID="dog-track-color-toggle" style={s.colorRow} onPress={() => setColorOpen(v => !v)} accessibilityRole="button" accessibilityState={{ expanded: colorOpen }}>
@@ -110,13 +113,18 @@ export function DogTrackingPanel({ userId, dogId, dogName, lastTrackId }: { user
       {loading ? <ActivityIndicator color={color} /> : failed ? <TouchableOpacity onPress={() => setRevision(v => v + 1)} accessibilityRole="button" style={s.link}><Text style={s.hint}>{t('track.profile.retry')}</Text></TouchableOpacity> : null}
       {loadedScope === scope && tracks.length > 0 && <>
         <Text style={s.hint}>{t('track.profile.saved')}</Text>
-        {tracks.length > 1 && <TouchableOpacity testID="dog-recovery-choose" style={s.link} onPress={() => setShowTracks(v => !v)} accessibilityRole="button" accessibilityState={{ expanded: showTracks }}><Text style={s.linkText}>{t('track.profile.choose')} ({tracks.length})</Text><Ionicons name={showTracks ? 'chevron-up' : 'chevron-down'} size={16} color={C.trackPrimary} /></TouchableOpacity>}
-        {(showTracks ? tracks : tracks.filter(track => track.id === selected)).map(track => <TouchableOpacity testID={`dog-recovery-track-${track.id}`} key={track.id} onPress={() => { setSelected(track.id); setShowTracks(false); }} accessibilityRole="radio" accessibilityState={{ selected: selected === track.id }} style={[s.savedRow, selected === track.id && s.selected]}>
+        {openTracks.length > 1 && <TouchableOpacity testID="dog-recovery-choose" style={s.link} onPress={() => setShowTracks(v => !v)} accessibilityRole="button" accessibilityState={{ expanded: showTracks }}><Text style={s.linkText}>{t('track.profile.choose')} ({openTracks.length})</Text><Ionicons name={showTracks ? 'chevron-up' : 'chevron-down'} size={16} color={C.trackPrimary} /></TouchableOpacity>}
+        {(showTracks ? openTracks : openTracks.filter(track => track.id === selected)).map(track => <TouchableOpacity testID={`dog-recovery-track-${track.id}`} key={track.id} onPress={() => { setSelected(track.id); setShowTracks(false); }} accessibilityRole="radio" accessibilityState={{ selected: selected === track.id }} style={[s.savedRow, selected === track.id && s.selected]}>
           <Text style={s.text}>{dateLabel(track.date)} · {t(track.cancelled ? 'track.profile.cancelled' : 'track.profile.open')}</Text>
           {selected === track.id && <Ionicons name="checkmark" size={18} color={color} />}
         </TouchableOpacity>)}
-        {selected && (remoteFinal == null ? <ActivityIndicator color={color} /> : remoteFinal ? <Text style={s.hint}>{t('track.profile.finished')}</Text> : <TrackResumeCta key={`${scope}:${selected}:${revision}`} sessionId={selected} dogId={dogId} userId={userId} hasRemoteSearchRun={remoteFinal} showUnavailable />)}
+        {selected && (remoteFinal == null ? <ActivityIndicator color={color} /> : remoteFinal ? <Text style={s.hint}>{t('track.profile.finished')}</Text> : <TrackResumeCta key={`${scope}:${selected}:${revision}`} sessionId={selected} dogId={dogId} userId={userId} hasRemoteSearchRun={remoteFinal} showUnavailable onClosed={() => setRevision(v => v + 1)} />)}
         {selected && <TouchableOpacity style={s.link} onPress={() => router.push(`/track/${selected}` as never)} accessibilityRole="button"><Text style={s.linkText}>{t('track.profile.details')}</Text><Ionicons name="chevron-forward" size={16} color={C.trackPrimary} /></TouchableOpacity>}
+        {/* Abgebrochen und abgeschlossen: nur noch ein Eintrag «Datum · Abgebrochen», der zur Fährte führt. */}
+        {closedTracks.map(track => <TouchableOpacity testID={`dog-closed-track-${track.id}`} key={track.id} onPress={() => router.push(`/track/${track.id}` as never)} accessibilityRole="button" style={s.savedRow}>
+          <Text style={s.text}>{dateLabel(track.date)} · {t('track.profile.cancelled')}</Text>
+          <Ionicons name="chevron-forward" size={16} color={C.trackPrimary} />
+        </TouchableOpacity>)}
       </>}
       {!loading && loadedScope === scope && tracks.length === 0 && <Text style={s.hint}>{t('track.profile.noOpen')}</Text>}
     </>}

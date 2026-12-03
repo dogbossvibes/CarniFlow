@@ -4,9 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import {
-  applyTrackRecovery, completeTrackWithoutApp, discardSearchAttempt, evaluateTrackRecovery, reopenCancelledTrack,
+  applyTrackRecovery, closeCancelledTrack, completeTrackWithoutApp, discardSearchAttempt, evaluateTrackRecovery, reopenCancelledTrack,
 } from '@/features/tracking/services/trackRecoveryService';
-import { canCompleteWithoutApp, type RecoveryDecision } from '@/features/tracking/store/trackRecovery';
+import { canCompleteWithoutApp, isClosedCancelled, type RecoveryDecision } from '@/features/tracking/store/trackRecovery';
 import { isQaDiagnosticsEnabled } from '@/features/tracking/utils/qaDiagnosticsMode';
 import { useT } from '@/i18n';
 
@@ -29,6 +29,20 @@ const SOURCE_LABEL: Record<string, string> = {
   resting_abort: 'Liegezeit endgültig abgebrochen',
   lay_conflict: 'Beim Legen ersetzt (Konfliktdialog)',
 };
+/** Kundendatum «27.11.2026» (lokale Zeit) eines Abbruchs; ohne gültigen Zeitpunkt null. */
+export function cancelledDateLabel(iso: string | null | undefined): string | null {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+/** Kunden-Grund eines Abbruchs (i18n-Key-Suffix) — Altbestand ohne Quelle → kein Grund. */
+export function cancelledReasonKey(source: string | null | undefined): 'cancelReasonResting' | 'cancelReasonConflict' | null {
+  if (source === 'resting_abort') return 'cancelReasonResting';
+  if (source === 'lay_conflict') return 'cancelReasonConflict';
+  return null;
+}
+
 /** Menschenlesbare interne Diagnose einer abgebrochenen Fährte (nur QA-Modus/interne Tester). */
 export function cancelledDiagnosticsLines(d: RecoveryDecision): string[] {
   if (d.ok) return [];
@@ -61,11 +75,13 @@ export function recoveryReasonLine(d: RecoveryDecision): string {
   return parts.join(' · ');
 }
 
-export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, showUnavailable = false, onVisibleChange }: {
+export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, showUnavailable = false, onVisibleChange, onClosed }: {
   userId?: string | null;
   showUnavailable?: boolean;
   sessionId: string; dogId: string | null | undefined; hasRemoteSearchRun: boolean;
   onVisibleChange?: (visible: boolean) => void;
+  /** Abgebrochene Fährte wurde «abgeschlossen» (z. B. Hundeprofil-Liste neu laden). */
+  onClosed?: () => void;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -80,7 +96,7 @@ export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, s
   const DONE_HINT = tx('doneHint');
   const [decision, setDecision] = useState<RecoveryDecision | null>(null);
   const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState<null | 'resume' | 'complete' | 'discard' | 'reopen'>(null);
+  const [busy, setBusy] = useState<null | 'resume' | 'complete' | 'discard' | 'reopen' | 'close'>(null);
   const actionLock = useRef(false);
   const generation = useRef(0);
   const [diagOpen, setDiagOpen] = useState(false);   // interne Diagnosedetails (nur QA-Modus), standardmässig zu
@@ -111,12 +127,14 @@ export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, s
   const incomplete = !done && !!decision && !decision.ok && decision.reason === 'search_started';
   const canClose = !done && !!decision && canCompleteWithoutApp(decision);
   // Bewusst abgebrochene Fährte: kein Sackgassen-„cancelled", sondern ausdrückliches Wiederöffnen.
-  const cancelled = !done && !!decision && !decision.ok && decision.reason === 'cancelled';
+  // Bewusst «abgeschlossen»: bleibt abgebrochen gespeichert, aber keine Karte mehr.
+  const closed = isClosedCancelled(decision);
+  const cancelled = !done && !closed && !!decision && !decision.ok && decision.reason === 'cancelled';
   const visible = canResume || canClose || cancelled;
   useEffect(() => { onVisibleChange?.(visible); }, [visible, onVisibleChange]);
 
   if (!visible) {
-    if (showUnavailable && !done && decision && !decision.ok) {
+    if (showUnavailable && !done && !closed && decision && !decision.ok) {
       return <View style={s.card} testID="track-recovery-unavailable"><Text style={s.cardText}>{t('track.profile.unavailable')}</Text></View>;
     }
     // Eine abgelehnte Wiederaufnahme ist kein Fehler der Auswertung.
@@ -170,6 +188,33 @@ export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, s
     finally { if (token === generation.current) { actionLock.current = false; setBusy(null); } }
   };
 
+  const closeNow = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true; const token = generation.current;
+    setBusy('close');
+    try {
+      const r = await closeCancelledTrack(sessionId, dogId, userId ?? null);
+      if (token !== generation.current) return;
+      if (r.ok) {
+        // Neu bewerten (statt lokal annehmen): die Karte verschwindet nur bei belegtem Abschluss.
+        const d = await evaluateTrackRecovery({ sessionId, dogId, hasRemoteSearchRun, ...(userId ? { userId } : {}) });
+        if (token !== generation.current) return;
+        setDecision(d);
+        onClosed?.();
+      } else Alert.alert(tx('closeConfirmTitle'), tx('closeFailed'));
+    } catch { if (token === generation.current) Alert.alert(tx('closeConfirmTitle'), tx('closeFailed')); }
+    finally { if (token === generation.current) { actionLock.current = false; setBusy(null); } }
+  };
+
+  const onCloseCancelled = () => {
+    if (busy) return;
+    const confirmation = generation.current;
+    Alert.alert(tx('closeConfirmTitle'), tx('closeConfirmText'), [
+      { text: tx('back'), style: 'cancel' },
+      { text: tx('close'), onPress: () => { if (confirmation === generation.current) void closeNow(); } },
+    ]);
+  };
+
   const completeNow = async () => {
     if (actionLock.current) return;
     actionLock.current = true; const token = generation.current;
@@ -214,54 +259,85 @@ export function TrackResumeCta({ sessionId, dogId, hasRemoteSearchRun, userId, s
     ]);
   };
 
+  if (cancelled && decision && !decision.ok) {
+    // Kompakte Karte (freigegebenes Mockup 2026-12-02): Datum · Grund, «Wieder öffnen» und
+    // «Abschliessen» nebeneinander, interne Diagnose dezent und zugeklappt.
+    const date = cancelledDateLabel(decision.detail?.lifecycleAt);
+    const reasonKey = cancelledReasonKey(decision.detail?.lifecycleSource);
+    const subtitle = [date, reasonKey ? tx(reasonKey) : null].filter(Boolean).join(' · ');
+    return (
+      <View style={[s.card, s.compact]} testID="track-recovery-card">
+        <View style={s.compactHead}>
+          <View style={s.compactIcon}><Ionicons name="pause" size={16} color={C.trackWarning} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.compactTitle}>{tx('cancelledTitle')}</Text>
+            {subtitle ? <Text style={s.compactSub} testID="track-cancelled-subtitle">{subtitle}</Text> : null}
+          </View>
+        </View>
+        <View style={s.compactBtns}>
+          <TouchableOpacity
+            onPress={onReopen}
+            disabled={!!busy}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={REOPEN_TITLE}
+            accessibilityState={{ disabled: !!busy, busy: busy === 'reopen' }}
+            style={s.compactSecondary}
+            testID="track-reopen-cancelled"
+          >
+            {busy === 'reopen'
+              ? <ActivityIndicator size="small" color={C.trackText} />
+              : <Ionicons name="refresh" size={17} color={C.trackText} />}
+            <Text style={s.compactSecondaryText}>{tx('reopenShort')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onCloseCancelled}
+            disabled={!!busy}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={tx('close')}
+            accessibilityState={{ disabled: !!busy, busy: busy === 'close' }}
+            style={s.compactPrimary}
+            testID="track-close-cancelled"
+          >
+            {busy === 'close'
+              ? <ActivityIndicator size="small" color={C.trackBg} />
+              : <Ionicons name="checkmark" size={17} color={C.trackBg} />}
+            <Text style={s.compactPrimaryText}>{tx('close')}</Text>
+          </TouchableOpacity>
+        </View>
+        {/* Interne Diagnose nur für Tester (QA-Modus ist nur über die interne Diagnose erreichbar):
+            dezent, zugeklappt, menschenlesbar — nie als Teil der Kunden-Karte sichtbar. */}
+        {isQaDiagnosticsEnabled() && (
+          <View style={s.diagWrap}>
+            <TouchableOpacity
+              onPress={() => setDiagOpen(v => !v)}
+              accessibilityRole="button"
+              accessibilityLabel="Diagnosedetails"
+              style={s.diagToggle}
+              testID="track-recovery-diag-toggle"
+            >
+              <Ionicons name={diagOpen ? 'chevron-up' : 'chevron-forward'} size={14} color={C.trackTextMut} />
+              <Text style={s.diagToggleText}>Diagnosedetails</Text>
+            </TouchableOpacity>
+            {diagOpen && (
+              <View testID="track-recovery-diag">
+                {cancelledDiagnosticsLines(decision).map(line => <Text key={line} style={s.diagLine}>{line}</Text>)}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={s.card} testID="track-recovery-card">
       <View style={s.head}>
         <Ionicons name="hourglass-outline" size={18} color={C.trackPrimary} />
-        <Text style={s.cardTitle}>{tx(cancelled ? 'cardTitleCancelled' : incomplete ? 'cardTitleIncomplete' : searching ? 'cardTitleSearch' : 'cardTitle')}</Text>
+        <Text style={s.cardTitle}>{tx(incomplete ? 'cardTitleIncomplete' : searching ? 'cardTitleSearch' : 'cardTitle')}</Text>
       </View>
-      <Text style={s.cardText}>{tx(cancelled ? 'cardTextCancelled' : incomplete ? 'cardTextIncomplete' : searching ? 'cardTextSearch' : 'cardTextResume')}</Text>
-
-      {cancelled && (
-        // Klar anklickbare Mint-Action-Zeile (Theme-Mint für Icon, Text, Rahmen, getönte Fläche),
-        // bewusst nicht so dominant wie ein voll gefüllter Primär-Button / „Speichern".
-        <TouchableOpacity
-          onPress={onReopen}
-          disabled={!!busy}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel={REOPEN_TITLE}
-          accessibilityState={{ disabled: !!busy, busy: busy === 'reopen' }}
-          style={s.reopen}
-          testID="track-reopen-cancelled"
-        >
-          {busy === 'reopen'
-            ? <ActivityIndicator size="small" color={C.trackPrimary} />
-            : <Ionicons name="refresh" size={20} color={C.trackPrimary} />}
-          <Text style={s.reopenText}>{REOPEN_TITLE}</Text>
-        </TouchableOpacity>
-      )}
-      {/* Interne Diagnose nur für Tester (QA-Modus ist nur über die interne Diagnose erreichbar):
-          dezent, zugeklappt, menschenlesbar — nie als Teil der Kunden-Karte sichtbar. */}
-      {cancelled && decision && !decision.ok && isQaDiagnosticsEnabled() && (
-        <View style={s.diagWrap}>
-          <TouchableOpacity
-            onPress={() => setDiagOpen(v => !v)}
-            accessibilityRole="button"
-            accessibilityLabel="Diagnosedetails"
-            style={s.diagToggle}
-            testID="track-recovery-diag-toggle"
-          >
-            <Ionicons name={diagOpen ? 'chevron-up' : 'chevron-down'} size={14} color={C.trackTextMut} />
-            <Text style={s.diagToggleText}>Diagnosedetails</Text>
-          </TouchableOpacity>
-          {diagOpen && (
-            <View testID="track-recovery-diag">
-              {cancelledDiagnosticsLines(decision).map(line => <Text key={line} style={s.diagLine}>{line}</Text>)}
-            </View>
-          )}
-        </View>
-      )}
+      <Text style={s.cardText}>{tx(incomplete ? 'cardTextIncomplete' : searching ? 'cardTextSearch' : 'cardTextResume')}</Text>
 
       {canResume && (
         <TouchableOpacity
@@ -343,12 +419,26 @@ const s = StyleSheet.create({
   },
   secondaryText: { color: C.trackText, fontSize: 15, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
   hint: { color: C.trackTextSec, fontSize: 12, lineHeight: 17, textAlign: 'center' },
-  reopen: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1.5,
-    borderColor: C.trackPrimary + '88', backgroundColor: C.trackPrimary + '1F',
+  compact: { padding: 14, gap: 12, borderRadius: 18, borderColor: C.trackBorder },
+  compactHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  compactIcon: {
+    width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: C.trackWarning + '24',
   },
-  reopenText: { color: C.trackPrimary, fontSize: 16, fontWeight: '800' },
+  compactTitle: { color: C.trackText, fontSize: 15, fontWeight: '900' },
+  compactSub: { color: C.trackTextSec, fontSize: 12.5, marginTop: 2 },
+  compactBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  compactSecondary: {
+    flexGrow: 1, flexBasis: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    minHeight: 44, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder,
+    backgroundColor: C.trackCardAlt,
+  },
+  compactSecondaryText: { color: C.trackText, fontSize: 14, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
+  compactPrimary: {
+    flexGrow: 1, flexBasis: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    minHeight: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.trackPrimary,
+  },
+  compactPrimaryText: { color: C.trackBg, fontSize: 14, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
   diagWrap: { gap: 4 },
   diagToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 32, paddingVertical: 4 },
   diagToggleText: { color: C.trackTextMut, fontSize: 12, fontWeight: '700' },
