@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useCommunityT } from "@/features/community/i18n";
 import { HOME_ZONE_NS } from "@/features/home-zone/i18n";
 import { OFFLINE_MAPS_NS } from "@/features/offline-maps/i18n";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
@@ -101,6 +102,7 @@ function EinstellungZeile({
 
 export default function ProfilScreen() {
   const router = useRouter();
+  const tc = useCommunityT();
   const scrollRef = useTabScrollToTop();
   const { user } = useSession();
   const { dogs } = useDogs();
@@ -517,6 +519,12 @@ export default function ProfilScreen() {
             icon="people-outline"
             label={t('contacts.profileRow')}
             onPress={() => router.push('/contacts' as never)}
+          />
+          <View style={s.trenner} />
+          <EinstellungZeile
+            icon="person-circle-outline"
+            label={tc('myRow')}
+            onPress={() => router.push('/community/my-profile' as never)}
           />
           <View style={s.trenner} />
           <EinstellungZeile

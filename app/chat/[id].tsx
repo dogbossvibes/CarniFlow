@@ -1,7 +1,7 @@
 import { setAppAudioModeAsync } from '@/lib/greetingAudioSafety';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, ScrollView,
+  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View, type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,11 @@ import { uploadAudio, uploadVideo, uploadImage } from '@/services/mediaService';
 import { signMediaUrl } from '@/lib/mediaUrl';
 import { getMessages, getOrCreateChat, markRead, sendMessage, subscribeChat } from '@/services/chatService';
 import { tapHaptic, haptic } from '@/lib/haptics';
+import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
+import { useCommunityT } from '@/features/community/i18n';
+import { messageExcerpt } from '@/features/community/model';
+import { canSendInChat } from '@/services/communityService';
+import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
 
 function fmtTime(iso: string): string {
@@ -35,6 +40,7 @@ export default function ChatThreadScreen() {
   const { session } = useSession();
   const { profile } = useProfile();
   const { t } = useT();
+  const tc = useCommunityT();
   const meId = session?.user.id;
   const connectionId = id;
 
@@ -46,6 +52,9 @@ export default function ChatThreadScreen() {
   const [sending, setSending]   = useState(false);
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds]   = useState(0);
+  const [blocked, setBlocked]   = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [selected, setSelected] = useState<ChatMessage | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const timerRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const recorder  = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -67,6 +76,8 @@ export default function ChatThreadScreen() {
       if (!active) return;
       setChatId(cid);
       if (cid) {
+        // Nach einer Blockierung sperrt der Server das Schreiben; hier nur die Anzeige.
+        void canSendInChat(cid).then(ok => { if (active) setBlocked(!ok); });
         const msgs = await getMessages(cid);
         if (!active) return;
         setMessages(msgs);
@@ -94,7 +105,13 @@ export default function ChatThreadScreen() {
     setSending(true);
     const { data, error } = await sendMessage({ chatId, senderId: meId, recipientId: counterpartId, senderName, type, content });
     setSending(false);
-    if (error || !data) { haptic.error(); Alert.alert(t('common.error'), error ?? t('comments.sendFailed')); return; }
+    if (error || !data) {
+      haptic.error();
+      const ok = await canSendInChat(chatId);
+      if (!ok) { setBlocked(true); return; }
+      Alert.alert(t('common.error'), error ?? t('comments.sendFailed'));
+      return;
+    }
     push(data);
   };
 
@@ -155,12 +172,46 @@ export default function ChatThreadScreen() {
     finally { setSending(false); }
   };
 
+  const labels = { voice: tc('voiceMessage'), image: tc('imageMessage'), video: tc('videoMessage') };
+  const otherName = name?.trim() || tc('someone');
+  const confirmBlock = () => {
+    if (!counterpartId) return;
+    Alert.alert(tc('blockTitle', { name: otherName }), tc('blockBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: tc('block'), style: 'destructive', onPress: () => {
+        void blockContact(counterpartId).then(ok => {
+          if (ok) { haptic.success(); setBlocked(true); } else { haptic.error(); Alert.alert(tc('blockFailed')); }
+        });
+      } },
+    ]);
+  };
+  const menuActions: AnyvoMenuAction[] = counterpartId ? [
+    { key: 'profile', label: tc('menuProfile'), icon: 'person-circle-outline',
+      onPress: () => router.push({ pathname: '/community/profile/[userId]', params: { userId: counterpartId, name: name ?? '', connectionId } } as never) },
+    ...(selected ? [{ key: 'report-message', label: tc('menuReportMessage'), icon: 'flag-outline' as const, destructive: true,
+      onPress: () => router.push({ pathname: '/community/report', params: {
+        userId: counterpartId, name: name ?? '', messageId: selected.id,
+        excerpt: messageExcerpt(selected.message_type, selected.content, labels) } } as never) }]
+      : [{ key: 'report-person', label: tc('menuReportPerson', { name: otherName }), icon: 'flag-outline' as const, destructive: true,
+        onPress: () => router.push({ pathname: '/community/report', params: { userId: counterpartId, name: name ?? '' } } as never) }]),
+    ...(blocked ? [] : [{ key: 'block', label: tc('menuBlock', { name: otherName }), icon: 'ban-outline' as const, destructive: true, onPress: confirmBlock }]),
+  ] : [];
+
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <Text style={s.headerName} numberOfLines={1}>{name || t('chat.title')}</Text>
+        {counterpartId ? (
+          <TouchableOpacity style={s.back} onPress={() => { setSelected(null); setMenuOpen(true); }} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel={tc('menuTitle')} testID="chat-menu">
+            <Ionicons name="ellipsis-horizontal" size={20} color={C.white} />
+          </TouchableOpacity>
+        ) : null}
       </View>
+      <AnyvoActionMenu visible={menuOpen} onClose={() => { setMenuOpen(false); setSelected(null); }}
+        title={selected ? messageExcerpt(selected.message_type, selected.content, labels) : tc('selectHint')}
+        actions={menuActions} />
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
         {loading ? (
@@ -173,10 +224,19 @@ export default function ChatThreadScreen() {
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
           >
             {messages.length === 0 && <Text style={s.emptyTxt}>{t('chat.noMessagesFirst')}</Text>}
-            {messages.map(m => <Bubble key={m.id} m={m} mine={m.sender_id === meId} />)}
+            {messages.map(m => (
+              <Bubble key={m.id} m={m} mine={m.sender_id === meId} selected={selected?.id === m.id}
+                onLongPress={m.sender_id !== meId && counterpartId ? () => { haptic.light(); setSelected(m); setMenuOpen(true); } : undefined} />
+            ))}
           </ScrollView>
         )}
 
+        {blocked ? (
+          <View style={s.blockedBar} accessibilityRole="alert">
+            <Ionicons name="lock-closed-outline" size={18} color={C.muted} />
+            <Text style={s.blockedTxt}>{tc('chatBlocked')}</Text>
+          </View>
+        ) : (
         <View style={s.inputBar}>
           {recording ? (
             <View style={s.recRow}>
@@ -208,23 +268,28 @@ export default function ChatThreadScreen() {
             </>
           )}
         </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-function Bubble({ m, mine }: { m: ChatMessage; mine: boolean }) {
+function Bubble({ m, mine, selected, onLongPress }: {
+  m: ChatMessage; mine: boolean; selected?: boolean; onLongPress?: () => void;
+}) {
   const url = m.content ?? '';
   return (
-    <View style={[s.bubbleWrap, mine ? s.wrapMine : s.wrapOther]}>
-      <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther]}>
+    <Pressable style={[s.bubbleWrap, mine ? s.wrapMine : s.wrapOther]} onLongPress={onLongPress} delayLongPress={350}
+      disabled={!onLongPress} accessibilityActions={onLongPress ? [{ name: 'longpress' }] : undefined}
+      onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}>
+      <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, selected && s.bubbleSelected]}>
         {m.message_type === 'text'  && <Text style={[s.bubbleTxt, mine && { color: C.accentText }]}>{m.content}</Text>}
         {m.message_type === 'voice' && <AudioBubble url={url} mine={mine} />}
         {m.message_type === 'image' && <ImageBubble url={url} />}
         {m.message_type === 'video' && <VideoBubble url={url} />}
         <Text style={[s.bubbleTime, mine ? { color: 'rgba(6,6,6,0.5)' } : { color: C.subtle }]}>{fmtTime(m.created_at)}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -300,6 +365,9 @@ const s = StyleSheet.create({
   bubble:     { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleMine: { backgroundColor: C.accent, borderBottomRightRadius: 6 },
   bubbleOther:{ backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderBottomLeftRadius: 6 },
+  bubbleSelected: { borderColor: C.accent, borderWidth: 2 },
+  blockedBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg },
+  blockedTxt: { flex: 1, fontSize: 13, color: C.muted, lineHeight: 18 },
   bubbleTxt:  { fontSize: 15, color: C.white, lineHeight: 21 },
   bubbleTime: { fontSize: 10, marginTop: 4, alignSelf: 'flex-end' },
 
