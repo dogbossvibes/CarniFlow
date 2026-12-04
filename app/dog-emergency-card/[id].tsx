@@ -27,7 +27,14 @@ const FIELD_LABELS: Record<EmergencyField, TranslationKey> = {
 const pickFields = (card: EmergencyCard): EmergencyFields => Object.fromEntries(EMERGENCY_FIELDS.map(f => [f, !!card[f]])) as EmergencyFields;
 const inDays = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(23, 59, 0, 0); return d; };
 
-type State = { status: 'loading' | 'error' | 'notOwner' | 'ready'; dogName: string; card: EmergencyCard | null; token: string | null };
+// staleCards: ältere Karten, die noch gültig sind (z. B. wenn beim Ersetzen das
+// Sperren der alten Karte scheiterte). Sie werden angezeigt, nie gelöscht.
+type State = { status: 'loading' | 'error' | 'notOwner' | 'ready'; dogName: string; card: EmergencyCard | null; token: string | null; staleCards: EmergencyCard[] };
+
+/** Gibt true zurück, wenn die Karte gesperrt ist. Wirft nie. */
+async function tryRevoke(cardId: string): Promise<boolean> {
+  try { return !(await revokeEmergencyCard(cardId)).error; } catch { return false; }
+}
 
 // Notfallkarte (Teil 4): Link/QR für Personen ohne Konto. Nur der Besitzer.
 export default function DogEmergencyCardRoute() {
@@ -37,7 +44,7 @@ export default function DogEmergencyCardRoute() {
   const { user } = useSession();
   const { t } = useT();
   const { showToast, toast } = useToast();
-  const [state, setState] = useState<State>({ status: 'loading', dogName: '', card: null, token: null });
+  const [state, setState] = useState<State>({ status: 'loading', dogName: '', card: null, token: null, staleCards: [] });
   const [fields, setFields] = useState<EmergencyFields>(DEFAULT_EMERGENCY_FIELDS);
   const [permanent, setPermanent] = useState(false);
   const [until, setUntil] = useState<Date>(() => inDays(7));
@@ -51,13 +58,14 @@ export default function DogEmergencyCardRoute() {
       const [dog, cards] = await Promise.all([getDogById(dogId), loadEmergencyCards(dogId)]);
       if (run !== generation.current) return;
       if (dog.error || !dog.data) throw new Error('load');
-      if (dog.data.owner_id !== user.id) { setState({ status: 'notOwner', dogName: dog.data.name, card: null, token: null }); return; }
+      if (dog.data.owner_id !== user.id) { setState({ status: 'notOwner', dogName: dog.data.name, card: null, token: null, staleCards: [] }); return; }
       if (cards.error) throw new Error('load');
-      const card = cards.data.find(c => isEmergencyCardActive(c)) ?? null;
+      // Neueste gültige Karte zuerst (Sortierung created_at absteigend).
+      const [card = null, ...staleCards] = cards.data.filter(c => isEmergencyCardActive(c));
       const token = card ? await getStoredEmergencyToken(card.id) : null;
       if (run !== generation.current) return;
       if (card) setFields(pickFields(card));
-      setState({ status: 'ready', dogName: dog.data.name, card, token });
+      setState({ status: 'ready', dogName: dog.data.name, card, token, staleCards });
     } catch { if (run === generation.current) setState(current => ({ ...current, status: 'error' })); }
   }, [dogId, user]);
 
@@ -68,25 +76,64 @@ export default function DogEmergencyCardRoute() {
     if (busy) return;
     if (!permanent && until.getTime() <= Date.now()) { showToast(t('emergency.endInPast')); return; }
     setBusy(true);
-    if (replace) {
-      const revoked = await revokeEmergencyCard(replace.id);
-      if (revoked.error) { setBusy(false); showToast(t('emergency.saveFailed')); return; }
+    try {
+      // Zuerst die neue Karte anlegen (Schlüssel wird dabei lokal gespeichert).
+      // Scheitert das, bleibt eine alte Karte gültig und unverändert.
+      const result = await createEmergencyCard(dogId, fields, permanent ? null : until.toISOString());
+      const newCard = result.card;
+      if (result.error || !newCard) { showToast(t('emergency.saveFailed')); return; }
+      setState(s => ({ ...s, card: newCard, token: result.token, staleCards: replace ? [replace, ...s.staleCards.filter(c => c.id !== replace.id)] : s.staleCards }));
+      if (!replace) { showToast(t('emergency.created')); return; }
+      // Erst danach die alte Karte sperren. Scheitert das, bleibt sie als
+      // «ältere Karte noch gültig» sichtbar und kann erneut gesperrt werden.
+      if (await tryRevoke(replace.id)) {
+        setState(s => ({ ...s, staleCards: s.staleCards.filter(c => c.id !== replace.id) }));
+        showToast(t('emergency.created'));
+      } else {
+        showToast(t('emergency.replaceRevokeFailed'));
+      }
+    } catch {
+      showToast(t('emergency.saveFailed'));
+    } finally {
+      setBusy(false);
     }
-    const result = await createEmergencyCard(dogId, fields, permanent ? null : until.toISOString());
-    setBusy(false);
-    if (result.error || !result.card) { showToast(t('emergency.saveFailed')); if (replace) setState(s => ({ ...s, card: null, token: null })); return; }
-    setState(s => ({ ...s, card: result.card, token: result.token }));
-    showToast(t('emergency.created'));
+  };
+
+  const revokeStale = async () => {
+    if (busy || !state.staleCards.length) return;
+    setBusy(true);
+    try {
+      const failed: EmergencyCard[] = [];
+      for (const old of state.staleCards) if (!(await tryRevoke(old.id))) failed.push(old);
+      setState(s => ({ ...s, staleCards: s.staleCards.filter(c => failed.some(f => f.id === c.id)) }));
+      showToast(t(failed.length ? 'emergency.saveFailed' : 'emergency.oldRevoked'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveFields = async () => {
     if (!state.card || busy) return;
+    const cardId = state.card.id;
     setBusy(true);
-    const result = await updateEmergencyCardFields(state.card.id, fields);
-    setBusy(false);
-    if (result.error) { showToast(t('emergency.saveFailed')); return; }
-    setState(s => (s.card ? { ...s, card: { ...s.card, ...fields } } : s));
-    showToast(t('emergency.saved'));
+    try {
+      const result = await updateEmergencyCardFields(cardId, fields);
+      if (result.error) { showToast(t('emergency.saveFailed')); return; }
+      setState(s => (s.card?.id === cardId ? { ...s, card: { ...s.card, ...fields } } : s));
+      showToast(t('emergency.saved'));
+    } catch {
+      showToast(t('emergency.saveFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shareLink = async (value: string) => {
+    try { await Share.share({ message: `${t('emergency.shareMessage', { name: state.dogName })}\n${value}` }); } catch { showToast(t('emergency.shareFailed')); }
+  };
+
+  const copyLink = async (value: string) => {
+    try { await Clipboard.setStringAsync(value); showToast(t('emergency.copied')); } catch { showToast(t('emergency.copyFailed')); }
   };
 
   const revoke = () => {
@@ -94,12 +141,19 @@ export default function DogEmergencyCardRoute() {
     if (!card) return;
     Alert.alert(t('emergency.revokeTitle'), t('emergency.revokeBody'), [
       { text: t('health.shareCancel'), style: 'cancel' },
-      { text: t('emergency.revoke'), style: 'destructive', onPress: async () => {
-        const result = await revokeEmergencyCard(card.id);
-        if (result.error) { showToast(t('emergency.saveFailed')); return; }
-        setState(s => ({ ...s, card: null, token: null })); setFields(DEFAULT_EMERGENCY_FIELDS);
-        showToast(t('emergency.revoked'));
-      } },
+      { text: t('emergency.revoke'), style: 'destructive', onPress: () => void (async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          if (!(await tryRevoke(card.id))) { showToast(t('emergency.saveFailed')); return; }
+          // Gibt es noch ältere gültige Karten, neu laden, damit sie sichtbar bleiben.
+          if (state.staleCards.length) setState(s => ({ ...s, status: 'loading' }));
+          else { setState(s => ({ ...s, card: null, token: null })); setFields(DEFAULT_EMERGENCY_FIELDS); }
+          showToast(t('emergency.revoked'));
+        } finally {
+          setBusy(false);
+        }
+      })() },
     ]);
   };
 
@@ -141,11 +195,14 @@ export default function DogEmergencyCardRoute() {
               <ContactQrCode value={link} size={200} accessibilityLabel={t('emergency.qrLabel')} />
               <Text style={s.hint} selectable numberOfLines={1}>{link.slice(0, 40)}…</Text>
               <View style={s.buttons}>
-                <View style={s.flex}><AnyvoButton label={t('emergency.share')} icon="share-outline" onPress={() => void Share.share({ message: `${t('emergency.shareMessage', { name: state.dogName })}\n${link}` })} /></View>
-                <View style={s.flex}><AnyvoButton label={t('emergency.copy')} icon="copy-outline" variant="secondary" onPress={() => { void Clipboard.setStringAsync(link).then(() => showToast(t('emergency.copied'))); }} /></View>
+                <View style={s.flex}><AnyvoButton label={t('emergency.share')} icon="share-outline" onPress={() => void shareLink(link)} /></View>
+                <View style={s.flex}><AnyvoButton label={t('emergency.copy')} icon="copy-outline" variant="secondary" onPress={() => void copyLink(link)} /></View>
               </View>
             </> : <><Text style={s.hint}>{t('emergency.tokenMissing')}</Text><AnyvoButton label={t('emergency.replace')} variant="secondary" onPress={replace} loading={busy} /></>}
           </View></AnyvoCard>
+          {state.staleCards.length ? <AnyvoCard><Text style={s.rowText}>{t('emergency.oldStillActive')}</Text>
+            <AnyvoButton label={t('emergency.revokeOld')} icon="close-circle-outline" variant="secondary" onPress={() => void revokeStale()} loading={busy} />
+          </AnyvoCard> : null}
           <AnyvoCard><View style={s.kv}><Text style={s.hint}>{t('emergency.lastOpened')}</Text><Text style={s.rowText}>{card.last_opened_at ? `${formatDate(new Date(card.last_opened_at))} · ${formatTime(new Date(card.last_opened_at))}` : t('emergency.neverOpened')}</Text></View></AnyvoCard>
           {toggles}
           {fieldsChanged ? <AnyvoButton label={t('emergency.saveContent')} icon="checkmark" onPress={() => void saveFields()} loading={busy} /> : null}
