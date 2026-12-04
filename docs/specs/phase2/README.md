@@ -13,6 +13,7 @@ Ende des Specs.
 | 4 | [Vereins- und Hundeplatzmodus](04-vereinsmodus.md) | Vorher | nein |
 | 5 | [Coach: Wochenvorschlag](05-ki-trainingscoach.md) | Vorher (Übernehmen), Anzeige allein Nachher | nein |
 | 6 | [Vereins-Abo «Verein» und «Verein Plus»](06-vereins-abo.md) | Vorher | nein (Store-Produkte nötig) |
+| 7 | [Community: Fortschritt teilen, Pinnwand, offene Community](07-community-funktionen.md) (Entwurf) | Vorher | nein |
 
 Gemeinsame Regeln für die Umsetzung:
 
