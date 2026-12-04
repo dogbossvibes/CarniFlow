@@ -8,7 +8,7 @@ export const LEGAL_CONTACT_EMAIL    = 'shadesofym@gmail.com';
 
 // Postanschrift in der EU (Grenzpostfach in Deutschland). Reine Zustelladresse,
 // KEINE gesetzliche Vertretung nach Art. 13 DSA / Art. 27 DSGVO: nicht so bezeichnen.
-export const LEGAL_EU_POSTAL_ADDRESS = '[[EU-POSTANSCHRIFT]]';
+export const LEGAL_EU_POSTAL_ADDRESS = 'Sandra Müller, EPS 172660, Züricher Str. 29, 79761 Waldshut-Tiengen, Deutschland';
 
 // Sprachen der zentralen Kontaktstelle (DSA Art. 11/12).
 export const LEGAL_CONTACT_LANGUAGES = 'Deutsch und Englisch';
