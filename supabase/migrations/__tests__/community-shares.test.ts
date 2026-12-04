@@ -45,8 +45,8 @@ describe('Migration community_shares (A1)', () => {
   });
 
   it('Tabellen ohne Rechte für App-Rollen, alles über Funktionen', () => {
-    expect(norm(sql)).toContain('revoke all on table public.community_shares, public.community_share_reactions, public.community_share_user_state, public.public_word_filter from public, anon, authenticated;');
-    for (const t of ['community_shares', 'community_share_reactions', 'community_share_user_state', 'public_word_filter']) {
+    expect(norm(sql)).toContain('revoke all on table public.community_shares, public.community_share_reactions, public.community_share_user_state, public.community_word_filter from public, anon, authenticated;');
+    for (const t of ['community_shares', 'community_share_reactions', 'community_share_user_state', 'community_word_filter']) {
       expect(sql).toContain(`alter table public.${t} enable row level security;`);
     }
     const grants = [...sql.matchAll(/grant ([^;]*) to (anon|authenticated)\s*;/gi)].map(m => norm(m[1]).trim());

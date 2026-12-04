@@ -67,7 +67,7 @@ insert into public.dog_exam_results(owner_id,dog_id,client_local_id,exam_date,ex
   91,100,'sehr gut',true,'Geheimer Ort','Verein X','Richterin Y','Private Notiz'),
  ('a1111111-1111-1111-1111-1111111c5a01','9d000000-0000-0000-0000-0000000c5a01','exam-fail','2026-11-21','igp_fh','IGP-FH','2',
   40,100,null,false,null,null,null,null);
-insert into public.public_word_filter(term) values ('böswort');
+insert into public.community_word_filter(term) values ('böswort');
 -- Ben will die Pfoten-Sammelmitteilung, Anna auch.
 insert into public.group_notify_settings(user_id) values
  ('a1111111-1111-1111-1111-1111111c5a01'),('b2222222-2222-2222-2222-2222222c5a02');
@@ -95,7 +95,7 @@ select pg_temp.denied('kein direkter Zugriff auf Karten', 'select * from public.
 select pg_temp.denied('kein direktes Schreiben von Karten',
   $q$insert into public.community_shares(author_id,kind,payload,audience) values (auth.uid(),'badge','{"key":"badge:a:1"}','contacts')$q$);
 select pg_temp.denied('kein direkter Zugriff auf Pfoten', 'select * from public.community_share_reactions');
-select pg_temp.denied('kein Zugriff auf Wortliste', 'select * from public.public_word_filter');
+select pg_temp.denied('kein Zugriff auf Wortliste', 'select * from public.community_word_filter');
 select pg_temp.denied('Sammelmitteilung nicht aus der App', 'select public.community_share_paws_digest()');
 select pg_temp.denied('Hilfsfunktion nicht aus der App', $q$select public.community_text_blocked('x')$q$);
 

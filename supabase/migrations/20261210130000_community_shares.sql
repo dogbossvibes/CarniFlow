@@ -7,17 +7,19 @@
 -- Rein additiv:
 --   1. community_shares: geteilte Erfolge (Abzeichen, bestandene Prüfung,
 --      Meilenstein). Pro Eintrag genau eine Zielgruppe: «Meine Kontakte»
---      (bestätigte Verbindung) oder eine Trainingsgruppe (Leitung und aktive
---      Mitglieder). Nie öffentlich. Inhalt nur aus einer festen Liste von
---      Schlüsseln (payload), dazu optional Hundename (≤ 60) und eigener Text
+--      (bestätigte Verbindung) oder eine Trainingsgruppe bzw. ein Verein
+--      (Leitung und aktive Mitglieder). Nie öffentlich, nie für Fremde
+--      (auch nicht über die Benutzernamen-Suche), keine Pinnwand.
+--      Inhalt nur aus einer festen Liste von Schlüsseln (payload), dazu optional Hundename (≤ 60) und eigener Text
 --      (≤ 280). Nie: Ort, Fährte, Wetter, Notizen, Richter:in, Verein der
 --      Prüfung, Gesundheit, Fotos.
 --   2. community_share_reactions: «Pfoten», eine pro Person und Karte.
 --   3. community_share_user_state: zuletzt gesehen (Zähler in Anyvis) und
 --      Zeitpunkt der letzten Pfoten-Sammelmitteilung.
---   4. public_word_filter: Wortliste (Spec Funktion C). Hier angelegt, damit
---      der eigene Text schon jetzt geprüft wird; Pflege per SQL (service_role).
---      Treffer = nicht speichern, Hinweis in der App.
+--   4. community_word_filter: Wortliste für den eigenen Text; Pflege per SQL
+--      (service_role). Treffer = nicht speichern, Hinweis in der App.
+--      (Entscheid der Nutzerin 2026-12-04: keine offene Community. Die
+--      Wortliste gehört deshalb zur privaten Community, nicht zu Funktion C.)
 --   5. group_notify_settings.share_paws (Standard AUS, Entscheid E3) und
 --      group_notify_outbox.kind 'share_paws' (alle bisherigen Arten bleiben).
 --   6. Funktionen für die App (alle security definer, fester search_path):
@@ -107,7 +109,7 @@ create table if not exists public.community_share_user_state (
   paws_digest_at  timestamptz
 );
 
-create table if not exists public.public_word_filter (
+create table if not exists public.community_word_filter (
   term  text primary key check (length(btrim(term)) between 1 and 60),
   level text not null default 'block' check (level in ('block', 'review'))
 );
@@ -115,11 +117,11 @@ create table if not exists public.public_word_filter (
 alter table public.community_shares enable row level security;
 alter table public.community_share_reactions enable row level security;
 alter table public.community_share_user_state enable row level security;
-alter table public.public_word_filter enable row level security;
+alter table public.community_word_filter enable row level security;
 revoke all on table public.community_shares, public.community_share_reactions,
-  public.community_share_user_state, public.public_word_filter from public, anon, authenticated;
+  public.community_share_user_state, public.community_word_filter from public, anon, authenticated;
 grant all on table public.community_shares, public.community_share_reactions,
-  public.community_share_user_state, public.public_word_filter to service_role;
+  public.community_share_user_state, public.community_word_filter to service_role;
 
 -- ── 5) Mitteilungen: Schalter (Standard aus) und neue Art ───────────────────
 
@@ -153,7 +155,7 @@ security definer
 set search_path = pg_catalog, public
 as $$
   select p_text is not null and exists (
-    select 1 from public.public_word_filter f
+    select 1 from public.community_word_filter f
     where strpos(
             ' ' || btrim(regexp_replace(lower(p_text), '[[:punct:][:space:]]+', ' ', 'g')) || ' ',
             ' ' || btrim(regexp_replace(lower(f.term), '[[:punct:][:space:]]+', ' ', 'g')) || ' ') > 0);
