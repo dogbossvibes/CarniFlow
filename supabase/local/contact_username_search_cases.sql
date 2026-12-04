@@ -131,5 +131,5 @@ select pg_temp.ok('limit is per account', pg_temp.names('qsneb') = 'qsneb,qsnebu
 select pg_temp.ok('existing exact username request still works', public.contact_request_send('username','qsneb') = 'sent');
 
 reset role;
-select count(*) as passed_assertions from qa_assertions;
+select 'CONTACT_USERNAME_SEARCH|PASS|assertions='||count(*) from qa_assertions;
 rollback;
