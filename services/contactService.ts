@@ -3,7 +3,8 @@ import { listConnections } from '@/services/connectionService';
 import type { ConnectionView } from '@/types/connection';
 
 // Kontakte: Anfrage → Annahme → jede Seite gibt einzeln frei.
-// Server: supabase/migrations/20261111220000_contact_requests.sql. Geschrieben
+// Server: supabase/migrations/20261111220000_contact_requests.sql
+// (+ 20261209130000_contact_username_search.sql für Vorschläge). Geschrieben
 // wird ausschliesslich über die contact_*-Funktionen; die App hat keine
 // Schreibrechte auf die Tabellen dahinter.
 
@@ -60,6 +61,40 @@ export function contactLink(code: string): string {
 /** Benutzernamen sind klein geschrieben; ein führendes @ ist erlaubt. */
 export function normalizeUsername(raw: string): string {
   return raw.trim().replace(/^@+/, '').toLowerCase();
+}
+
+export interface UsernameSuggestion {
+  username: string;
+  displayName: string | null;
+}
+
+export type UsernameSearchResult =
+  | { status: 'ok'; data: UsernameSuggestion[] }
+  | { status: 'rate_limited' }
+  | { status: 'failed' };
+
+/** Ab so vielen Zeichen (ohne @) sucht die App nach Vorschlägen. */
+export const USERNAME_SEARCH_MIN_LENGTH = 3;
+
+/**
+ * Vorschläge für Benutzernamen (Präfix, ohne Gross-/Kleinschreibung, höchstens 10).
+ * Server: supabase/migrations/20261209130000_contact_username_search.sql. Findet
+ * nur Konten, die Anfragen über den Benutzernamen erlauben, und liefert nur
+ * Benutzername und Anzeigename.
+ */
+export async function searchUsernames(raw: string): Promise<UsernameSearchResult> {
+  const query = normalizeUsername(raw);
+  if (query.length < USERNAME_SEARCH_MIN_LENGTH) return { status: 'ok', data: [] };
+  const { data, error } = await supabase.rpc('contact_username_search', { p_query: query }) as
+    { data: { username: string | null; display_name: string | null }[] | null; error: { message?: string } | null };
+  if (error) return String(error.message ?? '').includes('contact_search_rate_limited') ? { status: 'rate_limited' } : { status: 'failed' };
+  if (!Array.isArray(data)) return { status: 'failed' };
+  return {
+    status: 'ok',
+    data: data
+      .filter((row): row is { username: string; display_name: string | null } => typeof row?.username === 'string' && row.username.length > 0)
+      .map(row => ({ username: row.username, displayName: row.display_name?.trim() || null })),
+  };
 }
 
 export async function createContactCode(kind: ContactCodeKind): Promise<ContactCode | null> {

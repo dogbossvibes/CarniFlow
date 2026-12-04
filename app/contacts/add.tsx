@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
-import { useT, type TranslationKey } from '@/i18n';
+import { useT } from '@/i18n';
 import { formatTime } from '@/i18n/format';
 import { C } from '@/constants/colors';
 import {
@@ -14,12 +14,8 @@ import {
 import { ContactQrCode } from '@/features/contacts/ContactQrCode';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
-
-const RESULT_TEXT: Record<ContactSendResult, TranslationKey> = {
-  sent: 'contacts.resultSent', already_connected: 'contacts.resultAlready', incoming_pending: 'contacts.resultIncoming',
-  blocked_by_you: 'contacts.resultBlockedByYou', invalid_code: 'contacts.resultInvalidCode', not_found: 'contacts.resultNotFound',
-  self: 'contacts.resultSelf', rate_limited: 'contacts.resultRateLimited', failed: 'contacts.actionFailed',
-};
+import { CONTACT_RESULT_TEXT } from '@/features/contacts/contactResultText';
+import { UsernameSearchCard } from '@/features/contacts/UsernameSearchCard';
 
 export default function AddContactScreen() {
   const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
@@ -28,7 +24,6 @@ export default function AddContactScreen() {
   const [qrBusy, setQrBusy] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [codeInput, setCodeInput] = useState(() => (typeof linkCode === 'string' ? parseContactCode(linkCode) : ''));
-  const [usernameInput, setUsernameInput] = useState('');
   const [sending, setSending] = useState<ContactVia | null>(null);
   const [result, setResult] = useState<{ via: ContactVia; value: ContactSendResult } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -71,11 +66,11 @@ export default function AddContactScreen() {
     const outcome = await sendContactRequest(via, value);
     if (!alive.current) return;
     setSending(null); setResult({ via, value: outcome });
-    if (outcome === 'sent') { if (via === 'code') setCodeInput(''); else setUsernameInput(''); }
+    if (outcome === 'sent' && via === 'code') setCodeInput('');
   };
 
   const resultLine = (via: ContactVia) => result?.via === via
-    ? <Text style={[cs.body, { color: result.value === 'sent' ? C.trackPrimary : C.trackText }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(RESULT_TEXT[result.value])}</Text>
+    ? <Text style={[cs.body, { color: result.value === 'sent' ? C.trackPrimary : C.trackText }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(CONTACT_RESULT_TEXT[result.value])}</Text>
     : null;
 
   return (
@@ -86,6 +81,8 @@ export default function AddContactScreen() {
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
             <Text style={cs.body}>{t('contacts.addIntro')}</Text>
             {failed ? <Text style={cs.body} accessibilityRole="alert">{t('contacts.actionFailed')}</Text> : null}
+
+            <UsernameSearchCard />
 
             <AnyvoCard>
               <Text style={cs.section}>{t('contacts.enterCode')}</Text>
@@ -117,19 +114,6 @@ export default function AddContactScreen() {
               <View style={cs.actions}>
                 <AnyvoButton style={cs.flex} label={t('contacts.shareLink')} icon="share-outline" variant="secondary" loading={shareBusy} onPress={() => { void shareLink(); }} />
               </View>
-            </AnyvoCard>
-
-            <AnyvoCard>
-              <Text style={cs.section}>{t('contacts.enterUsername')}</Text>
-              <TextInput style={cs.input} value={usernameInput}
-                onChangeText={value => { setUsernameInput(value); setResult(null); }}
-                placeholder={t('contacts.usernamePlaceholder')} placeholderTextColor={C.trackTextMut}
-                accessibilityLabel={t('contacts.enterUsername')} autoCapitalize="none" autoCorrect={false} maxLength={25} />
-              <View style={cs.actions}>
-                <AnyvoButton style={cs.flex} label={t('contacts.send')} loading={sending === 'username'}
-                  disabled={usernameInput.trim().replace(/^@+/, '').length < 3 || !!sending} onPress={() => { void send('username', usernameInput); }} />
-              </View>
-              {resultLine('username')}
             </AnyvoCard>
           </ScrollView>
         </KeyboardAvoidingView>
