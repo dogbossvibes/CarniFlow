@@ -497,4 +497,3 @@ const st = StyleSheet.create({
   healthLabel: { color: C.white, fontSize: 14, fontWeight: '700', flex: 1 },
   healthHint: { color: '#ffd98a', fontSize: 12, lineHeight: 17, marginTop: 6 },
 });
-
