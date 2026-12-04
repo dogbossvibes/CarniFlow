@@ -3,7 +3,8 @@
 // Die Prozess-Tests laufen in einem Fixture-Git-Repo mit einem FALSCHEN `eas` im PATH,
 // das jeden Aufruf protokolliert (siehe otaReleaseHarness.ts) — es gibt nie eine echte OTA.
 import { spawnSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { readFileSync, rmSync } from 'fs';
+import { join } from 'path';
 import { createHarness, destroyHarness, FULL_ENV, PROD_URL, SECRET } from './otaReleaseHarness';
 
 const h = createHarness();
@@ -247,5 +248,129 @@ describe('Agentenregeln (AGENTS.md, von CLAUDE.md importiert)', () => {
     expect(a).toContain('publish an OTA, start a build, or release to a store without explicit user permission');
     expect(a).toContain('## NEVER');
     expect(readFileSync('CLAUDE.md', 'utf8')).toContain('@AGENTS.md');
+  });
+});
+
+describe('Sentry-Sourcemaps nach dem Publish (nie blockierend)', () => {
+  const lib = (js: string) => JSON.parse(spawnSync('node', ['--input-type=module', '-e', `import * as m from './scripts/update-production.mjs'; console.log(JSON.stringify(${js}))`], { encoding: 'utf8' }).stdout);
+  const NO_TOKEN_ENV = FULL_ENV.split('\n').filter(l => !l.startsWith('SENTRY_AUTH_TOKEN=')).join('\n');
+  const SENSITIVE = 'SENTRY_AUTH_TOKEN=***** (This is a sensitive env variable. To access it, run command with --include-sensitive flag. Learn more.)';
+  const SECRET_VIS = "SENTRY_AUTH_TOKEN=***** (This is a secret env variable that can only be accessed on EAS builder and can't be read in any UI. Learn more.)";
+
+  it('Token-Quelle: lokal vor EAS; Sensitive/Plain über EAS; Secret und fehlend → kein Upload', () => {
+    expect(lib(`m.sentryTokenSource({localToken:'x', envListing:''})`)).toEqual({ source: 'local' });
+    expect(lib(`m.sentryTokenSource({localToken:'  ', envListing:${JSON.stringify(SENSITIVE)}})`)).toEqual({ source: 'eas' });
+    expect(lib(`m.sentryTokenSource({envListing:'SENTRY_AUTH_TOKEN=abc'})`)).toEqual({ source: 'eas' });
+    expect(lib(`m.sentryTokenSource({envListing:${JSON.stringify(SECRET_VIS)}})`)).toEqual({ source: 'none', reason: 'secret' });
+    expect(lib(`m.sentryTokenSource({envListing:'A=1\\nSENTRY_AUTH_TOKEN='})`)).toEqual({ source: 'none', reason: 'missing' });
+  });
+  it('Sentry-Region aus der DSN; Org/Projekt aus dem Production-Profil der echten eas.json', () => {
+    expect(lib(`m.sentryUrlFromDsn('https://k@o1.ingest.de.sentry.io/2')`)).toBe('https://de.sentry.io/');
+    expect(lib(`m.sentryUrlFromDsn('https://k@o1.ingest.us.sentry.io/2')`)).toBe('https://sentry.io/');
+    expect(lib(`m.sentryUrlFromDsn('https://k@example.invalid/2')`)).toBeNull();
+    const real = JSON.parse(readFileSync('eas.json', 'utf8'));
+    expect(lib(`m.sentryProjectFromEasJson(${JSON.stringify(real)})`)).toEqual({ SENTRY_ORG: 'anyvo', SENTRY_PROJECT: 'react-native', SENTRY_URL: 'https://de.sentry.io/' });
+    expect(lib(`m.sentryProjectFromEasJson({build:{production:{env:{SENTRY_ORG:'a'}}}})`)).toBeNull();
+  });
+  it('metro.config.js nutzt getSentryExpoConfig (Debug-ID im Bundle, sonst keine Zuordnung)', () => {
+    expect(readFileSync('metro.config.js', 'utf8')).toMatch(/getSentryExpoConfig\(__dirname\)/);
+  });
+
+  describe('Wrapper-Ablauf (falsches eas, falsches Upload-Skript, kein Netz)', () => {
+    const s = createHarness({ easJson: { build: { production: { env: {
+      SENTRY_ORG: 'anyvo', SENTRY_PROJECT: 'react-native', EXPO_PUBLIC_SENTRY_DSN: 'https://k@o1.ingest.de.sentry.io/2',
+    } } } } });
+    afterAll(() => destroyHarness(s));
+    beforeEach(() => {
+      s.resetCalls();
+      s.setState({ ...s.defaultState(), writeDist: true });
+      rmSync(join(s.repo, 'dist'), { recursive: true, force: true });
+      s.installFakeUpload(0);
+    });
+    const publish = (envContent: string, extra: { platform?: string; env?: Record<string, string> } = {}) =>
+      s.run(['--platform', extra.platform ?? 'ios', '--confirm', '--message', 'm'], { env: { FAKE_ENV_FILE: s.envFileWith(envContent), ...extra.env } });
+
+    it('nach erfolgreichem Publish: Upload über eas env:exec mit Token aus EAS, nur Plattformordner, keine Secrets', () => {
+      const r = publish(FULL_ENV);
+      expect(r.code).toBe(0);
+      expect(s.updateCalls()).toHaveLength(1);
+      const order = s.calls().map(a => a[0]);
+      expect(order.indexOf('env:exec')).toBeGreaterThan(order.indexOf('update'));
+      const exec = s.calls().find(a => a[0] === 'env:exec')!;
+      expect(exec.slice(0, 2)).toEqual(['env:exec', 'production']);
+      expect(exec).toContain('--non-interactive');
+      expect(s.uploadCalls()).toEqual([{ argv: ['dist/_expo/static/js/ios'], hasToken: true, tokenIsFixtureSecret: true,
+        org: 'anyvo', project: 'react-native', url: 'https://de.sentry.io/' }]);
+      expect(r.out).toContain('Sentry-Sourcemaps hochgeladen');
+      expect(r.out).toContain('Nachkontrolle: neue Group live');
+      expect(r.out).not.toContain(SECRET);
+    });
+    it('Token in EAS als «Sensitive» → Upload über env:exec', () => {
+      const r = publish(`${NO_TOKEN_ENV}\n${SENSITIVE}`);
+      expect(r.code).toBe(0);
+      expect(s.uploadCalls()).toHaveLength(1);
+      expect(s.uploadCalls()[0].hasToken).toBe(true);
+    });
+    it('Token nur lokal → Upload direkt, ohne env:exec', () => {
+      const r = publish(NO_TOKEN_ENV, { env: { SENTRY_AUTH_TOKEN: SECRET } });
+      expect(r.code).toBe(0);
+      expect(s.calls().some(a => a[0] === 'env:exec')).toBe(false);
+      expect(s.uploadCalls()).toHaveLength(1);
+      expect(s.uploadCalls()[0].tokenIsFixtureSecret).toBe(true);
+      expect(r.out).not.toContain(SECRET);
+    });
+    it('Android: nur der Android-Ordner wird hochgeladen', () => {
+      const r = publish(FULL_ENV, { platform: 'android' });
+      expect(r.code).toBe(0);
+      expect(s.uploadCalls().map(c => c.argv)).toEqual([['dist/_expo/static/js/android']]);
+    });
+    it('fehlender Token → nur Warnung; Publish und Nachkontrolle laufen normal', () => {
+      const r = publish(NO_TOKEN_ENV);
+      expect(r.code).toBe(0);
+      expect(s.updateCalls()).toHaveLength(1);
+      expect(s.uploadCalls()).toEqual([]);
+      expect(r.out).toMatch(/⚠️ {2}Sentry-Sourcemaps.*SENTRY_AUTH_TOKEN fehlt/);
+      expect(r.out).toContain('Nachkontrolle: neue Group live');
+    });
+    it('Token als «Secret» (nur EAS-Build-Server) → Warnung mit Hinweis auf «Sensitive», kein Upload', () => {
+      const r = publish(`${NO_TOKEN_ENV}\n${SECRET_VIS}`);
+      expect(r.code).toBe(0);
+      expect(s.uploadCalls()).toEqual([]);
+      expect(r.out).toMatch(/«Secret».*«Sensitive»/);
+    });
+    it('Upload-Fehler bricht nicht ab: Exit-Code 0, Warnung, Nachkontrolle bestanden', () => {
+      s.installFakeUpload(1);
+      const r = publish(FULL_ENV);
+      expect(r.code).toBe(0);
+      expect(s.uploadCalls()).toHaveLength(1);
+      expect(r.out).toMatch(/Upload fehlgeschlagen.*trotzdem veröffentlicht/);
+      expect(r.out).toContain('Nachkontrolle: neue Group live');
+    });
+    it('fehlendes Upload-Skript bzw. keine frischen Sourcemaps → nur Warnung', () => {
+      s.removeFakeUpload();
+      const noScript = publish(FULL_ENV);
+      expect(noScript.code).toBe(0);
+      expect(noScript.out).toMatch(/Upload-Skript fehlt/);
+      s.installFakeUpload(0);
+      s.setState(s.defaultState());   // Publish ohne dist-Export
+      const noMaps = publish(FULL_ENV);
+      expect(noMaps.code).toBe(0);
+      expect(noMaps.out).toMatch(/keine frischen Sourcemaps/);
+      expect(s.uploadCalls()).toEqual([]);
+    });
+    it('fehlgeschlagenes eas update → kein Upload', () => {
+      s.setState({ ...s.defaultState(), failUpdate: true, writeDist: true });
+      const r = publish(FULL_ENV);
+      expect(r.code).toBe(1);
+      expect(s.uploadCalls()).toEqual([]);
+      expect(s.calls().some(a => a[0] === 'env:exec')).toBe(false);
+    });
+    it('Dry-Run meldet die Bereitschaft, lädt aber nichts hoch', () => {
+      const r = s.run(['--platform', 'ios', '--dry-run', '--message', 'm'], { envFile: s.envFileWith(FULL_ENV) });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('Sentry-Sourcemaps nach dem Publish: bereit (Token aus EAS production)');
+      expect(s.updateCalls()).toEqual([]);
+      expect(s.uploadCalls()).toEqual([]);
+    });
   });
 });
