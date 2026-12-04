@@ -57,10 +57,12 @@
 //   6. Nachkontrolle: neue Group live, Plattform/Runtime/gitCommitHash exakt, aktive Group
 //      der Release-Runtime, nur eine Plattform, neueste Group der anderen Plattform
 //      unverändert — sonst Fehler (Exit 2). KEIN automatischer Rollback, KEINE zweite OTA.
+//   Zusätzlich direkt nach erfolgreichem `eas update`: Sentry-Sourcemaps hochladen
+//   (uploadSourcemapsAfterPublish). Fehlt der Token oder scheitert der Upload → nur Warnung.
 // Grenze: der Lock serialisiert nur Releases aus Worktrees DIESES lokalen Repos. Andere
 // Rechner, CI oder manuelle `eas update`-Aufrufe erfasst er nicht — dafür bleibt der
 // zweite EAS-Check Pflicht (Restfenster: Bundle-Export innerhalb von `eas update`).
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { hostname } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -127,6 +129,131 @@ export function buildPublishEnv(baseEnv, head) {
   if (/^[0-9a-f]{40}$/.test(head ?? '')) env.EXPO_PUBLIC_RELEASE_GIT_COMMIT = head;
   else delete env.EXPO_PUBLIC_RELEASE_GIT_COMMIT;
   return env;
+}
+
+// ── Sentry-Sourcemaps nach dem Publish (nie blockierend) ──────────────────────
+// Nach einem erfolgreichen `eas update` lädt der Wrapper die Sourcemaps des eben
+// exportierten Bundles zu Sentry hoch (Expo-Doku „Using Sentry" → Usage with Expo Update:
+// `npx sentry-expo-upload-sourcemaps dist`). Zuordnung über Debug-IDs (metro.config.js:
+// getSentryExpoConfig), deshalb braucht es keine Release-/Dist-Angabe. Jeder Fehler hier
+// ist nur eine Warnung: der Publish ist dann schon live und wird nie blockiert.
+// Der Token-Wert wird nie gelesen oder ausgegeben, nur sein Name und seine Sichtbarkeit.
+
+/** Ausgabeordner von `eas update` (Standard von --input-dir). */
+export const EAS_UPDATE_EXPORT_DIR = 'dist';
+export const SENTRY_UPLOAD_SCRIPT = 'node_modules/@sentry/react-native/scripts/expo-upload-sourcemaps.js';
+export const SENTRY_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+export const SENTRY_SOURCEMAP_DOC = 'docs/agent/SENTRY_SOURCEMAPS.md';
+
+/** Ordner mit Bundle und Sourcemap genau dieser Plattform im eas-update-Export. */
+export function sourcemapDirFor(platform) {
+  if (!ALLOWED_PLATFORMS.includes(platform)) throw new Error(`platform muss ios oder android sein (war: ${platform ?? '—'})`);
+  return `${EAS_UPDATE_EXPORT_DIR}/_expo/static/js/${platform}`;
+}
+
+/**
+ * Woher kommt SENTRY_AUTH_TOKEN? 'local' (Umgebung des Wrappers) vor 'eas' (EAS-Environment
+ * production, Sichtbarkeit Plain text oder Sensitive → über `eas env:exec` lesbar).
+ * Sichtbarkeit Secret ist nur auf EAS-Build-Servern lesbar → kein Upload von diesem Rechner.
+ */
+export function sentryTokenSource({ localToken, envListing }) {
+  if (typeof localToken === 'string' && localToken.trim()) return { source: 'local' };
+  let value = null;
+  for (const line of String(envListing ?? '').split(/\r?\n/)) {
+    const m = line.match(/^\s*SENTRY_AUTH_TOKEN=(.*)$/);
+    if (m) value = m[1].trim();
+  }
+  if (!value) return { source: 'none', reason: 'missing' };
+  if (/secret env variable/i.test(value)) return { source: 'none', reason: 'secret' };
+  return { source: 'eas' };
+}
+
+/** Sentry-API-Adresse zur Region der DSN (z. B. ingest.de.sentry.io → https://de.sentry.io/). */
+export function sentryUrlFromDsn(dsn) {
+  try {
+    const host = new URL(String(dsn)).hostname;
+    const m = host.match(/\.ingest\.([a-z]{2})\.sentry\.io$/);
+    if (m) return m[1] === 'us' ? 'https://sentry.io/' : `https://${m[1]}.sentry.io/`;
+    if (/(^|\.)sentry\.io$/.test(host)) return 'https://sentry.io/';
+  } catch { /* keine gültige DSN */ }
+  return null;
+}
+
+/**
+ * Org/Projekt/URL aus dem Production-Build-Profil in eas.json (dieselben Werte nutzt der
+ * native Build). Das Sentry-Plugin in app.json hat keine Optionen. Keine Secrets.
+ */
+export function sentryProjectFromEasJson(easJson) {
+  const env = easJson?.build?.production?.env ?? {};
+  const url = sentryUrlFromDsn(env.EXPO_PUBLIC_SENTRY_DSN);
+  if (typeof env.SENTRY_ORG !== 'string' || !env.SENTRY_ORG.trim()
+    || typeof env.SENTRY_PROJECT !== 'string' || !env.SENTRY_PROJECT.trim() || !url) return null;
+  return { SENTRY_ORG: env.SENTRY_ORG.trim(), SENTRY_PROJECT: env.SENTRY_PROJECT.trim(), SENTRY_URL: url };
+}
+
+/** Vorab-Bewertung (auch im Dry-Run): wird nach dem Publish hochgeladen? Nur Warnungen, nie Abbruch. */
+export function planSourcemapUpload({ tokenSource, sentryProject, hasUploadScript }) {
+  const warnings = [];
+  if (!sentryProject) warnings.push('Sentry-Org/-Projekt nicht bestimmbar (eas.json build.production.env: SENTRY_ORG, SENTRY_PROJECT, EXPO_PUBLIC_SENTRY_DSN)');
+  if (tokenSource?.source === 'none') {
+    warnings.push(tokenSource.reason === 'secret'
+      ? 'SENTRY_AUTH_TOKEN ist in EAS production als «Secret» hinterlegt und nur auf EAS-Build-Servern lesbar — für den OTA-Upload als «Sensitive» hinterlegen oder lokal setzen'
+      : 'SENTRY_AUTH_TOKEN fehlt (weder lokal noch in EAS production)');
+  }
+  if (!hasUploadScript) warnings.push(`Upload-Skript fehlt (${SENTRY_UPLOAD_SCRIPT}; npm ci?)`);
+  return { upload: warnings.length === 0, via: tokenSource?.source ?? 'none', warnings };
+}
+
+/** Frische Sourcemaps dieses Publishs (nicht älter als publishStartedAtMs) im Plattformordner. */
+export function findFreshSourcemaps(dir, publishStartedAtMs) {
+  let names;
+  try { names = readdirSync(dir); } catch { return { maps: [], stale: 0, withDebugId: 0 }; }
+  const maps = [];
+  let stale = 0, withDebugId = 0;
+  for (const name of names.filter(n => n.endsWith('.map'))) {
+    const file = join(dir, name);
+    if (statSync(file).mtimeMs + 2000 < publishStartedAtMs) { stale++; continue; }
+    maps.push(file);
+    try {
+      const map = JSON.parse(readFileSync(file, 'utf8'));
+      if (map.debugId || map.debug_id) withDebugId++;
+    } catch { /* unlesbar → zählt nicht als Debug-ID */ }
+  }
+  return { maps, stale, withDebugId };
+}
+
+/**
+ * Upload nach erfolgreichem Publish. Wirft nie; Rückgabe 'uploaded' | 'skipped' | 'failed'.
+ * Token lokal → Skript direkt; Token in EAS → `eas env:exec production` (lädt Plain-text- und
+ * Sensitive-Variablen nur in den Kindprozess, ohne sie auszugeben).
+ */
+export function uploadSourcemapsAfterPublish({ platform, plan, sentryProject, publishStartedAtMs, run = execFileSync, log = console.log }) {
+  const warn = msg => log(`⚠️  Sentry-Sourcemaps: ${msg}. Die OTA ist trotzdem veröffentlicht. Anleitung: ${SENTRY_SOURCEMAP_DOC}`);
+  try {
+    if (!plan?.upload) {
+      for (const w of plan?.warnings ?? ['nicht vorbereitet']) warn(`${w} — kein Upload`);
+      return 'skipped';
+    }
+    const dir = sourcemapDirFor(platform);
+    const found = findFreshSourcemaps(dir, publishStartedAtMs);
+    if (!found.maps.length) {
+      warn(`keine frischen Sourcemaps in ${dir} gefunden${found.stale ? ` (${found.stale} ältere ignoriert)` : ''} — kein Upload`);
+      return 'skipped';
+    }
+    if (found.withDebugId < found.maps.length) {
+      log('⚠️  Sentry-Sourcemaps: mindestens eine Sourcemap ohne Debug-ID (metro.config.js nutzt getSentryExpoConfig?) — Zuordnung in Sentry unsicher.');
+    }
+    log(`\n── Sentry-Sourcemaps (${platform}, ${dir}) → ${sentryProject.SENTRY_ORG}/${sentryProject.SENTRY_PROJECT} ──`);
+    const env = { ...process.env, ...sentryProject };
+    const opts = { stdio: 'inherit', env, timeout: SENTRY_UPLOAD_TIMEOUT_MS };
+    if (plan.via === 'local') run(process.execPath, [SENTRY_UPLOAD_SCRIPT, dir], opts);
+    else run('eas', ['env:exec', 'production', `node ${SENTRY_UPLOAD_SCRIPT} ${dir}`, '--non-interactive'], opts);
+    log('✅ Sentry-Sourcemaps hochgeladen.');
+    return 'uploaded';
+  } catch {
+    warn('Upload fehlgeschlagen (siehe Ausgabe oben; Token-Rechte/Netz?)');
+    return 'failed';
+  }
 }
 
 // ── Reine Guard-Logik (testbar, ohne I/O) ─────────────────────────────────────
@@ -717,6 +844,20 @@ function main() {
     console.log('Abbruch: Ohne vollständige Production-Environment darf keine OTA veröffentlicht werden.');
     process.exit(1);
   }
+  // Sentry-Sourcemaps nach dem Publish: nur vorbereiten und melden, nie Abbruchgrund.
+  let sourcemapPlan, sentryProject = null;
+  try {
+    sentryProject = existsSync('eas.json') ? sentryProjectFromEasJson(JSON.parse(readFileSync('eas.json', 'utf8'))) : null;
+    sourcemapPlan = planSourcemapUpload({
+      tokenSource: sentryTokenSource({ localToken: process.env.SENTRY_AUTH_TOKEN, envListing: listing }),
+      sentryProject,
+      hasUploadScript: existsSync(SENTRY_UPLOAD_SCRIPT),
+    });
+  } catch {
+    sourcemapPlan = { upload: false, via: 'none', warnings: ['Vorbereitung nicht lesbar'] };
+  }
+  if (sourcemapPlan.upload) console.log(`Sentry-Sourcemaps nach dem Publish: bereit (Token ${sourcemapPlan.via === 'local' ? 'lokal' : 'aus EAS production'})`);
+  else for (const w of sourcemapPlan.warnings) console.log(`⚠️  Sentry-Sourcemaps nach dem Publish: ${w} — Publish läuft trotzdem, ohne Upload`);
 
   // 4. Gemeinsamer Release-Lock (alle Worktrees dieses Repos). Dry-Run prüft nur die Verfügbarkeit.
   let lockPath;
@@ -838,12 +979,16 @@ function main() {
 
   console.log(`Bestätigt. Veröffentliche Production-Update (${platform}): "${message}"`);
   // Release-Commit als NICHT geheimer Build-Metadatenwert ins OTA-Bundle (nur Anzeige in der Fährten-Diagnose).
+  const publishStartedAtMs = Date.now();
   try {
     execFileSync('eas', easArgs, { stdio: 'inherit', env: buildPublishEnv(process.env, head) });
   } catch {
     console.log('❌ `eas update` ist fehlgeschlagen. Kein automatischer Neuversuch.');
     process.exit(1);
   }
+
+  // Sourcemaps zu Sentry (nur nach erfolgreichem Publish; wirft nie, ändert den Exit-Code nicht).
+  uploadSourcemapsAfterPublish({ platform, plan: sourcemapPlan, sentryProject, publishStartedAtMs });
 
   // 7. Nachkontrolle: frisch aus EAS. Bei Abweichung Fehler — KEIN automatischer Rollback, KEINE zweite OTA.
   let after = null;

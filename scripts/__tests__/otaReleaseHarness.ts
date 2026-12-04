@@ -52,6 +52,7 @@ export interface FakeState {
   fingerprintRace?: boolean;
   fingerprintCalls?: number;
   builds?: Record<string, unknown>;    // build:view <id> --json → Eintrag; fehlt → Fehler (Build unbekannt)
+  writeDist?: boolean;                 // Publish legt wie die echte CLI dist/_expo/static/js/<plattform>/ an
 }
 
 const FAKE_EAS = `#!/usr/bin/env node
@@ -62,6 +63,18 @@ const load = () => JSON.parse(fs.readFileSync(process.env.FAKE_EAS_STATE, 'utf8'
 const save = s => fs.writeFileSync(process.env.FAKE_EAS_STATE, JSON.stringify(s));
 const out = o => process.stdout.write(JSON.stringify(o));
 if (a[0] === 'env:list') process.stdout.write(fs.readFileSync(process.env.FAKE_ENV_FILE, 'utf8'));
+else if (a[0] === 'env:exec') {
+  // Wie die echte CLI: Plain-text- und Sensitive-Werte nur in den Kindprozess, Secret nie.
+  const vars = {};
+  for (const line of fs.readFileSync(process.env.FAKE_ENV_FILE, 'utf8').split('\\n')) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (!m || !m[2]) continue;
+    if (/secret env variable/.test(m[2])) continue;
+    vars[m[1]] = /sensitive env variable/.test(m[2]) ? 'FAKE-SENSITIVE-VALUE' : m[2];
+  }
+  const r = require('child_process').spawnSync(a[2], { shell: true, stdio: 'inherit', env: Object.assign({}, process.env, vars) });
+  process.exit(r.status == null ? 1 : r.status);
+}
 else if (a[0] === 'channel:view') {
   const s = load();
   out({ currentPage: {
@@ -117,11 +130,29 @@ else if (a[0] === 'channel:view') {
   if (s.publishExtraPlatform) entries.push({ platform: s.publishExtraPlatform, id: 'u-new-x', gitCommitHash: hash, runtimeVersion: rt });
   s.groups.unshift({ group: 'g-new-' + (s.groups.length + 1), entries });
   save(s);
+  if (s.writeDist) {
+    const d = require('path').join('dist', '_expo', 'static', 'js', p);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(require('path').join(d, 'index-test.hbc'), 'bytecode');
+    fs.writeFileSync(require('path').join(d, 'index-test.hbc.map'), JSON.stringify({ version: 3, debugId: '00000000-0000-4000-8000-000000000000' }));
+  }
 }
 `;
 
 const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }).trim();
+
+/** Was das falsche Sentry-Upload-Skript sah (nie der Token-Wert selbst). */
+export interface FakeUploadCall { argv: string[]; hasToken: boolean; tokenIsFixtureSecret: boolean; org?: string; project?: string; url?: string }
+
+const fakeUploadScript = (exitCode: number) => `#!/usr/bin/env node
+const fs = require('fs');
+const t = process.env.SENTRY_AUTH_TOKEN || '';
+fs.appendFileSync(process.env.FAKE_UPLOAD_LOG, JSON.stringify({ argv: process.argv.slice(2), hasToken: !!t,
+  tokenIsFixtureSecret: t === process.env.FAKE_SECRET_MARKER, org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT, url: process.env.SENTRY_URL }) + '\\n');
+process.exit(${exitCode});
+`;
 
 export interface Harness {
   dir: string;
@@ -138,6 +169,9 @@ export interface Harness {
   calls(): string[][];
   updateCalls(): string[][];
   resetCalls(): void;
+  installFakeUpload(exitCode?: number): void;
+  removeFakeUpload(): void;
+  uploadCalls(): FakeUploadCall[];
   run(args: string[], opts?: { envFile?: string; cmd?: string[]; env?: Record<string, string>; qualityEvidence?: boolean }): { code: number | null; out: string };
   baseEnv(extra?: Record<string, string>): NodeJS.ProcessEnv;
   defaultState(): FakeState;
@@ -172,7 +206,7 @@ export function createHarness(opts: { appVersion?: string; appJson?: unknown; ea
     writeFileSync(join(repo, 'app.json'), JSON.stringify(app, null, 2));
   }
   const releaseRuntime = opts.appVersion ?? RELEASE_RUNTIME;
-  writeFileSync(join(repo, '.gitignore'), 'node_modules/\n');
+  writeFileSync(join(repo, '.gitignore'), 'node_modules/\ndist/\n');
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'base');
@@ -200,6 +234,8 @@ export function createHarness(opts: { appVersion?: string; appJson?: unknown; ea
   }
 
   const callLog = join(dir, 'eas-calls.jsonl');
+  const uploadLog = join(dir, 'upload-calls.jsonl');
+  const uploadScript = join(repo, 'node_modules', '@sentry', 'react-native', 'scripts', 'expo-upload-sourcemaps.js');
   const stateFile = join(dir, 'eas-state.json');
   const fakeEas = join(dir, 'eas');
   writeFileSync(fakeEas, FAKE_EAS);
@@ -220,7 +256,9 @@ export function createHarness(opts: { appVersion?: string; appJson?: unknown; ea
   const calls = (): string[][] => (existsSync(callLog) ? readFileSync(callLog, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
   const baseEnv = (extra: Record<string, string> = {}) => ({
     ...process.env, PATH: `${dir}:${process.env.PATH}`,
-    FAKE_ENV_FILE: fullEnvFile, FAKE_EAS_LOG: callLog, FAKE_EAS_STATE: stateFile, FAKE_RELEASE_RUNTIME: releaseRuntime, ...extra,
+    FAKE_ENV_FILE: fullEnvFile, FAKE_EAS_LOG: callLog, FAKE_EAS_STATE: stateFile, FAKE_RELEASE_RUNTIME: releaseRuntime,
+    // Nie einen echten Token der Entwicklungsumgebung in Tests mitnehmen.
+    FAKE_UPLOAD_LOG: uploadLog, FAKE_SECRET_MARKER: SECRET, SENTRY_AUTH_TOKEN: '', ...extra,
   });
   const run: Harness['run'] = (args, opts = {}) => {
     const cmd = opts.cmd ?? ['node', 'scripts/update-production.mjs'];
@@ -236,7 +274,13 @@ export function createHarness(opts: { appVersion?: string; appJson?: unknown; ea
     fullEnvFile, qualityEvidenceFile: qualityPaths.ios, envFileWith, setState,
     state: () => JSON.parse(readFileSync(stateFile, 'utf8')),
     calls, updateCalls: () => calls().filter(a => a[0] === 'update'),
-    resetCalls: () => rmSync(callLog, { force: true }),
+    resetCalls: () => { rmSync(callLog, { force: true }); rmSync(uploadLog, { force: true }); },
+    installFakeUpload: (exitCode = 0) => {
+      mkdirSync(join(uploadScript, '..'), { recursive: true });
+      writeFileSync(uploadScript, fakeUploadScript(exitCode));
+    },
+    removeFakeUpload: () => rmSync(join(repo, 'node_modules'), { recursive: true, force: true }),
+    uploadCalls: () => (existsSync(uploadLog) ? readFileSync(uploadLog, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []),
     run, baseEnv, defaultState,
   };
 }
