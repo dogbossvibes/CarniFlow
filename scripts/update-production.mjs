@@ -73,6 +73,12 @@ export const REQUIRED_PRODUCTION_ENV = Object.freeze([
   'EXPO_PUBLIC_SUPABASE_URL',
   'EXPO_PUBLIC_SUPABASE_ANON_KEY',
 ]);
+// Empfohlen, aber kein Abbruchgrund: ohne Sentry-Adresse ist die Absturz-/Fehler-
+// erfassung im OTA-Bundle still aus (eas update liest nur die EAS-Environment,
+// nicht den `env`-Block der Build-Profile in eas.json).
+export const RECOMMENDED_PRODUCTION_ENV = Object.freeze([
+  'EXPO_PUBLIC_SENTRY_DSN',
+]);
 export const ALLOWED_PLATFORMS = Object.freeze(['ios', 'android']);
 export const PRODUCTION_CHANNEL = 'production';
 export const PRODUCTION_BRANCH = 'production';
@@ -110,7 +116,9 @@ export function checkProductionEnv(listOutput) {
   }
   const url = values.get('EXPO_PUBLIC_SUPABASE_URL');
   if (url && !url.includes(PROD_REF)) problems.push('EXPO_PUBLIC_SUPABASE_URL zeigt nicht auf das Production-Projekt');
-  return { ok: missing.length === 0 && problems.length === 0, missing, problems, present: REQUIRED_PRODUCTION_ENV.filter(k => values.get(k)) };
+  const warnings = RECOMMENDED_PRODUCTION_ENV.filter(k => !values.get(k))
+    .map(k => `${k} fehlt — Absturz-/Fehlerberichte sind in diesem Update aus`);
+  return { ok: missing.length === 0 && problems.length === 0, missing, problems, warnings, present: REQUIRED_PRODUCTION_ENV.filter(k => values.get(k)) };
 }
 
 /** Env für `eas update`: setzt EXPO_PUBLIC_RELEASE_GIT_COMMIT auf den geprüften HEAD (nur gültige SHA). */
@@ -702,6 +710,7 @@ function main() {
   }
   const envCheck = checkProductionEnv(listing);
   console.log(`EAS-Environment production — vorhanden: ${envCheck.present.join(', ') || '—'}`);
+  for (const w of envCheck.warnings) console.log(`⚠️  ${w}`);
   if (!envCheck.ok) {
     if (envCheck.missing.length) console.log(`❌ Fehlend: ${envCheck.missing.join(', ')}`);
     for (const p of envCheck.problems) console.log(`❌ ${p}`);
