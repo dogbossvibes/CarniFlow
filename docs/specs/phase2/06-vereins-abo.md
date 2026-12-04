@@ -36,7 +36,7 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
 - Keine Ausweis- oder Verbandsprüfung für Übungsleiter:innen.
 - Prüfungsplaner PR 2 (Vereinsprüfungen) nutzt `gd_active()` und zählt Vereinsplätze automatisch.
 
-Offen: Gratis-Aktion (Vorschlag 6 Monate für die ersten 10 Vereine).
+Gratis-Aktion entschieden am 2026-12-04: ja, 6 Monate für die ersten 10 Vereine (siehe Teil B, E5).
 
 ## Warum
 
@@ -101,7 +101,7 @@ wie bei `training_private_*`.
   Leitung an und schaltet sie im selben Schritt frei (Entscheid 02.12.). Organisator-Rollen laufen über die bestehende Gruppen-RPC (nur Besitzer:in).
 - **Stufen statt Stückzahl:** Apple kennt keine Abos mit Stückzahl. Darum sechs Stufen (siehe Tabelle oben)
   in **einer eigenen** Abo-Gruppe «Verein». Downgrade unter die belegten Plätze: gilt zum Periodenende;
-  danach verlieren die zuletzt ernannten Organisator:innen die Vereinsrechte, bis die Besitzer:in neu verteilt. Keine Daten gehen verloren.
+  danach verlieren die zuletzt **beigetretenen** Organisator:innen die Vereinsrechte (Server ordnet nach Beitritt, Entscheid E7 vom 04.12.), bis die Besitzer:in neu verteilt. Keine Daten gehen verloren.
 - Store: Produkt-IDs je Stufe monatlich/jährlich, z. B. `anyvo_club6_monthly` (Namen vorläufig) im Normalizer
   (`supabase/functions/_shared/normalizer.ts`) als **eigene Vereins-Autorität neben** dem persönlichen Plan
   (nicht im Rang-Vergleich mit Active), Webhook setzt
@@ -159,7 +159,7 @@ ohne Store. PR B erst nach Store-Produkten und nach Klärung von Issue #7.
 
 ## Teil B – Umsetzungsplan
 
-Stand: 2026-12-04 · Status: **Entwurf, wartet auf die Entscheide der Nutzerin** (Liste unten)
+Stand: 2026-12-04 · Status: **Entscheide E1–E8 von der Nutzerin am 2026-12-04 freigegeben** («Ja, so gelten»)
 Testweg für alle Teile mit Kauf, Rechten oder Abo: **Vorher**. Noch kein Code, keine Migration,
 keine Store-Änderung.
 
@@ -374,7 +374,7 @@ nicht (`subscription_apply_owned_v1` fehlt dort); der Vereinsteil muss deshalb a
   - Besitzt das Konto eine Gruppe ohne Vereins-Abo: «Vereins-Abo starten» → Gruppe wählen → Kaufblatt.
   - Hat eine eigene Gruppe schon ein Vereins-Abo: «Dein Verein: Verein 12 · läuft bis …» + «Verwalten».
   - Ohne eigene Gruppe: je nach Entscheid E3 «Verein anlegen und Abo starten» (A) oder Hinweis
-    «Erstelle zuerst eine Gruppe» (B).
+    «Erstelle zuerst eine Gruppe» (B). Entschieden: **A**.
 - Gruppe (`GroupDetailScreen.tsx`, nur Besitzer:in, Gruppe ohne Plan): Knopf «Vereins-Abo starten»
   über der Mitgliederliste. Kaufblatt: Verein / Verein Plus, Stufe, monatlich/jährlich, Preis aus
   dem Store (`priceString`), Hinweis «Gilt für die Gruppe ‹Name›. Mitglieder zahlen nichts.»
@@ -438,9 +438,11 @@ Migration nein · OTA nein · Build nein · Testweg Vorher (eine Testgruppe auf 
 Migration nein · OTA ja (mit B3 und B4) · Build nein · Testweg Nachher für reine Texte, Vorher
 zusammen mit B3.
 
-### 5. Offene Entscheide (Nutzerin)
+### 5. Entscheide der Nutzerin (2026-12-04)
 
-| Nr | Frage | Vorschlag |
+Alle Vorschläge wurden am 2026-12-04 so freigegeben («Ja, so gelten»).
+
+| Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Endgültige Produkt-IDs | Wie Tabelle in Abschnitt 3 (`anyvo_club_6_monthly` …, Google `anyvo_club_6` + `monthly`/`yearly`). Apple-IDs sind nach dem Anlegen endgültig. |
 | E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben, Jahr = 10 Monate). |
