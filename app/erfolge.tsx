@@ -5,13 +5,27 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
-import { BadgeGroups, BadgeOverview, useBadgeT } from '@/features/badges/components';
+import { BadgeGroups, BadgeOverview, useBadgeT, type BadgeShareAction } from '@/features/badges/components';
+import { activityFromFeedItem, type BadgeActivity } from '@/features/badges/model';
 import { useBadges } from '@/features/badges/useBadges';
 import { useDogs } from '@/hooks/useDogs';
 import { useTrainingFeed } from '@/hooks/useTrainingFeed';
+import { useSession } from '@/hooks/useSession';
+import { useToast } from '@/components/ui/Toast';
+import { MilestonesSection } from '@/features/community/MilestonesSection';
+import { ShareSheet } from '@/features/community/ShareSheet';
+import { useShareT } from '@/features/community/shareI18n';
+import { computeMilestones, type ShareDraft } from '@/features/community/shareModel';
+import { useSharesEnabled } from '@/features/community/useSharesEnabled';
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 // Erfolge: alle Abzeichen mit Stufen I–III, optional pro Hund.
 // Nur Anzeige; Berechnung in features/badges/model.ts aus vorhandenen Daten.
+// Teilen (Spec 7, A): nur auf Tipp, mit Teilen-Dialog; nie automatisch.
 export default function ErfolgeScreen() {
   const router = useRouter();
   const { t: tApp } = useT();
@@ -22,6 +36,18 @@ export default function ErfolgeScreen() {
   const dogIds = useMemo(() => dogs.map(d => d.id), [dogs]);
   const { summary, fresh, hasActivity, markSeen, reloadExams } = useBadges({ feed, dogIds, dogId });
   const [refreshing, setRefreshing] = useState(false);
+  const tShare = useShareT();
+  const { user } = useSession();
+  const canShare = useSharesEnabled();
+  const [draft, setDraft] = useState<ShareDraft | null>(null);
+  const { showToast, toast } = useToast();
+  const dogName = dogId ? dogs.find(d => d.id === dogId)?.name ?? null : null;
+  const milestones = useMemo(() => computeMilestones(
+    feed.map(activityFromFeedItem).filter((a): a is BadgeActivity => !!a), user?.created_at ?? null), [feed, user?.created_at]);
+  const badgeShare: BadgeShareAction | null = canShare ? {
+    label: tShare('shareAction'), hint: tShare('shareVoluntary'),
+    onPress: b => { if (b.tier > 0) setDraft({ kind: 'badge', badgeId: b.def.id, tier: b.tier as 1 | 2 | 3, date: todayIso(), dogName }); },
+  } : null;
 
   // «Neu»-Marken bleiben während des Besuchs sichtbar und gelten beim Verlassen als gesehen.
   const markSeenRef = useRef(markSeen);
@@ -71,11 +97,15 @@ export default function ErfolgeScreen() {
           <>
             {!hasActivity && <Text style={s.muted}>{t('empty')}</Text>}
             <BadgeOverview summary={summary} fresh={fresh} />
-            <BadgeGroups summary={summary} freshIds={freshIds} />
+            <BadgeGroups summary={summary} freshIds={freshIds} share={badgeShare} />
+            <MilestonesSection milestones={milestones}
+              onShare={canShare ? m => setDraft({ kind: 'milestone', milestoneId: m.id, count: m.count, date: m.date }) : null} />
             <Text style={s.footer}>{t('footer')}</Text>
           </>
         )}
       </ScrollView>
+      <ShareSheet draft={draft} onClose={() => setDraft(null)} onShared={showToast} />
+      {toast}
     </SafeAreaView>
   );
 }

@@ -199,7 +199,10 @@ export function BadgeOverview({ summary, fresh = [] }: { summary: BadgeSummary; 
   );
 }
 
-export function BadgeGroups({ summary, freshIds }: { summary: BadgeSummary; freshIds: ReadonlySet<string> }) {
+/** Optionaler Knopf «Teilen …» im Detail eines erreichten Abzeichens (Spec 7, A). */
+export interface BadgeShareAction { label: string; hint: string; onPress: (badge: BadgeProgress) => void }
+
+export function BadgeGroups({ summary, freshIds, share }: { summary: BadgeSummary; freshIds: ReadonlySet<string>; share?: BadgeShareAction | null }) {
   const t = useBadgeT();
   const [open, setOpen] = useState<BadgeProgress | null>(null);
   return (
@@ -237,12 +240,12 @@ export function BadgeGroups({ summary, freshIds }: { summary: BadgeSummary; fres
           </View>
         );
       })}
-      <BadgeDetail badge={open} onClose={() => setOpen(null)} />
+      <BadgeDetail badge={open} onClose={() => setOpen(null)} share={share} />
     </View>
   );
 }
 
-function BadgeDetail({ badge, onClose }: { badge: BadgeProgress | null; onClose: () => void }) {
+function BadgeDetail({ badge, onClose, share }: { badge: BadgeProgress | null; onClose: () => void; share?: BadgeShareAction | null }) {
   const t = useBadgeT();
   return (
     <Modal visible={!!badge} transparent animationType="fade" onRequestClose={onClose}>
@@ -274,6 +277,15 @@ function BadgeDetail({ badge, onClose }: { badge: BadgeProgress | null; onClose:
                 <Text style={s.small}>{t('progress', { value: fmt(badge.value), next: fmt(badge.next), unit: t(unitKey(badge.def.id)) })}</Text>
               </View>
             )}
+            {share && badge.tier > 0 ? (
+              <View style={{ gap: 8 }}>
+                <Pressable onPress={() => { const b = badge; onClose(); share.onPress(b); }} style={s.shareBtn}
+                  accessibilityRole="button" testID="badge-share">
+                  <Text style={s.shareTxt}>{share.label}</Text>
+                </Pressable>
+                <Text style={[s.small, { textAlign: 'center' }]}>{share.hint}</Text>
+              </View>
+            ) : null}
             <Pressable onPress={onClose} style={s.closeBtn} accessibilityRole="button">
               <Text style={s.closeTxt}>{t('close')}</Text>
             </Pressable>
@@ -324,4 +336,6 @@ const s = StyleSheet.create({
   stageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
   closeBtn: { minHeight: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: GLASS_BORDER, alignItems: 'center', justifyContent: 'center' },
   closeTxt: { color: C.white, fontWeight: '700', fontSize: 15 },
+  shareBtn: { minHeight: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  shareTxt: { color: C.accentText, fontWeight: '800', fontSize: 15 },
 });

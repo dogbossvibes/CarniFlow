@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { Text, TextInput } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 import { MIGRATIONS } from '@/lib/localDb/migrations';
 
 // Formular «Prüfung erfassen/bearbeiten» mit echtem lokalem Speicher
@@ -39,6 +39,14 @@ jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: 'ow
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string, p?: Record<string, unknown>) => p ? `${key}:${JSON.stringify(p)}` : key }) }));
 jest.mock('@/i18n/format', () => ({ formatDate: (d: Date) => d.toISOString().slice(0, 10) }));
 const mockShowUndo = jest.fn();
+// Fortschritt teilen (Spec 7, A): geteilte Karte beim Löschen.
+const mockListMyShares = jest.fn(async (): Promise<unknown[] | null> => []);
+const mockWithdrawShare = jest.fn(async (_ref: unknown) => true);
+jest.mock('@/services/communityShareService', () => ({
+  sharesEnabled: async () => false, listShareGroups: async () => [], createShare: jest.fn(),
+  listMyShares: () => mockListMyShares(), withdrawShare: (ref: unknown) => mockWithdrawShare(ref),
+}));
+jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: [] }) }));
 jest.mock('@/lib/undoToast', () => ({ showUndoToast: (o: unknown) => { mockShowUndo(o); return { flush: jest.fn(), cancel: jest.fn() }; } }));
 
 import ExamEditScreen from '../edit';
@@ -60,6 +68,7 @@ beforeEach(() => {
   mockDb.exec('create table local_schema_migrations(version integer primary key, applied_at text)');
   for (const m of MIGRATIONS) { mockDb.exec(m.sql); mockDb.prepare('insert into local_schema_migrations(version) values (?)').run(m.version); }
   mockBack.mockReset(); mockShowUndo.mockReset();
+  mockListMyShares.mockReset(); mockListMyShares.mockResolvedValue([]); mockWithdrawShare.mockReset(); mockWithdrawShare.mockResolvedValue(true);
   mockParams = { dogId: 'dog-1' };
 });
 afterEach(() => mockDb.close());
@@ -113,6 +122,47 @@ it('Entfernen ist weich und mit Rückgängig wiederherstellbar', async () => {
   await flush();
   const back = await listExamsForDog('owner', 'dog-1');
   expect(back.map(e => e.notes)).toEqual(['bleibt']);
+});
+
+it.each([
+  ['entfernt die geteilte Karte (Standard ja)', 1, true],
+  ['behält die geteilte Karte auf Wunsch', 0, false],
+])('Löschen einer geteilten Prüfung fragt nach der Karte und %s', async (_label, button, withdrawn) => {
+  const exam = await saveExam('owner', {
+    dog_id: 'dog-1', exam_date: '2027-04-12', location: null, club: null, judge: null, exam_type: 'bh', exam_type_label: null,
+    exam_level: 'bh', sections: [], total_points: null, max_points: null, rating: null, passed: true, placement: null, notes: null,
+  });
+  mockListMyShares.mockResolvedValue([{ payload: { key: `exam:${exam.client_local_id}` } }]);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => { buttons?.[button as number]?.onPress?.(); });
+  mockParams = { dogId: 'dog-1', examId: exam.id };
+  let r!: ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<ExamEditScreen />); });
+  await flush();
+  await press(r, 'exam.remove');
+  expect(alert).toHaveBeenCalledWith(expect.any(String), expect.any(String), [
+    expect.objectContaining({ style: 'cancel' }), expect.objectContaining({ style: 'destructive', isPreferred: true }),
+  ], { cancelable: false });
+  expect(mockWithdrawShare).toHaveBeenCalledTimes(withdrawn ? 1 : 0);
+  if (withdrawn) expect(mockWithdrawShare).toHaveBeenCalledWith({ key: `exam:${exam.client_local_id}` });
+  // Die Prüfung selbst wird wie bisher weich entfernt.
+  expect(await listExamsForDog('owner', 'dog-1')).toEqual([]);
+  alert.mockRestore();
+});
+
+it('Löschen einer nicht geteilten Prüfung fragt nicht', async () => {
+  const exam = await saveExam('owner', {
+    dog_id: 'dog-1', exam_date: '2027-04-12', location: null, club: null, judge: null, exam_type: 'bh', exam_type_label: null,
+    exam_level: 'bh', sections: [], total_points: null, max_points: null, rating: null, passed: true, placement: null, notes: null,
+  });
+  const alert = jest.spyOn(Alert, 'alert');
+  mockParams = { dogId: 'dog-1', examId: exam.id };
+  let r!: ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<ExamEditScreen />); });
+  await flush();
+  await press(r, 'exam.remove');
+  expect(alert.mock.calls).toEqual([]);
+  expect(mockWithdrawShare).not.toHaveBeenCalled();
+  alert.mockRestore();
 });
 
 it('Verknüpfen ist erst nach dem Sync möglich (Hinweis statt Fehler)', async () => {

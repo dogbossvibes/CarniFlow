@@ -12,7 +12,14 @@ import { useSession } from '@/lib/session-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
 import { DateField } from '@/components/ui/DateField';
-import { EXAM_TYPES, examTypeByKey } from '@/features/exam-book/catalog';
+import { EXAM_TYPES, examDisplayName, examTypeByKey } from '@/features/exam-book/catalog';
+import { ShareSheet } from '@/features/community/ShareSheet';
+import { askRemoveSharedCard } from '@/features/community/shareAlerts';
+import { useShareT } from '@/features/community/shareI18n';
+import { examShareKey, type ShareDraft } from '@/features/community/shareModel';
+import { useSharesEnabled } from '@/features/community/useSharesEnabled';
+import { listMyShares, withdrawShare } from '@/services/communityShareService';
+import { useDogs } from '@/hooks/useDogs';
 import {
   sectionsFromTemplate, suggestFromSections, sumSections, validateExam,
   type ExamInput, type ExamIssue, type ExamSection,
@@ -69,6 +76,12 @@ export default function ExamEditScreen() {
   const [saving, setSaving] = useState(false);
   const [synced, setSynced] = useState(false);
   const savingRef = useRef(false);
+  // Fortschritt teilen (Spec 7, A): gespeicherter Stand, nicht die ungespeicherte Eingabe.
+  const tShare = useShareT();
+  const canShare = useSharesEnabled();
+  const { dogs } = useDogs();
+  const [saved, setSaved] = useState<{ localId: string; passed: boolean; hasPoints: boolean; label: string; date: string } | null>(null);
+  const [shareDraft, setShareDraft] = useState<ShareDraft | null>(null);
 
   useEffect(() => {
     if (!examId || !ownerId) return;
@@ -86,6 +99,11 @@ export default function ExamEditScreen() {
         setTotalText(numText(exam.total_points));
         setPlacementText(numText(exam.placement));
         setSynced(!pendingIds.includes(exam.id));
+        setSaved({
+          localId: exam.client_local_id, passed: exam.passed === true,
+          hasPoints: exam.total_points != null || !!exam.rating,
+          label: examDisplayName(exam.exam_type, exam.exam_level, exam.exam_type_label), date: exam.exam_date,
+        });
       }
       setLoaded(true);
     })();
@@ -141,8 +159,18 @@ export default function ExamEditScreen() {
     }
   };
 
+  // Geteilte Karte zu dieser Prüfung? Dann fragen (Standard: entfernen).
+  const askRemoveShare = async (): Promise<void> => {
+    if (!saved?.passed) return;
+    const key = examShareKey(saved.localId);
+    const mine = await listMyShares().catch(() => null);
+    if (!mine?.some(i => i.payload.key === key)) return;
+    if (await askRemoveSharedCard(tShare)) await withdrawShare({ key }).catch(() => false);
+  };
+
   const remove = async () => {
     if (!examId) return;
+    await askRemoveShare();
     const removed = await removeExam(ownerId, examId).catch(() => null);
     if (!removed) { Alert.alert(t('exam.saveFailed')); return; }
     // Globaler Hinweis (nicht an diesen Screen gebunden): er bleibt nach dem
@@ -248,9 +276,19 @@ export default function ExamEditScreen() {
 
         {examId ? <ExamLinks ownerId={ownerId} dogId={dogId} examId={examId} examDate={form.exam_date} synced={synced} /> : null}
 
+        {examId && canShare && saved?.passed && synced ? (
+          <View style={{ gap: 6 }}>
+            <AnyvoButton variant="secondary" icon="share-social-outline" label={tShare('shareAction')} onPress={() => setShareDraft({
+              kind: 'exam', examId: saved.localId, date: saved.date, label: saved.label, hasPoints: saved.hasPoints,
+              dogName: dogs.find(d => d.id === dogId)?.name ?? null,
+            })} />
+            <Text style={s.muted}>{tShare('examShareHint')}</Text>
+          </View>
+        ) : null}
         {examId ? <AnyvoButton variant="secondary" icon="trash-outline" label={t('exam.remove')} onPress={() => void remove()} /> : null}
         <AnyvoButton label={t('exam.save')} onPress={() => void save()} loading={saving} />
       </ScrollView>
+      <ShareSheet draft={shareDraft} onClose={() => setShareDraft(null)} />
     </SafeAreaView>
   );
 }
