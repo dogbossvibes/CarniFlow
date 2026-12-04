@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { C } from '@/constants/colors';
 import { tapHaptic } from '@/lib/haptics';
+import { SparteBadge } from '@/components/training/SparteBadge';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -12,10 +13,12 @@ interface Props {
   name:    string;
   accent:  string;
   icon?:   IconName;
+  /** Feste Sparte: Bild-Icon statt Symbol. Eigene Kategorien lassen es weg. */
+  sparteKey?: string;
   onPress: () => void;
 }
 
-export function ExerciseCard({ name, accent, icon = 'ellipse-outline', onPress }: Props) {
+export function ExerciseCard({ name, accent, icon = 'ellipse-outline', sparteKey, onPress }: Props) {
   return (
     <AnimatedPressable
       style={s.card}
@@ -27,9 +30,13 @@ export function ExerciseCard({ name, accent, icon = 'ellipse-outline', onPress }
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <View style={[s.iconWrap, { backgroundColor: `${accent}1A` }]}>
-        <Ionicons name={icon} size={20} color={accent} />
-      </View>
+      {sparteKey ? (
+        <SparteBadge sparteKey={sparteKey} size={40} />
+      ) : (
+        <View style={[s.iconWrap, { backgroundColor: `${accent}1A` }]}>
+          <Ionicons name={icon} size={20} color={accent} />
+        </View>
+      )}
       <Text style={s.name} numberOfLines={2}>{name}</Text>
     </AnimatedPressable>
   );

@@ -1,8 +1,9 @@
 import { Image, type ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { DISCIPLINES } from '@/constants/disciplines';
 
-// Sparten-Icon als Bild (Entscheid Nutzerin 2026-12-03, «umsetzen ganz»):
-// matte, erhabene Kachel in der Sparten-Farbe mit hellem Symbol, ohne Hund.
-// Löst die Buchstaben-Kacheln ab. Die Bilder sind 200 × 200 px; die Kachel
+// Sparten-Icon als Bild: matte, erhabene Kachel in der Sparten-Farbe mit
+// hellem Buchstaben-Kürzel (F, MT, U, …). Entscheid Nutzerin 2026-12-04:
+// Buchstaben-Variante statt der Symbol-Variante vom 2026-12-03, überall. Die Bilder sind 200 × 200 px; die Kachel
 // selbst nimmt 80 % ein (Rand = weicher Schatten). Darum wird das Bild um
 // den Faktor 1.25 grösser gezeichnet, damit die Kachel genau `size` misst.
 // Unbekannte Schlüssel fallen auf «Eigene» (Stern) zurück.
@@ -23,6 +24,17 @@ const SCALE = 1024 / 820;
 
 export function sparteBild(key: string): ImageSourcePropType {
   return SPARTEN_BILD[key] ?? SPARTEN_BILD.eigene;
+}
+
+/** true, wenn es für diesen Sparten-Schlüssel ein eigenes Bild gibt. */
+export function hatSparteBild(key: string | null | undefined): key is string {
+  return !!key && Object.prototype.hasOwnProperty.call(SPARTEN_BILD, key);
+}
+
+/** Schlüssel einer festen Sparte zu ihrem Namen; eigene Kategorien → null. */
+export function sparteKeyVonLabel(label: string): string | null {
+  const key = DISCIPLINES.find(d => d.label === label)?.key;
+  return hatSparteBild(key) ? key : null;
 }
 
 // `borderColor` bleibt aus Kompatibilität in der Signatur; die Bild-Kachel

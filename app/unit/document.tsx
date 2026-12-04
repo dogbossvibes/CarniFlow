@@ -46,6 +46,7 @@ import { updateCustomCategory } from '@/services/customCategoryService';
 import { handleQuotaBlock } from '@/features/subscription/quotaUx';
 import { DateField } from '@/components/ui/DateField';
 import { DogIcon } from '@/components/ui/DogIcon';
+import { SparteBadge, hatSparteBild } from '@/components/training/SparteBadge';
 import { queryClient } from '@/lib/queryClient';
 import { tapHaptic, successHaptic, haptic } from '@/lib/haptics';
 import type { AudioNote } from '@/types';
@@ -725,7 +726,9 @@ function DocumentForm() {
                 const aktiv = activeDisc === d.key;
                 return (
                   <TouchableOpacity key={d.key} style={[s.chip, aktiv && { borderColor: d.accent, backgroundColor: `${d.accent}1A` }]} accessibilityRole="button" accessibilityState={{ selected: aktiv }} accessibilityLabel={d.label} onPress={() => { tapHaptic(); disciplineTouched.current = true; setActiveDisc(d.key); setRecentNames([]); setCustomSheetOpen(false); }} activeOpacity={0.8}>
-                    <Ionicons name={d.icon} size={13} color={aktiv ? d.accent : C.muted} />
+                    {hatSparteBild(d.key)
+                      ? <View style={!aktiv && s.chipBadgeOff}><SparteBadge sparteKey={d.key} size={20} /></View>
+                      : <Ionicons name={d.icon} size={13} color={aktiv ? d.accent : C.muted} />}
                     <Text style={[s.chipTxt, aktiv && { color: d.accent, fontWeight: '700' }]}>{d.label}</Text>
                   </TouchableOpacity>
                 );
@@ -954,6 +957,7 @@ const s = StyleSheet.create({
   contextCard: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 14 },
 
   chipRow:      { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipBadgeOff: { opacity: 0.55 },
   chip:         { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingVertical: 9, overflow: 'hidden' },
   chipActive:   { borderColor: C.accent },
   chipTxt:      { fontSize: 13, color: C.textMuted, fontWeight: '600' },
