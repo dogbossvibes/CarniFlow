@@ -24,8 +24,10 @@ import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
 import { GroupExamsCard } from './exams/GroupExamsCard';
 import { GroupClubCard } from './GroupClubCard';
+import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
+import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
 
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
 
@@ -49,6 +51,7 @@ export default function GroupDetailScreen() {
   const [starting, setStarting] = useState(false);
   const [sessionTitle, setSessionTitle] = useState('');
   const [startDogs, setStartDogs] = useState<string[]>([]);
+  const [seatsOpen, setSeatsOpen] = useState(false);
   const generation = useRef(0);
 
   const load = useCallback(async () => {
@@ -101,6 +104,7 @@ export default function GroupDetailScreen() {
   const me = group?.members.find(m => m.userId === userId) ?? null;
   const club = group?.status === 'active' ? data?.club ?? null : null;
   const seatIds = new Set(club?.seatUserIds ?? []);
+  const seats = group ? clubSeatOverview(club, group.members, group.ownerUserId) : null;
   const errorKey = groupErrorText(error);
   const runningSessions = (data?.sessions ?? []).filter(s => s.status === 'active' && s.expiresAtMs > (data?.serverNowMs ?? 0));
   const memberIds = new Set(group?.members.map(m => m.userId) ?? []);
@@ -142,8 +146,19 @@ export default function GroupDetailScreen() {
     const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
     if (isOwner) {
       const toRole = member.isOrganizer ? 'member' : 'organizer';
-      buttons.push({ text: t(member.isOrganizer ? 'groups.removeOrganizer' : 'groups.makeOrganizer'),
-        onPress: () => { void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, toRole)); } });
+      const setRole = () => { void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, toRole)); };
+      // Vereins-Abo «Verein» (Spec 6, B4): Platznummer nennen; bei vollen Plätzen vorher fragen.
+      const seatNo = !member.isOrganizer && seats?.tier === 'club' ? nextSeatNumber(seats) : null;
+      const full = !member.isOrganizer && seats?.tier === 'club' && seats.full;
+      buttons.push({
+        text: seatNo ? t('groups.makeOrganizerSeat', { n: seatNo, limit: seats?.limit ?? 0 }) : t(member.isOrganizer ? 'groups.removeOrganizer' : 'groups.makeOrganizer'),
+        onPress: full
+          ? () => Alert.alert(t('groups.clubFullTitle', { limit: seats?.limit ?? 0 }), t('groups.clubFullConfirm', { name: member.displayName }), [
+              { text: t('groups.clubFullAppoint'), onPress: setRole },
+              { text: t('groups.cancel'), style: 'cancel' },
+            ])
+          : setRole,
+      });
     }
     const evals = services.evaluations;
     if (isOwner && evals) {
@@ -170,7 +185,16 @@ export default function GroupDetailScreen() {
           {!data && loading ? <Text style={cs.hint}>{t('groups.loading')}</Text> : null}
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
 
-          {club ? <GroupClubCard club={club} /> : null}
+          {club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined} /> : null}
+          {group && seats ? (
+            <GroupClubSeatsSheet visible={seatsOpen} onClose={() => setSeatsOpen(false)} seats={seats} ownerUserId={group.ownerUserId}
+              userId={userId} groupTitle={group.title} canRelease={isOwner}
+              busyUserId={busy?.startsWith('role-') ? busy.slice(5) : null}
+              onRelease={member => confirm(t('groups.clubReleaseConfirm', { name: member.displayName }), t('groups.clubRelease'), () => {
+                const join = services.join;
+                if (join) void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, 'member'));
+              })} />
+          ) : null}
 
           {/* Community Stufe 3: Gruppenchat (beendete Gruppe: nur lesen). */}
           {group ? <GroupChatCard groupId={groupId} groupTitle={group.title} /> : null}
@@ -322,7 +346,7 @@ export default function GroupDetailScreen() {
                       <View style={cs.avatar}><Text style={cs.avatarText}>{initial(member.displayName)}</Text></View>
                       <View style={cs.rowText}>
                         <Text style={cs.rowTitle}>{member.displayName}{member.userId === userId ? ` (${t('groups.you')})` : ''}</Text>
-                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}{seatIds.has(member.userId) ? ` · ${t(club?.tier === 'club_plus' ? 'groups.clubMemberActive' : 'groups.clubSeat')}` : ''}</Text>
+                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}{seatIds.has(member.userId) ? ` · ${t(club?.tier === 'club_plus' ? 'groups.clubMemberActive' : 'groups.clubSeat')}` : isOrganizerWithoutSeat(seats, member) ? ` · ${t('groups.clubNoSeat')}` : ''}</Text>
                       </View>
                       {actionable ? <Text style={cs.textButtonLabel} accessibilityElementsHidden importantForAccessibility="no">···</Text> : null}
                     </TouchableOpacity>
