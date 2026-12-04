@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const UPDATED = '3. Dezember 2026';
+const UPDATED = '4. Dezember 2026';
 
 // Verantwortliche Stelle (revDSG: Identität der verantwortlichen Person).
 const CONTROLLER_NAME    = 'Sandra Müller (ANYVO)';
@@ -45,23 +45,27 @@ const SECTIONS: Section[] = [
     body:  'Die präzise Standorterfassung erfolgt nur, wenn du die Berechtigung erteilst, und nur während einer aktiven Aufnahme. Für das Trainings- und Fährtenwetter liest die App ausserhalb einer Aufnahme nur den ungefähren Standort (auf etwa 1 km gerundet) und speichert ihn nicht auf dem Server. Dabei werden GPS-Wegpunkte und Marker gespeichert, um die Strecke darzustellen und auszuwerten. Du kannst die Berechtigung jederzeit in den Geräteeinstellungen widerrufen; einzelne Aufnahmen lassen sich in der App löschen.',
   },
   {
-    title: '7. Speicherdauer & lokale Daten',
+    title: '7. Karten',
+    body:  '• Normale Karte (z. B. Fährten, Fährtenplaner, Heimzone, Gruppen-Positionen): Die App zeigt die Karte des Betriebssystems, auf iOS Apple Maps, auf Android Google Maps. Dein Gerät lädt die Kartenbilder direkt bei Apple bzw. Google. Dabei erhält der Anbieter deine IP-Adresse und den angezeigten Kartenausschnitt.\n• Offline-Karten (nur wenn du selbst ein Gebiet speicherst): Die Kartenbilder kommen von basemap.de (Bundesamt für Kartographie und Geodäsie, Deutschland). Beim Herunterladen erhält dieser Anbieter deine IP-Adresse und das gewählte Gebiet. Danach zeigt die App die gespeicherten Bilder ohne Internet an.\n• Browser-Version von ANYVO (im Webbrowser): Kartenbilder von swisstopo (Bundesamt für Landestopografie, Schweiz) und basemap.de; die Kartensoftware Leaflet wird von unpkg.com geladen. Auch diese Anbieter erhalten deine IP-Adresse und den angezeigten Kartenausschnitt.\n\nNicht übertragen werden dabei dein Konto, deine E-Mail-Adresse, Namen von Hunden sowie deine aufgezeichneten Fährten, Marker und GPS-Wegpunkte. Linien, Marker und dein Standort werden auf deinem Gerät über die Karte gezeichnet.',
+  },
+  {
+    title: '8. Speicherdauer & lokale Daten',
     body:  'Deine Daten werden gespeichert, solange dein Konto aktiv ist. Für die Offline-Nutzung legt die App eine lokale Kopie (u. a. Trainings-/Streckendaten) im geschützten App-Speicher deines Geräts ab; Fotos/Videos/Sprachnotizen liegen vor dem Hochladen kurz lokal vor. Beim Löschen eines Hundes oder des Kontos werden die zugehörigen Daten entfernt.\n\nMeldungen bewahren wir auf, solange wir sie prüfen. Nach dem Abschluss löschen wir die Kopie der gemeldeten Nachrichten und deine Notiz nach einem Monat, die übrige Meldung (Grund, Datum, Ergebnis) nach sechs Monaten, um wiederholte Verstösse erkennen und Beschwerden gegen Entscheide prüfen zu können. Ist eine Meldung für die Abklärung eines ernsten Vorfalls oder für ein Verfahren nötig, bewahren wir sie länger auf, solange dies erforderlich ist. Löschst du dein Konto, wird die Verknüpfung zu deinem Konto aus Meldungen entfernt.\n\nNachrichten im Gruppenchat bleiben gespeichert, solange die Gruppe besteht, auch zurückgezogene oder ausgeblendete; diese zeigt die App nicht mehr an, ihr Text bleibt aber für die Prüfung von Meldungen erhalten. Wird die Gruppe gelöscht, werden ihre Nachrichten gelöscht. Löschst du dein Konto, werden die Verknüpfung zu deinem Konto und dein Anzeigename aus deinen Nachrichten entfernt; die Gruppe sieht bei diesen Nachrichten nur noch «Gelöschtes Konto» und den Text.',
   },
   {
-    title: '8. Deine Rechte',
+    title: '9. Deine Rechte',
     body:  'Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenherausgabe/-portabilität sowie Widerruf erteilter Einwilligungen. In der App kannst du einzelne Hunde löschen sowie dein Konto inkl. aller Daten dauerhaft entfernen (Profil → „Konto löschen"). Beschwerden kannst du an die zuständige Aufsichtsbehörde richten — in der Schweiz an den EDÖB, in der EU an deine Datenschutzbehörde.\n\nKontakt für Anfragen: ' + CONTACT_EMAIL,
   },
   {
-    title: '9. Datensicherheit',
+    title: '10. Datensicherheit',
     body:  'Alle Verbindungen sind TLS-verschlüsselt. Passwörter werden niemals im Klartext gespeichert. Der Zugriff auf Daten ist serverseitig durch Row-Level Security (RLS) auf dein Konto beschränkt.',
   },
   {
-    title: '10. Kinder',
+    title: '11. Kinder',
     body:  'ANYVO richtet sich nicht an Kinder unter 16 Jahren. Wir erheben wissentlich keine Daten von Minderjährigen.',
   },
   {
-    title: '11. Änderungen & Kontakt',
+    title: '12. Änderungen & Kontakt',
     body:  'Wesentliche Änderungen dieser Erklärung kündigen wir in der App an; das Datum oben zeigt die letzte Aktualisierung. Fragen zum Datenschutz: ' + CONTACT_EMAIL,
   },
 ];

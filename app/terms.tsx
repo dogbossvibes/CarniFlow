@@ -47,7 +47,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '8. Smart Coach / Smart Analyse',
-    body:  'Smart Coach und Smart Analyse sind regel- und statistikbasierte Trainingsauswertungen. Die Hinweise basieren ausschließlich auf den von dir dokumentierten Trainingsdaten; es werden keine externen KI-/LLM-Dienste eingesetzt und keine Daten an externe KI-Anbieter übermittelt. Sprachnotizen bleiben als Audio möglich, eine automatische externe Transkription findet nicht statt. Die Auswertungen können unvollständig sein und ersetzen keine professionelle, medizinische oder tierärztliche Beratung; Entscheidungen zum Training oder zur Gesundheit deines Hundes triffst du eigenverantwortlich.',
+    body:  'Smart Coach und Smart Analyse sind regel- und statistikbasierte Trainingsauswertungen. Die Hinweise basieren ausschliesslich auf den von dir dokumentierten Trainingsdaten; es werden keine externen KI-/LLM-Dienste eingesetzt und keine Daten an externe KI-Anbieter übermittelt. Sprachnotizen bleiben als Audio möglich, eine automatische externe Transkription findet nicht statt. Die Auswertungen können unvollständig sein und ersetzen keine professionelle, medizinische oder tierärztliche Beratung; Entscheidungen zum Training oder zur Gesundheit deines Hundes triffst du eigenverantwortlich.',
   },
   {
     title: '9. Haftung',
