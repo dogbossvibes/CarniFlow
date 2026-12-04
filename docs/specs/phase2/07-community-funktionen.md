@@ -1,7 +1,8 @@
 # Spec 7 – Community: Fortschritt teilen, Pinnwand, offene Community
 
-Stand: 2026-12-04 · Status: **Entwurf, noch nicht freigegeben** · Auftrag der
-Nutzerin vom 2026-12-04 («ja, Community-Funktionen planen»).
+Stand: 2026-12-04 · Status: **Entscheide E1–E6 und E8–E10 von der Nutzerin am
+2026-12-04 wie vorgeschlagen bestätigt; E7 klärt die Nutzerin anwaltlich** ·
+Auftrag der Nutzerin vom 2026-12-04 («ja, Community-Funktionen planen»).
 Zuerst nur Spec und Mockups. Es gibt noch keinen Code und keine Migration.
 
 ## 1. Ausgangslage (was es schon gibt)
@@ -439,9 +440,12 @@ im Build → **kein nativer Build nötig**.
 Pro PR wie immer: Tests, TypeScript, ESLint, `git diff --check`; nur
 Ausgeführtes melden. Gestapelte PRs vermeiden; jeder PR ab frischem `origin/main`.
 
-## 7. Offene Entscheide (mit Vorschlag)
+## 7. Entscheide
 
-| Nr | Frage | Vorschlag |
+Am 2026-12-04 hat die Nutzerin alle Vorschläge bestätigt («Entscheide wie
+vorgeschlagen»), ausser E7: Das klärt sie anwaltlich.
+
+| Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Reihenfolge A → B → C? | Ja. C erst nach Rechtsprüfung und wenn A/B einige Wochen ohne Probleme laufen. |
 | E2 | Wer darf auf die Pinnwand schreiben? | Standard nur Leitung; Leitung kann Mitglieder freischalten. |
@@ -449,7 +453,41 @@ Ausgeführtes melden. Gestapelte PRs vermeiden; jeder PR ab frischem `origin/mai
 | E4 | Offene Community mit Bildern? | V1 nur Text. |
 | E5 | Pinnwand-Beiträge bei Kontolöschung? | Text und Bild löschen, Platzhalter «Gelöschtes Konto · Beitrag entfernt» (wie #394). |
 | E6 | Beim Verlassen der offenen Community: eigene Fragen/Antworten? | Fragen und Antworten löschen; Antworten anderer unter einer gelöschten Frage verschwinden mit. Alternative: anonym stehen lassen. |
-| E7 | EU-Rechtsvertretung (DSA Art. 13) | Vor C anwaltlich klären, ob und wie (Kosten!). Ohne Klärung kein Start von C. Kurz prüfen, ob das schon für die heutigen Chats nötig ist. |
+| E7 | EU-Rechtsvertretung (DSA Art. 13) | **Offen:** Die Nutzerin klärt das anwaltlich (Fragen siehe Abschnitt 8). Ohne Klärung kein Start von C (PR C0–C3). A und B hängen nicht davon ab. |
 | E8 | Wer moderiert, wie schnell? | Die Konten aus `community_report_notify_recipients`; Ziel 24 h; Vertretung bei Ferien festlegen, sonst Schalter aus. |
 | E9 | Offene Community für alle Abos oder nur bezahlte? | Lesen für alle, Schreiben für alle mit 7-Tage-Frist. Bezahlschranke senkt Spam, aber auch Nutzen. |
 | E10 | Prüfungspunkte beim Teilen zeigen? | Eigener Schalter, Standard aus (nur «bestanden»). |
+
+## 8. Fragen für die anwaltliche Prüfung (E7)
+
+Hintergrund: ANYVO wird aus der Schweiz betrieben, hat keine Niederlassung in
+der EU, bietet die App aber in der EU an (EU-Stores, Sprache de-DE). Nach dem
+Digital Services Act (DSA) muss ein solcher Anbieter für «Vermittlungsdienste»
+schriftlich eine **Rechtsvertretung in einem EU-Land** benennen (Art. 13). Die
+Behörden wenden sich dann an diese Stelle; sie kann für Verstösse mithaften.
+Name, Postadresse, E-Mail und Telefon der Vertretung müssen der Aufsicht im
+betreffenden Land gemeldet und öffentlich angegeben werden.
+
+1. Ist ANYVO **heute schon** ein Hostingdienst im Sinne des DSA (gespeicherte
+   Trainings, Fotos, Chats, Gruppenchat, geteilte Hunde), oder erst mit der
+   offenen Community eine Online-Plattform?
+2. Braucht ANYVO deshalb eine **EU-Rechtsvertretung nach DSA Art. 13** –
+   schon jetzt oder erst mit Funktion C?
+3. Braucht ANYVO zusätzlich eine **EU-Vertretung nach DSGVO Art. 27**
+   (Schweizer Verantwortliche, die Daten von Personen in der EU bearbeitet)?
+   Kann beides dieselbe Stelle übernehmen?
+4. Gilt die Ausnahme für **Klein- und Kleinstunternehmen** (DSA Art. 19) für
+   ANYVO, und welche Pflichten bleiben dann (Art. 11–18, Angabe der aktiven
+   Nutzer:innen nach Art. 24)?
+5. Wo und wie müssen **Kontaktstellen** (Art. 11 für Behörden, Art. 12 für
+   Nutzer:innen) angegeben werden – reicht die bestehende Kontakt-E-Mail mit
+   Angabe der Sprachen?
+6. Reichen die geplanten **Nutzungsbedingungen und Community-Regeln**
+   (Art. 14: Moderation, Wortfilter, automatisches Ausblenden) und das
+   geplante Meldeverfahren mit Begründung und Widerspruch (Art. 16, 17, 20)?
+7. **Art. 18:** An welche Behörde meldet ANYVO Hinweise auf schwere Straftaten
+   (Gefahr für Leib und Leben), wenn betroffene Personen in der Schweiz bzw. in
+   der EU sind?
+8. Welche **Kosten und Vertragspflichten** entstehen mit einer Vertretung
+   (Haftung, Vollmacht, Erreichbarkeit)? Gibt es eine günstige Lösung für ein
+   kleines Angebot?
