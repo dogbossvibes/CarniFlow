@@ -1,10 +1,12 @@
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { useCommunityT } from '@/features/community/i18n';
+import { NewsSection } from '@/features/community/NewsSection';
 import { badgeText } from './connectModel';
 import { ConversationRow, openConversation } from './ConversationRow';
 import { useConnectOverview } from './useConnectOverview';
@@ -18,6 +20,7 @@ export function ConnectHubScreen() {
   const t = useCommunityT();
   const insets = useSafeAreaInsets();
   const { overview, failed, loading, reload } = useConnectOverview();
+  const [newsKey, setNewsKey] = useState(0);
 
   const close = () => {
     if (router.canGoBack()) router.back();
@@ -57,7 +60,7 @@ export function ConnectHubScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]}
-        refreshControl={<RefreshControl refreshing={loading && !!overview} onRefresh={() => { void reload(); }} tintColor={C.trackPrimary} />}>
+        refreshControl={<RefreshControl refreshing={loading && !!overview} onRefresh={() => { setNewsKey(k => k + 1); void reload(); }} tintColor={C.trackPrimary} />}>
         <View style={s.tiles}>
           {tiles.map(tile => {
             const b = badgeText(tile.badge ?? 0);
@@ -75,6 +78,8 @@ export function ConnectHubScreen() {
             );
           })}
         </View>
+
+        <NewsSection refreshKey={newsKey} />
 
         <Text style={s.section}>{t('cxMessages').toUpperCase()}</Text>
         {failed && !overview ? (

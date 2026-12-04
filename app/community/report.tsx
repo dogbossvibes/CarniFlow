@@ -12,16 +12,20 @@ import { useCommunityT } from '@/features/community/i18n';
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '@/features/community/model';
 import { submitReport } from '@/services/communityService';
 import { reportGroupChatMessage } from '@/services/groupChatService';
+import { reportShare } from '@/services/communityShareService';
+import { useShareT } from '@/features/community/shareI18n';
 import { haptic } from '@/lib/haptics';
 
-// Meldung an das ANYVO-Team: eine Nachricht (messageId) oder eine Person.
+// Meldung an das ANYVO-Team: eine Nachricht (messageId), ein geteilter Erfolg
+// (shareId) oder eine Person.
 // Der Server prüft, ob gemeldet werden darf, und hält den Zusammenhang fest.
 export default function CommunityReportScreen() {
-  const { userId, name, messageId, groupMessageId, excerpt } = useLocalSearchParams<{
-    userId: string; name?: string; messageId?: string; groupMessageId?: string; excerpt?: string;
+  const { userId, name, messageId, groupMessageId, shareId, excerpt } = useLocalSearchParams<{
+    userId: string; name?: string; messageId?: string; groupMessageId?: string; shareId?: string; excerpt?: string;
   }>();
   const router = useRouter();
   const t = useCommunityT();
+  const tShare = useShareT();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(false);
@@ -30,13 +34,15 @@ export default function CommunityReportScreen() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const displayName = name?.trim() || t('someone');
-  const isMessage = Boolean(messageId || groupMessageId);
+  const isMessage = Boolean(messageId || groupMessageId || shareId);
 
   const send = async () => {
-    if ((!userId && !groupMessageId) || busy) return;
+    if ((!userId && !groupMessageId && !shareId) || busy) return;
     if (!reason) { Alert.alert(t('chooseReason')); return; }
     setBusy(true);
-    const result = groupMessageId
+    const result = shareId
+      ? await reportShare({ shareId, reason, note, alsoBlock })
+      : groupMessageId
       ? await reportGroupChatMessage({ messageId: groupMessageId, reason, note, alsoBlock })
       : await submitReport({ reportedUserId: userId, reason, note, messageId: messageId || null, alsoBlock });
     if (!alive.current) return;
@@ -55,7 +61,7 @@ export default function CommunityReportScreen() {
   return (
     <View style={cs.root}>
       <SafeAreaView edges={['top']} style={cs.flex}>
-        <ContactScreenHeader title={isMessage ? t('reportTitleMessage') : t('reportTitlePerson')} subtitle={t('reportSubtitle')} />
+        <ContactScreenHeader title={shareId ? tShare('reportShareTitle') : isMessage ? t('reportTitleMessage') : t('reportTitlePerson')} subtitle={t('reportSubtitle')} />
         <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
             {isMessage && excerpt ? (
@@ -87,7 +93,7 @@ export default function CommunityReportScreen() {
               </Pressable>
             </AnyvoCard>
             <AnyvoButton label={busy ? t('sending') : t('send')} variant="danger" loading={busy} onPress={() => { void send(); }} />
-            <Text style={cs.hint}>{isMessage ? t('reportInfoMessage', { name: displayName }) : t('reportInfoPerson', { name: displayName })}</Text>
+            <Text style={cs.hint}>{shareId ? tShare('reportShareInfo', { name: displayName }) : isMessage ? t('reportInfoMessage', { name: displayName }) : t('reportInfoPerson', { name: displayName })}</Text>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

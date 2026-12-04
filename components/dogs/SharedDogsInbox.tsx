@@ -11,6 +11,7 @@ import { SHARED_PERMISSION_LABELS, type SharedDog } from '@/features/dogs/sharin
 import { formatDate, formatTime } from '@/i18n/format';
 import { reportScroll } from '@/stores/liveBarScroll';
 import { MySharesSection } from './MySharesSection';
+import { MySharedSuccesses } from '@/features/community/MySharedSuccesses';
 
 export function SharedDogAccess({ dog }: { dog: SharedDog }) {
   const { t } = useT();
@@ -30,6 +31,7 @@ export function SharedDogsInbox() {
   // «Geteilt» (03.12.2026): oben was ich teile, darunter was mit mir geteilt ist.
   return <ScrollView onScroll={event => reportScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.accent} />}>
     <MySharesSection refreshKey={refreshKey} />
+    <MySharedSuccesses refreshKey={refreshKey} />
     <Text style={styles.sectionLabel}>{t('sharing.withMe')}{!loading && !error ? ` · ${dogs.length}` : ''}</Text>
     <Text style={styles.muted}>{t('sharing.inboxHelp')}</Text>
     {loading ? <ActivityIndicator color={C.accent} /> : error ? <AnyvoCard><Text style={styles.text}>{t('sharing.loadFailed')}</Text><AnyvoButton label={t('connect.retry')} onPress={reload} /></AnyvoCard> : !dogs.length ? <AnyvoCard><Text style={styles.title}>{t('sharing.emptyTitle')}</Text><Text style={styles.muted}>{t('sharing.emptyBody')}</Text></AnyvoCard> : dogs.map(dog => <TouchableOpacity key={dog.id} accessibilityRole="button" accessibilityLabel={`${dog.name}, ${t('sharing.readOnly')}`} onPress={() => router.push(`/shared-dog/${dog.id}` as never)} style={styles.card}>
