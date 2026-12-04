@@ -4,6 +4,7 @@ import 'react-native-get-random-values';       // patches crypto.getRandomValues
 import 'react-native-url-polyfill/auto';        // patches URL constructor
 import '@/lib/crypto-polyfill';                 // patches crypto.subtle.digest via expo-crypto
 import '@/features/tracking/native/backgroundLocationTask';  // registriert den Fährten-Hintergrund-Task
+import '@/features/zughund/recorder';  // registriert den eigenen Hintergrund-Task für Zughund-Läufe
 import '@/features/tracking/native/searchKeepalive';         // T-209: Android-Absuche-Wachhalter (iOS: nichts)
 import '../global.css';                         // NativeWind (Tailwind) — Theme/Tokens
 
@@ -130,6 +131,10 @@ function NativeRoot() {
         <Stack.Screen name="mantrail/run"   options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="mantrail/index" />
         <Stack.Screen name="mantrail/[id]" />
+        {/* Zughundesport: Lauf ohne Wischgeste, damit eine laufende Aufnahme nicht versehentlich verlassen wird. */}
+        <Stack.Screen name="zughund/run"   options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="zughund/index" />
+        <Stack.Screen name="zughund/[id]" />
         <Stack.Screen name="sync" />
         <Stack.Screen name="erfolge" />
         {/* ANYVO CONNECT — Stack-Routen. Die Route-Dateien laden ihren Screen nur

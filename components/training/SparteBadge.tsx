@@ -16,6 +16,7 @@ export const SPARTEN_BILD: Record<string, ImageSourcePropType> = {
   schutzdienst: require('@/assets/images/sparten/schutzdienst.png'),
   obedience: require('@/assets/images/sparten/obedience.png'),
   rally: require('@/assets/images/sparten/rally.png'),
+  zughund: require('@/assets/images/sparten/zughund.png'),
   eigene: require('@/assets/images/sparten/eigene.png'),
 };
 
