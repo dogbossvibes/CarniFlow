@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession';
 import { getDiscipline, type Discipline } from '@/constants/disciplines';
 import { HeroImage } from '@/components/training/HeroImage';
 import { ExerciseCard } from '@/components/training/ExerciseCard';
+import { SparteBadge, hatSparteBild } from '@/components/training/SparteBadge';
 import { trainingUnitFingerprint } from '@/features/training/documentation/retry';
 import type { TrainingUnit } from '@/types/trainingUnit';
 import { createTrainingUnit } from '@/services/trainingUnitService';
@@ -103,7 +104,9 @@ export default function DisciplineScreen() {
           <HeroImage height={HERO_H} contentPosition="top" overlay={0.95}>
             <View style={s.heroText}>
               <View style={[s.badge, { backgroundColor: `${disc.accent}22`, borderColor: `${disc.accent}55` }]}>
-                <Ionicons name={disc.icon} size={14} color={disc.accent} />
+                {hatSparteBild(disc.key)
+                  ? <SparteBadge sparteKey={disc.key} size={18} />
+                  : <Ionicons name={disc.icon} size={14} color={disc.accent} />}
                 <Text style={[s.badgeTxt, { color: disc.accent }]}>{disc.emoji}</Text>
               </View>
               <Text style={s.title}>{disc.label}</Text>
@@ -116,7 +119,7 @@ export default function DisciplineScreen() {
           <Text style={s.label}>{t('training.chooseExercise')}</Text>
           <View style={s.grid}>
             {disc.exercises.map(ex => (
-              <ExerciseCard key={ex} name={ex} accent={disc.accent} icon={disc.icon} onPress={() => handleChoose(ex)} />
+              <ExerciseCard key={ex} name={ex} accent={disc.accent} icon={disc.icon} sparteKey={hatSparteBild(disc.key) ? disc.key : undefined} onPress={() => handleChoose(ex)} />
             ))}
           </View>
           <View style={{ height: 48 }} />
