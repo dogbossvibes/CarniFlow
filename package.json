@@ -47,10 +47,11 @@
     "release:receipt": "node scripts/release-check.mjs receipt",
     "postinstall": "node scripts/patch-expo-task-manager.cjs && node scripts/patch-react-native-maps.cjs",
     "eas-build-post-install": "node scripts/native-map-crash-check.mjs",
-    "test:process": "node --test scripts/__tests__/developmentProcess.node.test.mjs scripts/__tests__/packagePreparation.node.test.mjs scripts/__tests__/agentGithubPush.node.test.mjs scripts/__tests__/otaCoverage.node.test.mjs scripts/__tests__/releaseCheck.node.test.mjs scripts/__tests__/statusDocs.node.test.mjs",
+    "test:process": "node --test scripts/__tests__/developmentProcess.node.test.mjs scripts/__tests__/packagePreparation.node.test.mjs scripts/__tests__/agentGithubPush.node.test.mjs scripts/__tests__/otaCoverage.node.test.mjs scripts/__tests__/releaseCheck.node.test.mjs scripts/__tests__/statusDocs.node.test.mjs scripts/__tests__/e2eCheck.node.test.mjs",
     "verify:center": "node ./scripts/verify-center.mjs",
     "test:verify-center": "node --test scripts/__tests__/verifyCenter.node.test.mjs",
     "test:e2e": "node scripts/e2e-maestro.mjs",
+    "test:ablaeufe": "node scripts/e2e-check.mjs",
     "agent:snapshot": "node scripts/development-snapshot.mjs",
     "agent:github:push": "node scripts/agent-github-push.mjs"
   },

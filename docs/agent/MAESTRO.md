@@ -66,6 +66,22 @@ npm run test:e2e -- --platform ios .maestro/flows/10-gesundheit-medikament.yaml
 npm run test:e2e -- --platform android --include-tags smoke
 ```
 
+### Alle Abläufe mit Bericht (vor jeder OTA)
+
+```bash
+npm run test:ablaeufe
+```
+
+Prüft alle Abläufe zuerst auf iOS, dann auf Android (nie gleichzeitig) und schreibt
+einen Bericht auf Deutsch nach `.maestro/.output/bericht/bericht.md`: je Plattform,
+welche Abläufe in Ordnung sind, welche kaputt, mit Fehlerschritt und
+Bildschirmfoto. `bericht.json` daneben liest `npm run release:check` und meldet
+`ablaeufe=0`, wenn es für genau diesen Commit (ohne ungesicherte Änderungen,
+höchstens 48 h alt) einen grünen Bericht der Plattform gibt, sonst
+`ablaeufe=HINWEIS` mit Grund. Das ist ein Hinweis, kein Abbruch. Optionen wie
+`--platform ios`, `--device <id>` oder `--include-tags smoke` werden durchgereicht.
+Simulator und Emulator müssen beide laufen; Metro bedient beide.
+
 Der Wrapper `scripts/e2e-maestro.mjs` sucht Maestro und das laufende Gerät, legt
 die Testdatei `.maestro/fixtures/e2e-maestro-testdokument.pdf` für Ablauf 19 aufs
 Gerät (Android: `Download`, iOS: «Auf meinem iPhone») und

@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readReport, reportStatus } from './e2e-check.mjs';
 
 export const CHECKS_FILE = 'checks.json';
 export const JEST_ROOTS = ['app', 'features', 'components', 'hooks', 'stores', 'services', 'i18n', 'lib'];
@@ -127,7 +128,11 @@ function run(o, repo) {
   };
 
   const ok = Object.values(results).every(r => r.exitCode === 0);
-  writeFileSync(join(dir, CHECKS_FILE), JSON.stringify({ schemaVersion: 1, commit, base, platform: o.platform, finishedAt: new Date().toISOString(), results }, null, 1) + '\n');
+  // Klick-Tests (Maestro, lokal): nur Hinweis, kein Abbruch. Gezählt wird nur ein
+  // grüner Bericht genau dieses Commits (npm run test:ablaeufe).
+  const clicktests = reportStatus(readReport(repo), { commit, platform: o.platform });
+  console.log(`${clicktests.status === 'pass' ? 'ablaeufe=0' : 'ablaeufe=HINWEIS'} (${clicktests.text})`);
+  writeFileSync(join(dir, CHECKS_FILE), JSON.stringify({ schemaVersion: 1, commit, base, platform: o.platform, finishedAt: new Date().toISOString(), results, clicktests }, null, 1) + '\n');
   console.log(ok ? `OK: alle Pflichtprüfungen bestanden. Belege: ${dir}` : `STOP: mindestens eine Pflichtprüfung nicht bestanden. Belege: ${dir}`);
   return ok ? 0 : 1;
 }
