@@ -1116,6 +1116,8 @@ export const deCH = {
   'home.backpackWidgetToggle': 'Backpack-Widget für {name} an-/abwählen',
   'home.widgetConnect': 'Anyvis',
   'home.widgetConnectDesc': 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen',
+  'home.widgetClub': 'Vereinshub',
+  'home.widgetClubDesc': 'Dein Verein: nächster Trainingstag und nächste Prüfung',
   'home.widgetWeek': 'Wochenübersicht',
   'home.widgetWeekDesc': 'Trainingstage dieser Woche',
   'home.widgetSmartAnalysis': 'Smart Analyse',

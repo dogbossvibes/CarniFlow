@@ -1508,6 +1508,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.actionShowAnalysis": "Voir l’analyse",
   "home.widgetConnect": "Anyvis",
   "home.widgetConnectDesc": "Derniers messages de tes contacts, entraîneurs et groupes",
+  "home.widgetClub": "Espace club",
+  "home.widgetClubDesc": "Ton club : prochain entraînement et prochain concours",
   "home.widgetWeek": "Vue hebdomadaire",
   "home.widgetWeekDesc": "Jours d’entraînement de la semaine",
   "home.widgetSmartAnalysis": "Smart Analyse",
