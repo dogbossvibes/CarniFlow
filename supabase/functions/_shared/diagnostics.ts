@@ -1,7 +1,7 @@
 /** Server-only allowlisted diagnostics. Never serialize an upstream error/body. */
 export type Stage = 'authenticate' | 'request' | 'reserve' | 'reconcile';
 export type Operation = 'v1_subscriber' | 'v2_customer_subscriptions' | 'v2_aliases' | 'v2_subscription' | 'v2_product' | 'v2_entitlements' | 'v2_other';
-export type Rpc = 'subscription_client_v1' | 'subscription_owned_state_v1' | 'subscription_reconcile_lease_v1' | 'subscription_apply_owned_v1';
+export type Rpc = 'subscription_client_v1' | 'subscription_owned_state_v1' | 'subscription_reconcile_lease_v1' | 'subscription_apply_owned_v1' | 'club_plan_store_apply_v1';
 type Context = { operation?: Operation; rpc?: Rpc; status?: number; databaseCode?: string };
 export class DiagnosticError extends Error {
   constructor(readonly category: 'PROVIDER_HTTP' | 'PROVIDER_NETWORK' | 'PROVIDER_RESPONSE' | 'DATABASE_RPC', readonly context: Context) {
@@ -24,7 +24,7 @@ const codes = new Set<string>([
   'V1_V2_DISAGREE', 'INVALID_PROVIDER_RESPONSE', 'INVALID_PROVIDER_DATE',
   'STALE_PROVIDER_RESPONSE', 'UNMAPPED_PROVIDER_AUTHORITY', 'UNMAPPED_PROVIDER_PRODUCT',
   'SANDBOX_OR_UNVERIFIED_ENVIRONMENT', 'UNMAPPED_PROVIDER_STORE',
-  'PROVIDER_ENTITLEMENT_MISMATCH',
+  'PROVIDER_ENTITLEMENT_MISMATCH', 'CLUB_OBSERVATION_INCOMPLETE', 'CLUB_RECEIPT_BOUND',
 ]);
 export function providerOperation(path: string): Operation {
   if (/\/customers\/[^/]+\/subscriptions$/.test(path)) return 'v2_customer_subscriptions';
