@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
+import { openLink } from '@/lib/openLink';
 
 const SUPPORT_EMAIL = 'shadesofym@gmail.com';
 
@@ -48,7 +49,7 @@ export default function HelpScreen() {
     const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('ANYVO Support')}`;
     const ok = await Linking.canOpenURL(url);
     if (ok) {
-      Linking.openURL(url);
+      void openLink(url);
     } else {
       Alert.alert(t('help.contact'), t('help.mailFallback', { email: SUPPORT_EMAIL }));
     }
