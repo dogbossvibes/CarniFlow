@@ -1,6 +1,8 @@
 -- LOCAL ONLY: local Docker/Unix socket. All fixtures roll back.
 -- Verifies 20261209130000_contact_username_search.sql on top of
--- 20261111220000_contact_requests.sql.
+-- 20261111220000_contact_requests.sql, as changed by
+-- 20261211090000_contact_username_search_username_only.sql:
+-- strangers only see the username, display_name is always null.
 \set ON_ERROR_STOP on
 begin;
 do $$ begin if inet_server_addr() is not null then raise exception 'Local Unix socket required'; end if; end $$;
@@ -61,7 +63,8 @@ select pg_temp.ok('quota table is closed to app roles',
  not has_table_privilege('authenticated','public.contact_search_quota','select')
  and not has_table_privilege('authenticated','public.contact_search_quota','insert')
  and not has_table_privilege('anon','public.contact_search_quota','select'));
-select pg_temp.ok('only username and display name are returned',
+-- Signatur bleibt für ausgelieferte Apps gleich; display_name ist aber immer leer.
+select pg_temp.ok('only the username column carries data, no other personal fields',
  pg_get_function_result('public.contact_username_search(text)'::regprocedure) = 'TABLE(username text, display_name text)');
 select pg_temp.ok('function is security definer with fixed search_path',
  (select prosecdef and proconfig @> array['search_path=pg_catalog, public'] from pg_proc where oid = 'public.contact_username_search(text)'::regprocedure));
@@ -73,9 +76,14 @@ select pg_temp.as_user('a1111111-0000-0000-0000-000000000001');
 select pg_temp.ok('prefix search, exact first, self/hidden/blocked excluded',
  pg_temp.names('qsneb') = 'qsneb,qsnebulus,qsnebelhorn');
 select pg_temp.ok('case-insensitive and leading @ allowed', pg_temp.names('@QSNEBEL') = 'qsnebelhorn');
-select pg_temp.ok('display name is returned, blank becomes null',
- (select display_name from public.contact_username_search('qsneb') where username = 'qsneb') = 'Nebel Test'
- and (select display_name from public.contact_username_search('qsnebulus')) is null);
+select pg_temp.ok('display name is never returned to strangers',
+ (select count(*) from public.contact_username_search('qsneb') where username = 'qsneb') = 1
+ and (select display_name from public.contact_username_search('qsneb') where username = 'qsneb') is null
+ and (select display_name from public.contact_username_search('qsnebulus')) is null
+ and not exists (select 1 from public.contact_username_search('qsmenge') where display_name is not null));
+select pg_temp.ok('profile name does not leak in any column',
+ not exists (select 1 from public.contact_username_search('qsneb') s
+  where s::text ilike '%Nebel Test%' or s::text ilike '%Horn Test%'));
 select pg_temp.ok('hidden profile not found even by exact name', pg_temp.names('qsnebversteckt') = '');
 select pg_temp.ok('person I blocked is not found', pg_temp.names('qsnebblockiert') = '');
 select pg_temp.ok('person who blocked me is not found', pg_temp.names('qsnebblocker') = '');
