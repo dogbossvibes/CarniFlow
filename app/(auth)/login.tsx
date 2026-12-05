@@ -91,8 +91,10 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
-      WebBrowser.warmUpAsync();
-      return () => { WebBrowser.coolDownAsync(); };
+      // Android ohne Custom-Tabs-Browser lehnt ab (Sentry REACT-NATIVE-1/-B:
+      // «Cannot determine preferred package»). Nur Vorwärmen: Fehler egal.
+      WebBrowser.warmUpAsync().catch(() => {});
+      return () => { WebBrowser.coolDownAsync().catch(() => {}); };
     }
   }, []);
 

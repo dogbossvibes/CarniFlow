@@ -6,10 +6,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
-  Linking, ScrollView, StyleSheet, Text,
+  ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { openLink } from '@/lib/openLink';
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
@@ -108,7 +109,7 @@ export default function TermsScreen() {
           </View>
         ))}
 
-        <TouchableOpacity style={s.webLink} onPress={() => Linking.openURL('https://anyvo.app/agb')} activeOpacity={0.7}>
+        <TouchableOpacity style={s.webLink} onPress={() => void openLink('https://anyvo.app/agb')} activeOpacity={0.7}>
           <Ionicons name="globe-outline" size={15} color={C.accent} />
           <Text style={s.webLinkText}>Im Web ansehen: anyvo.app/agb</Text>
         </TouchableOpacity>

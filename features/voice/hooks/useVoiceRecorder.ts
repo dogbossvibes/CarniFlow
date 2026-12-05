@@ -39,13 +39,20 @@ export function useVoiceRecorder() {
   const pause = () => { try { recorder.pause(); } catch { /* egal */ } clear(); store.getState().pauseRecording(); };
   const resume = () => { try { recorder.record(); } catch { /* egal */ } tick(); store.getState().resumeRecording(); };
 
+  // Nach dem Freigeben des nativen Recorders (z. B. Bildschirm geschlossen) wirft
+  // `recorder.uri` auf Android «Cannot use shared object that was already
+  // released» (Sentry REACT-NATIVE-A). Dann gibt es keine Datei mehr zu lesen.
+  const recorderUri = (): string | null => {
+    try { return recorder.uri ?? null; } catch { return null; }
+  };
+
   // Stoppt und gibt lokale URI + Dauer zurück (Upload macht der Aufrufer).
   const stop = async (): Promise<{ uri: string | null; duration: number }> => {
     clear();
     const duration = store.getState().durationSeconds;
     try { await recorder.stop(); } catch { /* egal */ }
     await disableRecordingMode();
-    const uri = recorder.uri ?? null;
+    const uri = recorderUri();
     store.getState().stopRecording(uri, duration);
     return { uri, duration };
   };
@@ -54,8 +61,8 @@ export function useVoiceRecorder() {
     clear();
     try { await recorder.stop(); } catch { /* egal */ }
     await disableRecordingMode();
-    await deleteLocalRecording(recorder.uri ?? null);
-    store.getState().resetRecording();
+    try { await deleteLocalRecording(recorderUri()); }
+    finally { store.getState().resetRecording(); }
   };
 
   return { isRecording, isPaused, seconds: durationSeconds, start, pause, resume, stop, cancel };
