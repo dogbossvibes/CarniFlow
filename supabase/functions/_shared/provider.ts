@@ -4,6 +4,7 @@ import { receiptKey, type Receipt, type Catalog, type Account } from './ownershi
 import type { State, Proof } from './reconcile.ts';
 import { normalizeAuthority, VERIFIED_PRODUCT_ALIASES } from './normalizer.ts';
 import { canonicalizeProviderTimes, sameProviderSecond } from './provider-time.ts';
+import { isClubProduct } from './club-products.ts';
 const obj=(x:unknown):Json=>{if(!x||typeof x!=='object'||Array.isArray(x))throw new Error('PROVIDER_SHAPE');return x as Json;};
 const str=(x:unknown,max=1500):string=>{if(typeof x!=='string'||!x.length||x.length>max)throw new Error('PROVIDER_SHAPE');return x;};
 const ms=(x:unknown):number=>{if(typeof x!=='number'||!Number.isSafeInteger(x)||x<0)throw new Error('PROVIDER_TIME');return x;};
@@ -43,6 +44,8 @@ export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof
    const productId=str(s.product_id,255),p=await api.read(route('products',productId));
    if(p.object!=='product'||p.id!==productId||p.type!=='subscription')throw new Error('PROVIDER_PRODUCT');
    const storeProduct=str(p.store_identifier,255),product=VERIFIED_PRODUCT_ALIASES[storeProduct]??storeProduct,app=str(p.app_id,255),store=str(s.store,255);
+   // Vereins-Abo (Spec 6, B1): nie ein persönlicher Beleg. B2 wertet es getrennt aus.
+   if(isClubProduct(product)){if(state.bindings.some(b=>JSON.parse(b.key)[4]===id))throw new Error('CLUB_RECEIPT_BOUND');continue;}
    if(catalog.apps[app]!==store||!catalog.products[product])throw new Error('PROVIDER_PRODUCT');
    const ents=await api.list(route('subscriptions',id,'/entitlements'));
    const entitlement=catalog.products[product].entitlement;

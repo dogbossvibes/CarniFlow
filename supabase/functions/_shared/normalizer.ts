@@ -1,4 +1,5 @@
 /** Server-only reconciliation. Client and webhook events are triggers, never authority. */
+import { isClubProduct } from './club-products.ts';
 export type AuthorityPlan = 'newbie' | 'active' | 'founder_active' | 'trainer';
 export type TerminalEvidence = { productId: string; providerProductId: string; store: string; purchasedAt: string; terminalAt: string; kind: 'refund' | 'expired' };
 export type AuthoritySnapshot = {
@@ -37,6 +38,9 @@ export function normalizeAuthority(raw: unknown, now = Date.now(), productAliase
   const supported = new Set(['pro','active','founder','founder_active','trainer',...Object.keys(products)]);
   let hasActiveStoreProduct = false;
   for (const [product, value] of Object.entries(subscriptions)) {
+    // Vereins-Abo (Spec 6, B1): eigene Autorität neben dem persönlichen Plan, nie im Rang
+    // und nie ein Grund, die persönliche Prüfung scheitern zu lassen.
+    if (isClubProduct(productAliases[product] ?? product)) continue;
     const sub = object(value);
     const canonical = productAliases[product] ?? product;
     if (products[canonical] && sub.is_sandbox === false && ['app_store','play_store'].includes(String(sub.store))) {

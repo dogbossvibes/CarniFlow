@@ -3,6 +3,8 @@ import {
   restorePlanFromResult,
   getManagementURL,
   getActiveStoreProductId,
+  personalStoreProductId,
+  hasUnknownPersonalStoreAccess,
   buildAndroidChangeInfo,
   ANDROID_UPGRADE_REPLACEMENT_MODE,
   type EntitlementResult,
@@ -122,4 +124,26 @@ describe('getActiveStoreProductId', () => {
 describe('exact verified Google base plans',()=>{
   test.each([['anyvo_active_monthly_10:anyvo-active-monthly-400','active'],['anyvo_trainer_monthly_30.00:anyvo-trainer-monthly-3000','trainer']])('active Store identifier %s resolves %s',(product,plan)=>expect(fromCustomerInfo(info([],[product])).plan).toBe(plan));
   test('unknown base plan does not become a recognized purchase',()=>expect(fromCustomerInfo(info([],['anyvo_active_monthly_10:unknown-base-plan'])).plan).toBeNull());
+});
+
+describe('Vereins-Abo (Spec 6, B1) im persönlichen Kaufpfad', () => {
+  it('Android-Wechsel nimmt nie ein Vereinsprodukt als altes Produkt', () => {
+    expect(personalStoreProductId(['anyvo_club_6:monthly'])).toBeNull();
+    expect(personalStoreProductId(['anyvo_club_6:monthly', 'anyvo_active_monthly_10:anyvo-active-monthly-400'])).toBe('anyvo_active_monthly_10:anyvo-active-monthly-400');
+    expect(personalStoreProductId(['anyvo_clubplus_60_yearly', 'anyvo_trainer_monthly_30.00'])).toBe('anyvo_trainer_monthly_30.00');
+    expect(personalStoreProductId(['anyvo_active_monthly_10'])).toBe('anyvo_active_monthly_10');
+    expect(personalStoreProductId(undefined)).toBeNull();
+  });
+  it('ein reines Vereins-Abo ist «kein persönliches Abo», nicht «unklar»', () => {
+    const clubOnly = { activeSubscriptions: ['anyvo_club_12_yearly'], entitlements: { active: { club: { productIdentifier: 'anyvo_club_12_yearly' } } } };
+    expect(fromCustomerInfo(clubOnly).plan).toBeNull();
+    expect(hasUnknownPersonalStoreAccess(clubOnly)).toBe(false);
+  });
+  it('ein unbekanntes persönliches Abo bleibt «unklar»', () => {
+    expect(hasUnknownPersonalStoreAccess({ activeSubscriptions: ['anyvo_unknown'], entitlements: { active: {} } })).toBe(true);
+    expect(hasUnknownPersonalStoreAccess({ activeSubscriptions: [], entitlements: { active: { odd: { productIdentifier: 'x' } } } })).toBe(true);
+  });
+  it('Active + Verein → Plan bleibt Active', () => {
+    expect(fromCustomerInfo(info(['pro', 'club'], ['anyvo_active_monthly_10', 'anyvo_club_6_monthly'])).plan).toBe('active');
+  });
 });
