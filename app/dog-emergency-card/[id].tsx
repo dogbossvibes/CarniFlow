@@ -16,14 +16,21 @@ import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
 import {
   createEmergencyCard, DEFAULT_EMERGENCY_FIELDS, EMERGENCY_FIELDS, emergencyCardLink, getStoredEmergencyToken,
-  isEmergencyCardActive, loadEmergencyCards, revokeEmergencyCard, updateEmergencyCardFields,
-  type EmergencyCard, type EmergencyField, type EmergencyFields,
+  isEmergencyCardActive, loadEmergencyCardGaps, loadEmergencyCards, revokeEmergencyCard, updateEmergencyCardFields,
+  type EmergencyCard, type EmergencyField, type EmergencyFields, type EmergencyGap, type EmergencyGaps,
 } from '@/services/emergencyCardService';
 
 const FIELD_LABELS: Record<EmergencyField, TranslationKey> = {
-  show_breed: 'emergency.fieldBreed', show_allergies: 'emergency.fieldAllergies', show_medications: 'emergency.fieldMedications',
+  show_breed: 'emergency.fieldBreed', show_weight: 'emergency.fieldWeight', show_allergies: 'emergency.fieldAllergies', show_medications: 'emergency.fieldMedications',
   show_vet: 'emergency.fieldVet', show_contact: 'emergency.fieldContact', show_microchip: 'emergency.fieldMicrochip',
 };
+// Wo man ein leeres Feld ergänzt (Hinweis «Nichts hinterlegt»).
+type GapTarget = 'health' | 'sheet' | 'profile';
+const GAP_TARGET: Record<EmergencyField, GapTarget> = {
+  show_breed: 'profile', show_weight: 'health', show_allergies: 'health', show_medications: 'health',
+  show_vet: 'sheet', show_contact: 'sheet', show_microchip: 'profile',
+};
+const GAP_FIX: Record<GapTarget, TranslationKey> = { health: 'emergency.gapFixHealth', sheet: 'emergency.gapFixSheet', profile: 'emergency.gapFixProfile' };
 const pickFields = (card: EmergencyCard): EmergencyFields => Object.fromEntries(EMERGENCY_FIELDS.map(f => [f, !!card[f]])) as EmergencyFields;
 const inDays = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(23, 59, 0, 0); return d; };
 
@@ -50,6 +57,21 @@ export default function DogEmergencyCardRoute() {
   const [until, setUntil] = useState<Date>(() => inDays(7));
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
+  // Hinweise zu leeren Feldern. null = nicht geladen/fehlgeschlagen → kein Hinweis, kein Fehler.
+  const [gaps, setGaps] = useState<EmergencyGaps | null>(null);
+  const gapGeneration = useRef(0);
+
+  // Liest den Hund frisch (Chipnummer/Tierarzt können eben geändert worden sein).
+  const loadGaps = useCallback(async () => {
+    if (!dogId || !user) return;
+    const run = ++gapGeneration.current;
+    let next: EmergencyGaps | null = null;
+    try {
+      const dog = await getDogById(dogId);
+      if (!dog.error && dog.data && dog.data.owner_id === user.id) next = await loadEmergencyCardGaps(dogId, user.id, dog.data);
+    } catch { next = null; }
+    if (run === gapGeneration.current) setGaps(next);
+  }, [dogId, user]);
 
   const load = useCallback(async () => {
     if (!dogId || !user) return;
@@ -70,7 +92,10 @@ export default function DogEmergencyCardRoute() {
   }, [dogId, user]);
 
   useFocusEffect(useCallback(() => { if (state.status === 'loading') void load(); }, [load, state.status]));
-  useEffect(() => () => { generation.current += 1; }, []);
+  // Hinweise beim Öffnen und nach dem Zurückkommen vom Ergänzen neu prüfen.
+  const ready = state.status === 'ready';
+  useFocusEffect(useCallback(() => { if (ready) void loadGaps(); }, [loadGaps, ready]));
+  useEffect(() => () => { generation.current += 1; gapGeneration.current += 1; }, []);
 
   const create = async (replace?: EmergencyCard) => {
     if (busy) return;
@@ -168,11 +193,30 @@ export default function DogEmergencyCardRoute() {
 
   const link = state.token ? emergencyCardLink(state.token) : null;
   const card = state.card;
+  const openFix = (target: GapTarget) => {
+    if (target === 'health') router.push(`/dog-health-record/${dogId}` as never);
+    else if (target === 'sheet') router.push(`/dog-care/${dogId}` as never);
+    else router.push({ pathname: '/edit-dog', params: { id: dogId } } as never);
+  };
+  const gapText = (gap: EmergencyGap, field: EmergencyField) => gap.kind === 'missingDose'
+    ? t(gap.count === 1 ? 'emergency.gapMissingDoseOne' : 'emergency.gapMissingDoseMany', { count: gap.count })
+    : t(field === 'show_medications' ? 'emergency.gapNoMedications' : 'emergency.gapNothing');
+  const gapHint = (field: EmergencyField) => {
+    const gap = fields[field] ? gaps?.[field] : undefined;
+    if (!gap) return null;
+    const target = GAP_TARGET[field];
+    const fix = t(gap.kind === 'missingDose' ? 'emergency.gapFix' : GAP_FIX[target]);
+    const message = gapText(gap, field);
+    return <TouchableOpacity style={s.gap} onPress={() => openFix(target)} accessibilityRole="link" accessibilityLabel={`${message}. ${fix}`} hitSlop={{ top: 6, bottom: 6 }}>
+      <Ionicons name="alert-circle-outline" size={14} color={C.trackWarning} />
+      <Text style={s.gapText}>{message} · <Text style={s.gapLink}>{fix} ›</Text></Text>
+    </TouchableOpacity>;
+  };
   const fieldsChanged = !!card && EMERGENCY_FIELDS.some(f => !!card[f] !== fields[f]);
 
   const toggles = <AnyvoCard><Text style={s.label}>{t('emergency.onCard')}</Text>
     <View style={s.fixedRow}><Text style={s.rowText}>{t('emergency.fieldName')}</Text><Ionicons name="lock-closed-outline" size={16} color={C.trackTextMut} /></View>
-    {EMERGENCY_FIELDS.map(field => <View key={field} style={s.row}><Text style={s.rowText}>{t(FIELD_LABELS[field])}</Text>
+    {EMERGENCY_FIELDS.map(field => <View key={field} style={s.row}><View style={s.rowLabel}><Text style={s.rowText}>{t(FIELD_LABELS[field])}</Text>{gapHint(field)}</View>
       <Switch accessibilityLabel={t(FIELD_LABELS[field])} value={fields[field]} onValueChange={value => setFields(current => ({ ...current, [field]: value }))} trackColor={{ false: C.trackCardAlt, true: C.trackPrimary }} thumbColor="#fff" /></View>)}
     <Text style={s.hint}>{t('emergency.neverOnCard')}</Text>
     <Text style={s.hint}>{t('emergency.contactFromSheet')}</Text>
@@ -182,7 +226,7 @@ export default function DogEmergencyCardRoute() {
     <View style={s.header}>
       <TouchableOpacity style={s.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
       <View style={s.headerText}><Text style={s.headerTitle}>{t('emergency.title')}</Text>{state.dogName ? <Text style={s.headerDog}>{state.dogName}</Text> : null}</View>
-      <View style={s.iconButton} />
+      <View style={s.headerSpacer} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none" />
     </View>
     {state.status === 'loading' ? <View style={s.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
       : state.status === 'error' ? <View style={s.center}><Text style={s.hint}>{t('emergency.loadFailed')}</Text><AnyvoButton label={t('health.uxRetry')} onPress={() => setState(x => ({ ...x, status: 'loading' }))} /></View>
@@ -231,12 +275,18 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
   iconButton: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
+  // Unsichtbarer Platzhalter, damit der Titel mittig bleibt (gleiche Grösse wie der Zurück-Knopf).
+  headerSpacer: { width: 48, height: 48 },
   headerText: { flex: 1, alignItems: 'center' }, headerTitle: { color: C.trackText, fontWeight: '900', fontSize: 16 }, headerDog: { color: C.trackTextSec, fontSize: 12, marginTop: 2 },
   scroll: { padding: 16, gap: 14, paddingBottom: 40 },
   label: { color: C.trackTextMut, fontSize: 12, fontWeight: '800', marginBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderBottomWidth: 1, borderBottomColor: C.trackBorder },
   fixedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderBottomWidth: 1, borderBottomColor: C.trackBorder },
   rowText: { color: C.trackText, fontSize: 14, flexShrink: 1 },
+  rowLabel: { flex: 1, paddingVertical: 6, paddingRight: 10 },
+  gap: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, minHeight: 32 },
+  gapText: { color: C.trackWarning, fontSize: 12, lineHeight: 17, flexShrink: 1 },
+  gapLink: { color: C.trackPrimary, fontWeight: '800' },
   hint: { color: C.trackTextSec, fontSize: 12, lineHeight: 18, marginTop: 8 },
   qrBox: { alignItems: 'center', gap: 10 },
   pill: { color: C.trackPrimary, backgroundColor: C.accentDim, fontWeight: '800', fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
