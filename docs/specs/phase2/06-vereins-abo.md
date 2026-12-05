@@ -230,6 +230,8 @@ Eigene Abo-Gruppe **«Verein»** (Apple). Google kennt keine Abo-Gruppen; dort i
 eigenes Abo mit zwei Basisplänen. Vorgeschlagene IDs (endgültig ab Anlage, Apple-IDs können nie
 wiederverwendet werden; Entscheid E1):
 
+> **05.12.2026: nur Monatsabos anlegen (E2 geändert).** Die Jahresspalten unten bleiben als Reserve, werden im Store aber nicht angelegt.
+
 | Stufe | Plätze | Apple monatlich | Apple jährlich | Google Abo-ID | Google Basispläne | CHF Monat / Jahr |
 |---|---|---|---|---|---|---|
 | Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 150 |
@@ -445,7 +447,7 @@ Alle Vorschläge wurden am 2026-12-04 so freigegeben («Ja, so gelten»).
 | Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Endgültige Produkt-IDs | Wie Tabelle in Abschnitt 3 (`anyvo_club_6_monthly` …, Google `anyvo_club_6` + `monthly`/`yearly`). Apple-IDs sind nach dem Anlegen endgültig. |
-| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben, Jahr = 10 Monate). |
+| E2 | Monatlich **und** jährlich anbieten? | **Geändert 05.12.2026 (Nutzerin): nur monatlich.** Jahres-IDs werden im Store nicht angelegt; Server und App kennen sie weiter (schadet nicht, Jahresabo später ohne Code-Änderung möglich). Die App zeigt die Laufzeit-Wahl nur, wenn der Store mehr als eine Laufzeit liefert. |
 | E3 | Wie kauft eine Leitung **ohne** Gruppe (und ohne ACTIVE, kann heute keine Gruppe erstellen)? | **A:** Im Kaufablauf Vereinsname eingeben; Server reserviert die Gruppe und legt sie erst beim bestätigten Kauf an (keine Gruppe ohne Abo, kein Name bei RevenueCat). B wäre «zuerst Gruppe erstellen», geht ohne ACTIVE aber nicht. |
 | E4 | Testphase im Store? | Nein. Die Gratis-Aktion übernimmt das Kennenlernen; eine Store-Testphase pro Verein ist schwer zu begrenzen. |
 | E5 | Gratis-Aktion ja/nein und Dauer | Ja, **6 Monate für die ersten 10 Vereine**, Stufe nach Bedarf bis Verein 12 / Plus 30, per `grant`. |

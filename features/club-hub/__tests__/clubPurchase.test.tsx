@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { visiblePackages } from '../ClubPurchaseScreen';
+import { offeredPeriods, visiblePackages } from '../ClubPurchaseScreen';
 import { ClubPurchaseEntry } from '../ClubPurchaseEntry';
 import { GroupClubCard } from '@/features/training-groups/GroupClubCard';
 import { parseGroupClub, parseGroupClubLastPlan } from '@/features/subscription/clubPlan';
@@ -42,6 +42,9 @@ describe('Produkte und Auswahl', () => {
     const all = ['anyvo_club_20_monthly', 'anyvo_club_6_monthly', 'anyvo_club_6_yearly', 'anyvo_clubplus_15_monthly'].map(id => p(id));
     expect(visiblePackages(all, 'club', 'monthly').map(x => x.seats)).toEqual([6, 20]);
     expect(visiblePackages(all, 'club_plus', 'yearly')).toEqual([]);
+    expect(offeredPeriods(all)).toEqual(['monthly', 'yearly']);
+    expect(offeredPeriods(all.filter(x => x.period === 'monthly'))).toEqual(['monthly']);
+    expect(offeredPeriods([])).toEqual([]);
   });
 });
 

@@ -24,6 +24,11 @@ export function visiblePackages(packages: ClubPackage[], tier: ClubTier, period:
   return packages.filter(p => p.tier === tier && p.period === period).sort((a, b) => a.seats - b.seats);
 }
 
+/** Die Laufzeit-Wahl erscheint nur, wenn der Store mehr als eine Laufzeit anbietet (heute nur monatlich). */
+export function offeredPeriods(packages: ClubPackage[]): ClubPeriod[] {
+  return (['monthly', 'yearly'] as const).filter(period => packages.some(p => p.period === period));
+}
+
 // Kaufblatt Vereins-Abo (Spec 6 B3, Mockup vereins-abo/mockup-kauf.png). Preise kommen immer aus
 // dem Store. Die App schaltet nichts frei: Nach dem Kauf prüft der Server und bindet das Abo an
 // die Gruppe; bis dahin zeigt die App ehrlich «Kauf wird geprüft».
@@ -53,11 +58,13 @@ export default function ClubPurchaseScreen() {
       const active = user?.id ? await getActiveClubProductId(user.id) : null;
       if (!alive) return;
       setPackages(list); setActiveProduct(active);
+      setPeriod(offeredPeriods(list)[0] ?? 'monthly');
       setPhase(list.length ? 'choose' : 'unavailable');
     })();
     return () => { alive = false; };
   }, [user?.id]);
 
+  const periods = useMemo(() => offeredPeriods(packages), [packages]);
   const visible = useMemo(() => visiblePackages(packages, tier, period), [packages, tier, period]);
   const chosen = visible.find(p => p.id === selected) ?? visible[Math.min(1, visible.length - 1)] ?? null;
   // Pro Store-Konto gibt es ein Vereins-Abo (eine Abo-Gruppe): Ein zweiter Kauf würde das laufende ersetzen.
@@ -133,7 +140,9 @@ export default function ClubPurchaseScreen() {
                 </View>
               ) : null}
               <Segment options={[['club', t('tabClub')], ['club_plus', t('tabPlus')]]} value={tier} onChange={v => { setTier(v as ClubTier); setSelected(null); }} />
-              <Segment options={[['monthly', t('monthly')], ['yearly', t('yearly')]]} value={period} onChange={v => { setPeriod(v as ClubPeriod); setSelected(null); }} />
+              {periods.length > 1 ? (
+                <Segment options={periods.map(x => [x, t(x)] as [string, string])} value={period} onChange={v => { setPeriod(v as ClubPeriod); setSelected(null); }} />
+              ) : null}
               <View style={{ gap: 8 }}>
                 {visible.map(p => {
                   const on = chosen?.id === p.id;
