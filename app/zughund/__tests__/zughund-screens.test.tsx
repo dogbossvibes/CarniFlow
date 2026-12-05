@@ -1,3 +1,4 @@
+import type React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 import { emptyCheck, type ZughundData } from '@/features/zughund/model';
@@ -102,6 +103,13 @@ const M = 111_195;
 const points = Array.from({ length: 41 }, (_, i) => ({ lat: 47 + (i * 10) / M, lng: 8, t: 1_000_000 + i * 3000, accuracy: 5, altitude: null }));
 const stored = { version: 1, sessionId: 'run-1', userId: 'u1', discipline: 'canicross', dogIds: ['dog-1'], gear: [], surfaces: [], heat: null,
   voice: false, startedAt: 1_000_000, points, pausedAt: null, pausedMs: 0, lastAccuracy: 5 };
+
+// Jeden Bildschirm nach dem Test abbauen, sonst läuft die Lauf-Uhr über das Testende hinaus.
+const mounted: ReactTestRenderer[] = [];
+const mount = (el: React.ReactElement) => { const r = TestRenderer.create(el); mounted.push(r); return r; };
+afterEach(async () => {
+  await act(async () => { while (mounted.length) mounted.pop()!.unmount(); });
+});
 
 beforeEach(() => {
   jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null;
