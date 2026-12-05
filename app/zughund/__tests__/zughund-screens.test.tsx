@@ -85,12 +85,6 @@ import Overview from '../index';
 import Detail from '../[id]';
 import Run from '../run';
 
-// Jeder Bildschirm wird nach dem Test abgebaut: ein laufender Lauf hält sonst seine
-// Sekunden-Uhr (setInterval) über das Testende hinaus offen und Jest bricht ab.
-const mounted: ReactTestRenderer[] = [];
-const mount = (el: React.ReactElement) => { const r = TestRenderer.create(el); mounted.push(r); return r; };
-afterEach(() => { act(() => { while (mounted.length) mounted.pop()!.unmount(); }); });
-
 const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text)
   .flatMap(n => (Array.isArray(n.props.children) ? n.props.children : [n.props.children])).filter((x: unknown) => typeof x === 'string') as string[];
 const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
