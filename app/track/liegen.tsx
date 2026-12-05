@@ -1,4 +1,5 @@
 import { isScoredObject } from '@/features/tracking/utils/objectMarkers';
+import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { countLaidCorners } from '@/features/tracking/utils/specialAngleGeometry';
 import { DistractionEntry } from '@/features/tracking-distractions/DistractionEntry';
 import { useEffect, useState } from 'react';
@@ -258,6 +259,8 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
 
   const startSearch = async () => {
     if (starting || startMs == null) return;   // erst starten, wenn Liegezeit-Start feststeht
+    // Sperre: Absuche nicht parallel zu einem Zughund-Lauf aufzeichnen (rein lesend).
+    if (await isZughundRunActive()) { alertZughundBusy(router); return; }
     setStarting(true);
     void endLiegezeitNotification(activityIdentity());   // Liegezeit-Anzeige DIESER Fährte entfernen (Übergang → Absuche)
     void cancelLayReminder(dogId);

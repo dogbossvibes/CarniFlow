@@ -29,6 +29,7 @@ import { windFromConditions } from '@/features/mantrailing/session';
 import { Chip, Stat, Toggle, MANTRAIL_ACCENT as ACCENT } from '@/features/mantrailing/ui/controls';
 import { createLocalMantrailSession } from '@/features/mantrailing/localRepository';
 import { loadMantrailLayResume } from '@/features/mantrailing/recovery';
+import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { persistMantrailDetails, readMantrailDetails, saveMantrailDraft } from '@/features/mantrailing/draft';
 
 // «Trail legen» (Spec 02, PR B1). Der Trailer zeichnet seine Spur mit dem BESTEHENDEN
@@ -113,6 +114,8 @@ export default function MantrailLayScreen() {
     beganRef.current = true;
     const resumed = resumeId ? await loadMantrailLayResume({ sessionId: resumeId, dogId, userId: uid }).catch(() => null) : null;
     if (resumeId && !resumed) { beganRef.current = false; Alert.alert(t('common.error'), t('mantrail.resumeFailed')); return; }
+    // Sperre: kein neuer Mantrail, solange ein Zughund-Lauf aufzeichnet (rein lesend, Fortsetzen nie gesperrt).
+    if (!resumed && await isZughundRunActive()) { beganRef.current = false; hapticWarning(); alertZughundBusy(router); return; }
     if (!resumed && !(await claimQuota())) { beganRef.current = false; return; }
     const localId = resumeId ?? claimRef.current ?? Crypto.randomUUID();
     const start: MantrailData = { ...data, trailSource: 'self' };
@@ -138,7 +141,7 @@ export default function MantrailLayScreen() {
       beganRef.current = false;
       if (r.error !== 'cancelled') Alert.alert(t('common.error'), r.error === 'gps_not_ready' ? t('mantrail.gpsWaiting') : r.error);
     }
-  }, [dogId, session, resumeId, claimQuota, data, rec, currentPosition, t]);
+  }, [dogId, session, resumeId, claimQuota, data, rec, currentPosition, t, router]);
 
   // Start erst, wenn der Hinweis zum Hintergrundstandort bestätigt ist und GPS bereit ist.
   useEffect(() => {

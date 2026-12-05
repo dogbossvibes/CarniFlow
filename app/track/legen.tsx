@@ -4,6 +4,7 @@ import { SpecialAnglePicker } from '@/features/tracking/components/SpecialAngleP
 import { countLaidCorners, projectAngleMarkers, type SpecialGeometry } from '@/features/tracking/utils/specialAngleGeometry';
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { loadLayRecovery } from '@/features/tracking/services/trackRecoveryService';
+import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
@@ -542,6 +543,14 @@ export default function LegenScreen() {
       beganRef.current = false;
       resumeFailedRef.current = true;
       Alert.alert(t('common.error'), t('track.continuation.resumeFailed'));
+      return;
+    }
+
+    // Sperre: keine neue Fährte, solange ein Zughund-Lauf aufzeichnet (rein lesend, Fortsetzen nie gesperrt).
+    if (!resumed && await isZughundRunActive()) {
+      beganRef.current = false;
+      hapticWarning();
+      alertZughundBusy(router);
       return;
     }
 

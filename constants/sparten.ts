@@ -15,6 +15,7 @@ export const ALLE_SPARTEN: Sparte[] = [
   { id: 'Rally',        label: 'Rally',        icon: '🚩' },
   { id: 'Mantrailing',  label: 'Mantrailing',  icon: '🔍' },
   { id: 'Rettungshund', label: 'Rettungshund', icon: '🚨' },
+  { id: 'Zughundesport', label: 'Zughundesport', icon: '🛷' },
 ];
 
 // Standard, wenn der Nutzer noch nichts gewählt hat. Obedience ist bewusst NICHT

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -107,14 +108,21 @@ export default function MantrailRunScreen() {
   const layLine = useMemo(() => (source?.laidPoints ?? []).map(p => ({ lat: p.latitude, lng: p.longitude, ...(p.breakBefore ? { breakBefore: true } : {}) })), [source]);
   const runLine = useMemo(() => s.points.map(p => ({ lat: p.latitude, lng: p.longitude, ...(p.breakBefore ? { breakBefore: true } : {}) })), [s.points]);
 
-  const startDog = () => {
-    if (!id || !dogId || !s.ready || phase !== 'ready') return;
-    hapticSuccess();
+  const lockCheckRef = useRef(false);
+  const startDog = async () => {
+    if (!id || !dogId || !s.ready || phase !== 'ready' || lockCheckRef.current) return;
     const entry = useActiveFaehrten.getState().get(dogId);
     // Laufende Suche desselben Trails fortsetzen — auch ohne gespeicherte Punkte, damit
     // die Suchdauer nach einem Neustart ab dem gespeicherten Start weiterläuft (nicht 00:00).
     const resume = entry?.status === 'searching' && entry.sessionId === id && source && entry.searchStartedAt
       ? { points: source.searchPoints, startedAtMs: entry.searchStartedAt } : undefined;
+    // Sperre: keine neue Absuche, solange ein Zughund-Lauf aufzeichnet (rein lesend, Fortsetzen nie gesperrt).
+    if (!resume) {
+      lockCheckRef.current = true;
+      const busy = await isZughundRunActive().finally(() => { lockCheckRef.current = false; });
+      if (busy) { alertZughundBusy(router); return; }
+    }
+    hapticSuccess();
     const startedAt = resume?.startedAtMs ?? clock();
     startedAtRef.current = startedAt;
     const ageAtStart = trailAgeMinutes(source?.trailerEndMs ?? null, startedAt);
@@ -310,7 +318,7 @@ export default function MantrailRunScreen() {
         <Text style={st.meta}>{s.ready ? (s.accuracy != null ? t('mantrail.gpsReady', { accuracy: Math.round(s.accuracy) }) : t('mantrail.gpsPreparing')) : t('mantrail.gpsPreparing')}</Text>
       </ScrollView>
       <View style={st.bottom}>
-        <TouchableOpacity accessibilityRole="button" testID="mantrail-start-dog" style={[st.primary, !s.ready && st.disabled]} disabled={!s.ready} onPress={startDog}>
+        <TouchableOpacity accessibilityRole="button" testID="mantrail-start-dog" style={[st.primary, !s.ready && st.disabled]} disabled={!s.ready} onPress={() => { void startDog(); }}>
           <Text style={st.primaryText}>{t('mantrail.startDog')}</Text>
         </TouchableOpacity>
       </View>

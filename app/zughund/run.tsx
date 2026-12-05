@@ -1,0 +1,511 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import * as Location from 'expo-location';
+import * as Crypto from 'expo-crypto';
+import { C } from '@/constants/colors';
+import { useT } from '@/i18n';
+import { useSession } from '@/hooks/useSession';
+import { useDogs } from '@/hooks/useDogs';
+import { TrackingMap } from '@/features/tracking/components/TrackingMap';
+import { HoldToStopButton } from '@/features/tracking/components/HoldToStopButton';
+import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
+import { hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
+import { syncNow } from '@/features/sync/services/syncEngine';
+import { fetchCurrentWeather } from '@/services/weatherService';
+import { localDayKey } from '@/features/dogs/dateInput';
+import {
+  BREATH_STATES, checkIssues, compactRoute, dogLoad, DRIVE_STATES, emptyCheck, GAIT_STATES, heatLevel, heatLimits, MAX_DOGS_PER_RUN,
+  PAW_STATES, paceSecPerKm, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, routeStats, showsSpeed, speedKmh,
+  ZUGHUND_DATA_VERSION, type DogCheck, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type ZughundData,
+} from '@/features/zughund/model';
+import {
+  adoptStoredRun, beginRun, clearActiveRun, finishRun, getActiveRun, loadStoredRun, pausedMsAt, setPaused, startWatchers,
+  subscribeActiveRun, type ActiveRun,
+} from '@/features/zughund/recorder';
+import { saveLocalZughundRun, setLocalZughundChecks } from '@/features/zughund/localRepository';
+import { listZughundRuns, toLoadRuns } from '@/features/zughund/history';
+import { addCheckToHealthRecord } from '@/features/zughund/health';
+import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
+import { activeFaehrteRecording, alertFaehrteBusy } from '@/features/zughund/recordingLock';
+import {
+  Chip, formatClock, formatKm, formatOneDecimal, formatPace, HeatBanner, Metric, Segmented, ZughundLocationDisclosure,
+} from '@/features/zughund/ui';
+
+let Speech: typeof import('expo-speech') | null = null;
+try { Speech = require('expo-speech'); } catch { Speech = null; }
+
+// Zughund-Lauf: vorbereiten → unterwegs → Hundecheck → speichern.
+// Daten: neuer Sitzungstyp 'zughund' (lokal zuerst, dann Sync). Fährten und Mantrails
+// werden nie berührt. Der laufende Lauf bleibt bis zum erfolgreichen Speichern auch in
+// AsyncStorage (recorder.ts), damit nichts verloren geht.
+
+type Phase = 'setup' | 'live' | 'check' | 'saving';
+type HeatState = { status: 'loading' } | { status: 'unknown' } | { status: 'ok'; tempC: number; humidity: number | null };
+
+function useActiveRun(): ActiveRun | null {
+  return useSyncExternalStore(subscribeActiveRun, getActiveRun, getActiveRun);
+}
+
+export default function ZughundRunScreen() {
+  const t = useZughundT();
+  const { t: tc, locale } = useT();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ resume?: string }>();
+  const { session } = useSession();
+  const uid = session?.user?.id ?? null;
+  const { dogs } = useDogs();
+  const comma = locale !== 'en';
+  const run = useActiveRun();
+
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [discipline, setDiscipline] = useState<PullDiscipline>('canicross');
+  const [pickedDogIds, setDogIds] = useState<string[] | null>(null);
+  const [gear, setGear] = useState<PullGear[]>([]);
+  const [surfaces, setSurfaces] = useState<PullSurface[]>([]);
+  const [voice, setVoice] = useState(true);
+  const [heat, setHeat] = useState<HeatState>({ status: 'loading' });
+  const [weekKm, setWeekKm] = useState<Record<string, number>>({});
+  const [showDisclosure, setShowDisclosure] = useState(false);
+  const [background, setBackground] = useState(true);
+  const [now, setNow] = useState(Date.now());
+  const [checks, setChecks] = useState<DogCheck[]>([]);
+  const [toHealth, setToHealth] = useState<Record<string, boolean>>({});
+  const [finished, setFinished] = useState<ActiveRun | null>(null);
+  const lastSpokenKm = useRef(0);
+
+  // Ein Hund vorausgewählt, wenn es nur einen gibt.
+  const dogIds = useMemo(() => pickedDogIds ?? (dogs.length === 1 ? [dogs[0].id] : []), [pickedDogIds, dogs]);
+
+  // Belastung je Hund für die Auswahl (nur Anzeige).
+  // Nur an den Hunde-IDs festmachen: useDogs liefert beim Laden jedes Mal ein neues leeres Array.
+  const dogKey = dogs.map(d => d.id).join('|');
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    const ids = dogKey ? dogKey.split('|') : [];
+    void listZughundRuns(uid).then(list => {
+      if (!alive) return;
+      const runs = toLoadRuns(list);
+      const out: Record<string, number> = {};
+      for (const id of ids) out[id] = dogLoad(runs, id, Date.now()).weekKm;
+      setWeekKm(out);
+    });
+    return () => { alive = false; };
+  }, [uid, dogKey]);
+
+  // Wetter vor Ort für die Hitzeampel. Ohne Netz oder Standort: Hinweis, nie Blockade.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== 'granted') { if (alive) setHeat({ status: 'unknown' }); return; }
+        const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+        const w = pos ? await fetchCurrentWeather(pos.coords.latitude, pos.coords.longitude) : null;
+        if (alive) setHeat(w ? { status: 'ok', tempC: w.temperature, humidity: Number.isFinite(w.humidity) ? w.humidity : null } : { status: 'unknown' });
+      } catch { if (alive) setHeat({ status: 'unknown' }); }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  // Unterbrochenen Lauf fortsetzen oder auswerten.
+  useEffect(() => {
+    if (params.resume !== 'continue' && params.resume !== 'finish') return;
+    let alive = true;
+    void (async () => {
+      const stored = getActiveRun() ?? await loadStoredRun();
+      if (!alive || !stored || stored.userId !== uid) return;
+      if (params.resume === 'continue') {
+        // Fortsetzen nur ohne parallele Fährte; der gespeicherte Lauf bleibt sonst unverändert liegen.
+        const busy = await activeFaehrteRecording();
+        if (!alive) return;
+        if (busy) { alertFaehrteBusy(busy, router); router.back(); return; }
+      }
+      await adoptStoredRun(stored);
+      if (params.resume === 'continue') {
+        lastSpokenKm.current = Math.floor(routeStats(stored.points).distanceM / 1000);
+        const r = await startWatchers({ notificationTitle: t('notifTitle'), notificationBody: t('notifBody'), allowBackground: true }).catch(() => ({ background: false }));
+        setBackground(r.background);
+        setPhase('live');
+      } else {
+        const done = await finishRun();
+        if (done) openCheck(done);
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.resume, uid]);
+
+  // Uhr während des Laufs.
+  useEffect(() => {
+    if (phase !== 'live') return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  // Bildschirm wach halten, wenn kein Hintergrund-Standort läuft.
+  useEffect(() => {
+    if (phase !== 'live' || background) return;
+    void activateKeepAwakeAsync('zughund').catch(() => {});
+    return () => { deactivateKeepAwake('zughund'); };
+  }, [phase, background]);
+
+  usePreventRemove(phase === 'live' || phase === 'saving', useCallback(() => {
+    Alert.alert(t('holdToEnd'), t('noBackground'), [{ text: tc('common.ok'), style: 'cancel' }]);
+  }, [t, tc]));
+
+  const level = heat.status === 'ok' ? heatLevel(heat.tempC, heat.humidity, discipline) : null;
+  const limits = heatLimits(discipline);
+  const heatSnapshot = useMemo<HeatSnapshot | null>(
+    () => (heat.status === 'ok' ? { tempC: Math.round(heat.tempC * 10) / 10, humidity: heat.humidity, level } : null), [heat, level]);
+
+  const stats = useMemo(() => {
+    const r = finished ?? run;
+    return r ? routeStats(r.points, pausedMsAt(r, now) / 1000) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run?.points, finished, now]);
+  const elapsedS = run ? Math.max(0, (now - run.startedAt - pausedMsAt(run, now)) / 1000) : 0;
+
+  // Ansage pro Kilometer.
+  useEffect(() => {
+    if (phase !== 'live' || !run?.voice || !stats || !Speech) return;
+    const km = Math.floor(stats.distanceM / 1000);
+    if (km <= lastSpokenKm.current) return;
+    lastSpokenKm.current = km;
+    const split = stats.splitsS[km - 1] ?? null;
+    if (split == null) return;
+    try {
+      Speech.speak(t('voiceKm', { km, min: Math.floor(split / 60), sec: split % 60 }), { language: speechLanguage(locale) });
+    } catch { /* Ansage optional */ }
+  }, [phase, run?.voice, stats, t, locale]);
+
+  // ── Aktionen ──────────────────────────────────────────────────────────────
+  const toggleDog = (id: string) => setDogIds(dogIds.includes(id) ? dogIds.filter(x => x !== id) : dogIds.length >= MAX_DOGS_PER_RUN ? dogIds : [...dogIds, id]);
+  const toggle = <T extends string>(list: T[], v: T, set: (x: T[]) => void) => set(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+
+  const begin = useCallback(async (allowBackground: boolean) => {
+    if (!uid) return;
+    // Sperre: nie parallel zu einer laufenden Fährte/einem Mantrail aufzeichnen (rein lesend).
+    const busy = await activeFaehrteRecording();
+    if (busy) { alertFaehrteBusy(busy, router); return; }
+    const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
+    if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
+    if (allowBackground) {
+      const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
+      if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
+    }
+    await beginRun({
+      sessionId: Crypto.randomUUID(), userId: uid, discipline, dogIds, gear, surfaces, heat: heatSnapshot, voice, startedAt: Date.now(),
+    });
+    lastSpokenKm.current = 0;
+    hapticSuccess();
+    setNow(Date.now());
+    setPhase('live');
+    try {
+      const r = await startWatchers({ notificationTitle: t('notifTitle'), notificationBody: t('notifBody'), allowBackground });
+      setBackground(r.background);
+    } catch {
+      setBackground(false);
+      Alert.alert(t('permissionDenied'));
+    }
+  }, [uid, discipline, dogIds, gear, surfaces, heatSnapshot, voice, t, router]);
+
+  const requestStart = useCallback(async () => {
+    if (!dogIds.length) { Alert.alert(t('pickDog')); return; }
+    const busy = await activeFaehrteRecording();
+    if (busy) { alertFaehrteBusy(busy, router); return; }
+    const go = async () => {
+      const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
+      if (bg?.status === 'granted') void begin(true);
+      else setShowDisclosure(true);
+    };
+    if (level === 'hot' && heat.status === 'ok') {
+      Alert.alert(t('heatConfirmTitle'), t('heatConfirmBody', { temp: Math.round(heat.tempC) }), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('startAnyway'), style: 'destructive', onPress: () => { void go(); } },
+      ]);
+      return;
+    }
+    await go();
+  }, [dogIds.length, level, heat, t, begin, router]);
+
+  function openCheck(done: ActiveRun) {
+    setFinished(done);
+    setChecks(done.dogIds.map(emptyCheck));
+    setToHealth({});
+    setNow(Date.now());
+    setPhase('check');
+  }
+
+  const stop = useCallback(async () => {
+    const done = await finishRun();
+    if (done) openCheck(done);
+    else router.back();
+  }, [router]);
+
+  const discard = useCallback(() => {
+    Alert.alert(t('discardTitle'), t('discardBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveRun().then(() => { setPhase('setup'); router.back(); }); } },
+    ]);
+  }, [t, router]);
+
+  const dogName = useCallback((id: string) => dogs.find(d => d.id === id)?.name ?? '—', [dogs]);
+
+  const save = useCallback(async (force = false) => {
+    const r = finished;
+    if (!r || !uid) return;
+    const st = routeStats(r.points, r.pausedMs / 1000);
+    if (!force && st.distanceM < 50) {
+      Alert.alert(t('tooShortTitle'), t('tooShortBody'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('save'), onPress: () => { void save(true); } },
+      ]);
+      return;
+    }
+    setPhase('saving');
+    const endedMs = r.points.length ? r.points[r.points.length - 1].t : Date.now();
+    const data: ZughundData = {
+      version: ZUGHUND_DATA_VERSION, discipline: r.discipline, dogIds: r.dogIds, gear: r.gear, surfaces: r.surfaces, heat: r.heat,
+      distanceM: st.distanceM, durationS: st.durationS, movingS: st.movingS, elevationGainM: st.elevationGainM, splitsS: st.splitsS,
+      route: compactRoute(r.points), checks,
+    };
+    let localId: string;
+    try {
+      localId = await saveLocalZughundRun({
+        localId: r.sessionId, userId: uid, title: t(`disc.${r.discipline}` as ZughundKey),
+        startedAt: new Date(r.startedAt).toISOString(), endedAt: new Date(endedMs).toISOString(), data,
+      });
+    } catch {
+      setPhase('check');
+      Alert.alert(t('saveFailed'));
+      return;
+    }
+    // Gespeichert: erst jetzt den Zwischenspeicher der Aufnahme löschen.
+    await clearActiveRun();
+
+    // Gesundheitsakte nur auf Wunsch; ein Fehlschlag verliert nichts (Nachholen in der Auswertung).
+    const day = localDayKey(new Date(r.startedAt).toISOString()) ?? new Date(r.startedAt).toISOString().slice(0, 10);
+    const disc = t(`disc.${r.discipline}` as ZughundKey);
+    const note = t('issueNote', { disc, date: new Date(r.startedAt).toLocaleDateString(), km: formatKm(st.distanceM, comma) });
+    let failed = false;
+    const next = [...checks];
+    for (let i = 0; i < next.length; i++) {
+      const c = next[i];
+      if (!checkIssues(c).length || toHealth[c.dogId] === false) continue;
+      const id = await addCheckToHealthRecord(c, { title: issue => t(`issue.${issue}` as ZughundKey, { disc }), note }, day);
+      if (id) next[i] = { ...c, healthConditionId: id }; else failed = true;
+    }
+    if (next.some((c, i) => c !== checks[i])) await setLocalZughundChecks(localId, next).catch(() => false);
+    void syncNow().catch(() => {});
+    hapticSuccess();
+    if (failed) Alert.alert(t('healthFailed'));
+    router.replace(`/zughund/${localId}` as never);
+  }, [finished, uid, checks, toHealth, t, comma, router]);
+
+  // ── Darstellung ───────────────────────────────────────────────────────────
+  if (phase === 'live' && run) {
+    const route = run.points.map(p => ({ lat: p.lat, lng: p.lng }));
+    const last = route[route.length - 1] ?? null;
+    const paused = run.pausedAt != null;
+    const speedMode = showsSpeed(run.discipline);
+    const avg = speedMode ? formatOneDecimal(speedKmh(stats?.distanceM ?? 0, elapsedS), comma) : formatPace(paceSecPerKm(stats?.distanceM ?? 0, elapsedS));
+    return (
+      <SafeAreaView style={st.safe} edges={['top', 'bottom']}>
+        <View style={st.map}>
+          <TrackingMap layPoints={[]} runPoints={route} currentPosition={last} smartFollow follow hideControls />
+          <View style={[st.pill, { left: 10 }]}><Text style={st.pillText}>{`${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(dogName).join(', ')}`}</Text></View>
+          <View style={[st.pill, { right: 10 }]}><Text style={st.pillText}>{run.lastAccuracy != null ? t('gpsAccuracy', { m: run.lastAccuracy }) : t('gpsWaiting')}</Text></View>
+        </View>
+        <ScrollView contentContainerStyle={st.liveContent}>
+          {paused && <Text style={st.paused}>{t('paused')}</Text>}
+          <Text style={st.bigValue} testID="zughund-live-km" accessibilityLabel={`${formatKm(stats?.distanceM ?? 0, comma)} ${t('distanceKm')}`}>{formatKm(stats?.distanceM ?? 0, comma)}</Text>
+          <Text style={st.bigLabel}>{t('distanceKm')}</Text>
+          <View style={st.row3}>
+            <Metric label={t('time')} value={formatClock(elapsedS)} />
+            <Metric label={speedMode ? t('speed') : t('pace')} value={avg} />
+            <Metric label={t('elevation')} value={stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–'} />
+          </View>
+          {!background && <Text style={st.warn}>{t('noBackground')}</Text>}
+        </ScrollView>
+        <View style={st.controls}>
+          <TouchableOpacity accessibilityRole="button" style={st.pauseBtn} onPress={() => { hapticTap(); void setPaused(!paused); }}>
+            <Ionicons name={paused ? 'play' : 'pause'} size={20} color={C.white} />
+            <Text style={st.pauseText}>{paused ? t('resume') : t('pause')}</Text>
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <HoldToStopButton onStop={() => { void stop(); }} label={t('holdToEnd')} accessibilityLabel={t('holdToEnd')} containerClassName="h-[56px] rounded-[16px]" />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if ((phase === 'check' || phase === 'saving') && finished) {
+    return (
+      <SafeAreaView style={st.safe} edges={['top', 'bottom']}>
+        <View style={st.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('discard')} onPress={discard} style={st.iconBtn} disabled={phase === 'saving'}>
+            <Ionicons name="close" size={22} color={C.white} />
+          </TouchableOpacity>
+          <Text style={st.title}>{`${t(`disc.${finished.discipline}` as ZughundKey)} · ${formatKm(stats?.distanceM ?? 0, comma)} km`}</Text>
+          <View style={st.iconBtn} />
+        </View>
+        <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
+          <View style={st.row3}>
+            <Metric label={t('time')} value={formatClock(stats?.durationS ?? 0)} />
+            <Metric label={showsSpeed(finished.discipline) ? t('avgSpeed') : t('avgPace')}
+              value={showsSpeed(finished.discipline) ? formatOneDecimal(speedKmh(stats?.distanceM ?? 0, stats?.durationS ?? 0), comma) : formatPace(paceSecPerKm(stats?.distanceM ?? 0, stats?.durationS ?? 0))} />
+            <Metric label={t('elevation')} value={stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–'} />
+          </View>
+          {checks.map((c, i) => {
+            const set = (patch: Partial<DogCheck>) => setChecks(cur => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+            const issues = checkIssues(c);
+            const disc = t(`disc.${finished.discipline}` as ZughundKey);
+            return (
+              <View key={c.dogId} style={st.card} testID={`zughund-check-${c.dogId}`}>
+                <Text style={st.cardTitle}>{t('checkTitle', { name: dogName(c.dogId) })}</Text>
+                <Text style={st.meta}>{t('checkSub')}</Text>
+                <Segmented label={t('paws')} value={c.paws} onChange={v => set({ paws: v })}
+                  options={PAW_STATES.map(v => ({ value: v, label: t(`paws.${v}` as ZughundKey) }))} tone={v => (v === 'ok' ? 'ok' : 'warn')} />
+                <Segmented label={t('breath')} value={c.breath} onChange={v => set({ breath: v })}
+                  options={BREATH_STATES.map(v => ({ value: v, label: t(`breath.${v}` as ZughundKey) }))} tone={v => (v === 'recovered' ? 'ok' : 'warn')} />
+                <Segmented label={t('gait')} value={c.gait} onChange={v => set({ gait: v })}
+                  options={GAIT_STATES.map(v => ({ value: v, label: t(`gait.${v}` as ZughundKey) }))} tone={v => (v === 'normal' ? 'ok' : 'warn')} />
+                <Segmented label={t('drive')} value={c.drive} onChange={v => set({ drive: v })}
+                  options={DRIVE_STATES.map(v => ({ value: v, label: t(`drive.${v}` as ZughundKey) }))} tone={() => 'neutral'} />
+                <TextInput style={st.input} placeholder={t('checkNote')} placeholderTextColor={C.textPlaceholder}
+                  value={c.note ?? ''} onChangeText={v => set({ note: v.slice(0, 500) || null })} multiline accessibilityLabel={t('checkNote')} />
+                {issues.length > 0 && (
+                  <View style={st.healthBox}>
+                    <View style={st.healthRow}>
+                      <Text style={st.healthLabel}>{t('healthToggle')}</Text>
+                      <Switch value={toHealth[c.dogId] !== false} onValueChange={v => setToHealth(cur => ({ ...cur, [c.dogId]: v }))} accessibilityLabel={t('healthToggle')} />
+                    </View>
+                    {toHealth[c.dogId] !== false && (
+                      <Text style={st.healthHint}>{t('healthHint', { title: issues.map(x => t(`issue.${x}` as ZughundKey, { disc })).join(' · '), name: dogName(c.dogId) })}</Text>
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+        <View style={st.footer}>
+          <TouchableOpacity testID="zughund-save" accessibilityRole="button" style={[st.primary, phase === 'saving' && { opacity: 0.6 }]} disabled={phase === 'saving'} onPress={() => { void save(); }}>
+            {phase === 'saving' ? <ActivityIndicator color={C.accentText} /> : <Text style={st.primaryText}>{t('save')}</Text>}
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // setup
+  const heatTitle = heat.status === 'loading' ? t('heatLoading') : heat.status === 'unknown' || !level ? t('heatUnknown') : t(`heat.${level}` as ZughundKey);
+  return (
+    <SafeAreaView style={st.safe} edges={['top', 'bottom']}>
+      <View style={st.header}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => router.back()} style={st.iconBtn}>
+          <Ionicons name="chevron-back" size={22} color={C.white} />
+        </TouchableOpacity>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={st.title}>{t('startRun')}</Text>
+          <Text style={st.sub}>{t('prepareSub')}</Text>
+        </View>
+        <View style={st.iconBtn} />
+      </View>
+      <ScrollView contentContainerStyle={st.content}>
+        <HeatBanner level={level} title={heatTitle}
+          detail={heat.status === 'ok' ? t('heatDetail', { temp: Math.round(heat.tempC), hum: heat.humidity != null ? Math.round(heat.humidity) : '–' }) : null}
+          hint={t('heatHint', { good: limits.goodBelowC, hot: limits.hotFromC })} />
+
+        <Text style={st.label}>{t('discipline')}</Text>
+        <View style={st.chips}>
+          {PULL_DISCIPLINES.map(d => <Chip key={d} testID={`zughund-disc-${d}`} label={t(`disc.${d}` as ZughundKey)} active={discipline === d} onPress={() => setDiscipline(d)} />)}
+        </View>
+
+        <Text style={st.label}>{t('dogs')}</Text>
+        <View style={st.card}>
+          {dogs.map(d => {
+            const on = dogIds.includes(d.id);
+            return (
+              <TouchableOpacity key={d.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={st.dogRow} onPress={() => toggleDog(d.id)}>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.dogName}>{d.name}</Text>
+                  <Text style={st.meta}>{t('weekKm', { km: formatOneDecimal(weekKm[d.id] ?? 0, comma) })}</Text>
+                </View>
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? C.accent : C.muted} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={st.label}>{t('gearSurface')}</Text>
+        <View style={st.chips}>
+          {PULL_GEAR.map(g => <Chip key={g} label={t(`gear.${g}` as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />)}
+        </View>
+        <View style={[st.chips, { marginTop: 8 }]}>
+          {PULL_SURFACES.map(x => <Chip key={x} label={t(`surface.${x}` as ZughundKey)} active={surfaces.includes(x)} onPress={() => toggle(surfaces, x, setSurfaces)} />)}
+        </View>
+
+        {Speech ? (
+          <View style={st.toggleRow}>
+            <Text style={st.toggleLabel}>{t('voice')}</Text>
+            <Switch value={voice} onValueChange={setVoice} accessibilityLabel={t('voice')} />
+          </View>
+        ) : null}
+      </ScrollView>
+      <View style={st.footer}>
+        <TouchableOpacity testID="zughund-start" accessibilityRole="button" style={[st.primary, !dogIds.length && { opacity: 0.5 }]} onPress={() => { void requestStart(); }}>
+          <Ionicons name="play" size={18} color={C.accentText} />
+          <Text style={st.primaryText}>{t('startRun')}</Text>
+        </TouchableOpacity>
+      </View>
+      <ZughundLocationDisclosure visible={showDisclosure} title={t('disclosureTitle')} body={t('disclosureBody')} notNow={t('notNow')} cont={t('continue')}
+        onCancel={() => { setShowDisclosure(false); void begin(false); }}
+        onContinue={() => { setShowDisclosure(false); void begin(true); }} />
+    </SafeAreaView>
+  );
+}
+
+const st = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.bg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { color: C.white, fontSize: 17, fontWeight: '800', flex: 1, textAlign: 'center' },
+  sub: { color: C.textMuted, fontSize: 12 },
+  content: { paddingHorizontal: 18, paddingBottom: 120, gap: 4 },
+  label: { color: C.muted, fontSize: 12, fontWeight: '700', marginTop: 20, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  card: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 14, marginTop: 12 },
+  cardTitle: { color: C.white, fontSize: 17, fontWeight: '800' },
+  dogRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 10 },
+  dogName: { color: C.white, fontSize: 15, fontWeight: '700' },
+  meta: { color: C.textMuted, fontSize: 12, marginTop: 2 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, minHeight: 44 },
+  toggleLabel: { color: C.white, fontSize: 15, fontWeight: '600' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, backgroundColor: C.bg },
+  primary: { minHeight: 56, borderRadius: 16, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  primaryText: { color: C.accentText, fontSize: 16, fontWeight: '900' },
+  map: { height: 280, margin: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: C.card },
+  pill: { position: 'absolute', top: 10, backgroundColor: 'rgba(20,21,24,0.9)', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '60%' },
+  pillText: { color: '#cfd8d4', fontSize: 12 },
+  liveContent: { paddingHorizontal: 16, paddingBottom: 110, alignItems: 'stretch' },
+  paused: { color: C.warning, fontSize: 14, fontWeight: '800', textAlign: 'center', marginTop: 4 },
+  bigValue: { color: C.white, fontSize: 64, fontWeight: '900', textAlign: 'center', letterSpacing: -1 },
+  bigLabel: { color: C.textMuted, fontSize: 14, textAlign: 'center', marginTop: -4, marginBottom: 12 },
+  row3: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  warn: { color: C.warning, fontSize: 13, marginTop: 14, lineHeight: 18 },
+  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, padding: 16, paddingBottom: 28, backgroundColor: C.bg },
+  pauseBtn: { flex: 1, minHeight: 56, borderRadius: 16, borderWidth: 1, borderColor: C.borderLight, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  pauseText: { color: C.white, fontSize: 15, fontWeight: '800' },
+  input: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.input, color: C.white, paddingHorizontal: 12, paddingVertical: 10, marginTop: 14, fontSize: 14 },
+  healthBox: { marginTop: 14, borderRadius: 12, borderWidth: 1, borderColor: `${C.warning}55`, backgroundColor: C.warningDim, padding: 12 },
+  healthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  healthLabel: { color: C.white, fontSize: 14, fontWeight: '700', flex: 1 },
+  healthHint: { color: '#ffd98a', fontSize: 12, lineHeight: 17, marginTop: 6 },
+});

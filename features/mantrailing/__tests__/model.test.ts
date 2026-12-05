@@ -16,7 +16,7 @@ describe('Sparte Mantrailing', () => {
     expect(d.exercises).toEqual(expect.arrayContaining(['Negativtrail', 'Doppelblind']));
   });
   it('ändert keine bestehende Sparte, «Eigene Kategorie» bleibt zuletzt', () => {
-    expect(DISCIPLINES.map(x => x.key)).toEqual(['faehrte', 'unterordnung', 'schutzdienst', 'obedience', 'agility', 'rally', 'mondioring', 'mantrailing', 'eigene']);
+    expect(DISCIPLINES.map(x => x.key)).toEqual(['faehrte', 'unterordnung', 'schutzdienst', 'obedience', 'agility', 'rally', 'mondioring', 'mantrailing', 'zughund', 'eigene']);
     expect(getDiscipline('faehrte')!.label).toBe('Fährte');
   });
 });
