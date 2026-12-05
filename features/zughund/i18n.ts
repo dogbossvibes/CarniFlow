@@ -118,6 +118,14 @@ const de = {
   notifBody: 'ANYVO zeichnet deinen Lauf auf.',
   permissionDenied: 'Ohne Standortfreigabe kann ANYVO den Lauf nicht aufzeichnen. Du kannst sie in den Einstellungen erteilen.',
   back: 'Zurück',
+  'lock.faehrteTitle': 'Aufzeichnung läuft bereits',
+  'lock.faehrteBody': 'Gerade wird eine Fährte aufgezeichnet. Beende sie zuerst, dann kannst du den Zughund-Lauf starten. Die Fährte bleibt unverändert.',
+  'lock.mantrailBody': 'Gerade wird ein Mantrail aufgezeichnet. Beende ihn zuerst, dann kannst du den Zughund-Lauf starten. Der Mantrail bleibt unverändert.',
+  'lock.zughundTitle': 'Zughund-Lauf läuft',
+  'lock.zughundBody': 'Gerade wird ein Zughund-Lauf aufgezeichnet. Beende ihn zuerst, damit sich die beiden Standort-Aufzeichnungen nicht stören.',
+  'lock.openRecording': 'Zur Aufzeichnung',
+  'lock.openZughund': 'Zum Zughund-Lauf',
+  'lock.ok': 'OK',
 };
 type Dict = typeof de;
 
@@ -132,6 +140,14 @@ const gsw: Dict = {
   'drive.great': 'Super',
   discard: 'Verwerfe',
   save: 'Speichere',
+  'lock.faehrteTitle': 'Es lauft scho e Ufzeichnig',
+  'lock.faehrteBody': 'Grad wird e Fährte ufzeichnet. Beend sie zerscht, denn chasch de Zughund-Lauf starte. D Fährte blibt unveränderet.',
+  'lock.mantrailBody': 'Grad wird en Mantrail ufzeichnet. Beend en zerscht, denn chasch de Zughund-Lauf starte. De Mantrail blibt unveränderet.',
+  'lock.zughundTitle': 'Zughund-Lauf lauft',
+  'lock.zughundBody': 'Grad wird en Zughund-Lauf ufzeichnet. Beend en zerscht, damit sich die zwei Standort-Ufzeichnige nöd störed.',
+  'lock.openRecording': 'Zur Ufzeichnig',
+  'lock.openZughund': 'Zum Zughund-Lauf',
+  'lock.ok': 'OK',
 };
 
 const en: Dict = {
@@ -241,13 +257,21 @@ const en: Dict = {
   resumeContinue: 'Continue',
   resumeFinish: 'Finish and review',
   disclosureTitle: 'Background location',
-  disclosureBody: 'ANYVO collects location data to record your dog pulling run completely, even when the app is in the background, closed or not in use. Location is only used during an active run, including when the screen is locked. Outside an active run ANYVO does not use location data for this.',
+  disclosureBody: 'ANYVO collects location data to record your dog dog run completely, even when the app is in the background, closed or not in use. Location is only used during an active run, including when the screen is locked. Outside an active run ANYVO does not use location data for this.',
   notNow: 'Not now',
   continue: 'Continue',
   notifTitle: 'Dog run in progress',
   notifBody: 'ANYVO is recording your run.',
   permissionDenied: 'ANYVO cannot record the run without location access. You can allow it in Settings.',
   back: 'Back',
+  'lock.faehrteTitle': 'Recording already running',
+  'lock.faehrteBody': 'A track is being recorded right now. Finish it first, then you can start the dog run. The track stays unchanged.',
+  'lock.mantrailBody': 'A mantrail is being recorded right now. Finish it first, then you can start the dog run. The mantrail stays unchanged.',
+  'lock.zughundTitle': 'Dog run in progress',
+  'lock.zughundBody': 'A dog run is being recorded right now. Finish it first so the two location recordings don’t interfere.',
+  'lock.openRecording': 'Go to recording',
+  'lock.openZughund': 'Go to dog run',
+  'lock.ok': 'OK',
 };
 
 const fr: Dict = {
@@ -358,6 +382,14 @@ const fr: Dict = {
   notifBody: 'ANYVO enregistre ta sortie.',
   permissionDenied: 'Sans accès à la localisation, ANYVO ne peut pas enregistrer la sortie. Tu peux l’autoriser dans les réglages.',
   back: 'Retour',
+  'lock.faehrteTitle': 'Enregistrement déjà en cours',
+  'lock.faehrteBody': 'Une piste est en cours d’enregistrement. Termine-la d’abord, puis tu pourras lancer la sortie de traction. La piste reste inchangée.',
+  'lock.mantrailBody': 'Un mantrail est en cours d’enregistrement. Termine-le d’abord, puis tu pourras lancer la sortie de traction. Le mantrail reste inchangé.',
+  'lock.zughundTitle': 'Sortie de traction en cours',
+  'lock.zughundBody': 'Une sortie de traction est en cours d’enregistrement. Termine-la d’abord pour que les deux enregistrements de position ne se gênent pas.',
+  'lock.openRecording': 'Vers l’enregistrement',
+  'lock.openZughund': 'Vers la sortie de traction',
+  'lock.ok': 'OK',
 };
 
 const it: Dict = {
@@ -467,6 +499,14 @@ const it: Dict = {
   notifBody: 'ANYVO sta registrando la tua uscita.',
   permissionDenied: 'Senza accesso alla posizione ANYVO non può registrare l’uscita. Puoi consentirlo nelle impostazioni.',
   back: 'Indietro',
+  'lock.faehrteTitle': 'Registrazione già in corso',
+  'lock.faehrteBody': 'È in corso la registrazione di una pista. Terminala prima, poi potrai avviare l’uscita di traino. La pista resta invariata.',
+  'lock.mantrailBody': 'È in corso la registrazione di un mantrail. Terminalo prima, poi potrai avviare l’uscita di traino. Il mantrail resta invariato.',
+  'lock.zughundTitle': 'Uscita di traino in corso',
+  'lock.zughundBody': 'È in corso la registrazione di un’uscita di traino. Terminala prima, così le due registrazioni della posizione non si disturbano.',
+  'lock.openRecording': 'Alla registrazione',
+  'lock.openZughund': 'All’uscita di traino',
+  'lock.ok': 'OK',
 };
 
 export const ZUGHUND_NS = 'zughund';

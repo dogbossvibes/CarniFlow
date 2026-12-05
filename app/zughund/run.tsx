@@ -30,6 +30,7 @@ import { saveLocalZughundRun, setLocalZughundChecks } from '@/features/zughund/l
 import { listZughundRuns, toLoadRuns } from '@/features/zughund/history';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
+import { activeFaehrteRecording, alertFaehrteBusy } from '@/features/zughund/recordingLock';
 import {
   Chip, formatClock, formatKm, formatOneDecimal, formatPace, HeatBanner, Metric, Segmented, ZughundLocationDisclosure,
 } from '@/features/zughund/ui';
@@ -118,6 +119,12 @@ export default function ZughundRunScreen() {
     void (async () => {
       const stored = getActiveRun() ?? await loadStoredRun();
       if (!alive || !stored || stored.userId !== uid) return;
+      if (params.resume === 'continue') {
+        // Fortsetzen nur ohne parallele Fährte; der gespeicherte Lauf bleibt sonst unverändert liegen.
+        const busy = await activeFaehrteRecording();
+        if (!alive) return;
+        if (busy) { alertFaehrteBusy(busy, router); router.back(); return; }
+      }
       await adoptStoredRun(stored);
       if (params.resume === 'continue') {
         lastSpokenKm.current = Math.floor(routeStats(stored.points).distanceM / 1000);
@@ -182,6 +189,9 @@ export default function ZughundRunScreen() {
 
   const begin = useCallback(async (allowBackground: boolean) => {
     if (!uid) return;
+    // Sperre: nie parallel zu einer laufenden Fährte/einem Mantrail aufzeichnen (rein lesend).
+    const busy = await activeFaehrteRecording();
+    if (busy) { alertFaehrteBusy(busy, router); return; }
     const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
     if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
     if (allowBackground) {
@@ -202,10 +212,12 @@ export default function ZughundRunScreen() {
       setBackground(false);
       Alert.alert(t('permissionDenied'));
     }
-  }, [uid, discipline, dogIds, gear, surfaces, heatSnapshot, voice, t]);
+  }, [uid, discipline, dogIds, gear, surfaces, heatSnapshot, voice, t, router]);
 
   const requestStart = useCallback(async () => {
     if (!dogIds.length) { Alert.alert(t('pickDog')); return; }
+    const busy = await activeFaehrteRecording();
+    if (busy) { alertFaehrteBusy(busy, router); return; }
     const go = async () => {
       const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
       if (bg?.status === 'granted') void begin(true);
@@ -219,7 +231,7 @@ export default function ZughundRunScreen() {
       return;
     }
     await go();
-  }, [dogIds.length, level, heat, t, begin]);
+  }, [dogIds.length, level, heat, t, begin, router]);
 
   function openCheck(done: ActiveRun) {
     setFinished(done);

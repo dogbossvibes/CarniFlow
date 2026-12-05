@@ -71,12 +71,24 @@ const mockSetChecks = jest.fn(async (_id?: unknown, _c?: unknown) => true);
 jest.mock('@/features/zughund/localRepository', () => ({
   saveLocalZughundRun: (i: unknown) => mockSave(i), setLocalZughundChecks: (id: unknown, c: unknown) => mockSetChecks(id, c),
 }));
+let mockBusy: { kind: 'faehrte' | 'mantrail'; target: string | null } | null = null;
+const mockAlertBusy = jest.fn();
+jest.mock('@/features/zughund/recordingLock', () => ({
+  activeFaehrteRecording: async () => mockBusy,
+  alertFaehrteBusy: (...a: unknown[]) => mockAlertBusy(...a),
+}));
 const mockHealth = jest.fn(async (..._a: unknown[]) => 'hc-1');
 jest.mock('@/features/zughund/health', () => ({ addCheckToHealthRecord: (...a: unknown[]) => mockHealth(...a) }));
 
 import Overview from '../index';
 import Detail from '../[id]';
 import Run from '../run';
+
+// Jeder Bildschirm wird nach dem Test abgebaut: ein laufender Lauf hält sonst seine
+// Sekunden-Uhr (setInterval) über das Testende hinaus offen und Jest bricht ab.
+const mounted: ReactTestRenderer[] = [];
+const mount = (el: React.ReactElement) => { const r = TestRenderer.create(el); mounted.push(r); return r; };
+afterEach(() => { act(() => { while (mounted.length) mounted.pop()!.unmount(); }); });
 
 const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text)
   .flatMap(n => (Array.isArray(n.props.children) ? n.props.children : [n.props.children])).filter((x: unknown) => typeof x === 'string') as string[];
@@ -92,7 +104,7 @@ const stored = { version: 1, sessionId: 'run-1', userId: 'u1', discipline: 'cani
   voice: false, startedAt: 1_000_000, points, pausedAt: null, pausedMs: 0, lastAccuracy: 5 };
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied';
+  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null;
   mockList.mockResolvedValue([]);
 });
 
@@ -100,7 +112,7 @@ it('Übersicht: Verlauf öffnet die Auswertung', async () => {
   mockRec.loadStoredRun.mockResolvedValue(null);
   mockList.mockResolvedValue([{ id: 'a', startedAt: new Date().toISOString(), discipline: 'canicross', dogIds: ['dog-1'], distanceM: 5000, durationS: 1591, checks: [], source: 'local' }]);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Overview />); });
+  await act(async () => { r = mount(<Overview />); });
   await flush();
   expect(texts(r)).toContain('disc.canicross · Malu');
   expect(texts(r)).toContain('5,0 km');   // Belastung letzte 7 Tage
@@ -111,7 +123,7 @@ it('Übersicht: Verlauf öffnet die Auswertung', async () => {
 it('Übersicht: unterbrochener Lauf wird angeboten', async () => {
   mockRec.loadStoredRun.mockResolvedValue(stored);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Overview />); });
+  await act(async () => { r = mount(<Overview />); });
   await flush();
   await press(r, 'resumeFinish');
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/zughund/run', params: { resume: 'finish' } });
@@ -119,7 +131,7 @@ it('Übersicht: unterbrochener Lauf wird angeboten', async () => {
 
 it('Start: Hitzeampel, ein Hund vorgewählt, Offenlegung vor dem Hintergrund-Standort', async () => {
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   expect(texts(r)).toContain('heat.good');
   await press(r, 'startRun');
@@ -131,12 +143,36 @@ it('Start: Hitzeampel, ein Hund vorgewählt, Offenlegung vor dem Hintergrund-Sta
   expect(mockRec.startWatchers).toHaveBeenCalledWith(expect.objectContaining({ allowBackground: true }));
 });
 
+it('Sperre: läuft eine Fährte, startet kein Zughund-Lauf (Hinweis mit Weg zur Aufzeichnung)', async () => {
+  mockBusy = { kind: 'faehrte', target: '/track/legen?dogId=dog-1&id=t1' };
+  let r!: ReactTestRenderer;
+  await act(async () => { r = mount(<Run />); });
+  await flush();
+  await press(r, 'startRun');
+  await flush();
+  expect(mockAlertBusy).toHaveBeenCalledWith(mockBusy, expect.anything());
+  expect(mockRec.beginRun).not.toHaveBeenCalled();
+  expect(mockRec.startWatchers).not.toHaveBeenCalled();
+});
+
+it('Sperre: unterbrochenen Lauf nicht fortsetzen, solange ein Mantrail aufzeichnet; Puffer bleibt', async () => {
+  mockParams = { resume: 'continue' };
+  mockBusy = { kind: 'mantrail', target: '/mantrail/run?dogId=dog-1&id=m1' };
+  mockRec.loadStoredRun.mockResolvedValue(stored);
+  await act(async () => { mount(<Run />); });
+  await flush();
+  expect(mockAlertBusy).toHaveBeenCalledWith(mockBusy, expect.anything());
+  expect(mockRec.adoptStoredRun).not.toHaveBeenCalled();
+  expect(mockRec.startWatchers).not.toHaveBeenCalled();
+  expect(mockRec.clearActiveRun).not.toHaveBeenCalled();
+});
+
 it('Hundecheck: speichert lokal, übernimmt gerötete Pfoten in die Gesundheitsakte, löscht erst danach den Puffer', async () => {
   mockParams = { resume: 'finish' };
   mockRec.loadStoredRun.mockResolvedValue(stored);
   mockRec.finishRun.mockResolvedValue(stored);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   expect(texts(r).some(x => x.startsWith('checkTitle'))).toBe(true);
   await press(r, 'paws.red');
@@ -160,7 +196,7 @@ it('Speichern schlägt fehl: Puffer bleibt erhalten', async () => {
   mockRec.finishRun.mockResolvedValue(stored);
   mockSave.mockRejectedValueOnce(new Error('db'));
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   await press(r, 'save');
   await flush();
@@ -178,7 +214,7 @@ it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async (
   mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
   mockList.mockResolvedValue([{ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', dogIds: ['dog-1'], distanceM: 5000 }]);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Detail />); });
+  await act(async () => { r = mount(<Detail />); });
   await flush();
   const s = texts(r);
   expect(s).toContain('4:51');            // schnellster km

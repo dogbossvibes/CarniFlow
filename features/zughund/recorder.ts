@@ -128,6 +128,8 @@ function emit() { for (const l of listeners) { try { l(); } catch { /* UI option
 export function getActiveRun(): ActiveRun | null { return state; }
 export function subscribeActiveRun(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 export function isBackgroundRecording(): boolean { return backgroundStarted; }
+/** Läuft gerade eine Standort-Quelle dieses Laufs (Vordergrund oder Hintergrund)? Nur lesend. */
+export function isRecording(): boolean { return foreground != null || backgroundStarted; }
 
 async function persistNow(): Promise<void> {
   lastPersist = Date.now();
