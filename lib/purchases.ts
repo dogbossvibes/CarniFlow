@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import { createPurchaseAccountAdapter } from './purchaseAccountAdapter';
 import { PRODUCT_IDS, type SubscriptionPlan } from '@/features/subscription/plans';
 import type { StoreTrialOffer } from '@/features/subscription/activeTrial';
+import { CLUB_ENTITLEMENT, isClubStoreProduct } from '@/features/subscription/clubProducts';
 
 // RevenueCat (Apple/Google In-App-Purchase). Nativ → defensiv laden, damit Expo
 // Go / ein Build ohne das Modul nicht crasht. Ohne API-Key bleibt IAP inaktiv
@@ -207,6 +208,24 @@ export function buildAndroidChangeInfo(
   return { oldProductIdentifier, replacementMode: ANDROID_UPGRADE_REPLACEMENT_MODE };
 }
 
+// Persönliches Store-Abo aus activeSubscriptions. Vereinsprodukte (Spec 6) sind nie
+// das «alte Produkt» eines persönlichen Wechsels: sonst würde Google Play beim Wechsel
+// Newbie → Active das Vereins-Abo ersetzen. Rein, testbar.
+export function personalStoreProductId(activeSubscriptions: unknown): string | null {
+  const subs = (Array.isArray(activeSubscriptions) ? activeSubscriptions : [])
+    .filter((id): id is string => typeof id === 'string' && !isClubStoreProduct(id));
+  return subs.find(id => rankIdentifier(id) !== null) ?? subs[0] ?? null;
+}
+
+// Gibt es neben dem Vereins-Abo noch ein unbekanntes persönliches Store-Abo? Nur dann
+// ist der Stand «unklar». Ein reines Vereins-Abo heisst: kein persönliches Abo.
+export function hasUnknownPersonalStoreAccess(info: any): boolean {
+  const subs: unknown[] = info?.activeSubscriptions ?? [];
+  const ents = Object.entries(info?.entitlements?.active ?? {});
+  return subs.some(id => typeof id === 'string' && !isClubStoreProduct(id))
+    || ents.some(([name, e]) => name !== CLUB_ENTITLEMENT && !isClubStoreProduct((e as any)?.productIdentifier));
+}
+
 // Aktuell aktives Store-Abo-Produkt (für Android-Product-Change als
 // oldProductIdentifier). Quelle: CustomerInfo.activeSubscriptions; bevorzugt ein
 // bekanntes ANYVO-Produkt, sonst das erste aktive Abo. Wirft nie; null wenn IAP
@@ -215,8 +234,7 @@ export async function getActiveStoreProductId(userId: string): Promise<string | 
   if (!Purchases || !purchasesApiKey()) return null;
   try {
     const info = await purchaseAccount().run(userId, () => Purchases.getCustomerInfo()) as any;
-    const subs: string[] = info?.activeSubscriptions ?? [];
-    return subs.find(id => rankIdentifier(id) !== null) ?? subs[0] ?? null;
+    return personalStoreProductId(info?.activeSubscriptions);
   } catch {
     return null;
   }
@@ -271,8 +289,7 @@ export async function getCurrentStoreSubscription(userId: string): Promise<Entit
       return Purchases.getCustomerInfo();
     });
     const result = fromInfo(info);
-    if (!result.plan && ((info as any)?.activeSubscriptions?.length ||
-      Object.keys((info as any)?.entitlements?.active ?? {}).length)) {
+    if (!result.plan && hasUnknownPersonalStoreAccess(info)) {
       return { ok: false, tier: null, plan: null, expiration: null };
     }
     return result;
