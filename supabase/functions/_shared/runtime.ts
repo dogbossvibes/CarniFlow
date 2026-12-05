@@ -4,6 +4,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.106.2';
 import { reconcileOwned, type State } from './reconcile.ts';
 import { ownershipProvider, catalog } from './provider.ts';
 import { receiptKey } from './ownership.ts';
+import { clubSandboxOwners } from './club-store.ts';
+import type { ClubProof } from './provider.ts';
 export function ownedRuntime(){
  const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!;
  const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
@@ -15,7 +17,7 @@ export function ownedRuntime(){
   reconcile:async(uids:string[])=>{
    if(Deno.env.get('SUBSCRIPTION_OWNERSHIP_ENABLED')!=='true')throw new Error('AUTHORITY_NOT_ACTIVATED');
    // Request-local keys: no account state or tokens survive in shared module memory.
-   const keys=new Set<string>();const provider=ownershipProvider(Deno.env.get('REVENUECAT_SECRET_API_KEY')??'',Deno.env.get('REVENUECAT_V2_READ_KEY')??'');
+   const keys=new Set<string>();const provider=ownershipProvider(Deno.env.get('REVENUECAT_SECRET_API_KEY')??'',Deno.env.get('REVENUECAT_V2_READ_KEY')??'',fetch,Date.now,{sandboxOwners:clubSandboxOwners(Deno.env.get('CLUB_SANDBOX_OWNERS'))});
    const state=async(ids:string[]):Promise<State>=>rpc('subscription_owned_state_v1',{p_users:ids,p_keys:[...keys]});
    return reconcileOwned(uids,{
     state,catalog,
@@ -23,7 +25,10 @@ export function ownedRuntime(){
     acquire:async(uid)=>{const lease=crypto.randomUUID();if(await rpc('subscription_reconcile_lease_v1',{p_user_id:uid,p_lease:lease,p_release:false})!==true)throw new Error('RECONCILIATION_BUSY');return lease;},
     release:async(uid,lease)=>{await rpc('subscription_reconcile_lease_v1',{p_user_id:uid,p_lease:lease,p_release:true});},
     collect:provider.collect,
-    apply:async(accounts,receipts)=>rpc('subscription_apply_owned_v1',{p_accounts:accounts,p_receipts:receipts})
+    apply:async(accounts,receipts)=>rpc('subscription_apply_owned_v1',{p_accounts:accounts,p_receipts:receipts}),
+    applyClub:async(raw)=>{const club=raw as ClubProof;
+     for(const c of club.inputs)await rpc('club_plan_store_apply_v1',{p_owner:c.owner,p_attribute:c.attribute,p_receipts:c.receipts});
+     if(club.incomplete)throw new Error('CLUB_OBSERVATION_INCOMPLETE');}
    });
   }
  };
