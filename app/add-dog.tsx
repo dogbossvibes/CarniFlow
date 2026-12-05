@@ -35,6 +35,14 @@ import { useT, type TranslationKey } from '@/i18n';
 
 type Geschlecht = 'male' | 'female' | null;
 
+// Komma-Tastatur (de/CH) liefert «23,5»: parseFloat las nur «23». Ungültig → leer.
+function parseWeightKg(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export default function HundHinzufuegenScreen() {
   const router      = useRouter();
   const { session } = useSession();
@@ -152,7 +160,7 @@ export default function HundHinzufuegenScreen() {
         breed:      rasse.trim() || null,
         gender:     geschlecht,
         birth_date: birth ? toISODate(birth) : null,
-        weight_kg:  gewichtKg ? parseFloat(gewichtKg) : null,
+        weight_kg:  parseWeightKg(gewichtKg),
         photo_url:  photoUrl,
         titles:     titlesArr,
         sire:       vater.trim()   || null,

@@ -41,3 +41,24 @@ it('Verein Plus: Mitglied sieht ACTIVE-Hinweis; ohne Platz nur das Kennzeichen',
   render({ tier: 'club_plus', mySeat: false });
   expect(texts()).toEqual(['GROUPS.CLUBBADGE']);
 });
+
+const member = (userId: string, joinedAtMs: number, isOrganizer = false) =>
+  ({ membershipId: `m-${userId}`, userId, displayName: userId, role: 'member' as const, isOrganizer, isTrainer: false, joinedAtMs });
+
+it('B4: Organisator:in ohne Platz wird genannt, «Plätze verwalten» öffnet die Liste', () => {
+  const onManage = jest.fn();
+  const seats = { tier: 'club' as const, limit: 2, holders: [member('owner', 1), member('reto', 2, true)], withoutSeat: [member('mia', 3, true)], full: true };
+  act(() => { tree = renderer.create(<GroupClubCard club={{ tier: 'club', mySeat: true, seatLimit: 2, seatsUsed: 3 }} seats={seats} onManage={onManage} />); });
+  const all = texts().join('|');
+  expect(all).toContain('groups.clubWithoutSeat:{"count":1,"names":"mia"}');
+  expect(all).not.toContain('groups.clubFull');
+  expect(all).toContain('groups.clubCount:{"used":2,"limit":2}');
+  const manage = tree.root.findAll(n => n.props.label === 'groups.clubManageSeats' && typeof n.props.onPress === 'function');
+  manage[0].props.onPress();
+  expect(onManage).toHaveBeenCalled();
+});
+
+it('B4: ohne Platzdaten kein Knopf «Plätze verwalten»', () => {
+  render({ tier: 'club', mySeat: true });
+  expect(tree.root.findAll(n => n.props.label === 'groups.clubManageSeats')).toHaveLength(0);
+});

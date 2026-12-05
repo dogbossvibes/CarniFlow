@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDogs } from '@/hooks/useDogs';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,14 +24,17 @@ import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
 import { GroupExamsCard } from './exams/GroupExamsCard';
 import { GroupClubCard } from './GroupClubCard';
+import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
+import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
 
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
 
 export default function GroupDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const groupId = typeof id === 'string' ? id : '';
+  const focusKey = typeof focus === 'string' ? focus : null;
   const router = useRouter();
   const { t } = useT();
   const services = useGroupServices();
@@ -49,7 +52,27 @@ export default function GroupDetailScreen() {
   const [starting, setStarting] = useState(false);
   const [sessionTitle, setSessionTitle] = useState('');
   const [startDogs, setStartDogs] = useState<string[]>([]);
+  const [seatsOpen, setSeatsOpen] = useState(false);
   const generation = useRef(0);
+
+  // Vereinshub: «focus» springt zu einem Abschnitt. Nur der Ziel-Abschnitt bekommt eine Hülle;
+  // Abschnitte darüber laden nachträglich, darum erst scrollen, wenn die Lage kurz ruhig ist.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusDone = useRef(false);
+  useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current); }, []);
+  const onFocusLayout = (e: LayoutChangeEvent) => {
+    if (focusDone.current) return;
+    const y = e.nativeEvent.layout.y;
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
+      focusDone.current = true;
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    }, 400);
+  };
+  const at = (key: string, node: ReactNode) => (focusKey === key && node
+    ? <View collapsable={false} onLayout={onFocusLayout} testID={`group-focus-${key}`}>{node}</View>
+    : node);
 
   const load = useCallback(async () => {
     const { groups, join } = services;
@@ -101,6 +124,7 @@ export default function GroupDetailScreen() {
   const me = group?.members.find(m => m.userId === userId) ?? null;
   const club = group?.status === 'active' ? data?.club ?? null : null;
   const seatIds = new Set(club?.seatUserIds ?? []);
+  const seats = group ? clubSeatOverview(club, group.members, group.ownerUserId) : null;
   const errorKey = groupErrorText(error);
   const runningSessions = (data?.sessions ?? []).filter(s => s.status === 'active' && s.expiresAtMs > (data?.serverNowMs ?? 0));
   const memberIds = new Set(group?.members.map(m => m.userId) ?? []);
@@ -142,8 +166,19 @@ export default function GroupDetailScreen() {
     const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
     if (isOwner) {
       const toRole = member.isOrganizer ? 'member' : 'organizer';
-      buttons.push({ text: t(member.isOrganizer ? 'groups.removeOrganizer' : 'groups.makeOrganizer'),
-        onPress: () => { void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, toRole)); } });
+      const setRole = () => { void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, toRole)); };
+      // Vereins-Abo «Verein» (Spec 6, B4): Platznummer nennen; bei vollen Plätzen vorher fragen.
+      const seatNo = !member.isOrganizer && seats?.tier === 'club' ? nextSeatNumber(seats) : null;
+      const full = !member.isOrganizer && seats?.tier === 'club' && seats.full;
+      buttons.push({
+        text: seatNo ? t('groups.makeOrganizerSeat', { n: seatNo, limit: seats?.limit ?? 0 }) : t(member.isOrganizer ? 'groups.removeOrganizer' : 'groups.makeOrganizer'),
+        onPress: full
+          ? () => Alert.alert(t('groups.clubFullTitle', { limit: seats?.limit ?? 0 }), t('groups.clubFullConfirm', { name: member.displayName }), [
+              { text: t('groups.clubFullAppoint'), onPress: setRole },
+              { text: t('groups.cancel'), style: 'cancel' },
+            ])
+          : setRole,
+      });
     }
     const evals = services.evaluations;
     if (isOwner && evals) {
@@ -164,18 +199,27 @@ export default function GroupDetailScreen() {
       <SafeAreaView edges={['top']} style={cs.flex}>
         <ContactScreenHeader title={group?.title ?? t('groups.title')}
           subtitle={group && userId ? (group.status === 'ended' ? t('groups.ended') : t(ROLE_TEXT[memberRole(group, userId)])) : undefined} />
-        <ScrollView contentContainerStyle={cs.scroll}
+        <ScrollView ref={scrollRef} contentContainerStyle={cs.scroll}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { setContactsRevision(n => n + 1); void load(); }} tintColor={C.trackPrimary} />}>
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
           {!data && loading ? <Text style={cs.hint}>{t('groups.loading')}</Text> : null}
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
 
-          {club ? <GroupClubCard club={club} /> : null}
+          {at('club', club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined} /> : null)}
+          {group && seats ? (
+            <GroupClubSeatsSheet visible={seatsOpen} onClose={() => setSeatsOpen(false)} seats={seats} ownerUserId={group.ownerUserId}
+              userId={userId} groupTitle={group.title} canRelease={isOwner}
+              busyUserId={busy?.startsWith('role-') ? busy.slice(5) : null}
+              onRelease={member => confirm(t('groups.clubReleaseConfirm', { name: member.displayName }), t('groups.clubRelease'), () => {
+                const join = services.join;
+                if (join) void run(`role-${member.userId}`, () => join.setRole(groupId, member.userId, member.membershipId, 'member'));
+              })} />
+          ) : null}
 
           {/* Community Stufe 3: Gruppenchat (beendete Gruppe: nur lesen). */}
           {group ? <GroupChatCard groupId={groupId} groupTitle={group.title} /> : null}
 
-          {group?.status === 'active' && (
+          {at('training', group?.status === 'active' && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.running')}</Text>
               {runningSessions.length === 0 ? <Text style={cs.body}>{t('groups.trainingNone')}</Text> : null}
@@ -224,11 +268,11 @@ export default function GroupDetailScreen() {
               ))}
               <Text style={[cs.hint, { marginTop: 8 }]}>{t('groups.startHint')}</Text>
             </AnyvoCard>
-          )}
+          ))}
 
           {/* Vereinsmodus (Spec 04): Trainingstage planen und zusagen. */}
-          {group?.status === 'active' ? <GroupPlansCard groupId={groupId} /> : null}
-          {group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null}
+          {at('plans', group?.status === 'active' ? <GroupPlansCard groupId={groupId} /> : null)}
+          {at('exams', group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null)}
 
           {/* #144: Verleitung anfragen direkt im Gruppentraining (älterer Bereich, gleiche Gruppen). */}
           {group?.status === 'active' && (
@@ -268,7 +312,7 @@ export default function GroupDetailScreen() {
             </AnyvoCard>
           )}
 
-          {manage && (
+          {at('invite', manage && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.invite')}</Text>
               {code ? (
@@ -305,9 +349,9 @@ export default function GroupDetailScreen() {
                 </View>
               ))}
             </AnyvoCard>
-          )}
+          ))}
 
-          {group && (
+          {at('members', group && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.members')}</Text>
               {group.members.map((member, index) => {
@@ -322,7 +366,7 @@ export default function GroupDetailScreen() {
                       <View style={cs.avatar}><Text style={cs.avatarText}>{initial(member.displayName)}</Text></View>
                       <View style={cs.rowText}>
                         <Text style={cs.rowTitle}>{member.displayName}{member.userId === userId ? ` (${t('groups.you')})` : ''}</Text>
-                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}{seatIds.has(member.userId) ? ` · ${t(club?.tier === 'club_plus' ? 'groups.clubMemberActive' : 'groups.clubSeat')}` : ''}</Text>
+                        <Text style={cs.rowSub}>{t(ROLE_TEXT[role])}{member.isTrainer ? ` · ${t('groups.trainer')}` : ''}{seatIds.has(member.userId) ? ` · ${t(club?.tier === 'club_plus' ? 'groups.clubMemberActive' : 'groups.clubSeat')}` : isOrganizerWithoutSeat(seats, member) ? ` · ${t('groups.clubNoSeat')}` : ''}</Text>
                       </View>
                       {actionable ? <Text style={cs.textButtonLabel} accessibilityElementsHidden importantForAccessibility="no">···</Text> : null}
                     </TouchableOpacity>
@@ -330,7 +374,7 @@ export default function GroupDetailScreen() {
                 );
               })}
             </AnyvoCard>
-          )}
+          ))}
 
           {group?.status === 'active' && (data?.evaluations.length ?? 0) > 0 && (
             <AnyvoCard>

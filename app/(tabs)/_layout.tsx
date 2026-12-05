@@ -115,6 +115,8 @@ export default function TabLayout() {
         // P4: Tap auf die Liegezeit-Notification → exakt diese Liegezeit-Session.
         case 'group':       router.push(groupNotificationPath(data) as never); break;
         case 'liegezeit':   router.push((data.sessionId ? `/track/liegen?id=${data.sessionId}` : '/track/liegen') as never); break;
+        // Pfoten-Sammelmitteilung (Spec 7, A): «Ich teile» mit den geteilten Erfolgen.
+        case 'community_shares': router.push('/shared-dogs' as never); break;
       }
     };
     const sub = Notifications.addNotificationResponseReceivedListener(resp =>

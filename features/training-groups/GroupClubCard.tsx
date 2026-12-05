@@ -1,15 +1,19 @@
 import { Text, View } from 'react-native';
+import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { useT } from '@/i18n';
 import { formatDate } from '@/i18n/format';
 import { C } from '@/constants/colors';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { GroupClub } from '@/features/subscription/clubPlan';
+import type { ClubSeatOverview } from '@/features/subscription/clubSeats';
 
 // Vereins-Abo in der Gruppe (Spec 6, Mockup 06-vereins-anzeige-mockup.png).
 // Besitzer:in/Organisator:innen sehen Stufe, Plätze und Ablauf; Mitglieder nur
 // ihren eigenen Stand. Keine Preise und kein Kauf in der Gruppe.
-export function GroupClubCard({ club }: { club: GroupClub }) {
+// Teil B4: Wer als Kandidat:in keinen Platz hat, wird genannt; «Plätze verwalten»
+// öffnet die Platzliste (nur wenn die Leitung die Platzdaten bekommt).
+export function GroupClubCard({ club, seats, onManage }: { club: GroupClub; seats?: ClubSeatOverview | null; onManage?: () => void }) {
   const { t } = useT();
   const plus = club.tier === 'club_plus';
   const showNumbers = club.seatLimit !== undefined && club.seatsUsed !== undefined;
@@ -51,7 +55,13 @@ export function GroupClubCard({ club }: { club: GroupClub }) {
               <Text style={cs.body}>{formatDate(new Date(club.activeUntilMs), { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
             </View>
           ) : null}
-          {limit > 0 && used >= limit ? <Text style={[cs.hint, { color: C.trackPrimary }]}>{t(plus ? 'groups.clubFullPlus' : 'groups.clubFull')}</Text> : null}
+          {limit > 0 && used >= limit && !seats?.withoutSeat.length ? <Text style={[cs.hint, { color: C.trackPrimary }]}>{t(plus ? 'groups.clubFullPlus' : 'groups.clubFull')}</Text> : null}
+          {seats && seats.withoutSeat.length > 0 ? (
+            <Text style={[cs.hint, { color: C.trackWarning, marginTop: 8 }]} accessibilityRole="alert">
+              {t(plus ? 'groups.clubWithoutSeatPlus' : 'groups.clubWithoutSeat', { count: seats.withoutSeat.length, names: seats.withoutSeat.map(m => m.displayName).join(', ') })}
+            </Text>
+          ) : null}
+          {seats && onManage ? <AnyvoButton label={t('groups.clubManageSeats')} variant="secondary" onPress={onManage} style={{ marginTop: 12 }} /> : null}
         </View>
       ) : null}
       {title ? <Text style={[cs.rowTitle, { color: C.trackPrimary, marginBottom: 4 }]}>{title}</Text> : null}

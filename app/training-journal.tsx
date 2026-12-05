@@ -25,6 +25,7 @@ import {
   type JournalPeriod, type JournalGroup,
 } from '@/features/training/journal';
 import { parseDay } from '@/features/dogs/dateInput';
+import { SparteBadge, sparteKeyVonLabel } from '@/components/training/SparteBadge';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const discIcon = (label: string): IconName => (DISCIPLINES.find(d => d.label === label)?.icon as IconName) ?? 'paw';
@@ -503,6 +504,8 @@ function JournalCard({
 
   const discipline = itemDiscipline(item);
   const accent = disciplineColor(discipline);
+  // Feste Sparten zeigen ihr Bild-Icon; eigene Kategorien behalten Symbol und Farbe.
+  const sparteKey = sparteKeyVonLabel(discipline);
   const note = itemNotePreview(item);
   const media = itemHasMedia(item);
   const durationMin = item.duration_sec != null ? Math.round(item.duration_sec / 60) : null;
@@ -514,9 +517,13 @@ function JournalCard({
 
   const cardInner = (
     <>
-      <View style={[s.cardIcon, { backgroundColor: `${accent}22`, borderColor: `${accent}55` }]}>
-        <Ionicons name={discIcon(discipline)} size={17} color={accent} />
-      </View>
+      {sparteKey ? (
+        <SparteBadge sparteKey={sparteKey} size={38} />
+      ) : (
+        <View style={[s.cardIcon, { backgroundColor: `${accent}22`, borderColor: `${accent}55` }]}>
+          <Ionicons name={discIcon(discipline)} size={17} color={accent} />
+        </View>
+      )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.cardTitle} numberOfLines={1}>{isTrack ? discipline : disciplinesOf([item]).join(' · ')}</Text>
         <Text style={s.cardMeta} numberOfLines={1}>{meta}</Text>

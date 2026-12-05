@@ -99,7 +99,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten
   it('12) fehlende Widgets werden ergänzt, vorhandene Reihenfolge bleibt', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'] });
-    expect(out.widgetOrder.slice(0, 3)).toEqual(['connect', 'dogs', 'week']);
+    expect(out.widgetOrder.slice(0, 4)).toEqual(['connect', 'club', 'dogs', 'week']);
     expect(new Set(out.widgetOrder)).toEqual(new Set(ALL_HOME_WIDGETS));
     expect(out.widgetOrder.length).toBe(ALL_HOME_WIDGETS.length);
   });
@@ -111,7 +111,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
       hiddenWidgets: ['dogs'],
     };
     const out = sanitizeHomeScreenConfig(legacy);
-    expect(out.widgetOrder).toEqual(['connect', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
+    expect(out.widgetOrder).toEqual(['connect', 'club', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
     expect(out.hiddenWidgets).toEqual(['dogs']);
     expect(visibleWidgets(out)).toContain('track_weather');
     // eigene spätere Reihenfolge bleibt

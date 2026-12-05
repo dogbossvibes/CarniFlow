@@ -1,3 +1,5 @@
+import { isClubProduct } from './club-products.ts'
+
 type Store = 'app_store' | 'play_store'
 type Plan = 'newbie' | 'founder_active' | 'active' | 'trainer'
 
@@ -75,6 +77,8 @@ export function createRevenueCatWebhookHandler(options: HandlerOptions) {
       if (type === 'TEST') return json({ ok: true, type, ignored: 'test_event' })
       if (store !== options.expectedStore) return json({ ok: true, type, ignored: 'store_mismatch' })
       if (DEFERRED.has(type)) return json({ ok: true, type, ignored: 'access_until_expiration' })
+      // Vereins-Abo (Spec 6, B1): Ablauf/Erstattung eines Vereinsprodukts darf das persönliche Abo nie entziehen.
+      if (isClubProduct(productId)) return json({ ok: true, type, ignored: 'club_product' })
       if (!isUuid(uid)) return json({ ok: true, skipped: 'non-uuid app_user_id' })
 
       const admin = options.createAdmin(

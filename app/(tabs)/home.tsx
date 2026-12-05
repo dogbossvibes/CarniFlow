@@ -17,6 +17,7 @@ import { useFeedDelete } from "@/hooks/useFeedDelete";
 import type { FeedItem } from "@/services/trainingFeed";
 import { ConnectHeaderButton } from "@/features/anyvo-connect/ConnectHeaderButton";
 import { ConnectHomeWidget } from "@/features/anyvo-connect/ConnectHomeWidget";
+import { ClubHomeWidget } from "@/features/club-hub/ClubHomeWidget";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
 import { TrackWeatherCard } from "@/features/track-weather/components";
@@ -155,6 +156,8 @@ export default function HomeScreen() {
     switch (id) {
       case "connect":
         return <ConnectHomeWidget key={id} overview={connect} />;
+      case "club":
+        return <ClubHomeWidget key={id} />;
       case "week":
         return (
           <View key={id} style={{ marginBottom: 24 }}>

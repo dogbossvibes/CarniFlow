@@ -353,6 +353,9 @@ describe('Sentry-Sourcemaps nach dem Publish (nie blockierend)', () => {
       expect(noScript.out).toMatch(/Upload-Skript fehlt/);
       s.installFakeUpload(0);
       s.setState(s.defaultState());   // Publish ohne dist-Export
+      // Der erste Publish oben hat Sourcemaps geschrieben; startet der zweite innert 2 s,
+      // gälten sie noch als frisch (Zeitfenster in findFreshSourcemaps). Deshalb entfernen.
+      rmSync(join(s.repo, 'dist'), { recursive: true, force: true });
       const noMaps = publish(FULL_ENV);
       expect(noMaps.code).toBe(0);
       expect(noMaps.out).toMatch(/keine frischen Sourcemaps/);

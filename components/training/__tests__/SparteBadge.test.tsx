@@ -1,6 +1,7 @@
 import TestRenderer, { act, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
 import { Image } from 'react-native';
-import { SparteBadge, SPARTEN_BILD } from '@/components/training/SparteBadge';
+import { SparteBadge, SPARTEN_BILD, hatSparteBild, sparteKeyVonLabel } from '@/components/training/SparteBadge';
+import { DISCIPLINES } from '@/constants/disciplines';
 import { SPARTEN_STIL } from '@/constants/spartenStil';
 
 const BADGE_BG = '#16181b';
@@ -54,5 +55,17 @@ describe('SparteBadge – Bild-Icon', () => {
   it('alle Buchstaben-Farben sind verschieden', () => {
     const c = Object.values(SPARTEN_STIL).map(s => s.buchstabenFarbe.toUpperCase());
     expect(new Set(c).size).toBe(c.length);
+  });
+});
+
+describe('sparteKeyVonLabel / hatSparteBild', () => {
+  it('findet für jede feste Sparte ihren Bild-Schlüssel', () => {
+    for (const d of DISCIPLINES) expect(sparteKeyVonLabel(d.label)).toBe(d.key);
+  });
+  it('lässt eigene Kategorien und Unbekanntes beim Symbol', () => {
+    expect(sparteKeyVonLabel('Meine eigene Kategorie XY')).toBeNull();
+    expect(hatSparteBild('custom:123')).toBe(false);
+    expect(hatSparteBild(undefined)).toBe(false);
+    expect(hatSparteBild('toString')).toBe(false);
   });
 });
