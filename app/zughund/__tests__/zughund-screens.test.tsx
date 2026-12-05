@@ -1,3 +1,4 @@
+import type React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 import { emptyCheck, type ZughundData } from '@/features/zughund/model';
@@ -91,6 +92,13 @@ const points = Array.from({ length: 41 }, (_, i) => ({ lat: 47 + (i * 10) / M, l
 const stored = { version: 1, sessionId: 'run-1', userId: 'u1', discipline: 'canicross', dogIds: ['dog-1'], gear: [], surfaces: [], heat: null,
   voice: false, startedAt: 1_000_000, points, pausedAt: null, pausedMs: 0, lastAccuracy: 5 };
 
+// Jeden Bildschirm nach dem Test abbauen, sonst läuft die Lauf-Uhr über das Testende hinaus.
+const mounted: ReactTestRenderer[] = [];
+const mount = (el: React.ReactElement) => { const r = TestRenderer.create(el); mounted.push(r); return r; };
+afterEach(async () => {
+  await act(async () => { while (mounted.length) mounted.pop()!.unmount(); });
+});
+
 beforeEach(() => {
   jest.clearAllMocks(); mockParams = {}; mockBg = 'denied';
   mockList.mockResolvedValue([]);
@@ -100,7 +108,7 @@ it('Übersicht: Verlauf öffnet die Auswertung', async () => {
   mockRec.loadStoredRun.mockResolvedValue(null);
   mockList.mockResolvedValue([{ id: 'a', startedAt: new Date().toISOString(), discipline: 'canicross', dogIds: ['dog-1'], distanceM: 5000, durationS: 1591, checks: [], source: 'local' }]);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Overview />); });
+  await act(async () => { r = mount(<Overview />); });
   await flush();
   expect(texts(r)).toContain('disc.canicross · Malu');
   expect(texts(r)).toContain('5,0 km');   // Belastung letzte 7 Tage
@@ -111,7 +119,7 @@ it('Übersicht: Verlauf öffnet die Auswertung', async () => {
 it('Übersicht: unterbrochener Lauf wird angeboten', async () => {
   mockRec.loadStoredRun.mockResolvedValue(stored);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Overview />); });
+  await act(async () => { r = mount(<Overview />); });
   await flush();
   await press(r, 'resumeFinish');
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/zughund/run', params: { resume: 'finish' } });
@@ -119,7 +127,7 @@ it('Übersicht: unterbrochener Lauf wird angeboten', async () => {
 
 it('Start: Hitzeampel, ein Hund vorgewählt, Offenlegung vor dem Hintergrund-Standort', async () => {
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   expect(texts(r)).toContain('heat.good');
   await press(r, 'startRun');
@@ -136,7 +144,7 @@ it('Hundecheck: speichert lokal, übernimmt gerötete Pfoten in die Gesundheitsa
   mockRec.loadStoredRun.mockResolvedValue(stored);
   mockRec.finishRun.mockResolvedValue(stored);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   expect(texts(r).some(x => x.startsWith('checkTitle'))).toBe(true);
   await press(r, 'paws.red');
@@ -160,7 +168,7 @@ it('Speichern schlägt fehl: Puffer bleibt erhalten', async () => {
   mockRec.finishRun.mockResolvedValue(stored);
   mockSave.mockRejectedValueOnce(new Error('db'));
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Run />); });
+  await act(async () => { r = mount(<Run />); });
   await flush();
   await press(r, 'save');
   await flush();
@@ -178,7 +186,7 @@ it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async (
   mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
   mockList.mockResolvedValue([{ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', dogIds: ['dog-1'], distanceM: 5000 }]);
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<Detail />); });
+  await act(async () => { r = mount(<Detail />); });
   await flush();
   const s = texts(r);
   expect(s).toContain('4:51');            // schnellster km
