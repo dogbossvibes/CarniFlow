@@ -176,6 +176,27 @@ describe('add-dog', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['23,5', 23.5],
+    ['23.5', 23.5],
+    [' 8 ', 8],
+    ['', null],
+    ['abc', null],
+    ['0', null],
+  ])('6c. Gewicht «%s» → weight_kg %p (Komma-Tastatur wird nicht abgeschnitten)', async (input, expected) => {
+    const node = render();
+    act(() => { nameInput(node).props.onChangeText('Rex'); });
+    const weight = (node.root as unknown as {
+      findAllByType: (t: unknown) => { props: { placeholder?: string; onChangeText: (v: string) => void } }[];
+    }).findAllByType(TextInput).find((i) => i.props.placeholder === 'dog.weightPlaceholder')!;
+    act(() => { weight.props.onChangeText(input); });
+
+    mockAddDog.mockResolvedValue({ error: null, data: { id: 'dog-1' } });
+    await act(async () => { await findSave(node).props.onPress(); });
+
+    expect(mockAddDog).toHaveBeenCalledWith('owner-1', expect.objectContaining({ weight_kg: expected }));
+  });
+
   it('7. Navigation nach erfolgreichem Speichern (router.back)', async () => {
     const node = render();
     act(() => { nameInput(node).props.onChangeText('Rex'); });
