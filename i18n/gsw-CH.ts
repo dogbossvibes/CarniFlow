@@ -198,6 +198,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'common.start':    'Start',
   'common.stop':     'Stoppe',
   'common.next':     'Wiiter',
+  'common.more':     'Meh …',
   'common.close':    'Zue mache',
   'common.select':   'Uswähle',
   'common.open':     'Uf mache',

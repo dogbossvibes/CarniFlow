@@ -17,6 +17,7 @@ import { handleQuotaBlock } from '@/features/subscription/quotaUx';
 import { queryClient } from '@/lib/queryClient';
 import { localDay } from '@/features/training/documentation/model';
 import type { TrainingMetrics } from '@/types/analytics';
+import { showChoiceAlert } from '@/lib/choiceAlert';
 
 const EMPTY_METRICS: TrainingMetrics = {
   motivation: null, konzentration: null, praezision: null,
@@ -121,7 +122,7 @@ function TimerForm() {
     if (dogId) { void doSave(dogId); return; }   // Hund aus Kontext bekannt → direkt speichern
     if (dogs.length === 0) { Alert.alert(t('training.noDogTitle'), t('training.noDogBody')); return; }
     if (dogs.length === 1) { void doSave(dogs[0].id); return; }
-    Alert.alert(t('training.chooseDogTitle'), undefined, [
+    showChoiceAlert(t('training.chooseDogTitle'), undefined, [
       ...dogs.map(d => ({ text: d.name, onPress: () => void doSave(d.id) })),
       { text: t('common.cancel'), style: 'cancel' as const },
     ]);
@@ -131,7 +132,7 @@ function TimerForm() {
   // bekannte Kontext (Hund/Sparte/Notiz) wird an die Dokumentation weitergereicht.
   const finish = () => {
     haptic.medium();   // Training stoppen
-    Alert.alert(t('timer.endTitle'), t('timer.trainedDuration', { duration: formatTime(elapsed) }), [
+    showChoiceAlert(t('timer.endTitle'), t('timer.trainedDuration', { duration: formatTime(elapsed) }), [
       { text: t('timer.document'), onPress: () => router.replace({ pathname: '/unit/document', params: {
         duration: String(elapsed),
         ...(dogId ? { dogId } : {}),

@@ -216,6 +216,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "common.start": "Start",
   "common.stop": "Stop",
   "common.next": "Next",
+  "common.more": "More …",
   "common.close": "Close",
   "common.select": "Select",
   "common.open": "Open",

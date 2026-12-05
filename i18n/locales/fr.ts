@@ -247,6 +247,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "common.start":     "Démarrer",
   "common.stop":      "Arrêter",
   "common.next":      "Suivant",
+  "common.more":      "Plus …",
   "common.close":     "Fermer",
   "common.select":    "Sélectionner",
   "common.open":      "Ouvrir",

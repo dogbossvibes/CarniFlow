@@ -25,6 +25,7 @@ import { useExamGroundT } from './groundI18n';
 import { hasTrackKind } from './groundLogic';
 import { useClubExamT } from './i18n';
 import { useExamLive } from '@/features/tracking-exchange/groups/examLive';
+import { showChoiceAlert } from '@/lib/choiceAlert';
 
 const STATE_COLOR: Record<ClubEntryState, string> = { interest: C.trackTextMut, registered: C.trackText, confirmed: C.trackPrimary };
 const RESULT_COLOR: Record<ClubResultState, string> = { pending: '#ffd34d', accepted: C.trackPrimary, declined: C.trackDanger };
@@ -112,7 +113,7 @@ export default function GroupExamScreen() {
     if (!exam) return;
     const editable = canEditExam(exam.status);
     if (!editable) { openResult(e); return; }   // abgeschlossen: nur noch Ergebnis
-    Alert.alert(t('setState'), `${e.handlerName ?? t('formerMember')} · ${kindLabel(e.examType, e.examLevel, t('other'))}`, [
+    showChoiceAlert(t('setState'), `${e.handlerName ?? t('formerMember')} · ${kindLabel(e.examType, e.examLevel, t('other'))}`, [
       ...(canEnterResult(exam.status) ? [{ text: t('resultEnter'), onPress: () => openResult(e) }] : []),
       ...CLUB_ENTRY_STATES.filter(s => s !== e.state).map(s => ({
         text: t(`state.${s}`), onPress: () => { if (exams) void run(`state-${e.entryId}`, () => exams.setState(exam.examId, e.entryId, s)); },
