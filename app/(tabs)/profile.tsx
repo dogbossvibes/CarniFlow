@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useClubHubT } from "@/features/club-hub/i18n";
 import { badgeText } from "@/features/anyvo-connect/connectModel";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useCommunityT } from "@/features/community/i18n";
@@ -121,6 +122,7 @@ export default function ProfilScreen() {
   };
 
   const { t, locale } = useT();
+  const tClub = useClubHubT();
   const { t: homeZoneText } = useTranslation(HOME_ZONE_NS);
   const { t: offlineMapsText } = useTranslation(OFFLINE_MAPS_NS);
   const storeUpdateStatus = useSyncExternalStore(subscribeStoreUpdateStatus, getStoreUpdateStatus, getStoreUpdateStatus);
@@ -693,6 +695,12 @@ export default function ProfilScreen() {
               thumbColor={C.white}
             />
           </View>
+        </View>
+
+        {/* Vereinshub: für alle sichtbar; ohne Verein erklärt der Hub, wie es geht. */}
+        <Text style={s.abschnitt}>{tClub('profileSection')}</Text>
+        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+          <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} onPress={() => router.push('/club-hub' as never)} />
         </View>
 
         {/* Trainer-Tools — nur mit Trainer-Modul */}

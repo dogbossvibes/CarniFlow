@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDogs } from '@/hooks/useDogs';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -32,8 +32,9 @@ import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/feat
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
 
 export default function GroupDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const groupId = typeof id === 'string' ? id : '';
+  const focusKey = typeof focus === 'string' ? focus : null;
   const router = useRouter();
   const { t } = useT();
   const services = useGroupServices();
@@ -53,6 +54,25 @@ export default function GroupDetailScreen() {
   const [startDogs, setStartDogs] = useState<string[]>([]);
   const [seatsOpen, setSeatsOpen] = useState(false);
   const generation = useRef(0);
+
+  // Vereinshub: «focus» springt zu einem Abschnitt. Nur der Ziel-Abschnitt bekommt eine Hülle;
+  // Abschnitte darüber laden nachträglich, darum erst scrollen, wenn die Lage kurz ruhig ist.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusDone = useRef(false);
+  useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current); }, []);
+  const onFocusLayout = (e: LayoutChangeEvent) => {
+    if (focusDone.current) return;
+    const y = e.nativeEvent.layout.y;
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
+      focusDone.current = true;
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    }, 400);
+  };
+  const at = (key: string, node: ReactNode) => (focusKey === key && node
+    ? <View collapsable={false} onLayout={onFocusLayout} testID={`group-focus-${key}`}>{node}</View>
+    : node);
 
   const load = useCallback(async () => {
     const { groups, join } = services;
@@ -179,13 +199,13 @@ export default function GroupDetailScreen() {
       <SafeAreaView edges={['top']} style={cs.flex}>
         <ContactScreenHeader title={group?.title ?? t('groups.title')}
           subtitle={group && userId ? (group.status === 'ended' ? t('groups.ended') : t(ROLE_TEXT[memberRole(group, userId)])) : undefined} />
-        <ScrollView contentContainerStyle={cs.scroll}
+        <ScrollView ref={scrollRef} contentContainerStyle={cs.scroll}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { setContactsRevision(n => n + 1); void load(); }} tintColor={C.trackPrimary} />}>
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
           {!data && loading ? <Text style={cs.hint}>{t('groups.loading')}</Text> : null}
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
 
-          {club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined} /> : null}
+          {at('club', club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined} /> : null)}
           {group && seats ? (
             <GroupClubSeatsSheet visible={seatsOpen} onClose={() => setSeatsOpen(false)} seats={seats} ownerUserId={group.ownerUserId}
               userId={userId} groupTitle={group.title} canRelease={isOwner}
@@ -199,7 +219,7 @@ export default function GroupDetailScreen() {
           {/* Community Stufe 3: Gruppenchat (beendete Gruppe: nur lesen). */}
           {group ? <GroupChatCard groupId={groupId} groupTitle={group.title} /> : null}
 
-          {group?.status === 'active' && (
+          {at('training', group?.status === 'active' && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.running')}</Text>
               {runningSessions.length === 0 ? <Text style={cs.body}>{t('groups.trainingNone')}</Text> : null}
@@ -248,11 +268,11 @@ export default function GroupDetailScreen() {
               ))}
               <Text style={[cs.hint, { marginTop: 8 }]}>{t('groups.startHint')}</Text>
             </AnyvoCard>
-          )}
+          ))}
 
           {/* Vereinsmodus (Spec 04): Trainingstage planen und zusagen. */}
-          {group?.status === 'active' ? <GroupPlansCard groupId={groupId} /> : null}
-          {group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null}
+          {at('plans', group?.status === 'active' ? <GroupPlansCard groupId={groupId} /> : null)}
+          {at('exams', group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null)}
 
           {/* #144: Verleitung anfragen direkt im Gruppentraining (älterer Bereich, gleiche Gruppen). */}
           {group?.status === 'active' && (
@@ -292,7 +312,7 @@ export default function GroupDetailScreen() {
             </AnyvoCard>
           )}
 
-          {manage && (
+          {at('invite', manage && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.invite')}</Text>
               {code ? (
@@ -329,9 +349,9 @@ export default function GroupDetailScreen() {
                 </View>
               ))}
             </AnyvoCard>
-          )}
+          ))}
 
-          {group && (
+          {at('members', group && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.members')}</Text>
               {group.members.map((member, index) => {
@@ -354,7 +374,7 @@ export default function GroupDetailScreen() {
                 );
               })}
             </AnyvoCard>
-          )}
+          ))}
 
           {group?.status === 'active' && (data?.evaluations.length ?? 0) > 0 && (
             <AnyvoCard>

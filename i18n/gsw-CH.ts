@@ -1094,6 +1094,8 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.backpackWidgetToggle': 'Backpack-Widget für {name} aa-/uswähle',
   'home.widgetConnect': 'Anyvis',
   'home.widgetConnectDesc': 'Neusti Nachrichte vo Kontäkt, Trainer:innen und Gruppe',
+  'home.widgetClub': 'Vereinshub',
+  'home.widgetClubDesc': 'Din Verein: nöchste Trainingstag und nöchsti Prüefig',
   'home.widgetWeek': 'Wucheüberblick',
   'home.widgetWeekDesc': 'Trainingstäg i dere Wuche',
   'home.widgetSmartAnalysis': 'Smart Analyse',
