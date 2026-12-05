@@ -131,7 +131,7 @@ export default function ClubHubScreen() {
                   <Text style={[s.body, { marginTop: 6 }]}>{t(isLead(entry) ? 'notUnlockedLead' : 'notUnlockedMember')}</Text>
                   <View style={s.actions}>
                     <AnyvoButton style={s.flex} label={t('openGroup')} variant="secondary" disabled={offline} onPress={() => openGroup(entry.groupId)} />
-                    {isLead(entry) ? <ClubPurchaseEntry groupId={entry.groupId} compact /> : null}
+                    {isLead(entry) ? <ClubPurchaseEntry groupId={entry.groupId} groupTitle={entry.title} compact /> : null}
                   </View>
                 </View>
               )}

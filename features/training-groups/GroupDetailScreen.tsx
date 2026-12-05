@@ -24,6 +24,8 @@ import { formatEvalLine } from './evaluationFormat';
 import { GroupPlansCard } from './plans/GroupPlansCard';
 import { GroupExamsCard } from './exams/GroupExamsCard';
 import { GroupClubCard } from './GroupClubCard';
+import { openStoreSubscriptions } from '@/features/club-hub/clubStore';
+import { useClubHubT } from '@/features/club-hub/i18n';
 import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
@@ -37,6 +39,7 @@ export default function GroupDetailScreen() {
   const focusKey = typeof focus === 'string' ? focus : null;
   const router = useRouter();
   const { t } = useT();
+  const ct = useClubHubT();
   const services = useGroupServices();
   const live = useGroupLiveShare();
   const userId = services.userId;
@@ -205,7 +208,9 @@ export default function GroupDetailScreen() {
           {!data && loading ? <Text style={cs.hint}>{t('groups.loading')}</Text> : null}
           {data && !group ? <Text style={cs.body}>{t('groups.errUnavailable')}</Text> : null}
 
-          {at('club', club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined} /> : null)}
+          {at('club', club ? <GroupClubCard club={club} seats={seats} onManage={seats ? () => setSeatsOpen(true) : undefined}
+            onManageSubscription={isOwner && club.source === 'store' ? () => { void openStoreSubscriptions().then(ok => { if (!ok) Alert.alert(ct('manage'), ct('manageUnavailable')); }); } : undefined}
+            onChangeTier={isOwner && club.source === 'store' ? () => router.push({ pathname: '/club-purchase', params: { groupId: id, title: group?.title ?? '', change: '1' } } as never) : undefined} /> : null)}
           {group && seats ? (
             <GroupClubSeatsSheet visible={seatsOpen} onClose={() => setSeatsOpen(false)} seats={seats} ownerUserId={group.ownerUserId}
               userId={userId} groupTitle={group.title} canRelease={isOwner}
