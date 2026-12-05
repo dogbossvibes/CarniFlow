@@ -5,14 +5,14 @@ import * as Clipboard from 'expo-clipboard';
 import DogEmergencyCardRoute from '../[id]';
 
 const mockDog = jest.fn(); const mockCards = jest.fn(); const mockCreate = jest.fn(); const mockToken = jest.fn(); const mockToast = jest.fn();
-const mockRevoke = jest.fn(); const mockUpdate = jest.fn();
+const mockRevoke = jest.fn(); const mockUpdate = jest.fn(); const mockGaps = jest.fn(); const mockPush = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: 'owner' } }) }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
 jest.mock('@/i18n/format', () => ({ formatDate: () => 'DATE', formatTime: () => 'TIME' }));
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
-  return { useLocalSearchParams: () => ({ id: 'd' }), useRouter: () => ({ back: jest.fn() }), useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
+  return { useLocalSearchParams: () => ({ id: 'd' }), useRouter: () => ({ back: jest.fn(), push: mockPush }), useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
@@ -29,6 +29,7 @@ jest.mock('@/services/emergencyCardService', () => ({
   getStoredEmergencyToken: (...a: unknown[]) => mockToken(...a),
   revokeEmergencyCard: (...a: unknown[]) => mockRevoke(...a),
   updateEmergencyCardFields: (...a: unknown[]) => mockUpdate(...a),
+  loadEmergencyCardGaps: (...a: unknown[]) => mockGaps(...a),
 }));
 
 let node: ReactTestRenderer;
@@ -38,7 +39,7 @@ const press = async (label: string) => {
   if (!button) throw new Error(label);
   await act(async () => { button.props.onPress?.(); });
 };
-const card = { id: 'c1', dog_id: 'd', expires_at: null, revoked_at: null, last_opened_at: null, created_at: 'x', show_breed: true, show_allergies: true, show_medications: true, show_vet: true, show_contact: true, show_microchip: false };
+const card = { id: 'c1', dog_id: 'd', expires_at: null, revoked_at: null, last_opened_at: null, created_at: 'x', show_breed: true, show_weight: false, show_allergies: true, show_medications: true, show_vet: true, show_contact: true, show_microchip: false };
 
 beforeEach(() => {
   mockDog.mockReset().mockResolvedValue({ data: { id: 'd', name: 'Malu', owner_id: 'owner' }, error: null });
@@ -46,6 +47,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({ card, token: 'T'.repeat(32), error: null });
   mockToken.mockReset().mockResolvedValue(null); mockToast.mockReset();
   mockRevoke.mockReset().mockResolvedValue({ error: null }); mockUpdate.mockReset().mockResolvedValue({ error: null });
+  mockGaps.mockReset().mockResolvedValue({}); mockPush.mockReset();
 });
 afterEach(() => { if (node) act(() => node.unmount()); jest.restoreAllMocks(); });
 
@@ -180,5 +182,71 @@ describe('replacing a card', () => {
     await press('emergency.revokeOld');
     expect(mockToast).toHaveBeenLastCalledWith('emergency.saveFailed');
     expect(text()).toContain('emergency.oldStillActive');
+  });
+});
+
+describe('hints for empty fields', () => {
+  const gaps = {
+    show_weight: { kind: 'empty' }, show_allergies: { kind: 'empty' }, show_medications: { kind: 'missingDose', count: 1 },
+    show_vet: { kind: 'empty' }, show_contact: { kind: 'empty' }, show_microchip: { kind: 'empty' },
+  };
+  const tapHint = async (fix: string, index = 0) => {
+    const links = node.root.findAll(n => n.props.accessibilityRole === 'link' && typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel).endsWith(fix));
+    if (!links[index]) throw new Error(fix);
+    await act(async () => { links[index].props.onPress(); });
+  };
+
+  it('shows a hint only for switched-on fields without data, and new cards include the weight', async () => {
+    mockGaps.mockResolvedValue(gaps);
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    expect(mockGaps).toHaveBeenCalledWith('d', 'owner', expect.objectContaining({ id: 'd' }));
+    const shown = text();
+    expect(shown).toContain('emergency.fieldWeight');
+    expect(shown.match(/emergency\.gapNothing/g)).toHaveLength(4); // Gewicht, Allergien, Tierarzt, Kontakt – nicht Chipnummer (aus)
+    expect(shown).toContain('emergency.gapMissingDoseOne');
+    await press('emergency.create');
+    expect(mockCreate).toHaveBeenCalledWith('d', expect.objectContaining({ show_weight: true }), expect.any(String));
+  });
+
+  it('leads straight to the place where the data is added', async () => {
+    mockGaps.mockResolvedValue(gaps);
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    await tapHint('emergency.gapFixHealth');
+    expect(mockPush).toHaveBeenLastCalledWith('/dog-health-record/d');
+    await tapHint('emergency.gapFixSheet');
+    expect(mockPush).toHaveBeenLastCalledWith('/dog-care/d');
+    await tapHint('emergency.gapFix');
+    expect(mockPush).toHaveBeenLastCalledWith('/dog-health-record/d');
+    const toggle = node.root.findAll(n => n.props.accessibilityLabel === 'emergency.fieldMicrochip' && typeof n.props.onValueChange === 'function')[0];
+    await act(async () => { toggle.props.onValueChange(true); });
+    await tapHint('emergency.gapFixProfile');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/edit-dog', params: { id: 'd' } });
+  });
+
+  it('keeps existing cards without weight until the owner switches it on', async () => {
+    mockCards.mockResolvedValue({ data: [card], error: null });
+    mockGaps.mockResolvedValue(gaps);
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    const toggle = node.root.findAll(n => n.props.accessibilityLabel === 'emergency.fieldWeight' && typeof n.props.onValueChange === 'function')[0];
+    expect(toggle.props.value).toBe(false);
+    expect(text().match(/emergency\.gapNothing/g)).toHaveLength(3);
+  });
+
+  it.each([['returns null', () => mockGaps.mockResolvedValue(null)], ['throws', () => mockGaps.mockRejectedValue(new Error('network'))]])('shows neither a hint nor an error when reading the data %s', async (_label, setup) => {
+    setup();
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    expect(text()).toContain('emergency.intro');
+    expect(text()).not.toContain('emergency.gap');
+    expect(text()).not.toContain('emergency.loadFailed');
+  });
+
+  it('header placeholder is invisible, not tappable and hidden from screen readers', async () => {
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    const spacer = node.root.find(n => n.props.importantForAccessibility === 'no-hide-descendants');
+    expect(spacer.props.accessibilityElementsHidden).toBe(true);
+    expect(spacer.props.pointerEvents).toBe('none');
+    expect(spacer.props.onPress).toBeUndefined();
+    const style = [spacer.props.style].flat().reduce((a: object, b: object) => ({ ...a, ...b }), {});
+    expect(style).toEqual({ width: 48, height: 48 });
   });
 });
