@@ -220,6 +220,7 @@ export const deCH = {
   'common.start':     'Start',
   'common.stop':      'Stoppen',
   'common.next':      'Weiter',
+  'common.more':      'Mehr …',
   'common.close':     'Schliessen',
   'common.select':    'Auswählen',
   'common.open':      'Öffnen',
