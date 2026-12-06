@@ -354,10 +354,12 @@ export async function setTrackLyingTime(sessionId: string, minutes: number): Pro
 }
 
 // Leichter Lookup: nur Hundename (für Live-Overlays, ohne Punkte/Marker zu laden).
+// maybeSingle: Eine Fährte, die noch nicht hochgeladen ist (offline gelegt), hat
+// auf dem Server keine Zeile. Das ist kein Fehler (Sentry REACT-NATIVE-F, PGRST116).
 export async function getTrackSessionDogName(id: string): Promise<Result<string | null>> {
   try {
     const { data, error } = await supabase
-      .from('training_sessions').select('dog:dogs(name)').eq('id', id).single();
+      .from('training_sessions').select('dog:dogs(name)').eq('id', id).maybeSingle();
     if (error) return fail('getTrackSessionDogName', error);
     return { data: (data as any)?.dog?.name ?? null, error: null };
   } catch (e) { return fail('getTrackSessionDogName', e); }
