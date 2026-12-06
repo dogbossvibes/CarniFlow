@@ -3,8 +3,8 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import {
-  HEAT_LEVELS, judgeFix, MAX_DOGS_PER_RUN, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES,
-  type Fix, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface,
+  HEAT_LEVELS, judgeFix, MAX_DOGS_PER_RUN, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SKI_TECHNIQUES,
+  type Fix, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type SkiTechnique,
 } from './model';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -41,6 +41,8 @@ export interface ActiveRun {
   dogIds: string[];
   gear: PullGear[];
   surfaces: PullSurface[];
+  /** Skijöring-Technik; ältere Puffer haben das Feld nicht. */
+  technique?: SkiTechnique | null;
   heat: HeatSnapshot | null;
   voice: boolean;
   startedAt: number;
@@ -73,6 +75,7 @@ export function parseActiveRun(raw: unknown): ActiveRun | null {
     version: 1, sessionId: r.sessionId, userId: r.userId, discipline,
     dogIds: Array.isArray(r.dogIds) ? r.dogIds.filter((x): x is string => typeof x === 'string').slice(0, MAX_DOGS_PER_RUN) : [],
     gear: strList(r.gear, PULL_GEAR), surfaces: strList(r.surfaces, PULL_SURFACES),
+    technique: SKI_TECHNIQUES.includes(r.technique as SkiTechnique) ? r.technique as SkiTechnique : null,
     heat: h && typeof h === 'object'
       ? { tempC: finite(h.tempC) ? h.tempC : null, humidity: finite(h.humidity) ? h.humidity : null, level: HEAT_LEVELS.includes(h.level as never) ? h.level as HeatSnapshot['level'] : null }
       : null,

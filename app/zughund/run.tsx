@@ -17,9 +17,11 @@ import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { localDayKey } from '@/features/dogs/dateInput';
 import {
-  BREATH_STATES, checkIssues, compactRoute, dogLoad, DRIVE_STATES, emptyCheck, GAIT_STATES, heatLevel, heatLimits, MAX_DOGS_PER_RUN,
-  PAW_STATES, paceSecPerKm, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, routeStats, showsSpeed, speedKmh,
-  ZUGHUND_DATA_VERSION, type DogCheck, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type ZughundData,
+  announceStepKm, asksPads, asksTechnique, BREATH_STATES, checkIssues, compactRoute, dogLoad, DRIVE_STATES, emptyCheck, GAIT_STATES,
+  GEAR_BY_DISCIPLINE, gearLabelKey, heatLevel, heatLimits, keepAllowed, liveMode, MAX_DOGS_PER_RUN, maxSpeedKmh, PAD_STATES, PAW_STATES,
+  paceSecPerKm, pauseStats, PULL_DISCIPLINES, routeStats, showsSpeed, SKI_TECHNIQUES, speedKmh, SURFACES_BY_DISCIPLINE,
+  ZUGHUND_DATA_VERSION, type DogCheck, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type SkiTechnique,
+  type ZughundData,
 } from '@/features/zughund/model';
 import {
   adoptStoredRun, beginRun, clearActiveRun, finishRun, getActiveRun, loadStoredRun, pausedMsAt, setPaused, startWatchers,
@@ -73,6 +75,7 @@ export default function ZughundRunScreen() {
   const [pickedDogIds, setDogIds] = useState<string[] | null>(null);
   const [gear, setGear] = useState<PullGear[]>([]);
   const [surfaces, setSurfaces] = useState<PullSurface[]>([]);
+  const [technique, setTechnique] = useState<SkiTechnique>('classic');
   const [voice, setVoice] = useState(true);
   const [heat, setHeat] = useState<HeatState>({ status: 'loading' });
   const [weekKm, setWeekKm] = useState<Record<string, number>>({});
@@ -182,7 +185,7 @@ export default function ZughundRunScreen() {
 
   const stats = useMemo(() => {
     const r = finished ?? run;
-    return r ? routeStats(r.points, pausedMsAt(r, now) / 1000) : null;
+    return r ? { ...routeStats(r.points, pausedMsAt(r, now) / 1000), maxSpeedKmh: maxSpeedKmh(r.points), pauses: pauseStats(r.points) } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.points, finished, now]);
   const elapsedS = run ? Math.max(0, (now - run.startedAt - pausedMsAt(run, now)) / 1000) : 0;
@@ -193,17 +196,29 @@ export default function ZughundRunScreen() {
     const km = Math.floor(stats.distanceM / 1000);
     if (km <= lastSpokenKm.current) return;
     lastSpokenKm.current = km;
+    // Dogtrekking: nur alle 5 km melden.
+    if (!run || km % announceStepKm(run.discipline) !== 0) return;
+    if (liveMode(run.discipline) === 'trek') {
+      hapticSuccess();
+      if (!run.voice || !Speech) return;
+      const s = Math.max(0, Math.round((Date.now() - run.startedAt - pausedMsAt(run, Date.now())) / 1000));
+      try {
+        Speech.speak(t('voiceTrek', { km, h: Math.floor(s / 3600), min: Math.floor((s % 3600) / 60) }), { language: speechLanguage(locale) });
+      } catch { /* Ansage optional */ }
+      return;
+    }
     const m = kmMoment(stats.splitsS, km);
     if (!m) return;
     if (m.deltaS != null && m.deltaS > 0) hapticMarker(); else hapticSuccess();
-    if (!run?.voice || !Speech) return;
+    if (!run.voice || !Speech) return;
     const extra = m.best ? t('voiceBest')
       : m.deltaS != null && m.deltaS < 0 ? t('voiceFaster', { s: -m.deltaS })
       : m.deltaS != null && m.deltaS > 0 ? t('voiceSlower', { s: m.deltaS }) : '';
     try {
       Speech.speak(`${t('voiceKm', { km, min: Math.floor(m.splitS / 60), sec: m.splitS % 60 })} ${extra}`.trim(), { language: speechLanguage(locale) });
     } catch { /* Ansage optional */ }
-  }, [phase, run?.voice, stats, t, locale]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, run?.voice, run?.discipline, stats, t, locale]);
 
   // Werte auf Sperrbildschirm (iOS Live-Aktivität) bzw. in der Benachrichtigung (Android). Nur Anzeige.
   const liveTitle = run ? `${run.pausedAt != null ? `${t('paused')} · ` : ''}${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}` : '';
@@ -234,6 +249,12 @@ export default function ZughundRunScreen() {
   // ── Aktionen ──────────────────────────────────────────────────────────────
   const toggleDog = (id: string) => setDogIds(dogIds.includes(id) ? dogIds.filter(x => x !== id) : dogIds.length >= MAX_DOGS_PER_RUN ? dogIds : [...dogIds, id]);
   const toggle = <T extends string>(list: T[], v: T, set: (x: T[]) => void) => set(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+  // Sportart wechseln: Material und Untergrund behalten, soweit die neue Sportart sie anbietet.
+  const pickDiscipline = (d: PullDiscipline) => {
+    setDiscipline(d);
+    setGear(cur => keepAllowed(cur, GEAR_BY_DISCIPLINE[d]));
+    setSurfaces(cur => keepAllowed(cur, SURFACES_BY_DISCIPLINE[d]));
+  };
 
   const begin = useCallback(async (allowBackground: boolean) => {
     if (!uid) return;
@@ -247,7 +268,8 @@ export default function ZughundRunScreen() {
       if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
     }
     await beginRun({
-      sessionId: Crypto.randomUUID(), userId: uid, discipline, dogIds, gear, surfaces, heat: heatSnapshot, voice, startedAt: Date.now(),
+      sessionId: Crypto.randomUUID(), userId: uid, discipline, dogIds, gear, surfaces,
+      technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
     });
     lastSpokenKm.current = 0;
     setDismissedKm(0);
@@ -261,7 +283,7 @@ export default function ZughundRunScreen() {
       setBackground(false);
       Alert.alert(t('permissionDenied'));
     }
-  }, [uid, discipline, dogIds, gear, surfaces, heatSnapshot, voice, t, router]);
+  }, [uid, discipline, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, router]);
 
   const requestStart = useCallback(async () => {
     if (!dogIds.length) { Alert.alert(t('pickDog')); return; }
@@ -321,7 +343,10 @@ export default function ZughundRunScreen() {
     const data: ZughundData = {
       version: ZUGHUND_DATA_VERSION, discipline: r.discipline, dogIds: r.dogIds, gear: r.gear, surfaces: r.surfaces, heat: r.heat,
       distanceM: st.distanceM, durationS: st.durationS, movingS: st.movingS, elevationGainM: st.elevationGainM, splitsS: st.splitsS,
-      route: compactRoute(r.points), checks,
+      route: compactRoute(r.points), checks: asksPads(r.discipline) ? checks : checks.map(c => ({ ...c, pads: null })),
+      technique: asksTechnique(r.discipline) ? r.technique ?? null : null,
+      maxSpeedKmh: maxSpeedKmh(r.points),
+      ...(() => { const p = pauseStats(r.points); return { pauseCount: p.count, pauseS: p.totalS }; })(),
     };
     let localId: string;
     try {
@@ -365,11 +390,21 @@ export default function ZughundRunScreen() {
   // ── Darstellung ───────────────────────────────────────────────────────────
   if (phase === 'live' && run) {
     const paused = run.pausedAt != null;
-    const speedMode = showsSpeed(run.discipline);
+    const mode = liveMode(run.discipline);
+    const speedMode = mode !== 'pace';
     const dist = stats?.distanceM ?? 0;
     const nowPace = currentPaceSec(run.points);
     const rate = speedMode ? formatOneDecimal(nowPace ? 3600 / nowPace : null, comma) : formatPace(nowPace);
     const avgRate = speedMode ? formatOneDecimal(speedKmh(dist, elapsedS), comma) : formatPace(paceSecPerKm(dist, elapsedS));
+    const climb = stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–';
+    const pauses = stats?.pauses ?? { count: 0, totalS: 0 };
+    const pauseText = t('pausesValue', { n: pauses.count, min: Math.round(pauses.totalS / 60) });
+    const climbTile = { label: t('liveClimb'), value: climb, unit: 'm' };
+    const tiles = mode === 'trek'
+      ? [climbTile, { label: t('pauses'), value: pauseText, unit: '' }, { label: t('liveAvgSpeed'), value: avgRate, unit: 'km/h' }]
+      : mode === 'speed'
+        ? [{ label: t('liveSpeed'), value: rate, unit: 'km/h' }, { label: t('liveMaxSpeed'), value: formatOneDecimal(stats?.maxSpeedKmh ?? null, comma), unit: 'km/h' }, climbTile]
+        : [{ label: t('livePace'), value: rate, unit: '/km' }, { label: t('liveAvgPace'), value: avgRate, unit: '/km' }, climbTile];
     const splits = stats?.splitsS ?? [];
     const fastest = splits.length ? Math.min(...splits) : 0;
     const splitRows = splits.map((sp, i) => ({ km: i + 1, text: formatPace(sp), share: fastest > 0 ? Math.max(0.15, fastest / sp) : 0, best: splits.length > 1 && sp === fastest }));
@@ -377,7 +412,8 @@ export default function ZughundRunScreen() {
     const dogsLine = run.dogIds.map(dogName).join(', ');
     // Banner für den zuletzt vollendeten Kilometer, bis es sich ausblendet.
     const doneKm = Math.floor(dist / 1000);
-    const moment: KmMoment | null = doneKm > dismissedKm ? kmMoment(splits, doneKm) : null;
+    const step = announceStepKm(run.discipline);
+    const moment: KmMoment | null = doneKm > dismissedKm && doneKm % step === 0 ? kmMoment(splits, doneKm) : null;
     const momentDetail = moment
       ? moment.best ? t('kmBest')
         : moment.deltaS == null ? null
@@ -399,18 +435,18 @@ export default function ZughundRunScreen() {
           </View>
         </View>
         {moment && (
-          <MomentBanner key={moment.km} testID="zughund-km-banner" top={insets.top + 6} title={t('kmBannerTitle', { km: moment.km, split: `${formatPace(moment.splitS)} /km` })}
-            detail={momentDetail} onDone={() => setDismissedKm(doneKm)} />
+          <MomentBanner key={moment.km} testID="zughund-km-banner" top={insets.top + 6} title={mode === 'trek' ? t('kmBannerTrek', { km: moment.km, time: formatClock(elapsedS) }) : t('kmBannerTitle', { km: moment.km, split: `${formatPace(moment.splitS)} /km` })}
+            detail={mode === 'trek' ? null : momentDetail} onDone={() => setDismissedKm(doneKm)} />
         )}
         <LiveSheet
           detent={detent} onDetent={setDetent} bottomInset={insets.bottom} onHeight={setSheetH}
           values={{
-            km: formatKm(dist, comma), clock: formatClock(elapsedS), rate, avgRate,
-            rateLabel: speedMode ? t('liveSpeed') : t('livePace'), avgRateLabel: speedMode ? t('liveAvgSpeed') : t('liveAvgPace'),
-            rateUnit: speedMode ? 'km/h' : '/km', climb: stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–',
+            km: formatKm(dist, comma), clock: formatClock(elapsedS),
+            rate: mode === 'trek' ? climb : rate, rateLabel: mode === 'trek' ? t('liveClimb') : speedMode ? t('liveSpeed') : t('livePace'),
+            tiles,
           }}
           labels={{
-            distance: t('liveDistance'), time: t('time'), climb: t('liveClimb'), pause: t('pause'), resume: t('resume'), paused: t('paused'),
+            distance: t('liveDistance'), time: t('time'), pause: t('pause'), resume: t('resume'), paused: t('paused'),
             holdToEnd: t('holdToEndLong'), more: t('sheetMore'), less: t('sheetLess'), splits: t('splits'), bands: t('paceBands'), kmRunning: t('kmRunning'),
           }}
           splits={splitRows} nextKm={splits.length + 1}
@@ -451,6 +487,10 @@ export default function ZughundRunScreen() {
                 <Text style={st.meta}>{t('checkSub')}</Text>
                 <Segmented label={t('paws')} value={c.paws} onChange={v => set({ paws: v })}
                   options={PAW_STATES.map(v => ({ value: v, label: t(`paws.${v}` as ZughundKey) }))} tone={v => (v === 'ok' ? 'ok' : 'warn')} />
+                {asksPads(finished.discipline) && (
+                  <Segmented label={t('pads')} value={c.pads} onChange={v => set({ pads: v })}
+                    options={PAD_STATES.map(v => ({ value: v, label: t(`pads.${v}` as ZughundKey) }))} tone={v => (v === 'ok' ? 'ok' : 'warn')} />
+                )}
                 <Segmented label={t('breath')} value={c.breath} onChange={v => set({ breath: v })}
                   options={BREATH_STATES.map(v => ({ value: v, label: t(`breath.${v}` as ZughundKey) }))} tone={v => (v === 'recovered' ? 'ok' : 'warn')} />
                 <Segmented label={t('gait')} value={c.gait} onChange={v => set({ gait: v })}
@@ -504,7 +544,7 @@ export default function ZughundRunScreen() {
 
         <Text style={st.label}>{t('discipline')}</Text>
         <View style={st.chips}>
-          {PULL_DISCIPLINES.map(d => <Chip key={d} testID={`zughund-disc-${d}`} label={t(`disc.${d}` as ZughundKey)} active={discipline === d} onPress={() => setDiscipline(d)} />)}
+          {PULL_DISCIPLINES.map(d => <Chip key={d} testID={`zughund-disc-${d}`} label={t(`disc.${d}` as ZughundKey)} active={discipline === d} onPress={() => pickDiscipline(d)} />)}
         </View>
 
         <Text style={st.label}>{t('dogs')}</Text>
@@ -523,12 +563,24 @@ export default function ZughundRunScreen() {
           })}
         </View>
 
-        <Text style={st.label}>{t('gearSurface')}</Text>
+        {asksTechnique(discipline) && (
+          <View style={{ marginTop: 16 }} testID="zughund-technique">
+            <Segmented label={t('technique')} value={technique} onChange={v => { if (v) setTechnique(v); }}
+              options={SKI_TECHNIQUES.map(v => ({ value: v, label: t(`technique.${v}` as ZughundKey) }))} tone={() => 'ok'} />
+          </View>
+        )}
+
+        <Text style={st.label}>{t('gearTitle')}</Text>
         <View style={st.chips}>
-          {PULL_GEAR.map(g => <Chip key={g} label={t(`gear.${g}` as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />)}
+          {GEAR_BY_DISCIPLINE[discipline].map(g => (
+            <Chip key={g} testID={`zughund-gear-${g}`} label={t(gearLabelKey(g, discipline) as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />
+          ))}
         </View>
-        <View style={[st.chips, { marginTop: 8 }]}>
-          {PULL_SURFACES.map(x => <Chip key={x} label={t(`surface.${x}` as ZughundKey)} active={surfaces.includes(x)} onPress={() => toggle(surfaces, x, setSurfaces)} />)}
+        <Text style={st.label}>{t('surfaceTitle')}</Text>
+        <View style={st.chips}>
+          {SURFACES_BY_DISCIPLINE[discipline].map(x => (
+            <Chip key={x} testID={`zughund-surface-${x}`} label={t(`surface.${x}` as ZughundKey)} active={surfaces.includes(x)} onPress={() => toggle(surfaces, x, setSurfaces)} />
+          ))}
         </View>
 
         {Speech ? (
