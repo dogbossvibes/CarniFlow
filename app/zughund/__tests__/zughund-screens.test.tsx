@@ -96,12 +96,54 @@ jest.mock('@/features/zughund/recordingLock', () => ({
 const mockHealth = jest.fn(async (..._a: unknown[]) => 'hc-1');
 jest.mock('@/features/zughund/health', () => ({ addCheckToHealthRecord: (...a: unknown[]) => mockHealth(...a) }));
 
+const mockDelete = jest.fn(async (..._a: unknown[]) => true);
+jest.mock('@/features/zughund/delete', () => ({ deleteZughundRun: (...a: unknown[]) => mockDelete(...a) }));
+// Wischzeile und Menü vereinfacht: Aktionen erscheinen als Knöpfe mit ihrer Beschriftung.
+jest.mock('@/components/ui/AnyvoSwipeRow', () => {
+  const { Text, TouchableOpacity, View } = jest.requireActual('react-native');
+  return {
+    AnyvoSwipeRow: ({ children, onPress, onLongPress, rightActions, testID }: any) => (
+      <View testID={testID}>
+        <TouchableOpacity onPress={onPress} onLongPress={onLongPress} testID={`${testID}-row`}>{children}</TouchableOpacity>
+        {rightActions.map((a: any) => <TouchableOpacity key={a.key} onPress={a.onPress} testID={`${testID}-swipe-${a.key}`}><Text>{`swipe:${a.label}`}</Text></TouchableOpacity>)}
+      </View>
+    ),
+  };
+});
+jest.mock('@/components/ui/AnyvoActionMenu', () => {
+  const { Text, TouchableOpacity, View } = jest.requireActual('react-native');
+  return {
+    AnyvoActionMenu: ({ visible, actions }: any) => (visible ? (
+      <View>{actions.map((a: any) => <TouchableOpacity key={a.key} onPress={a.onPress}><Text>{`menu:${a.label}`}</Text></TouchableOpacity>)}</View>
+    ) : null),
+  };
+});
+jest.mock('@/features/home-zone/store', () => { const z: unknown[] = []; return { useHomeZones: () => z }; });
+jest.mock('@/features/zughund/share/ShareCanvas', () => {
+  const { forwardRef } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  return {
+    routeBoxFor: () => ({ x: 0, y: 0, w: 100, h: 100 }),
+    ShareCanvas: forwardRef((p: any, _ref: unknown) => <View testID={`canvas-${p.template}`} {...{ content: p.content, route: p.route, size: `${p.width}x${p.height}` }} />),
+  };
+});
+jest.mock('expo-file-system/legacy', () => ({ cacheDirectory: 'file:///cache/', makeDirectoryAsync: jest.fn(), writeAsStringAsync: jest.fn(), EncodingType: { Base64: 'base64' } }));
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(async () => true), shareAsync: jest.fn(async () => undefined) }));
+jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
+
+import { Alert, Share } from 'react-native';
 import Overview from '../index';
+import ShareScreen from '../share/[id]';
 import Detail from '../[id]';
 import Run from '../run';
 
 const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text)
   .flatMap(n => (Array.isArray(n.props.children) ? n.props.children : [n.props.children])).filter((x: unknown) => typeof x === 'string') as string[];
+const byId = (r: ReactTestRenderer, id: string) => {
+  const n = r.root.findAll(x => x.props.testID === id)[0];
+  if (!n) throw new Error(`fehlt: ${id}`);
+  return n;
+};
 const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
 const press = (r: ReactTestRenderer, label: string) => {
   const n = r.root.findAll(x => typeof x.props.onPress === 'function' && x.findAllByType(Text).some(tx => tx.props.children === label))[0];
@@ -219,6 +261,27 @@ it('Speichern schlägt fehl: Puffer bleibt erhalten', async () => {
   await flush();
   expect(mockRec.clearActiveRun).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it('Sehr kurzer Lauf: Rückfrage bietet Verwerfen und Trotzdem speichern', async () => {
+  const short = { ...stored, points: points.slice(0, 3) };
+  mockParams = { resume: 'finish' };
+  mockRec.loadStoredRun.mockResolvedValue(short);
+  mockRec.finishRun.mockResolvedValue(short);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  let r!: ReactTestRenderer;
+  await act(async () => { r = mount(<Run />); });
+  await flush();
+  await press(r, 'save');
+  expect(mockSave).not.toHaveBeenCalled();
+  const [title, body, buttons] = alert.mock.calls[0];
+  expect([title, body]).toEqual(['tooShortTitle', 'tooShortDiscardBody']);
+  expect(buttons!.map(b => b.text)).toEqual(['cancel', 'saveAnyway', 'discard']);
+  await act(async () => { buttons!.find(b => b.text === 'discard')!.onPress!(); });
+  await flush();
+  expect(mockRec.clearActiveRun).toHaveBeenCalled();
+  expect(mockSave).not.toHaveBeenCalled();
+  alert.mockRestore();
 });
 
 it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async () => {
@@ -374,5 +437,74 @@ describe('je Sportart', () => {
     expect(s).toContain('27,4');
     expect(s).toContain('technique: technique.skating · gear.skijorBelt · surface.loipe');
     expect(s.some(x => x.includes('pads: pads.ok'))).toBe(true);
+  });
+});
+
+describe('Verlauf löschen und teilen', () => {
+  const runA = { id: 'a', startedAt: new Date().toISOString(), discipline: 'canicross', dogIds: ['dog-1'], distanceM: 0, durationS: 12, checks: [], source: 'local' };
+  beforeEach(() => { mockRec.loadStoredRun.mockResolvedValue(null); mockList.mockResolvedValue([runA]); });
+
+  it('Wischen → Löschen fragt nach und entfernt den Lauf erst nach Bestätigung', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Overview />); });
+    await flush();
+    await act(async () => { void byId(r, 'zughund-run-a-swipe-delete').props.onPress(); });
+    expect(mockDelete).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0][2]!;
+    expect(buttons.find(b => b.text === 'cancel')?.style).toBe('cancel');
+    await act(async () => { buttons.find(b => b.style === 'destructive')!.onPress!(); });
+    await flush();
+    expect(mockDelete).toHaveBeenCalledWith('u1', runA);
+    expect(texts(r)).not.toContain('disc.canicross · Malu');
+    alert.mockRestore();
+  });
+
+  it('lange drücken öffnet das Menü mit Teilen', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Overview />); });
+    await flush();
+    await act(async () => { byId(r, 'zughund-run-a-row').props.onLongPress(); });
+    await press(r, 'menu:share');
+    expect(mockPush).toHaveBeenCalledWith('/zughund/share/a');
+  });
+
+  it('Löschen schlägt fehl: Lauf bleibt in der Liste', async () => {
+    mockDelete.mockResolvedValueOnce(false);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Overview />); });
+    await flush();
+    await act(async () => { void byId(r, 'zughund-run-a-swipe-delete').props.onPress(); });
+    await act(async () => { alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!(); });
+    await flush();
+    expect(texts(r)).toContain('disc.canicross · Malu');
+    expect(alert).toHaveBeenLastCalledWith('deleteFailed');
+    alert.mockRestore();
+  });
+
+  it('Teilen: vier Vorlagen, Werte mit Hund, Sportart und Marke, Text teilen', async () => {
+    mockParams = { id: 'z1' };
+    mockDetail.mockResolvedValue({ id: 'z1', startedAt: '2026-12-05T08:00:00.000Z', source: 'local', data: {
+      version: 1, discipline: 'bikejoring', dogIds: ['dog-1'], gear: [], surfaces: [], heat: null, distanceM: 8420, durationS: 1500, movingS: 1500,
+      elevationGainM: 40, splitsS: [], route: [], checks: [], technique: null, maxSpeedKmh: 31.4, pauseCount: null, pauseS: null,
+    } });
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<ShareScreen />); });
+    await flush();
+    const canvas = () => r.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('canvas-') && n.props.content)[0];
+    expect(canvas().props.testID).toBe('canvas-route');
+    expect(canvas().props.content).toMatchObject({ discipline: 'disc.bikejoring', dogName: 'Malu', km: '8,42', recordedWith: 'recordedWith' });
+    expect(canvas().props.content.stats.map((x: { label: string }) => x.label)).toEqual(['statTime', 'statSpeed', 'statMaxSpeed']);
+    for (const tp of ['photo', 'dog', 'sticker']) {
+      await act(async () => { byId(r, `zughund-share-tpl-${tp}`).props.onPress(); });
+      expect(canvas().props.testID).toBe(`canvas-${tp}`);
+    }
+    expect(canvas().props.size).toBe('1080x1080');
+    await act(async () => { byId(r, 'zughund-share-text').props.onPress(); });
+    expect(share.mock.calls[0][0].message).toContain('shareMessage');
+    expect(share.mock.calls[0][0].message).toContain('Malu');
+    share.mockRestore();
   });
 });

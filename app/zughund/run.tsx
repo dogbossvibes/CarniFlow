@@ -332,9 +332,11 @@ export default function ZughundRunScreen() {
     if (!r || !uid) return;
     const st = routeStats(r.points, r.pausedMs / 1000);
     if (!force && st.distanceM < 50) {
-      Alert.alert(t('tooShortTitle'), t('tooShortBody'), [
+      // Nur auf ausdrücklichen Tipp verworfen; «Trotzdem speichern» bleibt möglich.
+      Alert.alert(t('tooShortTitle'), t('tooShortDiscardBody'), [
         { text: t('cancel'), style: 'cancel' },
-        { text: t('save'), onPress: () => { void save(true); } },
+        { text: t('saveAnyway'), onPress: () => { void save(true); } },
+        { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveRun().then(() => { setPhase('setup'); router.back(); }); } },
       ]);
       return;
     }
@@ -381,7 +383,7 @@ export default function ZughundRunScreen() {
     // Erst nach dem Rendern ohne Sperre navigieren (siehe Effekt unten).
     setSavedId(localId);
     setPhase('saved');
-  }, [finished, uid, checks, toHealth, t, comma]);
+  }, [finished, uid, checks, toHealth, t, comma, router]);
 
   useEffect(() => {
     if (phase === 'saved' && savedId) router.replace(`/zughund/${savedId}` as never);

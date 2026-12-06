@@ -1,12 +1,13 @@
 import { supabase } from '@/lib/supabase';
 import { getLocalTrainingSessionById, getLocalTrainingSessions } from '@/features/training/repositories/localTrainingRepository';
 import type { LocalTrainingSession } from '@/features/sync/types/sync';
+import { getDeletedZughundIds } from './localRepository';
 import {
   parseDogCheck, parseZughundData, PULL_DISCIPLINES, ZUGHUND_SESSION_TYPE,
   type DogCheck, type LoadRun, type PullDiscipline, type ZughundData,
 } from './model';
 
-// Verlauf und Auswertung der Zughund-Läufe. Nur lesend.
+// Verlauf und Auswertung der Zughund-Läufe. Nur lesend (Löschen: delete.ts).
 // Lokal zuerst (auch noch nicht hochgeladene Läufe dieses Geräts), ergänzt um Läufe
 // vom Server (z. B. von einem anderen Gerät). Gleiche ID = derselbe Lauf; dann gilt
 // der lokale Stand. Nie eine Fährte oder ein Mantrail (type = 'zughund').
@@ -57,9 +58,10 @@ export function summarizeRemoteRow(row: Obj): ZughundSummary | null {
   };
 }
 
-export function mergeRuns(local: readonly ZughundSummary[], remote: readonly ZughundSummary[]): ZughundSummary[] {
+export function mergeRuns(local: readonly ZughundSummary[], remote: readonly ZughundSummary[], deletedIds: readonly string[] = []): ZughundSummary[] {
   const byId = new Map<string, ZughundSummary>();
-  for (const r of remote) byId.set(r.id, r);
+  const gone = new Set(deletedIds);
+  for (const r of remote) if (!gone.has(r.id)) byId.set(r.id, r);
   for (const l of local) byId.set(l.id, l);
   return [...byId.values()].sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 }
@@ -79,7 +81,8 @@ export async function listZughundRuns(userId: string): Promise<ZughundSummary[]>
       .eq('owner_id', userId).eq('type', ZUGHUND_SESSION_TYPE).order('started_at', { ascending: false }).limit(500);
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteRow(r as unknown as Obj)).filter((s): s is ZughundSummary => !!s);
   } catch { /* offline: nur lokal */ }
-  return mergeRuns(local, remote);
+  const deleted = remote.length ? await getDeletedZughundIds(userId).catch(() => []) : [];
+  return mergeRuns(local, remote, deleted);
 }
 
 export interface ZughundDetail { id: string; startedAt: string | null; data: ZughundData; source: 'local' | 'remote' }
@@ -87,6 +90,7 @@ export interface ZughundDetail { id: string; startedAt: string | null; data: Zug
 export async function loadZughundDetail(userId: string, id: string): Promise<ZughundDetail | null> {
   if (!userId || !id) return null;
   const local = await getLocalTrainingSessionById(id).catch(() => null);
+  if (local?.deleted_at && local.type === ZUGHUND_SESSION_TYPE) return null;   // hier gelöscht, Server folgt
   if (local && local.user_id === userId && !local.deleted_at && local.type === ZUGHUND_SESSION_TYPE) {
     const data = parseZughundData(parseJson(local.payload_json).zughund);
     return data ? { id, startedAt: local.started_at ?? local.created_at ?? null, data, source: 'local' } : null;
