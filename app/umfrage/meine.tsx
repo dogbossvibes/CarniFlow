@@ -55,7 +55,7 @@ export default function MeineUmfragenScreen() {
                   </Text>
                 </View>
               </View>
-              <Text style={S.cardArten}>{u.training_arten.join(' · ') || 'Terminumfrage'}</Text>
+              <Text style={S.cardArten}>{u.titel || u.training_arten.join(' · ') || 'Terminumfrage'}</Text>
               {u.notiz ? <Text style={S.cardNotiz} numberOfLines={1}>💬 {u.notiz}</Text> : null}
             </TouchableOpacity>
           ))}

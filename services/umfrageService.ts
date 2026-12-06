@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { parseCreate, parsePollResults, type CreateError, type PollResults, type Teilnahme } from '@/features/umfrage/model';
 import type { Antwort, NeuerTermin, TrainerUmfrage, UmfrageAntwort, UmfrageTermin } from '@/types/umfrage';
 
 // TT.MM.JJJJ → YYYY-MM-DD (Postgres date)
@@ -81,3 +82,51 @@ export async function getMyUmfragen(trainerId: string): Promise<TrainerUmfrage[]
 }
 
 export type { TrainerUmfrage, UmfrageTermin, UmfrageAntwort };
+
+// ── Terminumfrage 2 (Trainer Hub Stufe 2, Migration 20261215130000_umfrage_groups.sql) ──
+
+
+export async function createUmfrageV2(input: {
+  titel: string; arten: string[]; notiz: string; trainerName: string;
+  termine: { datum: string; von: string; bis: string; ort: string }[];
+  groupIds: string[]; userIds: string[]; antwortBis: string | null; plaetze: number | null;
+  namenSichtbar: boolean; erinnerung: boolean;
+}): Promise<{ umfrageId: string | null; invited: number; skippedGroups: number; error: CreateError | null }> {
+  const { data, error } = await supabase.rpc('umfrage_create_v2', { p_request: {
+    titel: input.titel.trim() || null, arten: input.arten, notiz: input.notiz.trim() || null, trainer_name: input.trainerName.trim() || null,
+    termine: input.termine, group_ids: input.groupIds, user_ids: input.userIds, antwort_bis: input.antwortBis,
+    plaetze: input.plaetze, namen_sichtbar: input.namenSichtbar, erinnerung: input.erinnerung,
+  } });
+  if (error) return { umfrageId: null, invited: 0, skippedGroups: 0, error: 'failed' };
+  const res = parseCreate(data);
+  // Push an alle Eingeladenen über die bestehende Edge Function (prüft Trainer:in serverseitig).
+  if (res.umfrageId) supabase.functions.invoke('notify-appointment', { body: { umfrage_id: res.umfrageId } }).catch(() => {});
+  return res;
+}
+
+export async function getUmfrageResults(umfrageId: string): Promise<{ results: PollResults | null; error: boolean }> {
+  const { data, error } = await supabase.rpc('umfrage_results', { p_umfrage: umfrageId });
+  if (error) return { results: null, error: true };
+  return { results: parsePollResults(data), error: false };
+}
+
+export async function festlegenUmfrage(umfrageId: string, terminId: string): Promise<{ ok: boolean; error: string | null }> {
+  const { data, error } = await supabase.rpc('umfrage_festlegen', { p_umfrage: umfrageId, p_termin: terminId });
+  if (error || !data || typeof data !== 'object') return { ok: false, error: 'failed' };
+  const r = data as { ok?: boolean; error?: string };
+  return r.ok ? { ok: true, error: null } : { ok: false, error: r.error ?? 'failed' };
+}
+
+export async function setTeilnahme(umfrageId: string, zusage: boolean): Promise<Teilnahme | null> {
+  const { data, error } = await supabase.rpc('umfrage_teilnahme_setzen', { p_umfrage: umfrageId, p_zusage: zusage });
+  if (error || !data || typeof data !== 'object') return null;
+  const s = (data as { status?: unknown }).status;
+  return s === 'zugesagt' || s === 'warteliste' || s === 'abgesagt' ? s : null;
+}
+
+export async function erinnernUmfrage(umfrageId: string): Promise<{ reminded: number | null; error: string | null }> {
+  const { data, error } = await supabase.rpc('umfrage_erinnern', { p_umfrage: umfrageId });
+  if (error || !data || typeof data !== 'object') return { reminded: null, error: 'failed' };
+  const r = data as { reminded?: number; error?: string };
+  return typeof r.reminded === 'number' ? { reminded: r.reminded, error: null } : { reminded: null, error: r.error ?? 'failed' };
+}

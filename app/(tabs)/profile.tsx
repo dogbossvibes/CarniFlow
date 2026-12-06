@@ -728,7 +728,7 @@ export default function ProfilScreen() {
                   <EinstellungZeile
                     icon="megaphone-outline"
                     label={t('profile.pollFrom', { trainer: u.trainer_name })}
-                    wert={u.training_arten.join(', ') || undefined}
+                    wert={u.titel || u.training_arten.join(', ') || undefined}
                     onPress={() => router.push(`/umfrage/${u.id}`)}
                   />
                   {i < einladungen.length - 1 && <View style={s.trenner} />}

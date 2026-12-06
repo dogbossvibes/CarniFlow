@@ -15,11 +15,15 @@ import { formatDate, formatTime } from '@/i18n/format';
 import { haptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
 import {
-  groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat, withdrawGroupChatMessage,
+  closeGroupPoll, groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat,
+  unpinGroupChatMessage, voteGroupPoll, withdrawGroupChatMessage,
 } from '@/services/groupChatService';
+import { useTrainerHubT } from '@/features/trainer-hub/i18n';
+import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
+import { PollCard } from './PollCard';
 import { useCommunityT } from './i18n';
 import {
-  GROUP_CHAT_MAX, isNewDay, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
+  GROUP_CHAT_MAX, isNewDay, isPinned, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
 } from './groupChatModel';
 import { messageExcerpt } from './model';
 
@@ -36,10 +40,15 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   const router = useRouter();
   const t = useCommunityT();
   const { t: tApp } = useT();
+  const tHub = useTrainerHubT();
+  const t3 = useTrainerHub3T();
+  const [voting, setVoting] = useState(false);
   const { showToast, toast } = useToast();
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
   const [role, setRole] = useState<GroupChatRole>('member');
   const [canWrite, setCanWrite] = useState(true);
+  const [canAnnounce, setCanAnnounce] = useState(false);
+  const [pinned, setPinned] = useState<GroupChatMessage[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'no_access' | 'error'>('loading');
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -61,6 +70,8 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     if (!page) { setState('no_access'); return; }
     setRole(page.role);
     setCanWrite(page.canWrite);
+    setCanAnnounce(page.canAnnounce);
+    setPinned(page.pinned);
     if (!loadedOnce.current) { loadedOnce.current = true; setHasOlder(page.messages.length >= 50); }
     setMessages(prev => mergeMessages(prev, page.messages));
     setState('ready');
@@ -115,8 +126,10 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     Alert.alert(error === 'rate_limited' ? t('gcRateLimited') : t('gcSendFailed'));
   };
 
-  const replaceMessage = (id: string, patch: Partial<GroupChatMessage>) =>
+  const replaceMessage = (id: string, patch: Partial<GroupChatMessage>) => {
     setMessages(prev => prev.map(m => (m.id === id ? { ...m, ...patch } : m)));
+    if (patch.state && patch.state !== 'visible' || patch.pinnedUntil === null) setPinned(prev => prev.filter(m => m.id !== id));
+  };
 
   const confirmWithdraw = (m: GroupChatMessage) => Alert.alert(t('gcWithdrawTitle'), t('gcWithdrawBody'), [
     { text: tApp('common.cancel'), style: 'cancel' },
@@ -135,6 +148,28 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
       });
     } },
   ]);
+
+  // Mini-Umfrage: abstimmen bzw. Stimme zurücknehmen; der Server liefert die Nachricht neu.
+  // Umfrage lokal als beendet zeigen (der nächste Abruf bringt den Stand vom Server).
+  const markPollClosed = (id: string) => setMessages(prev => prev.map(x => (x.id === id && x.poll
+    ? { ...x, poll: { ...x.poll, open: false, canClose: false } } : x)));
+
+  const vote = useCallback(async (m: GroupChatMessage, option: number | null) => {
+    if (voting) return;
+    setVoting(true);
+    const { message, error } = await voteGroupPoll(m.id, option);
+    setVoting(false);
+    if (message) { haptic.light(); setMessages(prev => mergeMessages(prev, [message])); return; }
+    haptic.error();
+    showToast(error === 'closed' ? t3('pollIsClosed') : t3('pollVoteFailed'));
+    if (error === 'closed') markPollClosed(m.id);
+  }, [voting, showToast, t3]);
+
+  const closePoll = useCallback((m: GroupChatMessage) => {
+    void closeGroupPoll(m.id).then(ok => {
+      if (ok) { showToast(t3('pollClosedToast')); markPollClosed(m.id); } else showToast(t('gcActionFailed'));
+    });
+  }, [showToast, t3, t]);
 
   const toggleNotify = async () => {
     if (notify === null) return;
@@ -167,6 +202,19 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
             excerpt: messageExcerpt('text', m.body, labels) } } as never) });
       }
     }
+    if (isPinned(m) && (m.mine || canAnnounce)) {
+      actions.push({ key: 'unpin', icon: 'pin-outline', label: tHub('unpin'), onPress: () => {
+        void unpinGroupChatMessage(m.id).then(ok => {
+          if (ok) { replaceMessage(m.id, { pinnedUntil: null }); showToast(tHub('unpinned')); } else showToast(t('gcActionFailed'));
+        });
+      } });
+    }
+    if (m.poll && m.state === 'visible' && m.poll.open && m.poll.myVote) {
+      actions.push({ key: 'unvote', icon: 'close-circle-outline', label: t3('pollWithdraw'), onPress: () => { void vote(m, null); } });
+    }
+    if (m.poll && m.state === 'visible' && m.poll.canClose) {
+      actions.push({ key: 'closepoll', icon: 'stop-circle-outline', label: t3('pollClose'), onPress: () => closePoll(m) });
+    }
     if (m.mine && m.state === 'visible') {
       actions.push({ key: 'withdraw', icon: 'arrow-undo-outline', label: t('gcWithdraw'), destructive: true, onPress: () => confirmWithdraw(m) });
     }
@@ -192,6 +240,13 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
           <Text style={s.headerTitle} accessibilityRole="header">{t('gcTitle')}</Text>
           {groupTitle ? <Text style={s.headerSub} numberOfLines={1}>{groupTitle}</Text> : null}
         </View>
+        {canAnnounce && canWrite ? (
+          <TouchableOpacity style={s.iconBtn} hitSlop={8} testID="group-chat-announce"
+            onPress={() => router.push({ pathname: '/trainer/announce', params: { groupId } } as never)}
+            accessibilityRole="button" accessibilityLabel={tHub('announceInChat')}>
+            <Ionicons name="megaphone-outline" size={19} color={C.accent} />
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity style={s.iconBtn} onPress={() => { setSelected(null); setMenuOpen(true); }} hitSlop={8}
           accessibilityRole="button" accessibilityLabel={t('menuTitle')} testID="group-chat-menu">
           <Ionicons name="ellipsis-horizontal" size={20} color={C.white} />
@@ -201,6 +256,22 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
         title={selected ? (selected.body ? messageExcerpt('text', selected.body, labels) : senderLabel(selected, t('gcDeletedAccount')))
           : `${t('gcNotify')}: ${notify ? t('gcNotifyOn') : t('gcNotifyOff')}`}
         actions={menuActions} />
+
+      {state === 'ready' && pinned.length > 0 ? (
+        <View style={s.pinnedBar}>
+          {pinned.map(p => (
+            <Pressable key={p.id} style={s.pinnedItem} onLongPress={() => { setSelected(p); setMenuOpen(true); }}
+              accessibilityRole="text" accessibilityLabel={`${tHub('badge')}: ${p.title ?? ''}`}>
+              <Ionicons name="pin" size={14} color={C.accent} />
+              <View style={s.flex}>
+                <Text style={s.pinnedTitle} numberOfLines={1}>{p.title ?? p.body}</Text>
+                <Text style={s.pinnedSub} numberOfLines={1}>{`${senderLabel(p, t('gcDeletedAccount'))} · ${tHub('pinnedUntil', {
+                  date: formatDate(new Date(p.pinnedUntil ?? p.createdAt), { weekday: 'short', day: '2-digit', month: '2-digit' }) })}`}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
         {state === 'loading' ? (
@@ -233,15 +304,38 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                 <View key={m.id}>
                   {newDay ? <Text style={s.day}>{dayLabel(m.createdAt, t('gcToday'))}</Text> : null}
                   <Pressable
-                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther]}
+                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther, (m.kind === 'announcement' || m.poll) && m.state === 'visible' && s.wrapAnnounce]}
                     onLongPress={() => { haptic.light(); setSelected(m); setMenuOpen(true); }} delayLongPress={350}
                     accessibilityActions={[{ name: 'longpress' }]}
                     onAccessibilityAction={() => { setSelected(m); setMenuOpen(true); }}>
                     {showName ? (
                       <Text style={[s.name, { color: nameColor(m.senderId) }]}>
-                        {senderLabel(m, t('gcDeletedAccount'))}{m.senderIsLeader ? <Text style={s.leader}>{`  ${t('gcLeader')}`}</Text> : null}
+                        {senderLabel(m, t('gcDeletedAccount'))}{m.senderIsLeader ? <Text style={s.leader}>{`  ${t('gcLeader')}`}</Text>
+                          : m.senderIsTrainer ? <Text style={s.leader}>{`  ${tHub('trainerTag')}`}</Text> : null}
                       </Text>
                     ) : null}
+                    {m.kind === 'poll' && m.state === 'visible' && m.poll ? (
+                      <PollCard message={m} poll={m.poll} selected={selected?.id === m.id && menuOpen} busy={voting}
+                        onVote={option => { void vote(m, option); }} />
+                    ) : m.kind === 'announcement' && m.state === 'visible' ? (
+                      <View style={[s.announce, selected?.id === m.id && menuOpen && s.bubbleSelected]} testID={`announcement-${m.id}`}>
+                        <View style={s.announceHead}>
+                          <Text style={s.announceBadge}>{tHub('badge').toUpperCase()}</Text>
+                          {m.broadcastCount && m.broadcastCount > 1 ? <Text style={s.announceMeta}>{tHub('alsoTo', { count: m.broadcastCount })}</Text> : null}
+                        </View>
+                        {m.title ? <Text style={s.announceTitle}>{m.title}</Text> : null}
+                        <Text style={s.body}>{m.body}</Text>
+                        <View style={s.announceFoot}>
+                          <Text style={s.announceMeta}>
+                            {isPinned(m) ? `📌 ${tHub('pinnedUntil', { date: formatDate(new Date(m.pinnedUntil ?? m.createdAt), { weekday: 'short', day: '2-digit', month: '2-digit' }) })}  ` : ''}
+                            {formatTime(new Date(m.createdAt))}
+                          </Text>
+                          {m.readCount !== null && m.readerTotal !== null ? (
+                            <Text style={s.announceMeta}>{tHub('readOf', { read: m.readCount, total: m.readerTotal })}</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    ) : (
                     <View style={[s.bubble, m.mine ? s.bubbleMine : s.bubbleOther, muted && s.bubbleMuted,
                       selected?.id === m.id && menuOpen && s.bubbleSelected]}>
                       <Text style={[s.body, m.mine && !muted && s.bodyMine, muted && s.bodyMuted]}>
@@ -249,6 +343,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                       </Text>
                       <Text style={[s.time, m.mine && !muted ? s.timeMine : null]}>{formatTime(new Date(m.createdAt))}</Text>
                     </View>
+                    )}
                   </Pressable>
                 </View>
               );
@@ -313,4 +408,15 @@ const s = StyleSheet.create({
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   closedBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg },
   closedTxt: { flex: 1, fontSize: 13, color: C.muted, lineHeight: 18 },
+  wrapAnnounce: { maxWidth: '92%', minWidth: '70%' },
+  announce: { borderRadius: 18, borderWidth: 1, borderColor: `${C.accent}88`, backgroundColor: `${C.accent}12`, paddingHorizontal: 14, paddingVertical: 11, gap: 4 },
+  announceHead: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  announceBadge: { fontSize: 10, fontWeight: '900', color: C.accentText, backgroundColor: C.accent, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
+  announceTitle: { fontSize: 15.5, color: C.white, fontWeight: '900', marginTop: 2 },
+  announceFoot: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 6, flexWrap: 'wrap' },
+  announceMeta: { fontSize: 11, color: C.muted },
+  pinnedBar: { paddingHorizontal: 16, paddingVertical: 8, gap: 6, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.bg },
+  pinnedItem: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, borderWidth: 1, borderColor: `${C.accent}55`, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, minHeight: 44 },
+  pinnedTitle: { fontSize: 13, color: C.white, fontWeight: '800' },
+  pinnedSub: { fontSize: 11, color: C.textMuted, marginTop: 1 },
 });

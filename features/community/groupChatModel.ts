@@ -1,11 +1,32 @@
-// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql
-// und 20261207120000_group_chat_deleted_account.sql.
+// Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql,
+// 20261207120000_group_chat_deleted_account.sql und 20261215120000_trainer_announcements.sql
+// (Mitteilungen: kind 'announcement', Titel, Anheften, Gelesen-Zahl) und
+// 20261215140000_trainer_cancel_polls.sql (Mini-Umfrage: kind 'poll').
 
 export const GROUP_CHAT_MAX = 2000;
 
 export type GroupChatState = 'visible' | 'hidden' | 'withdrawn';
 export type GroupChatRole = 'leader' | 'member';
 export type GroupChatSendError = 'no_access' | 'closed' | 'invalid' | 'rate_limited' | 'failed';
+export type GroupChatKind = 'text' | 'announcement' | 'poll';
+export const POLL_QUESTION_MAX = 200;
+export const POLL_OPTION_MAX = 60;
+export const POLL_OPTIONS_MIN = 2;
+export const POLL_OPTIONS_MAX = 5;
+
+export interface GroupChatPollOption { text: string; count: number; voters: string[] }
+export interface GroupChatPoll {
+  options: GroupChatPollOption[];
+  votes: number;
+  people: number;
+  /** 1-basiert wie auf dem Server, null = noch nicht abgestimmt. */
+  myVote: number | null;
+  anonymous: boolean;
+  closesAt: string | null;
+  open: boolean;
+  canClose: boolean;
+}
+export const ANNOUNCE_TITLE_MAX = 80;
 
 export interface GroupChatMessage {
   id: string;
@@ -14,15 +35,33 @@ export interface GroupChatMessage {
   /** Konto der schreibenden Person gelöscht: Anzeige «Gelöschtes Konto». */
   senderDeleted: boolean;
   senderIsLeader: boolean;
+  /** Trainer:in der Gruppe (ältere Server: false). */
+  senderIsTrainer: boolean;
   mine: boolean;
   body: string | null;
   state: GroupChatState;
   createdAt: string;
+  /** Ältere Server kennen nur 'text'. */
+  kind: GroupChatKind;
+  title: string | null;
+  /** Angeheftet bis (ISO), sonst null. */
+  pinnedUntil: string | null;
+  /** An wie viele Gruppen dieselbe Mitteilung ging. */
+  broadcastCount: number | null;
+  /** Nur für Absender:in und wer Mitteilungen senden darf; sonst null. */
+  readCount: number | null;
+  readerTotal: number | null;
+  /** Nur bei kind 'poll' und sichtbarer Nachricht. */
+  poll: GroupChatPoll | null;
 }
 
 export interface GroupChatPage {
   role: GroupChatRole;
   canWrite: boolean;
+  /** Darf Mitteilungen senden (Leitung oder Trainer:in). Ältere Server: false. */
+  canAnnounce: boolean;
+  /** Angeheftete Mitteilungen, neueste zuerst (höchstens 3). */
+  pinned: GroupChatMessage[];
   /** Älteste zuerst (Anzeigereihenfolge). */
   messages: GroupChatMessage[];
 }
@@ -33,6 +72,33 @@ export interface GroupChatSummary {
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const count = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+};
+
+export function parseGroupChatPoll(raw: unknown): GroupChatPoll | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const options = (Array.isArray(r.options) ? r.options : []).map(o => {
+    const x = o && typeof o === 'object' ? o as Record<string, unknown> : {};
+    const text = str(x.text);
+    if (!text) return null;
+    return { text, count: count(x.count) ?? 0, voters: Array.isArray(x.voters) ? x.voters.filter((v): v is string => typeof v === 'string') : [] };
+  }).filter((o): o is GroupChatPollOption => o !== null);
+  if (options.length < POLL_OPTIONS_MIN) return null;
+  const mv = count(r.my_vote);
+  return {
+    options, votes: count(r.votes) ?? 0, people: count(r.people) ?? 0,
+    myVote: mv !== null && mv >= 1 && mv <= options.length ? mv : null,
+    anonymous: r.anonymous !== false, closesAt: str(r.closes_at), open: r.open === true, canClose: r.can_close === true,
+  };
+}
+
+/** Anteil einer Antwort in Prozent (0–100), gerundet. */
+export function pollShare(option: Pick<GroupChatPollOption, 'count'>, votes: number): number {
+  return votes > 0 ? Math.round((option.count / votes) * 100) : 0;
+}
 
 export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -49,10 +115,18 @@ export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
     senderName: senderDeleted ? '' : str(r.sender_name) ?? '—',
     senderDeleted,
     senderIsLeader: r.sender_is_leader === true,
+    senderIsTrainer: r.sender_is_trainer === true,
     mine: r.mine === true,
     body: state === 'visible' ? str(r.body) : null,
     state,
     createdAt,
+    kind: r.kind === 'announcement' || r.kind === 'poll' ? r.kind : 'text',
+    title: state === 'visible' ? str(r.title) : null,
+    pinnedUntil: state === 'visible' ? str(r.pinned_until) : null,
+    broadcastCount: count(r.broadcast_count),
+    readCount: count(r.read_count),
+    readerTotal: count(r.reader_total),
+    poll: state === 'visible' && r.kind === 'poll' ? parseGroupChatPoll(r.poll) : null,
   };
 }
 
@@ -63,7 +137,9 @@ export function parseGroupChatPage(raw: unknown): GroupChatPage | null {
   if (r.role !== 'leader' && r.role !== 'member') return null;
   const list = Array.isArray(r.messages) ? r.messages : [];
   const messages = list.map(parseGroupChatMessage).filter((m): m is GroupChatMessage => m !== null).reverse();
-  return { role: r.role, canWrite: r.can_write === true, messages };
+  const pinned = (Array.isArray(r.pinned) ? r.pinned : []).map(parseGroupChatMessage)
+    .filter((m): m is GroupChatMessage => m !== null && m.state === 'visible' && m.kind === 'announcement');
+  return { role: r.role, canWrite: r.can_write === true, canAnnounce: r.can_announce === true, pinned, messages };
 }
 
 export function parseGroupChatSummary(raw: unknown): GroupChatSummary | null {
@@ -104,4 +180,11 @@ export function isSendError(v: unknown): v is Exclude<GroupChatSendError, 'faile
 /** Name für die Anzeige; gelöschte Konten bekommen den übergebenen Text. */
 export function senderLabel(m: Pick<GroupChatMessage, 'senderName' | 'senderDeleted'>, deletedLabel: string): string {
   return m.senderDeleted ? deletedLabel : m.senderName;
+}
+
+/** Angeheftet, solange pinnedUntil in der Zukunft liegt. */
+export function isPinned(m: Pick<GroupChatMessage, 'pinnedUntil' | 'state' | 'kind'>, now: number = Date.now()): boolean {
+  if (m.kind !== 'announcement' || m.state !== 'visible' || !m.pinnedUntil) return false;
+  const t = Date.parse(m.pinnedUntil);
+  return Number.isFinite(t) && t > now;
 }
