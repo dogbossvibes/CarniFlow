@@ -22,6 +22,7 @@ const data: ZughundData = {
   version: 1, discipline: 'bikejoring', dogIds: ['dog-1'], gear: ['bungee'], surfaces: ['gravel'],
   heat: { tempC: 6, humidity: 70, level: 'good' }, distanceM: 8200, durationS: 1500, movingS: 1450, elevationGainM: 80,
   splitsS: [180, 175], route: [[47, 8, 0, 400]], checks: [{ ...emptyCheck('dog-1'), paws: 'red' }],
+  technique: null, maxSpeedKmh: null, pauseCount: null, pauseS: null,
 };
 const input = { localId: 'z-1', userId: 'owner', title: 'Bikejöring', startedAt: '2026-12-04T15:00:00.000Z', endedAt: '2026-12-04T15:25:00.000Z', data };
 

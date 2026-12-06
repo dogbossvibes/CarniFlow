@@ -226,6 +226,7 @@ it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async (
     version: 1, discipline: 'canicross', dogIds: ['dog-1'], gear: ['xback'], surfaces: ['forest'], heat: { tempC: 4, humidity: 82, level: 'good' },
     distanceM: 5000, durationS: 1591, movingS: 1500, elevationGainM: 46, splitsS: [331, 315, 291, 320, 334], route: [[47, 8, 0, null], [47.01, 8, 60, null]],
     checks: [{ ...emptyCheck('dog-1'), paws: 'red' }],
+  technique: null, maxSpeedKmh: null, pauseCount: null, pauseS: null,
   };
   mockParams = { id: 'run-1' };
   mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
@@ -269,4 +270,109 @@ it('Unterwegs: Vollbild-Karte mit Glas-Panel, Werte auf dem Sperrbildschirm, km-
   const hold = r.root.findAll(n => n.props.testID === 'zughund-hold-end' && typeof n.props.onPress === 'function')[0];
   await act(async () => { hold.props.onPress(); });
   expect(mockRec.finishRun).not.toHaveBeenCalled();
+});
+
+describe('je Sportart', () => {
+  const chipIds = (r: ReactTestRenderer, prefix: string) =>
+    [...new Set(r.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith(prefix)).map(n => n.props.testID as string))];
+
+  it('Start: Wechsel passt Material und Untergrund an, Skijöring fragt nach der Technik', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    expect(chipIds(r, 'zughund-gear-')).toContain('zughund-gear-waistbelt');
+    expect(r.root.findAll(n => n.props.testID === 'zughund-technique')).toHaveLength(0);
+    await press(r, 'gear.waistbelt');
+    await press(r, 'gear.bungee');
+    await press(r, 'surface.forest');
+
+    await press(r, 'disc.bikejoring');
+    expect(chipIds(r, 'zughund-gear-')).not.toContain('zughund-gear-waistbelt');
+    expect(texts(r)).toEqual(expect.arrayContaining(['gear.antenna', 'gear.helmet']));
+    await press(r, 'disc.scooter');
+    expect(texts(r)).toContain('gear.antennaScooter');
+
+    await press(r, 'disc.skijoring');
+    expect(chipIds(r, 'zughund-surface-')).toEqual(['zughund-surface-loipe', 'zughund-surface-piste', 'zughund-surface-snowpath']);
+    expect(r.root.findAll(n => n.props.testID === 'zughund-technique').length).toBeGreaterThan(0);
+    await press(r, 'technique.skating');
+    await press(r, 'surface.loipe');
+    await press(r, 'startRun');
+    await press(r, 'continue');
+    await flush();
+    // Bauchgurt und Waldweg fielen beim Wechsel weg, Ruckdämpfer blieb.
+    expect(mockRec.beginRun).toHaveBeenCalledWith(expect.objectContaining({
+      discipline: 'skijoring', technique: 'skating', gear: ['bungee'], surfaces: ['loipe'],
+    }));
+  });
+
+  it('Canicross: keine Technik im Lauf und keine Ballen-Frage im Hundecheck', async () => {
+    mockParams = { resume: 'finish' };
+    mockRec.loadStoredRun.mockResolvedValue(stored);
+    mockRec.finishRun.mockResolvedValue(stored);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    expect(texts(r)).not.toContain('pads');
+    await press(r, 'save');
+    await flush();
+    const saved = mockSave.mock.calls[0][0] as { data: ZughundData };
+    expect(saved.data.technique).toBeNull();
+    expect(saved.data.maxSpeedKmh).toBeGreaterThan(0);
+    expect(saved.data.pauseCount).toBe(0);
+  });
+
+  it('Dogtrekking: Ballen und Krallen im Hundecheck, Auffälligkeit geht in die Gesundheitsakte', async () => {
+    const trek = { ...stored, discipline: 'dogtrekking' };
+    mockParams = { resume: 'finish' };
+    mockRec.loadStoredRun.mockResolvedValue(trek);
+    mockRec.finishRun.mockResolvedValue(trek);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    expect(texts(r)).toContain('pads');
+    await press(r, 'pads.worn');
+    expect(texts(r)).toContain('healthToggle');
+    await press(r, 'save');
+    await flush();
+    const saved = mockSave.mock.calls[0][0] as { data: ZughundData };
+    expect(saved.data.checks[0].pads).toBe('worn');
+    expect(mockHealth).toHaveBeenCalled();
+    expect(mockSetChecks).toHaveBeenCalledWith('run-1', [{ ...emptyCheck('dog-1'), pads: 'worn', healthConditionId: 'hc-1' }]);
+  });
+
+  it('Unterwegs: Bikejöring zeigt km/h und Höchsttempo, Dogtrekking Höhe und Pausen', async () => {
+    const long = Array.from({ length: 121 }, (_, i) => ({ lat: 47 + (i * 10) / M, lng: 8, t: 1_000_000 + i * 3000, accuracy: 5, altitude: null }));
+    for (const [discipline, expected, absent] of [
+      ['bikejoring', ['liveSpeed', 'liveMaxSpeed'], 'liveAvgPace'],
+      ['dogtrekking', ['liveClimb', 'pauses'], 'liveMaxSpeed'],
+    ] as const) {
+      mockActive = { ...stored, discipline, points: long };
+      mockParams = { resume: 'continue' };
+      mockRec.loadStoredRun.mockResolvedValue(mockActive);
+      let r!: ReactTestRenderer;
+      await act(async () => { r = mount(<Run />); });
+      await flush();
+      expect(texts(r)).toEqual(expect.arrayContaining([...expected]));
+      expect(texts(r)).not.toContain(absent);
+      await act(async () => { mounted.pop()!.unmount(); });
+    }
+  });
+
+  it('Auswertung: Höchsttempo, Technik und Ballen', async () => {
+    const data: ZughundData = {
+      version: 1, discipline: 'skijoring', dogIds: ['dog-1'], gear: ['skijorBelt'], surfaces: ['loipe'], heat: null,
+      distanceM: 8000, durationS: 1800, movingS: 1700, elevationGainM: 20, splitsS: [220, 230], route: [[47, 8, 0, null], [47.01, 8, 60, null]],
+      checks: [{ ...emptyCheck('dog-1'), pads: 'ok' }], technique: 'skating', maxSpeedKmh: 27.4, pauseCount: 1, pauseS: 150,
+    };
+    mockParams = { id: 'run-1' };
+    mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Detail />); });
+    await flush();
+    const s = texts(r);
+    expect(s).toContain('27,4');
+    expect(s).toContain('technique: technique.skating · gear.skijorBelt · surface.loipe');
+    expect(s.some(x => x.includes('pads: pads.ok'))).toBe(true);
+  });
 });

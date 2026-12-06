@@ -11,8 +11,13 @@ export const ZUGHUND_CATEGORY = 'Zughundesport' as const;      // = Sparten-Labe
 export const ZUGHUND_DATA_VERSION = 1 as const;
 
 export type PullDiscipline = 'canicross' | 'bikejoring' | 'scooter' | 'skijoring' | 'dogtrekking';
-export type PullGear = 'xback' | 'shortHarness' | 'bungee' | 'waistbelt' | 'booties';
-export type PullSurface = 'forest' | 'gravel' | 'asphalt' | 'meadow' | 'snow' | 'sand';
+export type PullGear = 'xback' | 'shortHarness' | 'bungee' | 'waistbelt' | 'booties'
+  | 'antenna' | 'helmet' | 'skijorBelt' | 'trekHarness' | 'dogPack';
+export type PullSurface = 'forest' | 'gravel' | 'asphalt' | 'meadow' | 'snow' | 'sand'
+  | 'loipe' | 'piste' | 'snowpath' | 'mountain';
+export type SkiTechnique = 'classic' | 'skating';
+/** Ballen und Krallen (Zusatzfrage bei Dogtrekking). */
+export type PadState = 'ok' | 'worn' | 'torn';
 export type PawState = 'ok' | 'red' | 'injured';
 export type BreathState = 'recovered' | 'fast';
 export type GaitState = 'normal' | 'lame';
@@ -20,8 +25,61 @@ export type DriveState = 'low' | 'good' | 'great';
 export type HeatLevel = 'good' | 'caution' | 'hot';
 
 export const PULL_DISCIPLINES: readonly PullDiscipline[] = ['canicross', 'bikejoring', 'scooter', 'skijoring', 'dogtrekking'];
-export const PULL_GEAR: readonly PullGear[] = ['xback', 'shortHarness', 'bungee', 'waistbelt', 'booties'];
-export const PULL_SURFACES: readonly PullSurface[] = ['forest', 'gravel', 'asphalt', 'meadow', 'snow', 'sand'];
+export const PULL_GEAR: readonly PullGear[] = [
+  'xback', 'shortHarness', 'bungee', 'waistbelt', 'booties', 'antenna', 'helmet', 'skijorBelt', 'trekHarness', 'dogPack',
+];
+export const PULL_SURFACES: readonly PullSurface[] = [
+  'forest', 'gravel', 'asphalt', 'meadow', 'snow', 'sand', 'loipe', 'piste', 'snowpath', 'mountain',
+];
+export const SKI_TECHNIQUES: readonly SkiTechnique[] = ['classic', 'skating'];
+export const PAD_STATES: readonly PadState[] = ['ok', 'worn', 'torn'];
+
+// ── je Sportart ──────────────────────────────────────────────────────────────
+// Auswahl beim Start. Gespeicherte Läufe behalten ihre Angaben, auch wenn eine
+// Angabe hier nicht mehr angeboten würde (PULL_GEAR/PULL_SURFACES bleiben vollständig).
+const ROAD_SURFACES: readonly PullSurface[] = ['forest', 'gravel', 'asphalt', 'meadow', 'sand', 'snow'];
+const WHEEL_GEAR: readonly PullGear[] = ['xback', 'shortHarness', 'antenna', 'bungee', 'helmet', 'booties'];
+
+export const GEAR_BY_DISCIPLINE: Record<PullDiscipline, readonly PullGear[]> = {
+  canicross: ['xback', 'shortHarness', 'waistbelt', 'bungee', 'booties'],
+  bikejoring: WHEEL_GEAR,
+  scooter: WHEEL_GEAR,
+  skijoring: ['xback', 'skijorBelt', 'bungee', 'booties'],
+  dogtrekking: ['trekHarness', 'waistbelt', 'bungee', 'dogPack', 'booties'],
+};
+
+export const SURFACES_BY_DISCIPLINE: Record<PullDiscipline, readonly PullSurface[]> = {
+  canicross: ROAD_SURFACES,
+  bikejoring: ROAD_SURFACES,
+  scooter: ROAD_SURFACES,
+  skijoring: ['loipe', 'piste', 'snowpath'],
+  dogtrekking: ['forest', 'mountain', 'gravel', 'asphalt', 'meadow', 'snow'],
+};
+
+/** Beim Wechsel der Sportart nur behalten, was die neue Sportart anbietet. */
+export function keepAllowed<T extends string>(picked: readonly T[], allowed: readonly T[]): T[] {
+  return picked.filter(x => allowed.includes(x));
+}
+
+/** Übersetzungs-Schlüssel eines Materials (die Antenne heisst beim Scooter anders). */
+export function gearLabelKey(g: PullGear, d: PullDiscipline): `gear.${string}` {
+  return g === 'antenna' && d === 'scooter' ? 'gear.antennaScooter' : `gear.${g}`;
+}
+
+/** Skijöring fragt nach der Technik. */
+export function asksTechnique(d: PullDiscipline): boolean { return d === 'skijoring'; }
+/** Dogtrekking fragt im Hundecheck zusätzlich nach Ballen und Krallen. */
+export function asksPads(d: PullDiscipline): boolean { return d === 'dogtrekking'; }
+
+/** Anzeige unterwegs: Tempo (min/km), Geschwindigkeit (km/h) oder Strecke (Dogtrekking). */
+export type LiveMode = 'pace' | 'speed' | 'trek';
+export function liveMode(d: PullDiscipline): LiveMode {
+  if (d === 'dogtrekking') return 'trek';
+  return d === 'bikejoring' || d === 'scooter' || d === 'skijoring' ? 'speed' : 'pace';
+}
+
+/** Ansage und Kilometer-Hinweis alle so viele km. */
+export function announceStepKm(d: PullDiscipline): number { return d === 'dogtrekking' ? 5 : 1; }
 export const PAW_STATES: readonly PawState[] = ['ok', 'red', 'injured'];
 export const BREATH_STATES: readonly BreathState[] = ['recovered', 'fast'];
 export const GAIT_STATES: readonly GaitState[] = ['normal', 'lame'];
@@ -39,6 +97,8 @@ export interface DogCheck {
   breath: BreathState | null;
   gait: GaitState | null;
   drive: DriveState | null;
+  /** Nur bei Dogtrekking gefragt; ältere Checks: null. */
+  pads: PadState | null;
   note: string | null;
   /** id des Eintrags in der Gesundheitsakte (dog_health_conditions), sobald übernommen. */
   healthConditionId: string | null;
@@ -64,6 +124,13 @@ export interface ZughundData {
   splitsS: number[];
   route: RouteTuple[];
   checks: DogCheck[];
+  /** Skijöring: klassisch oder Skating; sonst und bei älteren Läufen null. */
+  technique: SkiTechnique | null;
+  /** Höchsttempo (km/h, über mind. 10 s gemittelt); ältere Läufe: null. */
+  maxSpeedKmh: number | null;
+  /** Pausen (mind. 2 Minuten am selben Ort); ältere Läufe: null. */
+  pauseCount: number | null;
+  pauseS: number | null;
 }
 
 // ── robustes Lesen ───────────────────────────────────────────────────────────
@@ -91,6 +158,7 @@ export function parseDogCheck(raw: unknown): DogCheck | null {
     breath: oneOf(raw.breath, BREATH_STATES),
     gait: oneOf(raw.gait, GAIT_STATES),
     drive: oneOf(raw.drive, DRIVE_STATES),
+    pads: oneOf(raw.pads, PAD_STATES),
     note: text(raw.note, 500),
     healthConditionId: typeof raw.healthConditionId === 'string' && raw.healthConditionId ? raw.healthConditionId : null,
   };
@@ -131,6 +199,10 @@ export function parseZughundData(raw: unknown): ZughundData | null {
     splitsS: Array.isArray(raw.splitsS) ? raw.splitsS.map(x => num(x, 1, 86_400)).filter((x): x is number => x != null).slice(0, 1000) : [],
     route: parseRoute(raw.route),
     checks: Array.isArray(raw.checks) ? raw.checks.map(parseDogCheck).filter((c): c is DogCheck => !!c).slice(0, MAX_DOGS_PER_RUN) : [],
+    technique: oneOf(raw.technique, SKI_TECHNIQUES),
+    maxSpeedKmh: num(raw.maxSpeedKmh, 0, MAX_SPEED_KMH),
+    pauseCount: num(raw.pauseCount, 0, 10_000),
+    pauseS: num(raw.pauseS, 0, 7 * 86_400),
   };
 }
 
@@ -270,9 +342,59 @@ export function speedKmh(distance: number, seconds: number): number | null {
   return Math.round(((distance / seconds) * 3.6) * 10) / 10;
 }
 
-/** Läufer:innen denken in min/km, Fahrer:innen in km/h. */
+/** Läufer:innen denken in min/km; auf Rad, Scooter, Ski und beim Wandern zählt km/h. */
 export function showsSpeed(discipline: PullDiscipline): boolean {
-  return discipline === 'bikejoring' || discipline === 'scooter';
+  return liveMode(discipline) !== 'pace';
+}
+
+/** Höchsttempo wird über mindestens so viele Sekunden gemittelt (ein GPS-Zacken zählt nicht). */
+export const MAX_SPEED_WINDOW_S = 10;
+
+/** Höchsttempo in km/h (eine Nachkommastelle) oder null bei zu kurzer Aufnahme. */
+export function maxSpeedKmh(points: readonly Fix[]): number | null {
+  if (points.length < 2) return null;
+  const cum: number[] = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + distanceM(points[i - 1], points[i]));
+  let best: number | null = null;
+  let j = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (j < i) j = i;
+    while (j < points.length - 1 && (points[j].t - points[i].t) / 1000 < MAX_SPEED_WINDOW_S) j++;
+    const dt = (points[j].t - points[i].t) / 1000;
+    if (dt < MAX_SPEED_WINDOW_S) break;
+    // Fenster mit Funkloch oder Pause zählen nicht.
+    if (dt > MAX_SPEED_WINDOW_S * 3) continue;
+    const kmh = ((cum[j] - cum[i]) / dt) * 3.6;
+    if (best == null || kmh > best) best = kmh;
+  }
+  return best == null ? null : Math.round(Math.min(best, MAX_SPEED_KMH) * 10) / 10;
+}
+
+/** Wer so lange im Umkreis bleibt, macht Pause (s). */
+export const PAUSE_MIN_S = 120;
+/** Umkreis, in dem GPS-Rauschen beim Stehen bleibt (m). */
+export const PAUSE_RADIUS_M = 25;
+/** Längere Lücke ohne Punkte (Pause-Knopf, Funkloch) zählt zur Pause (s). */
+const PAUSE_GAP_S = 60;
+
+/**
+ * Pausen unterwegs: mindestens 2 Minuten im Umkreis von 25 m (auch mit Pause-Knopf).
+ * Ein Halt ganz am Ende zählt nicht, das ist das Ziel.
+ */
+export function pauseStats(points: readonly Fix[]): { count: number; totalS: number } {
+  let count = 0, total = 0;
+  if (points.length < 2) return { count, totalS: 0 };
+  let anchor = points[0], lastIn = points[0];
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i];
+    if (distanceM(anchor, p) <= PAUSE_RADIUS_M) { lastIn = p; continue; }
+    let stay = (lastIn.t - anchor.t) / 1000;
+    const gap = (p.t - lastIn.t) / 1000;
+    if (gap > PAUSE_GAP_S) stay += gap;
+    if (stay >= PAUSE_MIN_S) { count++; total += stay; }
+    anchor = p; lastIn = p;
+  }
+  return { count, totalS: Math.round(total) };
 }
 
 /**
@@ -334,17 +456,19 @@ export function dogLoad(runs: readonly LoadRun[], dogId: string, nowMs: number):
 
 // ── Hundecheck → Gesundheitsakte ─────────────────────────────────────────────
 export function emptyCheck(dogId: string): DogCheck {
-  return { dogId, paws: null, breath: null, gait: null, drive: null, note: null, healthConditionId: null };
+  return { dogId, paws: null, breath: null, gait: null, drive: null, pads: null, note: null, healthConditionId: null };
 }
 
 /** Auffälligkeiten, die in die Gesundheitsakte gehören (Atmung allein nicht – sie erholt sich meist). */
-export type CheckIssue = 'pawsRed' | 'pawsInjured' | 'lame';
+export type CheckIssue = 'pawsRed' | 'pawsInjured' | 'lame' | 'padsWorn' | 'padsTorn';
 
 export function checkIssues(c: DogCheck): CheckIssue[] {
   const out: CheckIssue[] = [];
   if (c.paws === 'red') out.push('pawsRed');
   if (c.paws === 'injured') out.push('pawsInjured');
   if (c.gait === 'lame') out.push('lame');
+  if (c.pads === 'worn') out.push('padsWorn');
+  if (c.pads === 'torn') out.push('padsTorn');
   return out;
 }
 

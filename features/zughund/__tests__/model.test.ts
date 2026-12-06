@@ -3,6 +3,8 @@ import { ALLE_SPARTEN } from '@/constants/sparten';
 import {
   checkIssues, compactRoute, distanceM, dogLoad, emptyCheck, fastestSplit, heatLevel, isZughundSession, judgeFix,
   needsHealthEntry, paceSecPerKm, parseZughundData, routeStats, showsSpeed, speedKmh, ZUGHUND_CATEGORY,
+  announceStepKm, asksPads, asksTechnique, GEAR_BY_DISCIPLINE, gearLabelKey, keepAllowed, liveMode, maxSpeedKmh, pauseStats,
+  PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SURFACES_BY_DISCIPLINE,
   type Fix, type ZughundData,
 } from '../model';
 
@@ -20,6 +22,7 @@ const valid: ZughundData = {
   heat: { tempC: 4, humidity: 82, level: 'good' }, distanceM: 5000, durationS: 1591, movingS: 1500,
   elevationGainM: 46, splitsS: [331, 315, 291, 320, 334], route: [[47, 8, 0, 400], [47.001, 8, 20, 402]],
   checks: [{ ...emptyCheck('d1'), paws: 'red' }],
+  technique: null, maxSpeedKmh: null, pauseCount: null, pauseS: null,
 };
 
 describe('Sparte Zughundesport', () => {
@@ -217,5 +220,110 @@ describe('Abzeichen «Im Geschirr» und Verlauf', () => {
     expect(pull.value).toBe(26);
     expect(pull.tier).toBe(1);
     expect(track.value).toBe(0);
+  });
+});
+
+describe('je Sportart', () => {
+  it('bietet passendes Material und passenden Untergrund an, alles aus den bekannten Listen', () => {
+    expect(GEAR_BY_DISCIPLINE.canicross).toContain('waistbelt');
+    expect(GEAR_BY_DISCIPLINE.bikejoring).toEqual(expect.arrayContaining(['antenna', 'helmet']));
+    expect(GEAR_BY_DISCIPLINE.bikejoring).not.toContain('waistbelt');
+    expect(GEAR_BY_DISCIPLINE.skijoring).toContain('skijorBelt');
+    expect(GEAR_BY_DISCIPLINE.dogtrekking).toEqual(expect.arrayContaining(['trekHarness', 'dogPack']));
+    expect(SURFACES_BY_DISCIPLINE.skijoring).toEqual(['loipe', 'piste', 'snowpath']);
+    expect(SURFACES_BY_DISCIPLINE.dogtrekking).toContain('mountain');
+    for (const d of PULL_DISCIPLINES) {
+      for (const g of GEAR_BY_DISCIPLINE[d]) expect(PULL_GEAR).toContain(g);
+      for (const x of SURFACES_BY_DISCIPLINE[d]) expect(PULL_SURFACES).toContain(x);
+    }
+  });
+  it('behält beim Wechsel nur, was die neue Sportart anbietet', () => {
+    expect(keepAllowed(['xback', 'waistbelt', 'bungee'], GEAR_BY_DISCIPLINE.bikejoring)).toEqual(['xback', 'bungee']);
+    expect(keepAllowed(['forest', 'snow'], SURFACES_BY_DISCIPLINE.skijoring)).toEqual([]);
+  });
+  it('Antenne heisst beim Scooter anders', () => {
+    expect(gearLabelKey('antenna', 'bikejoring')).toBe('gear.antenna');
+    expect(gearLabelKey('antenna', 'scooter')).toBe('gear.antennaScooter');
+    expect(gearLabelKey('xback', 'scooter')).toBe('gear.xback');
+  });
+  it('Anzeige, Ansage und Zusatzfragen', () => {
+    expect(PULL_DISCIPLINES.map(liveMode)).toEqual(['pace', 'speed', 'speed', 'speed', 'trek']);
+    expect(showsSpeed('skijoring')).toBe(true);
+    expect(showsSpeed('canicross')).toBe(false);
+    expect(announceStepKm('dogtrekking')).toBe(5);
+    expect(announceStepKm('canicross')).toBe(1);
+    expect(PULL_DISCIPLINES.filter(asksTechnique)).toEqual(['skijoring']);
+    expect(PULL_DISCIPLINES.filter(asksPads)).toEqual(['dogtrekking']);
+  });
+  it('ältere Läufe ohne neue Felder bleiben lesbar', () => {
+    const { technique: _t, maxSpeedKmh: _m, pauseCount: _p, pauseS: _s, ...old } = valid;
+    const checks = old.checks.map(({ pads: _x, ...c }) => c);
+    const parsed = parseZughundData({ ...old, checks })!;
+    expect(parsed.technique).toBeNull();
+    expect(parsed.maxSpeedKmh).toBeNull();
+    expect(parsed.pauseCount).toBeNull();
+    expect(parsed.checks[0].pads).toBeNull();
+    expect(parsed.checks[0].paws).toBe('red');
+  });
+  it('liest Technik, Höchsttempo, Pausen und Ballen', () => {
+    const parsed = parseZughundData({ ...valid, discipline: 'skijoring', technique: 'skating', maxSpeedKmh: 24.5, pauseCount: 2, pauseS: 300,
+      checks: [{ ...emptyCheck('d1'), pads: 'worn' }] })!;
+    expect(parsed).toMatchObject({ technique: 'skating', maxSpeedKmh: 24.5, pauseCount: 2, pauseS: 300 });
+    expect(parsed.checks[0].pads).toBe('worn');
+    expect(parseZughundData({ ...valid, technique: 'telemark', maxSpeedKmh: 400 })).toMatchObject({ technique: null, maxSpeedKmh: null });
+  });
+});
+
+describe('Höchsttempo', () => {
+  it('mittelt über mindestens 10 s, ein einzelner Zacken zählt nicht', () => {
+    // 20 km/h ≈ 5,56 m/s: 5 m pro Sekunde ≈ 18 km/h
+    const pts = line(1000, 5, 1);
+    expect(maxSpeedKmh(pts)).toBeCloseTo(18, 0);
+    // ein 3-s-Sprint mit 15 m/s (54 km/h) mitten drin
+    const spike = pts.map((p, i) => (i > 100 ? { ...p, lat: p.lat + (30 / M_PER_DEG) } : p));
+    const v = maxSpeedKmh(spike)!;
+    expect(v).toBeLessThan(30);
+    expect(v).toBeGreaterThan(18);
+  });
+  it('ohne genug Zeit kein Wert', () => {
+    expect(maxSpeedKmh(line(30, 5, 1))).toBeNull();
+    expect(maxSpeedKmh([])).toBeNull();
+  });
+});
+
+describe('Pausen', () => {
+  it('zählt Halte ab 2 Minuten, nicht kurze Stopps und nicht den Schluss', () => {
+    const go = (from: Fix, meters: number, t0: number): Fix[] => Array.from({ length: meters / 5 }, (_, i) => ({
+      ...from, lat: from.lat + ((i + 1) * 5) / M_PER_DEG, t: t0 + (i + 1) * 2000,
+    }));
+    const stand = (at: Fix, seconds: number): Fix[] => Array.from({ length: seconds / 5 }, (_, i) => ({
+      ...at, lat: at.lat + ((i % 2) * 3) / M_PER_DEG, t: at.t + (i + 1) * 5000,   // GPS-Rauschen 3 m
+    }));
+    let pts: Fix[] = [{ lat: 47, lng: 8, t: 1_000_000, accuracy: 5, altitude: null }];
+    const add = (x: Fix[]) => { pts = pts.concat(x); };
+    add(go(pts[pts.length - 1], 500, pts[pts.length - 1].t));
+    add(stand(pts[pts.length - 1], 180));                      // Pause 3 min
+    add(go(pts[pts.length - 1], 500, pts[pts.length - 1].t));
+    add(stand(pts[pts.length - 1], 60));                       // kurzer Stopp
+    add(go(pts[pts.length - 1], 500, pts[pts.length - 1].t));
+    const last = pts[pts.length - 1];
+    pts.push({ ...last, t: last.t + 600_000 });                // Pause-Knopf 10 min, dann weiter
+    add(go(pts[pts.length - 1], 500, pts[pts.length - 1].t));
+    add(stand(pts[pts.length - 1], 300));                      // Ziel
+    const p = pauseStats(pts);
+    expect(p.count).toBe(2);
+    expect(p.totalS).toBeGreaterThanOrEqual(180 + 600 - 5);
+    expect(p.totalS).toBeLessThan(180 + 600 + 20);
+  });
+  it('kurze Aufnahme: keine Pausen', () => {
+    expect(pauseStats([])).toEqual({ count: 0, totalS: 0 });
+  });
+});
+
+describe('Ballen und Krallen', () => {
+  it('abgerieben oder eingerissen gehört in die Gesundheitsakte', () => {
+    expect(checkIssues({ ...emptyCheck('d'), pads: 'worn' })).toEqual(['padsWorn']);
+    expect(checkIssues({ ...emptyCheck('d'), pads: 'torn', paws: 'red' })).toEqual(['pawsRed', 'padsTorn']);
+    expect(checkIssues({ ...emptyCheck('d'), pads: 'ok' })).toEqual([]);
   });
 });
