@@ -17,6 +17,7 @@ import type { EntryInput, PlanEntry, TrainingPlanDetail } from '@/features/track
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { EntryEditorSheet } from './EntryEditorSheet';
 import { PlanDayCard } from './PlanDayCard';
+import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { canEditEntries, canEditPlan, canRespond, entryState, KIND_KEY, moveEntry, myEntries, nextPosition, STATUS_KEY } from './planLogic';
 
 /** Trainingstag (Spec 04, PR B): Plan, Startliste, eigene Zusage, Planen für Organisator:innen. */
@@ -26,6 +27,7 @@ export default function GroupPlanScreen() {
   const groupId = typeof groupParam === 'string' ? groupParam : '';
   const { t } = useT();
   const router = useRouter();
+  const t3 = useTrainerHub3T();
   const services = useGroupServices();
   const userId = services.userId;
   const { dogs } = useDogs();
@@ -213,6 +215,10 @@ export default function GroupPlanScreen() {
                 ) : null}
               </AnyvoCard>
 
+              {plan.status !== 'draft' && plan.status !== 'cancelled' ? (
+                <AnyvoButton label={t3('attTitle')} icon="checkbox-outline" variant="secondary"
+                  onPress={() => router.push({ pathname: '/trainer/attendance', params: { planId: plan.planId } } as never)} />
+              ) : null}
               {canPlan && (plan.status === 'draft' || plan.status === 'published' || plan.status === 'started') ? (
                 <AnyvoButton label={t('plans.cancel')} variant="danger" onPress={cancelPlan} disabled={!!busy} />
               ) : null}

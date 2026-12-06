@@ -168,3 +168,66 @@ export function parseCancelResult(raw: unknown): { cancelled: number; groupIds: 
   const groupIds = Array.isArray(r.group_ids) ? r.group_ids.filter((g): g is string => typeof g === 'string') : [];
   return { cancelled: Math.floor(n), groupIds, error: null };
 }
+
+// ── Kurs mit Anwesenheit (Stufe 4) ──────────────────────────────────────────
+
+export type AttendanceStatus = 'open' | 'present' | 'excused' | 'absent';
+export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = ['present', 'excused', 'absent', 'open'];
+export interface AttendancePerson {
+  userId: string; name: string; isMe: boolean; dog: string | null; declined: boolean;
+  status: AttendanceStatus; presentSoFar: number; heldSoFar: number;
+}
+export interface AttendanceList {
+  canEdit: boolean;
+  plan: { planId: string; groupId: string; groupTitle: string; title: string; startsAt: string; status: string; index: number; total: number };
+  people: AttendancePerson[];
+}
+
+const n0 = (v: unknown): number => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+const status = (v: unknown): AttendanceStatus => (v === 'present' || v === 'excused' || v === 'absent' ? v : 'open');
+
+export function parseAttendance(raw: unknown): AttendanceList | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const p = (r.plan && typeof r.plan === 'object' ? r.plan : {}) as Record<string, unknown>;
+  const planId = str(p.plan_id); const groupId = str(p.group_id); const startsAt = str(p.starts_at);
+  if (!planId || !groupId || !startsAt) return null;
+  const people = (Array.isArray(r.people) ? r.people : []).map(x => {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    const userId = str(o.user_id);
+    if (!userId) return null;
+    return { userId, name: str(o.name) ?? '—', isMe: o.is_me === true, dog: str(o.dog), declined: o.response === 'no',
+      status: status(o.status), presentSoFar: n0(o.present_so_far), heldSoFar: n0(o.held_so_far) };
+  }).filter((x): x is AttendancePerson => !!x);
+  return {
+    canEdit: r.can_edit === true,
+    plan: { planId, groupId, groupTitle: str(p.group_title) ?? '—', title: str(p.title) ?? '—', startsAt, status: str(p.status) ?? 'published',
+      index: n0(p.index), total: n0(p.total) },
+    people,
+  };
+}
+
+export function attendanceCounts(people: readonly Pick<AttendancePerson, 'status'>[]): Record<AttendanceStatus, number> {
+  const c: Record<AttendanceStatus, number> = { open: 0, present: 0, excused: 0, absent: 0 };
+  for (const p of people) c[p.status]++;
+  return c;
+}
+
+/** Nach dem Setzen lokal nachführen (inkl. «x von y bisher»). */
+export function applyAttendance(list: AttendanceList, userId: string, next: AttendanceStatus): AttendanceList {
+  return { ...list, people: list.people.map(p => {
+    if (p.userId !== userId) return p;
+    const delta = (next === 'present' ? 1 : 0) - (p.status === 'present' ? 1 : 0);
+    return { ...p, status: next, presentSoFar: Math.max(0, p.presentSoFar + delta) };
+  }) };
+}
+
+export interface CourseConfirmation { groupTitle: string; name: string; held: number; total: number; present: number; dates: string[]; issuedBy: string }
+export function parseConfirmation(raw: unknown): CourseConfirmation | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const name = str(r.name);
+  if (!name) return null;
+  return { groupTitle: str(r.group_title) ?? '—', name, held: n0(r.held), total: n0(r.total), present: n0(r.present),
+    dates: Array.isArray(r.dates) ? r.dates.filter((d): d is string => typeof d === 'string') : [], issuedBy: str(r.issued_by) ?? '—' };
+}
