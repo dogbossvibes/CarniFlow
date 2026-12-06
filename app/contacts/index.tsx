@@ -17,6 +17,8 @@ import {
 import type { ConnectionView } from '@/types/connection';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs, initial } from '@/features/contacts/contactStyles';
+import { ProfileAvatar } from '@/features/community/ProfileAvatar';
+import { useProfilePhotos } from '@/features/community/useProfilePhotos';
 
 const VIA_LABEL: Record<ContactVia, TranslationKey> = {
   code: 'contacts.viaCode', username: 'contacts.viaUsername', professional: 'contacts.viaProfessional',
@@ -34,6 +36,8 @@ export default function ContactsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Profilbilder nur für bestätigte Kontakte (der Server prüft das ohnehin).
+  const photos = useProfilePhotos(contacts.map(c => c.counterpartId));
   const generation = useRef(0);
   const userId = user?.id ?? null;
 
@@ -155,7 +159,8 @@ export default function ContactsScreen() {
                       onPress={() => router.push({ pathname: '/contacts/[id]', params: {
                         id: contact.id, userId: contact.counterpartId, name: nameOf(contact.counterpartName, contact.counterpartUsername),
                       } } as never)}>
-                      <View style={cs.avatar}><Text style={cs.avatarText}>{initial(contact.counterpartName, contact.counterpartUsername)}</Text></View>
+                      <ProfileAvatar photo={photos.get(contact.counterpartId)} label={initial(contact.counterpartName, contact.counterpartUsername)}
+                        style={cs.avatar} textSize={15} />
                       <View style={cs.rowText}>
                         <Text style={cs.rowTitle} numberOfLines={1}>{nameOf(contact.counterpartName, contact.counterpartUsername)}</Text>
                         {contact.counterpartUsername ? <Text style={cs.rowSub} numberOfLines={1}>@{contact.counterpartUsername}</Text> : null}

@@ -13,6 +13,7 @@ import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '@/features/c
 import { submitReport } from '@/services/communityService';
 import { reportGroupChatMessage } from '@/services/groupChatService';
 import { reportShare } from '@/services/communityShareService';
+import { reportProfilePhoto } from '@/services/profilePhotoService';
 import { useShareT } from '@/features/community/shareI18n';
 import { haptic } from '@/lib/haptics';
 
@@ -20,13 +21,14 @@ import { haptic } from '@/lib/haptics';
 // (shareId) oder eine Person.
 // Der Server prüft, ob gemeldet werden darf, und hält den Zusammenhang fest.
 export default function CommunityReportScreen() {
-  const { userId, name, messageId, groupMessageId, shareId, excerpt } = useLocalSearchParams<{
-    userId: string; name?: string; messageId?: string; groupMessageId?: string; shareId?: string; excerpt?: string;
+  const { userId, name, messageId, groupMessageId, shareId, excerpt, hasPhoto } = useLocalSearchParams<{
+    userId: string; name?: string; messageId?: string; groupMessageId?: string; shareId?: string; excerpt?: string; hasPhoto?: string;
   }>();
   const router = useRouter();
   const t = useCommunityT();
   const tShare = useShareT();
-  const [reason, setReason] = useState<ReportReason | null>(null);
+  // 'profile_photo': eigener Weg, hält das aktuelle Profilbild als Beleg fest.
+  const [reason, setReason] = useState<ReportReason | 'profile_photo' | null>(null);
   const [note, setNote] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -35,12 +37,16 @@ export default function CommunityReportScreen() {
 
   const displayName = name?.trim() || t('someone');
   const isMessage = Boolean(messageId || groupMessageId || shareId);
+  const canReportPhoto = !isMessage && Boolean(userId) && hasPhoto === '1';
+  const reasons: (ReportReason | 'profile_photo')[] = canReportPhoto ? ['profile_photo', ...REPORT_REASONS] : [...REPORT_REASONS];
 
   const send = async () => {
     if ((!userId && !groupMessageId && !shareId) || busy) return;
     if (!reason) { Alert.alert(t('chooseReason')); return; }
     setBusy(true);
-    const result = shareId
+    const result = reason === 'profile_photo'
+      ? await reportProfilePhoto({ userId, note, alsoBlock })
+      : shareId
       ? await reportShare({ shareId, reason, note, alsoBlock })
       : groupMessageId
       ? await reportGroupChatMessage({ messageId: groupMessageId, reason, note, alsoBlock })
@@ -70,13 +76,13 @@ export default function CommunityReportScreen() {
             <AnyvoCard>
               <Text style={cs.section}>{t('reportQuestion')}</Text>
               <View style={s.reasons} accessibilityRole="radiogroup">
-                {REPORT_REASONS.map(r => {
+                {reasons.map(r => {
                   const on = reason === r;
                   return (
                     <Pressable key={r} onPress={() => setReason(r)} style={[s.reason, on && s.reasonOn]}
                       accessibilityRole="radio" accessibilityState={{ checked: on }} testID={`report-reason-${r}`}>
                       <View style={[s.dot, on && s.dotOn]}>{on ? <View style={s.dotInner} /> : null}</View>
-                      <Text style={s.reasonTxt}>{t(`reason.${r}`)}</Text>
+                      <Text style={s.reasonTxt}>{r === 'profile_photo' ? t('reasonProfilePhoto') : t(`reason.${r}`)}</Text>
                     </Pressable>
                   );
                 })}
@@ -93,7 +99,7 @@ export default function CommunityReportScreen() {
               </Pressable>
             </AnyvoCard>
             <AnyvoButton label={busy ? t('sending') : t('send')} variant="danger" loading={busy} onPress={() => { void send(); }} />
-            <Text style={cs.hint}>{shareId ? tShare('reportShareInfo', { name: displayName }) : isMessage ? t('reportInfoMessage', { name: displayName }) : t('reportInfoPerson', { name: displayName })}</Text>
+            <Text style={cs.hint}>{shareId ? tShare('reportShareInfo', { name: displayName }) : reason === 'profile_photo' ? t('reportInfoPhoto', { name: displayName }) : isMessage ? t('reportInfoMessage', { name: displayName }) : t('reportInfoPerson', { name: displayName })}</Text>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

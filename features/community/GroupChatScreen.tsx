@@ -26,6 +26,8 @@ import {
   GROUP_CHAT_MAX, isNewDay, isPinned, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
 } from './groupChatModel';
 import { messageExcerpt } from './model';
+import { ProfileAvatar } from './ProfileAvatar';
+import { useProfilePhotos } from './useProfilePhotos';
 
 const POLL_MS = 10_000;
 
@@ -57,6 +59,8 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   const [selected, setSelected] = useState<GroupChatMessage | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notify, setNotify] = useState<boolean | null>(null);
+  // Profilbilder der Mitglieder (gemeinsame Gruppe; der Server prüft Sichtbarkeit).
+  const photos = useProfilePhotos(messages.map(m => (m.mine ? null : m.senderId)));
   const scrollRef = useRef<ScrollViewInstance>(null);
   const stickToEnd = useRef(true);
   const loadedOnce = useRef(false);
@@ -303,8 +307,14 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
               return (
                 <View key={m.id}>
                   {newDay ? <Text style={s.day}>{dayLabel(m.createdAt, t('gcToday'))}</Text> : null}
+                  <View style={m.mine ? undefined : s.otherRow}>
+                  {m.mine ? null : showName ? (
+                    <ProfileAvatar photo={m.senderId ? photos.get(m.senderId) : null}
+                      label={senderLabel(m, '?').trim().slice(0, 1).toUpperCase() || '?'} size={28}
+                      color={nameColor(m.senderId)} style={s.msgAvatar} textSize={12} />
+                  ) : <View style={s.msgAvatarSpace} />}
                   <Pressable
-                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther, (m.kind === 'announcement' || m.poll) && m.state === 'visible' && s.wrapAnnounce]}
+                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther, !m.mine && s.wrapShrink, (m.kind === 'announcement' || m.poll) && m.state === 'visible' && s.wrapAnnounce]}
                     onLongPress={() => { haptic.light(); setSelected(m); setMenuOpen(true); }} delayLongPress={350}
                     accessibilityActions={[{ name: 'longpress' }]}
                     onAccessibilityAction={() => { setSelected(m); setMenuOpen(true); }}>
@@ -345,6 +355,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                     </View>
                     )}
                   </Pressable>
+                  </View>
                 </View>
               );
             })}
@@ -391,6 +402,10 @@ const s = StyleSheet.create({
   wrap: { maxWidth: '82%' },
   wrapMine: { alignSelf: 'flex-end' },
   wrapOther: { alignSelf: 'flex-start' },
+  wrapShrink: { flexShrink: 1 },
+  otherRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  msgAvatar: { marginTop: 6 },
+  msgAvatarSpace: { width: 28 },
   name: { fontSize: 12, fontWeight: '800', marginLeft: 4, marginBottom: 2, marginTop: 4 },
   leader: { color: C.sparteKarteUnterordnung, fontSize: 11, fontWeight: '900' },
   bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },

@@ -9,7 +9,7 @@ const corsHeaders = {
 // Löscht das Konto + alle eigenen Daten des EINGELOGGTEN Users (DSGVO / App-Store
 // 5.1.1(v)). DB-Daten gehen über `on delete cascade` (auth.users) automatisch mit;
 // Storage-Dateien (Pfad-Präfix = User-ID) werden zusätzlich best-effort entfernt.
-const USER_BUCKETS = ['training-photos', 'training-videos', 'training-audio', 'dog-avatars', 'dog-documents']
+const USER_BUCKETS = ['training-photos', 'training-videos', 'training-audio', 'dog-avatars', 'dog-documents', 'profile-photos']
 
 async function purgeFolder(admin: any, bucket: string, prefix: string) {
   const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 })
