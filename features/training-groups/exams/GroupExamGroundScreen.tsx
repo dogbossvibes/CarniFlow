@@ -22,6 +22,7 @@ import { Chip } from './Chip';
 import { kindLabel } from './examLogic';
 import { formatExamDate } from './format';
 import { GroundMap } from './GroundMap';
+import { GroundPlanOverview } from './GroundPlanOverview';
 import {
   areaM2, badTimes, checkField, distanceToFieldM, fieldExtentM, fieldsFromSplit, firstHeading, myFields, pathLengthM, seedFor,
   splitIntoFields, suggestLayAt, templateFor, TRACK_KINDS,
@@ -31,6 +32,7 @@ import { mergeGround, type GroundState, type MergeConflict } from './groundMerge
 import { useExamLive, type ExamLiveSignal } from '@/features/tracking-exchange/groups/examLive';
 import { useExamGroundT } from './groundI18n';
 import { useClubExamT } from './i18n';
+import i18n from '@/i18n/config';
 
 const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginTop: 6 };
 const isTrack = (e: ClubExamEntry) => (TRACK_KINDS as readonly string[]).includes(e.examType);
@@ -513,6 +515,12 @@ export default function GroupExamGroundScreen() {
           </ScrollView>
           <ScrollView style={ws.sideCol} contentContainerStyle={ws.colContent} keyboardShouldPersistTaps="handled">
             {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+            {draft.fields.length ? (
+              <GroundPlanOverview title={`${t('title')} · ${exam.title}`} subtitle={[formatExamDate(exam.examDate), exam.location].filter(Boolean).join(' · ')}
+                outline={draft.outline} fields={draft.fields} permissionOk={draft.permissionOk} dirty={dirty}
+                trackEntries={entries} entryOf={entryOf} entryText={entryText} memberName={memberName}
+                selected={selected} onSelect={setSelected} lang={i18n.language || 'de'} />
+            ) : null}
             {leaderSide()}
           </ScrollView>
         </View>
