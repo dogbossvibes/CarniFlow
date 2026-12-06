@@ -67,6 +67,14 @@ const de = {
   errFailed: 'Absagen hat nicht geklappt. Bitte versuche es nochmals.',
   makeupTitle: 'Nachholtermin: {title}',
   cancel: 'Abbrechen',
+  repeatLabel: 'Wiederholen',
+  'repeat.none': 'Nicht',
+  'repeat.w4': 'Wöchentlich, 4 Mal',
+  'repeat.w8': 'Wöchentlich, 8 Mal',
+  'repeat.w12': 'Wöchentlich, 12 Mal',
+  'repeat.b4': 'Alle 2 Wochen, 4 Mal',
+  repeatHint: 'Die weiteren Termine werden als Entwürfe angelegt. Veröffentliche sie einzeln, dann bekommen die Mitglieder Bescheid und sagen pro Termin zu oder ab.',
+  repeatPartial: 'Nur {done} von {total} Terminen wurden angelegt.',
   quietHint: 'Ruhezeit: Zwischen 21 und 7 Uhr erscheint alles sofort im Chat, die Push kommt aber erst um 7 Uhr.',
 };
 
@@ -108,6 +116,10 @@ const en: Dict = {
   cancelBtn: 'Cancel {count} trainings', confirmTitle: 'Cancel trainings?', confirmBody: 'The selected training days are cancelled and everyone in these groups gets an announcement.',
   confirmOk: 'Cancel trainings', done: '{count} trainings cancelled.', errInvalid: 'Please enter a message.', errNoAccess: 'You cannot cancel these trainings.',
   errFailed: 'Cancelling failed. Please try again.', makeupTitle: 'Make-up date: {title}', cancel: 'Back',
+  repeatLabel: 'Repeat', 'repeat.none': 'No', 'repeat.w4': 'Weekly, 4 times', 'repeat.w8': 'Weekly, 8 times',
+  'repeat.w12': 'Weekly, 12 times', 'repeat.b4': 'Every 2 weeks, 4 times',
+  repeatHint: 'The further dates are created as drafts. Publish them one by one; members are then notified and answer per date.',
+  repeatPartial: 'Only {done} of {total} dates were created.',
   quietHint: 'Quiet hours: between 9 pm and 7 am everything appears in the chat right away, but the push arrives at 7 am.',
 };
 
@@ -132,6 +144,10 @@ const fr: Dict = {
   cancelBtn: 'Annuler {count} entraînements', confirmTitle: 'Annuler les entraînements ?', confirmBody: 'Les journées choisies sont annulées et tout le monde dans ces groupes reçoit une annonce.',
   confirmOk: 'Annuler', done: '{count} entraînements annulés.', errInvalid: 'Saisis un message.', errNoAccess: 'Tu ne peux pas annuler ces entraînements.',
   errFailed: 'L’annulation a échoué. Réessaie.', makeupTitle: 'Remplacement : {title}', cancel: 'Retour',
+  repeatLabel: 'Répéter', 'repeat.none': 'Non', 'repeat.w4': 'Chaque semaine, 4 fois', 'repeat.w8': 'Chaque semaine, 8 fois',
+  'repeat.w12': 'Chaque semaine, 12 fois', 'repeat.b4': 'Toutes les 2 semaines, 4 fois',
+  repeatHint: 'Les autres dates sont créées comme brouillons. Publie-les une à une ; les membres sont alors informés et répondent par date.',
+  repeatPartial: 'Seulement {done} dates sur {total} ont été créées.',
   quietHint: 'Heures calmes : entre 21 h et 7 h, tout apparaît tout de suite dans le chat, mais la notification arrive à 7 h.',
 };
 
@@ -156,6 +172,10 @@ const it: Dict = {
   cancelBtn: 'Annulla {count} allenamenti', confirmTitle: 'Annullare gli allenamenti?', confirmBody: 'Le giornate scelte vengono annullate e tutti nei gruppi ricevono una comunicazione.',
   confirmOk: 'Annulla', done: '{count} allenamenti annullati.', errInvalid: 'Inserisci un messaggio.', errNoAccess: 'Non puoi annullare questi allenamenti.',
   errFailed: 'Annullamento non riuscito. Riprova.', makeupTitle: 'Recupero: {title}', cancel: 'Indietro',
+  repeatLabel: 'Ripeti', 'repeat.none': 'No', 'repeat.w4': 'Ogni settimana, 4 volte', 'repeat.w8': 'Ogni settimana, 8 volte',
+  'repeat.w12': 'Ogni settimana, 12 volte', 'repeat.b4': 'Ogni 2 settimane, 4 volte',
+  repeatHint: 'Le altre date vengono create come bozze. Pubblicale una alla volta; i membri vengono avvisati e rispondono per ogni data.',
+  repeatPartial: 'Create solo {done} date su {total}.',
   quietHint: 'Ore di quiete: tra le 21 e le 7 tutto appare subito nella chat, ma la notifica arriva alle 7.',
 };
 
