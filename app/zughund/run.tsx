@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, BackHandler, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -10,10 +11,8 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
-import { TrackingMap } from '@/features/tracking/components/TrackingMap';
-import { HoldToStopButton } from '@/features/tracking/components/HoldToStopButton';
 import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
-import { hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
+import { hapticMarker, hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { localDayKey } from '@/features/dogs/dateInput';
@@ -34,6 +33,12 @@ import { activeFaehrteRecording, alertFaehrteBusy } from '@/features/zughund/rec
 import {
   Chip, formatClock, formatKm, formatOneDecimal, formatPace, HeatBanner, Metric, Segmented, ZughundLocationDisclosure,
 } from '@/features/zughund/ui';
+import { currentPaceSec, kmMoment, liveLine, type KmMoment } from '@/features/zughund/live';
+import type { SheetDetent } from '@/components/ui/sheetDetents';
+import { MomentBanner } from '@/components/ui/MomentBanner';
+import { ZughundLiveMap } from '@/features/zughund/LiveMap';
+import { LiveSheet } from '@/features/zughund/LiveSheet';
+import { startLiveStatus, stopLiveStatus, updateLiveStatus } from '@/features/zughund/liveStatus';
 
 let Speech: typeof import('expo-speech') | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -76,6 +81,14 @@ export default function ZughundRunScreen() {
   const [toHealth, setToHealth] = useState<Record<string, boolean>>({});
   const [finished, setFinished] = useState<ActiveRun | null>(null);
   const lastSpokenKm = useRef(0);
+  const [detent, setDetent] = useState<SheetDetent>('medium');
+  const [sheetH, setSheetH] = useState(300);
+  const [dismissedKm, setDismissedKm] = useState(0);
+  const insets = useSafeAreaInsets();
+  // Stabil halten: die Karte zeichnet sonst mit jeder Uhr-Sekunde neu.
+  const mapLabels = useMemo(() => ({
+    unavailable: t('mapUnavailable'), to3d: t('map3d'), to2d: t('map2d'), heading: t('mapHeading'), north: t('mapNorth'), recenter: t('mapRecenter'),
+  }), [t]);
 
   // Ein Hund vorausgewählt, wenn es nur einen gibt.
   const dogIds = useMemo(() => pickedDogIds ?? (dogs.length === 1 ? [dogs[0].id] : []), [pickedDogIds, dogs]);
@@ -128,6 +141,7 @@ export default function ZughundRunScreen() {
       await adoptStoredRun(stored);
       if (params.resume === 'continue') {
         lastSpokenKm.current = Math.floor(routeStats(stored.points).distanceM / 1000);
+        setDismissedKm(lastSpokenKm.current);
         const r = await startWatchers({ notificationTitle: t('notifTitle'), notificationBody: t('notifBody'), allowBackground: true }).catch(() => ({ background: false }));
         setBackground(r.background);
         setPhase('live');
@@ -170,18 +184,49 @@ export default function ZughundRunScreen() {
   }, [run?.points, finished, now]);
   const elapsedS = run ? Math.max(0, (now - run.startedAt - pausedMsAt(run, now)) / 1000) : 0;
 
-  // Ansage pro Kilometer.
+  // Kilometer-Moment: Vibration, Banner und (falls gewünscht) Ansage mit Vergleich zum km davor.
   useEffect(() => {
-    if (phase !== 'live' || !run?.voice || !stats || !Speech) return;
+    if (phase !== 'live' || !stats) return;
     const km = Math.floor(stats.distanceM / 1000);
     if (km <= lastSpokenKm.current) return;
     lastSpokenKm.current = km;
-    const split = stats.splitsS[km - 1] ?? null;
-    if (split == null) return;
+    const m = kmMoment(stats.splitsS, km);
+    if (!m) return;
+    if (m.deltaS != null && m.deltaS > 0) hapticMarker(); else hapticSuccess();
+    if (!run?.voice || !Speech) return;
+    const extra = m.best ? t('voiceBest')
+      : m.deltaS != null && m.deltaS < 0 ? t('voiceFaster', { s: -m.deltaS })
+      : m.deltaS != null && m.deltaS > 0 ? t('voiceSlower', { s: m.deltaS }) : '';
     try {
-      Speech.speak(t('voiceKm', { km, min: Math.floor(split / 60), sec: split % 60 }), { language: speechLanguage(locale) });
+      Speech.speak(`${t('voiceKm', { km, min: Math.floor(m.splitS / 60), sec: m.splitS % 60 })} ${extra}`.trim(), { language: speechLanguage(locale) });
     } catch { /* Ansage optional */ }
   }, [phase, run?.voice, stats, t, locale]);
+
+  // Werte auf Sperrbildschirm (iOS Live-Aktivität) bzw. in der Benachrichtigung (Android). Nur Anzeige.
+  const liveTitle = run ? `${run.pausedAt != null ? `${t('paused')} · ` : ''}${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}` : '';
+  const liveSubtitle = run && stats ? liveLine({
+    km: formatKm(stats.distanceM, comma), clock: formatClock(elapsedS),
+    rate: showsSpeed(run.discipline) ? formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma) : formatPace(paceSecPerKm(stats.distanceM, elapsedS)),
+    rateUnit: showsSpeed(run.discipline) ? 'km/h' : '/km',
+  }) : '';
+  const liveStarted = useRef(false);
+  useEffect(() => {
+    if (phase !== 'live' || !run) return;
+    const text = { title: liveTitle, subtitle: liveSubtitle || `${formatKm(0, comma)} km` };
+    if (!liveStarted.current) { liveStarted.current = true; void startLiveStatus(text, t('liveChannel')); return; }
+    void updateLiveStatus(text, t('liveChannel'));
+  }, [phase, run, liveTitle, liveSubtitle, t, comma]);
+  useEffect(() => {
+    if (phase === 'live') return;
+    if (liveStarted.current) { liveStarted.current = false; void stopLiveStatus(); }
+  }, [phase]);
+
+  // Android: Zurück verkleinert zuerst das Panel.
+  useEffect(() => {
+    if (phase !== 'live' || detent !== 'large') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setDetent('medium'); return true; });
+    return () => sub.remove();
+  }, [phase, detent]);
 
   // ── Aktionen ──────────────────────────────────────────────────────────────
   const toggleDog = (id: string) => setDogIds(dogIds.includes(id) ? dogIds.filter(x => x !== id) : dogIds.length >= MAX_DOGS_PER_RUN ? dogIds : [...dogIds, id]);
@@ -202,6 +247,7 @@ export default function ZughundRunScreen() {
       sessionId: Crypto.randomUUID(), userId: uid, discipline, dogIds, gear, surfaces, heat: heatSnapshot, voice, startedAt: Date.now(),
     });
     lastSpokenKm.current = 0;
+    setDismissedKm(0);
     hapticSuccess();
     setNow(Date.now());
     setPhase('live');
@@ -309,39 +355,63 @@ export default function ZughundRunScreen() {
 
   // ── Darstellung ───────────────────────────────────────────────────────────
   if (phase === 'live' && run) {
-    const route = run.points.map(p => ({ lat: p.lat, lng: p.lng }));
-    const last = route[route.length - 1] ?? null;
     const paused = run.pausedAt != null;
     const speedMode = showsSpeed(run.discipline);
-    const avg = speedMode ? formatOneDecimal(speedKmh(stats?.distanceM ?? 0, elapsedS), comma) : formatPace(paceSecPerKm(stats?.distanceM ?? 0, elapsedS));
+    const dist = stats?.distanceM ?? 0;
+    const nowPace = currentPaceSec(run.points);
+    const rate = speedMode ? formatOneDecimal(nowPace ? 3600 / nowPace : null, comma) : formatPace(nowPace);
+    const avgRate = speedMode ? formatOneDecimal(speedKmh(dist, elapsedS), comma) : formatPace(paceSecPerKm(dist, elapsedS));
+    const splits = stats?.splitsS ?? [];
+    const fastest = splits.length ? Math.min(...splits) : 0;
+    const splitRows = splits.map((sp, i) => ({ km: i + 1, text: formatPace(sp), share: fastest > 0 ? Math.max(0.15, fastest / sp) : 0, best: splits.length > 1 && sp === fastest }));
+    const heatInfo = run.heat?.tempC != null ? t('heatAtStart', { temp: Math.round(run.heat.tempC) }) : null;
+    const dogsLine = run.dogIds.map(dogName).join(', ');
+    // Banner für den zuletzt vollendeten Kilometer, bis es sich ausblendet.
+    const doneKm = Math.floor(dist / 1000);
+    const moment: KmMoment | null = doneKm > dismissedKm ? kmMoment(splits, doneKm) : null;
+    const momentDetail = moment
+      ? moment.best ? t('kmBest')
+        : moment.deltaS == null ? null
+        : moment.deltaS < 0 ? t('kmFaster', { s: -moment.deltaS, prev: moment.km - 1 })
+        : moment.deltaS > 0 ? t('kmSlower', { s: moment.deltaS, prev: moment.km - 1 })
+        : t('kmSame', { prev: moment.km - 1 })
+      : null;
     return (
-      <SafeAreaView style={st.safe} edges={['top', 'bottom']}>
-        <View style={st.map}>
-          <TrackingMap layPoints={[]} runPoints={route} currentPosition={last} smartFollow follow hideControls />
-          <View style={[st.pill, { left: 10 }]}><Text style={st.pillText}>{`${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(dogName).join(', ')}`}</Text></View>
-          <View style={[st.pill, { right: 10 }]}><Text style={st.pillText}>{run.lastAccuracy != null ? t('gpsAccuracy', { m: run.lastAccuracy }) : t('gpsWaiting')}</Text></View>
-        </View>
-        <ScrollView contentContainerStyle={st.liveContent}>
-          {paused && <Text style={st.paused}>{t('paused')}</Text>}
-          <Text style={st.bigValue} testID="zughund-live-km" accessibilityLabel={`${formatKm(stats?.distanceM ?? 0, comma)} ${t('distanceKm')}`}>{formatKm(stats?.distanceM ?? 0, comma)}</Text>
-          <Text style={st.bigLabel}>{t('distanceKm')}</Text>
-          <View style={st.row3}>
-            <Metric label={t('time')} value={formatClock(elapsedS)} />
-            <Metric label={speedMode ? t('speed') : t('pace')} value={avg} />
-            <Metric label={t('elevation')} value={stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–'} />
+      <View style={st.liveRoot}>
+        <StatusBar style="light" />
+        <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} />
+        <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
+          <View style={st.topPill}>
+            <View style={[st.dot, paused && { backgroundColor: C.warning }]} />
+            <Text style={st.topPillText} numberOfLines={1}>{`${t(`disc.${run.discipline}` as ZughundKey)} · ${dogsLine}`}</Text>
           </View>
-          {!background && <Text style={st.warn}>{t('noBackground')}</Text>}
-        </ScrollView>
-        <View style={st.controls}>
-          <TouchableOpacity accessibilityRole="button" style={st.pauseBtn} onPress={() => { hapticTap(); void setPaused(!paused); }}>
-            <Ionicons name={paused ? 'play' : 'pause'} size={20} color={C.white} />
-            <Text style={st.pauseText}>{paused ? t('resume') : t('pause')}</Text>
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <HoldToStopButton onStop={() => { void stop(); }} label={t('holdToEnd')} accessibilityLabel={t('holdToEnd')} containerClassName="h-[56px] rounded-[16px]" />
+          <View style={st.topPill}>
+            <Text style={st.topPillText}>{run.lastAccuracy != null ? t('gpsAccuracy', { m: run.lastAccuracy }) : t('gpsWaiting')}</Text>
           </View>
         </View>
-      </SafeAreaView>
+        {moment && (
+          <MomentBanner key={moment.km} testID="zughund-km-banner" top={insets.top + 6} title={t('kmBannerTitle', { km: moment.km, split: `${formatPace(moment.splitS)} /km` })}
+            detail={momentDetail} onDone={() => setDismissedKm(doneKm)} />
+        )}
+        <LiveSheet
+          detent={detent} onDetent={setDetent} bottomInset={insets.bottom} onHeight={setSheetH}
+          values={{
+            km: formatKm(dist, comma), clock: formatClock(elapsedS), rate, avgRate,
+            rateLabel: speedMode ? t('liveSpeed') : t('livePace'), avgRateLabel: speedMode ? t('liveAvgSpeed') : t('liveAvgPace'),
+            rateUnit: speedMode ? 'km/h' : '/km', climb: stats?.elevationGainM != null ? `+${stats.elevationGainM}` : '–',
+          }}
+          labels={{
+            distance: t('liveDistance'), time: t('time'), climb: t('liveClimb'), pause: t('pause'), resume: t('resume'), paused: t('paused'),
+            holdToEnd: t('holdToEndLong'), more: t('sheetMore'), less: t('sheetLess'), splits: t('splits'), bands: t('paceBands'), kmRunning: t('kmRunning'),
+          }}
+          splits={splitRows} nextKm={splits.length + 1}
+          info={[dogsLine, heatInfo].filter(Boolean).join(' · ') || null}
+          warning={background ? null : t('noBackground')}
+          paused={paused}
+          onTogglePause={() => { hapticTap(); void setPaused(!paused); }}
+          onEnd={() => { void stop(); }}
+        />
+      </View>
     );
   }
 
@@ -491,18 +561,12 @@ const st = StyleSheet.create({
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, backgroundColor: C.bg },
   primary: { minHeight: 56, borderRadius: 16, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   primaryText: { color: C.accentText, fontSize: 16, fontWeight: '900' },
-  map: { height: 280, margin: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: C.card },
-  pill: { position: 'absolute', top: 10, backgroundColor: 'rgba(20,21,24,0.9)', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '60%' },
-  pillText: { color: '#cfd8d4', fontSize: 12 },
-  liveContent: { paddingHorizontal: 16, paddingBottom: 110, alignItems: 'stretch' },
-  paused: { color: C.warning, fontSize: 14, fontWeight: '800', textAlign: 'center', marginTop: 4 },
-  bigValue: { color: C.white, fontSize: 64, fontWeight: '900', textAlign: 'center', letterSpacing: -1 },
-  bigLabel: { color: C.textMuted, fontSize: 14, textAlign: 'center', marginTop: -4, marginBottom: 12 },
+  liveRoot: { flex: 1, backgroundColor: '#0b1214' },
+  topBar: { position: 'absolute', left: 14, right: 72, flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  topPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(12,16,17,0.78)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, maxWidth: '100%' },
+  topPillText: { color: '#fff', fontSize: 12.5, fontWeight: '700', flexShrink: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#00FFCC' },
   row3: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  warn: { color: C.warning, fontSize: 13, marginTop: 14, lineHeight: 18 },
-  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, padding: 16, paddingBottom: 28, backgroundColor: C.bg },
-  pauseBtn: { flex: 1, minHeight: 56, borderRadius: 16, borderWidth: 1, borderColor: C.borderLight, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  pauseText: { color: C.white, fontSize: 15, fontWeight: '800' },
   input: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.input, color: C.white, paddingHorizontal: 12, paddingVertical: 10, marginTop: 14, fontSize: 14 },
   healthBox: { marginTop: 14, borderRadius: 12, borderWidth: 1, borderColor: `${C.warning}55`, backgroundColor: C.warningDim, padding: 12 },
   healthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
