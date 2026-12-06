@@ -2,6 +2,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { useCommunityT } from '@/features/community/i18n';
+import { ProfileAvatar } from '@/features/community/ProfileAvatar';
+import type { ProfilePhoto } from '@/features/community/profilePhotoModel';
 import { badgeText, type ConnectConversation, type ConnectKind } from './connectModel';
 
 const KIND_COLOR: Record<ConnectKind, string> = {
@@ -25,7 +27,7 @@ export function openConversation(router: Router, c: ConnectConversation) {
   if (c.connectionId) router.push(`/chat/${c.connectionId}?name=${encodeURIComponent(c.title ?? '')}` as never);
 }
 
-export function ConversationRow({ c, onPress, first }: { c: ConnectConversation; onPress: () => void; first?: boolean }) {
+export function ConversationRow({ c, onPress, first, photo }: { c: ConnectConversation; onPress: () => void; first?: boolean; photo?: ProfilePhoto | null }) {
   const t = useCommunityT();
   const color = KIND_COLOR[c.kind];
   const name = c.title?.trim() || t('cxUnnamed');
@@ -41,9 +43,8 @@ export function ConversationRow({ c, onPress, first }: { c: ConnectConversation;
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${tag}. ${badge ? t('gcUnread', { count: c.unread }) + '. ' : ''}${preview}`}
       testID={`connect-row-${c.key}`}>
-      <View style={[s.avatar, { backgroundColor: `${color}22` }]} accessible={false}>
-        <Text style={[s.avatarTxt, { color }]}>{name.slice(0, 1).toUpperCase()}</Text>
-      </View>
+      <ProfileAvatar photo={c.kind === 'group' ? null : photo} label={name.slice(0, 1).toUpperCase()} size={40}
+        color={color} backgroundColor={`${color}22`} textSize={16} testID={`connect-avatar-${c.key}`} />
       <View style={s.body}>
         <View style={s.titleRow}>
           <Text style={s.name} numberOfLines={1}>{name}</Text>
@@ -59,8 +60,6 @@ export function ConversationRow({ c, onPress, first }: { c: ConnectConversation;
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.trackBorder },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  avatarTxt: { fontSize: 16, fontWeight: '800' },
   body: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, color: C.trackText, fontSize: 15, fontWeight: '800' },

@@ -27,6 +27,8 @@ import { tapHaptic, haptic } from '@/lib/haptics';
 import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
 import { useCommunityT } from '@/features/community/i18n';
 import { messageExcerpt } from '@/features/community/model';
+import { ProfileAvatar } from '@/features/community/ProfileAvatar';
+import { useProfilePhoto } from '@/features/community/useProfilePhotos';
 import { canSendInChat } from '@/services/communityService';
 import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
@@ -51,6 +53,7 @@ export default function ChatThreadScreen() {
   // Beide werden zusammen angezeigt, damit beide Seiten denselben Verlauf sehen.
   const [pairChatId, setPairChatId] = useState<string | null>(null);
   const [counterpartId, setCounterpartId] = useState<string | null>(null);
+  const counterpartPhoto = useProfilePhoto(counterpartId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading]   = useState(true);
   const [text, setText]         = useState('');
@@ -209,7 +212,7 @@ export default function ChatThreadScreen() {
         userId: counterpartId, name: name ?? '', messageId: selected.id,
         excerpt: messageExcerpt(selected.message_type, selected.content, labels) } } as never) }]
       : [{ key: 'report-person', label: tc('menuReportPerson', { name: otherName }), icon: 'flag-outline' as const, destructive: true,
-        onPress: () => router.push({ pathname: '/community/report', params: { userId: counterpartId, name: name ?? '' } } as never) }]),
+        onPress: () => router.push({ pathname: '/community/report', params: { userId: counterpartId, name: name ?? '', hasPhoto: counterpartPhoto ? '1' : '' } } as never) }]),
     ...(blocked ? [] : [{ key: 'block', label: tc('menuBlock', { name: otherName }), icon: 'ban-outline' as const, destructive: true, onPress: confirmBlock }]),
   ] : [];
 
@@ -217,6 +220,12 @@ export default function ChatThreadScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
+        {counterpartPhoto && counterpartId ? (
+          <TouchableOpacity onPress={() => router.push({ pathname: '/community/profile/[userId]', params: { userId: counterpartId, name: name ?? '', connectionId } } as never)}
+            accessibilityRole="button" accessibilityLabel={tc('menuProfile')} testID="chat-header-photo">
+            <ProfileAvatar photo={counterpartPhoto} label={(name ?? '?').slice(0, 1).toUpperCase()} size={34} />
+          </TouchableOpacity>
+        ) : null}
         <Text style={s.headerName} numberOfLines={1}>{name || t('chat.title')}</Text>
         {counterpartId ? (
           <TouchableOpacity style={s.back} onPress={() => { setSelected(null); setMenuOpen(true); }} hitSlop={8}

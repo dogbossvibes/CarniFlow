@@ -5,6 +5,7 @@ import { C } from '@/constants/colors';
 import { useCommunityT } from '@/features/community/i18n';
 import type { ConnectOverview } from './connectModel';
 import { ConversationRow, openConversation } from './ConversationRow';
+import { useProfilePhotos } from '@/features/community/useProfilePhotos';
 
 const SHOWN = 3;
 
@@ -13,6 +14,7 @@ export function ConnectHomeWidget({ overview }: { overview: ConnectOverview | nu
   const router = useRouter();
   const t = useCommunityT();
   const shown = (overview?.conversations ?? []).filter(c => c.lastAt).slice(0, SHOWN);
+  const photos = useProfilePhotos(shown.map(c => (c.kind === 'group' ? null : c.counterpartId)));
   const requests = overview?.incomingRequests ?? 0;
   return (
     <View style={s.card} testID="home-connect-widget">
@@ -26,7 +28,7 @@ export function ConnectHomeWidget({ overview }: { overview: ConnectOverview | nu
       {shown.length === 0 ? (
         <Text style={s.hint}>{overview ? t('cxWidgetEmpty') : '…'}</Text>
       ) : shown.map((c, i) => (
-        <ConversationRow key={c.key} c={c} first={i === 0} onPress={() => openConversation(router, c)} />
+        <ConversationRow key={c.key} c={c} first={i === 0} photo={c.counterpartId ? photos.get(c.counterpartId) : null} onPress={() => openConversation(router, c)} />
       ))}
       {requests > 0 ? (
         <TouchableOpacity style={s.req} onPress={() => router.push('/contacts' as never)} accessibilityRole="button">
