@@ -33,7 +33,7 @@ it('Leitung: Prüfungsplaner und alle Kacheln; Kacheln springen in den richtigen
   for (const k of ['members', 'plans', 'training', 'chat', 'invite', 'abo']) expect(has(`club-hub-tile-${k}`)).toBe(true);
   expect(has('club-hub-chip-new')).toBe(true);
   expect(has('club-hub-chip-ground')).toBe(true);
-  expect(has('club-hub-chip-computer')).toBe(false); // Adresse noch nicht festgelegt
+  expect(has('club-hub-chip-computer')).toBe(true); // Browser-Planer nur für die Leitung
   press('club-hub-tile-members');
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/groups/[id]', params: { id: 'g1', focus: 'members' } });
   press('club-hub-tile-abo');
@@ -54,6 +54,7 @@ it('Mitglied ohne Rolle: keine Mitglieder-, Einladen- und Abo-Kacheln, kein Gel�
   for (const k of ['plans', 'training', 'chat']) expect(has(`club-hub-tile-${k}`)).toBe(true);
   expect(has('club-hub-chip-ground')).toBe(false);
   expect(has('club-hub-chip-new')).toBe(false);
+  expect(has('club-hub-chip-computer')).toBe(false); // Browser nur für die Leitung
   press('club-hub-tile-chat');
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/groups/chat/[id]', params: { id: 'g1', title: 'KV Muster' } });
 });

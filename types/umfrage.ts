@@ -9,6 +9,9 @@ export interface TrainerUmfrage {
   notiz:          string | null;
   status:         UmfrageStatus;
   created_at:     string;
+  /** Terminumfrage 2 (Migration 20261215130000), bei älteren Umfragen leer. */
+  titel?:         string | null;
+  festgelegt_termin_id?: string | null;
 }
 
 export interface UmfrageTermin {
