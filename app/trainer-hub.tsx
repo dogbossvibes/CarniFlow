@@ -222,7 +222,7 @@ export default function TrainerHubScreen() {
                 <Text style={s.sheetOptionTxt}>{t('trainer.surveyTermPolls')}</Text>
                 <Ionicons name="chevron-forward" size={16} color={C.subtle} />
               </TouchableOpacity>
-              <TouchableOpacity style={s.sheetOption} onPress={() => go('/umfrage/meine')} activeOpacity={0.8}>
+              <TouchableOpacity style={s.sheetOption} onPress={() => go('/trainer/announce?mode=poll')} activeOpacity={0.8}>
                 <View style={[s.sheetOptionIcon, { backgroundColor: `${C.sparteUnterordnung}1A` }]}>
                   <Ionicons name="list" size={20} color={C.sparteUnterordnung} />
                 </View>

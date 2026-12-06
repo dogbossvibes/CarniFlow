@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,11 +11,14 @@ import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/hooks/useSession';
 import { haptic } from '@/lib/haptics';
 import { getMyClientConnections } from '@/services/connectionService';
-import { announceToGroups, announceToSingles, listTrainerHubGroups } from '@/services/trainerHubService';
-import { ANNOUNCE_TITLE_MAX, GROUP_CHAT_MAX } from '@/features/community/groupChatModel';
-import { useTrainerHubT } from './i18n';
+import { announceToGroups, announceToSingles, createGroupPoll, listTrainerHubGroups } from '@/services/trainerHubService';
 import {
-  PIN_OPTIONS, pinUntil, roleLabel, singlesOutsideGroups, summarizeRecipients, type HubGroup, type PinOption,
+  ANNOUNCE_TITLE_MAX, GROUP_CHAT_MAX, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_QUESTION_MAX,
+} from '@/features/community/groupChatModel';
+import { useTrainerHubT } from './i18n';
+import { useTrainerHub3T } from './i18nStage3';
+import {
+  cleanPollOptions, PIN_OPTIONS, pinUntil, roleLabel, singlesOutsideGroups, summarizeRecipients, type HubGroup, type PinOption,
 } from './model';
 
 interface Client { connectionId: string; userId: string; name: string }
@@ -25,9 +28,15 @@ interface Client { connectionId: string; userId: string; name: string }
  * (Mockup trainerhub/mockup-1-gruppen-ansprechen.png). Gruppen: hervorgehobene
  * Nachricht im bestehenden Gruppenchat. Einzelne: normale 1:1-Nachricht.
  */
-export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string }) {
+export function AnnounceScreen({ preselectGroupId, initialMode = 'announce' }: { preselectGroupId?: string; initialMode?: 'announce' | 'poll' }) {
   const router = useRouter();
   const t = useTrainerHubT();
+  const t3 = useTrainerHub3T();
+  const [mode, setMode] = useState<'announce' | 'poll'>(initialMode);
+  const [question, setQuestion] = useState('');
+  const [options, setOptions] = useState<string[]>(['', '']);
+  const [anonymous, setAnonymous] = useState(true);
+  const [ends, setEnds] = useState<PinOption>('3d');
   const { showToast, toast } = useToast();
   const { session } = useSession();
   const meId = session?.user.id ?? null;
@@ -63,11 +72,35 @@ export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string
   const chosenGroups = useMemo(() => (groups ?? []).filter(g => pickedGroups.includes(g.groupId)), [groups, pickedGroups]);
   const summary = useMemo(() => summarizeRecipients(chosenGroups, pickedPeople), [chosenGroups, pickedPeople]);
   const hasRecipients = chosenGroups.length > 0 || pickedPeople.length > 0;
-  const canSend = hasRecipients && title.trim().length > 0 && body.trim().length > 0 && !sending;
+  const pollOptions = useMemo(() => cleanPollOptions(options), [options]);
+  const canSend = mode === 'poll'
+    ? chosenGroups.length > 0 && question.trim().length > 0 && pollOptions.length >= POLL_OPTIONS_MIN && !sending
+    : hasRecipients && title.trim().length > 0 && body.trim().length > 0 && !sending;
 
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
 
+  const close = () => setTimeout(() => { if (router.canGoBack()) router.back(); else router.replace('/trainer-hub'); }, 900);
+
+  const sendPoll = async () => {
+    if (!canSend) return;
+    setSending(true);
+    const { result, error } = await createGroupPoll({
+      groupIds: chosenGroups.map(g => g.groupId), question, options: pollOptions, anonymous, closesAt: pinUntil(ends),
+    });
+    setSending(false);
+    if (error) {
+      haptic.error();
+      showToast(error === 'invalid' ? t3('pollErrInvalid') : error === 'rate_limited' ? t('errRate')
+        : error === 'no_access' ? t('errNoAccess') : t('errFailed'));
+      return;
+    }
+    haptic.success();
+    showToast((result?.skipped.length ?? 0) > 0 ? t('sentPartial', { count: result?.skipped.length ?? 0 }) : t3('pollSent'));
+    close();
+  };
+
   const send = async () => {
+    if (mode === 'poll') { await sendPoll(); return; }
     if (!canSend || !meId) return;
     setSending(true);
     let skipped = 0;
@@ -95,7 +128,7 @@ export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string
     const msg = direct.failed > 0 ? t('sentSinglesFailed', { count: direct.failed })
       : skipped > 0 ? t('sentPartial', { count: skipped }) : t('sent');
     showToast(msg);
-    setTimeout(() => { if (router.canGoBack()) router.back(); else router.replace('/trainer-hub'); }, 900);
+    close();
   };
 
   const header = (
@@ -107,7 +140,7 @@ export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string
       </TouchableOpacity>
       <View style={s.headerText}>
         <Text style={s.headerTitle} accessibilityRole="header">{step === 'recipients' ? t('stepRecipients') : t('stepWrite')}</Text>
-        <Text style={s.headerSub}>{t('announceTitle')}</Text>
+        <Text style={s.headerSub}>{mode === 'poll' ? t3('modePoll') : t('announceTitle')}</Text>
       </View>
       <View style={s.iconBtnGhost} />
     </View>
@@ -179,6 +212,63 @@ export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string
         ) : (
           <>
             <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+              <View style={[s.seg, s.segInline]} accessibilityRole="tablist">
+                {(['announce', 'poll'] as const).map(k => (
+                  <TouchableOpacity key={k} style={[s.segItem, mode === k && s.segOn]} onPress={() => setMode(k)}
+                    accessibilityRole="tab" accessibilityState={{ selected: mode === k }} testID={`announce-mode-${k}`}>
+                    <Text style={[s.segTxt, mode === k && s.segTxtOn]}>{k === 'announce' ? t3('modeAnnounce') : t3('modePoll')}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {mode === 'poll' ? (
+                <>
+                  <Text style={s.label}>{t3('pollQuestion')}</Text>
+                  <TextInput style={s.input} value={question} onChangeText={v => setQuestion(v.slice(0, POLL_QUESTION_MAX))}
+                    placeholder={t3('pollQuestionPlaceholder')} placeholderTextColor={C.subtle} maxLength={POLL_QUESTION_MAX}
+                    accessibilityLabel={t3('pollQuestion')} testID="poll-question" />
+                  <Text style={s.label}>{t3('pollOptions')}</Text>
+                  <View style={s.opts}>
+                    {options.map((o, i) => (
+                      <View key={i} style={s.optRow}>
+                        <TextInput style={[s.input, s.flex]} value={o} maxLength={POLL_OPTION_MAX}
+                          onChangeText={v => setOptions(p => p.map((x, j) => (j === i ? v.slice(0, POLL_OPTION_MAX) : x)))}
+                          placeholder={t3('pollOptionPlaceholder', { nr: i + 1 })} placeholderTextColor={C.subtle}
+                          accessibilityLabel={t3('pollOptionPlaceholder', { nr: i + 1 })} testID={`poll-option-${i}`} />
+                        {options.length > POLL_OPTIONS_MIN ? (
+                          <TouchableOpacity style={s.optDel} onPress={() => setOptions(p => p.filter((_, j) => j !== i))} hitSlop={6}
+                            accessibilityRole="button" accessibilityLabel={t3('pollRemoveOption')}>
+                            <Ionicons name="close" size={18} color={C.muted} />
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    ))}
+                    {options.length < POLL_OPTIONS_MAX ? (
+                      <TouchableOpacity style={s.optAdd} onPress={() => setOptions(p => [...p, ''])} accessibilityRole="button" testID="poll-add-option">
+                        <Ionicons name="add" size={18} color={C.accent} />
+                        <Text style={s.optAddTxt}>{t3('pollAddOption')}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                  <Text style={s.label}>{t3('pollEnds')}</Text>
+                  <View style={s.pins}>
+                    {PIN_OPTIONS.map(o => (
+                      <TouchableOpacity key={o} style={[s.pin, ends === o && s.pinOn]} onPress={() => setEnds(o)}
+                        accessibilityRole="radio" accessibilityState={{ selected: ends === o }}>
+                        <Text style={[s.pinTxt, ends === o && s.pinTxtOn]}>{t3(`ends.${o}`)}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={s.switchRow}>
+                    <View style={s.flex}>
+                      <Text style={s.switchTxt}>{t3('pollAnonymous')}</Text>
+                      <Text style={s.hintSmall}>{t3('pollAnonymousHint')}</Text>
+                    </View>
+                    <Switch value={anonymous} onValueChange={setAnonymous} trackColor={{ true: C.accent }} accessibilityLabel={t3('pollAnonymous')} />
+                  </View>
+                  {pickedPeople.length > 0 ? <Text style={s.hint}>{t3('pollGroupsOnly')}</Text> : null}
+                  {chosenGroups.length === 0 ? <Text style={s.hint}>{t3('pollNeedGroup')}</Text> : null}
+                </>
+              ) : (<>
               <Text style={s.label}>{t('titleLabel')}</Text>
               <TextInput style={s.input} value={title} onChangeText={v => setTitle(v.slice(0, ANNOUNCE_TITLE_MAX))}
                 placeholder={t('titlePlaceholder')} placeholderTextColor={C.subtle} maxLength={ANNOUNCE_TITLE_MAX}
@@ -201,10 +291,12 @@ export function AnnounceScreen({ preselectGroupId }: { preselectGroupId?: string
                 </>
               ) : null}
               <Text style={s.hint}>{t('privacyHint')}</Text>
+              </>)}
             </ScrollView>
             <View style={s.footer}>
               {summaryBox}
-              <AnyvoButton label={sending ? t('sending') : t('send')} icon="megaphone-outline" onPress={() => { void send(); }}
+              <AnyvoButton label={sending ? t('sending') : mode === 'poll' ? t3('pollSend') : t('send')}
+                icon={mode === 'poll' ? 'stats-chart-outline' : 'megaphone-outline'} onPress={() => { void send(); }}
                 disabled={!canSend} loading={sending} />
             </View>
           </>
@@ -254,4 +346,13 @@ const s = StyleSheet.create({
   pinTxt: { fontSize: 13, color: C.muted, fontWeight: '700' },
   pinTxtOn: { color: C.accent },
   hint: { fontSize: 12, color: C.textMuted, lineHeight: 18, marginTop: 16 },
+  hintSmall: { fontSize: 12, color: C.textMuted, lineHeight: 17, marginTop: 2 },
+  segInline: { marginHorizontal: 0, marginBottom: 4 },
+  opts: { gap: 8 },
+  optRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  optDel: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  optAdd: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 4 },
+  optAddTxt: { fontSize: 14, color: C.accent, fontWeight: '700' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, minHeight: 44 },
+  switchTxt: { fontSize: 14, color: C.white, fontWeight: '700' },
 });

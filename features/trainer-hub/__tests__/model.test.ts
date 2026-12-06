@@ -1,4 +1,5 @@
 import {
+  cleanPollOptions, parseCancelResult, parseUpcomingTrainings,
   directAnnouncementText, parseAnnounceResult, parseHubGroups, pinUntil, roleLabel, singlesOutsideGroups, summarizeRecipients,
 } from '../model';
 
@@ -62,5 +63,27 @@ describe('Trainer Hub: Mitteilung', () => {
     expect(parseAnnounceResult({ error: 'rate_limited' })).toEqual({ result: null, error: 'rate_limited' });
     expect(parseAnnounceResult({ error: 'boom' })).toEqual({ result: null, error: 'failed' });
     expect(parseAnnounceResult(null)).toEqual({ result: null, error: 'failed' });
+  });
+});
+
+describe('Trainer Hub Stufe 3', () => {
+  it('bereinigt Umfrage-Antworten', () => {
+    expect(cleanPollOptions([' Ja ', '', 'ja', 'Nein', '  '])).toEqual(['Ja', 'Nein']);
+  });
+  it('liest kommende Trainings robust', () => {
+    expect(parseUpcomingTrainings([
+      { plan_id: 'p1', group_id: 'g1', group_title: 'Welpen', title: 'Samstag', starts_at: '2026-12-12T08:30:00Z', yes_count: 3 },
+      { plan_id: 'p2', group_id: 'g1', starts_at: '2026-12-13T08:30:00Z', yes_count: 'x' },
+      { group_id: 'g1' },
+    ])).toEqual([
+      { planId: 'p1', groupId: 'g1', groupTitle: 'Welpen', title: 'Samstag', startsAt: '2026-12-12T08:30:00Z', yesCount: 3 },
+      { planId: 'p2', groupId: 'g1', groupTitle: '—', title: '—', startsAt: '2026-12-13T08:30:00Z', yesCount: 0 },
+    ]);
+    expect(parseUpcomingTrainings(null)).toEqual([]);
+  });
+  it('liest das Ergebnis der Absage', () => {
+    expect(parseCancelResult({ cancelled: 2, groups: 1, group_ids: ['g1'] })).toEqual({ cancelled: 2, groupIds: ['g1'], error: null });
+    expect(parseCancelResult({ error: 'no_access' }).error).toBe('no_access');
+    expect(parseCancelResult({}).error).toBe('failed');
   });
 });

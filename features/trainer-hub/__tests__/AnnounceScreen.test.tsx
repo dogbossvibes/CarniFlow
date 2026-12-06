@@ -6,6 +6,7 @@ import { AnnounceScreen } from '../AnnounceScreen';
 const mockGroups = jest.fn();
 const mockAnnounce = jest.fn();
 const mockSingles = jest.fn();
+const mockPoll = jest.fn();
 const mockClients = jest.fn();
 const mockBack = jest.fn();
 const mockToast = jest.fn();
@@ -14,6 +15,7 @@ jest.mock('@/services/trainerHubService', () => ({
   listTrainerHubGroups: () => mockGroups(),
   announceToGroups: (...a: unknown[]) => mockAnnounce(...a),
   announceToSingles: (...a: unknown[]) => mockSingles(...a),
+  createGroupPoll: (...a: unknown[]) => mockPoll(...a),
 }));
 jest.mock('@/services/connectionService', () => ({ getMyClientConnections: (...a: unknown[]) => mockClients(...a) }));
 jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'me', user_metadata: { full_name: 'Lea' } } } }) }));
@@ -24,6 +26,7 @@ jest.mock('@/lib/haptics', () => ({ haptic: { success: jest.fn(), error: jest.fn
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 const tr = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${Object.values(params).join(',')}` : key);
 jest.mock('../i18n', () => ({ useTrainerHubT: () => tr }));
+jest.mock('../i18nStage3', () => ({ useTrainerHub3T: () => tr }));
 jest.mock('@/components/ui/AnyvoButton', () => ({
   AnyvoButton: ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) =>
     <MockTouchableOpacity testID={`btn-${label}`} onPress={onPress} disabled={disabled}><MockText>{label}</MockText></MockTouchableOpacity>,
@@ -95,4 +98,28 @@ it('Fehler vom Server: nichts an Einzelne, Hinweis, bleibt offen', async () => {
   expect(mockSingles).not.toHaveBeenCalled();
   act(() => { jest.advanceTimersByTime(1000); });
   expect(mockBack).not.toHaveBeenCalled();
+});
+
+it('Mini-Umfrage: nur an Gruppen, Antworten bereinigt, anonym als Standard', async () => {
+  mockPoll.mockResolvedValue({ result: { sentGroupIds: ['g1'], skipped: [] }, error: null });
+  await act(async () => { node = TestRenderer.create(<AnnounceScreen preselectGroupId="g1" initialMode="poll" />); });
+  await act(async () => { press(p => p.testID === 'btn-next'); });
+  expect(text()).toContain('modePoll');
+  const send = () => node.root.findAll(n => n.props.testID === 'btn-pollSend' && typeof n.props.onPress === 'function')[0];
+  expect(send().props.disabled).toBe(true);
+  const byTestId = (id: string) => node.root.findAll(n => n.props.testID === id && typeof n.props.onChangeText === 'function')[0];
+  await act(async () => { byTestId('poll-question').props.onChangeText('Welches Thema?'); });
+  await act(async () => { byTestId('poll-option-0').props.onChangeText(' Futter '); byTestId('poll-option-1').props.onChangeText('futter'); });
+  // Doppelte Antwort zählt nicht → noch gesperrt
+  expect(send().props.disabled).toBe(true);
+  await act(async () => { press(p => p.testID === 'poll-add-option'); });
+  await act(async () => { byTestId('poll-option-2').props.onChangeText('Erste Hilfe'); });
+  expect(send().props.disabled).toBe(false);
+  await act(async () => { send().props.onPress(); });
+  expect(mockPoll).toHaveBeenCalledWith(expect.objectContaining({
+    groupIds: ['g1'], question: 'Welches Thema?', options: ['Futter', 'Erste Hilfe'], anonymous: true,
+  }));
+  expect(mockAnnounce).not.toHaveBeenCalled();
+  expect(mockSingles).not.toHaveBeenCalled();
+  expect(mockToast).toHaveBeenCalledWith('pollSent');
 });

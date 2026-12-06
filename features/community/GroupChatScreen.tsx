@@ -15,10 +15,12 @@ import { formatDate, formatTime } from '@/i18n/format';
 import { haptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
 import {
-  groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat, unpinGroupChatMessage,
-  withdrawGroupChatMessage,
+  closeGroupPoll, groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat,
+  unpinGroupChatMessage, voteGroupPoll, withdrawGroupChatMessage,
 } from '@/services/groupChatService';
 import { useTrainerHubT } from '@/features/trainer-hub/i18n';
+import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
+import { PollCard } from './PollCard';
 import { useCommunityT } from './i18n';
 import {
   GROUP_CHAT_MAX, isNewDay, isPinned, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
@@ -39,6 +41,8 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   const t = useCommunityT();
   const { t: tApp } = useT();
   const tHub = useTrainerHubT();
+  const t3 = useTrainerHub3T();
+  const [voting, setVoting] = useState(false);
   const { showToast, toast } = useToast();
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
   const [role, setRole] = useState<GroupChatRole>('member');
@@ -145,6 +149,28 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     } },
   ]);
 
+  // Mini-Umfrage: abstimmen bzw. Stimme zurücknehmen; der Server liefert die Nachricht neu.
+  // Umfrage lokal als beendet zeigen (der nächste Abruf bringt den Stand vom Server).
+  const markPollClosed = (id: string) => setMessages(prev => prev.map(x => (x.id === id && x.poll
+    ? { ...x, poll: { ...x.poll, open: false, canClose: false } } : x)));
+
+  const vote = useCallback(async (m: GroupChatMessage, option: number | null) => {
+    if (voting) return;
+    setVoting(true);
+    const { message, error } = await voteGroupPoll(m.id, option);
+    setVoting(false);
+    if (message) { haptic.light(); setMessages(prev => mergeMessages(prev, [message])); return; }
+    haptic.error();
+    showToast(error === 'closed' ? t3('pollIsClosed') : t3('pollVoteFailed'));
+    if (error === 'closed') markPollClosed(m.id);
+  }, [voting, showToast, t3]);
+
+  const closePoll = useCallback((m: GroupChatMessage) => {
+    void closeGroupPoll(m.id).then(ok => {
+      if (ok) { showToast(t3('pollClosedToast')); markPollClosed(m.id); } else showToast(t('gcActionFailed'));
+    });
+  }, [showToast, t3, t]);
+
   const toggleNotify = async () => {
     if (notify === null) return;
     const next = await groupChatNotifySetting(!notify);
@@ -182,6 +208,12 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
           if (ok) { replaceMessage(m.id, { pinnedUntil: null }); showToast(tHub('unpinned')); } else showToast(t('gcActionFailed'));
         });
       } });
+    }
+    if (m.poll && m.state === 'visible' && m.poll.open && m.poll.myVote) {
+      actions.push({ key: 'unvote', icon: 'close-circle-outline', label: t3('pollWithdraw'), onPress: () => { void vote(m, null); } });
+    }
+    if (m.poll && m.state === 'visible' && m.poll.canClose) {
+      actions.push({ key: 'closepoll', icon: 'stop-circle-outline', label: t3('pollClose'), onPress: () => closePoll(m) });
     }
     if (m.mine && m.state === 'visible') {
       actions.push({ key: 'withdraw', icon: 'arrow-undo-outline', label: t('gcWithdraw'), destructive: true, onPress: () => confirmWithdraw(m) });
@@ -272,7 +304,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                 <View key={m.id}>
                   {newDay ? <Text style={s.day}>{dayLabel(m.createdAt, t('gcToday'))}</Text> : null}
                   <Pressable
-                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther, m.kind === 'announcement' && m.state === 'visible' && s.wrapAnnounce]}
+                    style={[s.wrap, m.mine ? s.wrapMine : s.wrapOther, (m.kind === 'announcement' || m.poll) && m.state === 'visible' && s.wrapAnnounce]}
                     onLongPress={() => { haptic.light(); setSelected(m); setMenuOpen(true); }} delayLongPress={350}
                     accessibilityActions={[{ name: 'longpress' }]}
                     onAccessibilityAction={() => { setSelected(m); setMenuOpen(true); }}>
@@ -282,7 +314,10 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                           : m.senderIsTrainer ? <Text style={s.leader}>{`  ${tHub('trainerTag')}`}</Text> : null}
                       </Text>
                     ) : null}
-                    {m.kind === 'announcement' && m.state === 'visible' ? (
+                    {m.kind === 'poll' && m.state === 'visible' && m.poll ? (
+                      <PollCard message={m} poll={m.poll} selected={selected?.id === m.id && menuOpen} busy={voting}
+                        onVote={option => { void vote(m, option); }} />
+                    ) : m.kind === 'announcement' && m.state === 'visible' ? (
                       <View style={[s.announce, selected?.id === m.id && menuOpen && s.bubbleSelected]} testID={`announcement-${m.id}`}>
                         <View style={s.announceHead}>
                           <Text style={s.announceBadge}>{tHub('badge').toUpperCase()}</Text>

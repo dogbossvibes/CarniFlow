@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { listTrainerHubGroups } from '@/services/trainerHubService';
 import { useTrainerHubT } from './i18n';
+import { useTrainerHub3T } from './i18nStage3';
 import { roleLabel, type HubGroup } from './model';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -17,6 +18,7 @@ const AVATAR_COLORS = [C.accent, C.trackBlue, C.warning, C.sparteObedience, C.sp
 export function HubGroupsSection({ activeClients }: { activeClients: number }) {
   const router = useRouter();
   const t = useTrainerHubT();
+  const t3 = useTrainerHub3T();
   const [groups, setGroups] = useState<HubGroup[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -33,6 +35,8 @@ export function HubGroupsSection({ activeClients }: { activeClients: number }) {
   const quick: { key: string; icon: IconName; label: string; route: string; primary?: boolean }[] = [
     { key: 'announce', icon: 'megaphone-outline', label: t('quickAnnounce'), route: '/trainer/announce', primary: true },
     { key: 'poll', icon: 'calendar-outline', label: t('quickPoll'), route: '/umfrage' },
+    { key: 'minipoll', icon: 'stats-chart-outline', label: t3('quickMiniPoll'), route: '/trainer/announce?mode=poll' },
+    { key: 'cancel', icon: 'rainy-outline', label: t3('quickCancel'), route: '/trainer/cancel' },
   ];
 
   return (
@@ -95,8 +99,8 @@ export function HubGroupsSection({ activeClients }: { activeClients: number }) {
 
 const s = StyleSheet.create({
   wrap: { marginBottom: 20 },
-  quick: { flexDirection: 'row', gap: 10 },
-  quickItem: { flex: 1, minHeight: 72, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.card,
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  quickItem: { flexBasis: '47%', flexGrow: 1, minHeight: 72, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.card,
     alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   quickPrimary: { borderColor: `${C.accent}66`, backgroundColor: `${C.accent}12` },
   quickTxt: { fontSize: 13, color: C.white, fontWeight: '800' },

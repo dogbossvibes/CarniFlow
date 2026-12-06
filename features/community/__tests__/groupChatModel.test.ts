@@ -1,6 +1,6 @@
 import { groupNotificationPath } from '@/features/training-groups/groupNotificationPath';
 import {
-  isNewDay, isPinned, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary, senderLabel,
+  isNewDay, isPinned, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatPoll, parseGroupChatSummary, pollShare, senderLabel,
   type GroupChatMessage,
 } from '../groupChatModel';
 
@@ -113,5 +113,23 @@ describe('Gruppenchat: Mitteilungen (Trainer Hub Stufe 1)', () => {
     })!;
     expect(page.canAnnounce).toBe(true);
     expect(page.pinned.map(m => m.id)).toEqual(['p1']);
+  });
+
+  it('Mini-Umfrage: Antworten, eigene Stimme, Anteil', () => {
+    const m = parseGroupChatMessage(raw('u', '2026-12-03T10:00:00Z', { kind: 'poll', body: 'Thema?', poll: {
+      options: [{ text: 'Futter', count: 3, voters: ['Max', 1] }, { text: 'Erste Hilfe', count: 1 }, { text: '' }],
+      votes: 4, people: 9, my_vote: 2, anonymous: false, closes_at: null, open: true, can_close: false,
+    } }))!;
+    expect(m.kind).toBe('poll');
+    expect(m.poll).toMatchObject({ votes: 4, people: 9, myVote: 2, anonymous: false, open: true });
+    expect(m.poll!.options).toEqual([{ text: 'Futter', count: 3, voters: ['Max'] }, { text: 'Erste Hilfe', count: 1, voters: [] }]);
+    expect(pollShare(m.poll!.options[0], 4)).toBe(75);
+    expect(pollShare(m.poll!.options[0], 0)).toBe(0);
+  });
+
+  it('zurückgezogene oder kaputte Umfrage hat keine Umfrage-Daten', () => {
+    expect(parseGroupChatMessage(raw('u', '2026-12-03T10:00:00Z', { kind: 'poll', state: 'withdrawn', poll: { options: [] } }))!.poll).toBeNull();
+    expect(parseGroupChatPoll({ options: [{ text: 'nur eine' }] })).toBeNull();
+    expect(parseGroupChatPoll({ options: [{ text: 'a' }, { text: 'b' }], my_vote: 7 })!.myVote).toBeNull();
   });
 });

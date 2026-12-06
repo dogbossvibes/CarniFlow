@@ -40,7 +40,9 @@ export default function UmfrageErstellenScreen() {
   const router = useRouter();
   const { t } = useT();
   const u = useUmfrageT();
-  const { groupId: preGroup } = useLocalSearchParams<{ groupId?: string }>();
+  // Vorwahl aus dem Hub (groupId) bzw. aus «Training fällt aus» (groupIds, titel für den Nachholtermin).
+  const { groupId: preGroup, groupIds: preGroups, titel: preTitel } = useLocalSearchParams<{ groupId?: string; groupIds?: string; titel?: string }>();
+  const preselected = [...(preGroup ? [String(preGroup)] : []), ...(preGroups ? String(preGroups).split(',').filter(Boolean) : [])];
 
   // Zurück: mit History → router.back(); ohne History (Deep-Link/Dev-Reload)
   // sicher in den Trainer-Hub wechseln — kein unbehandeltes GO_BACK, kein Crash.
@@ -59,7 +61,7 @@ export default function UmfrageErstellenScreen() {
 
   // Gruppen, in denen ich Leitung oder Trainer:in bin (gleiche Regel wie Mitteilungen).
   const [groups, setGroups] = useState<HubGroup[]>([]);
-  const [gruppen, setGruppen] = useState<string[]>(preGroup ? [String(preGroup)] : []);
+  const [gruppen, setGruppen] = useState<string[]>(preselected);
   useEffect(() => {
     let alive = true;
     void listTrainerHubGroups().then(({ groups: gs }) => {
@@ -71,7 +73,7 @@ export default function UmfrageErstellenScreen() {
     return () => { alive = false; };
   }, []);
 
-  const [titel, setTitel] = useState('');
+  const [titel, setTitel] = useState(typeof preTitel === 'string' ? preTitel.slice(0, 80) : '');
   const [frist, setFrist] = useState<Date | null>(null);
   const [plaetze, setPlaetze] = useState('');
   const [erinnerung, setErinnerung] = useState(true);

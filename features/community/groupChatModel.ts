@@ -1,13 +1,31 @@
 // Gruppenchat — reine Logik. Server: supabase/migrations/20261206140000_group_chat.sql,
 // 20261207120000_group_chat_deleted_account.sql und 20261215120000_trainer_announcements.sql
-// (Mitteilungen: kind 'announcement', Titel, Anheften, Gelesen-Zahl).
+// (Mitteilungen: kind 'announcement', Titel, Anheften, Gelesen-Zahl) und
+// 20261215140000_trainer_cancel_polls.sql (Mini-Umfrage: kind 'poll').
 
 export const GROUP_CHAT_MAX = 2000;
 
 export type GroupChatState = 'visible' | 'hidden' | 'withdrawn';
 export type GroupChatRole = 'leader' | 'member';
 export type GroupChatSendError = 'no_access' | 'closed' | 'invalid' | 'rate_limited' | 'failed';
-export type GroupChatKind = 'text' | 'announcement';
+export type GroupChatKind = 'text' | 'announcement' | 'poll';
+export const POLL_QUESTION_MAX = 200;
+export const POLL_OPTION_MAX = 60;
+export const POLL_OPTIONS_MIN = 2;
+export const POLL_OPTIONS_MAX = 5;
+
+export interface GroupChatPollOption { text: string; count: number; voters: string[] }
+export interface GroupChatPoll {
+  options: GroupChatPollOption[];
+  votes: number;
+  people: number;
+  /** 1-basiert wie auf dem Server, null = noch nicht abgestimmt. */
+  myVote: number | null;
+  anonymous: boolean;
+  closesAt: string | null;
+  open: boolean;
+  canClose: boolean;
+}
 export const ANNOUNCE_TITLE_MAX = 80;
 
 export interface GroupChatMessage {
@@ -33,6 +51,8 @@ export interface GroupChatMessage {
   /** Nur für Absender:in und wer Mitteilungen senden darf; sonst null. */
   readCount: number | null;
   readerTotal: number | null;
+  /** Nur bei kind 'poll' und sichtbarer Nachricht. */
+  poll: GroupChatPoll | null;
 }
 
 export interface GroupChatPage {
@@ -57,6 +77,29 @@ const count = (v: unknown): number | null => {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 };
 
+export function parseGroupChatPoll(raw: unknown): GroupChatPoll | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const options = (Array.isArray(r.options) ? r.options : []).map(o => {
+    const x = o && typeof o === 'object' ? o as Record<string, unknown> : {};
+    const text = str(x.text);
+    if (!text) return null;
+    return { text, count: count(x.count) ?? 0, voters: Array.isArray(x.voters) ? x.voters.filter((v): v is string => typeof v === 'string') : [] };
+  }).filter((o): o is GroupChatPollOption => o !== null);
+  if (options.length < POLL_OPTIONS_MIN) return null;
+  const mv = count(r.my_vote);
+  return {
+    options, votes: count(r.votes) ?? 0, people: count(r.people) ?? 0,
+    myVote: mv !== null && mv >= 1 && mv <= options.length ? mv : null,
+    anonymous: r.anonymous !== false, closesAt: str(r.closes_at), open: r.open === true, canClose: r.can_close === true,
+  };
+}
+
+/** Anteil einer Antwort in Prozent (0–100), gerundet. */
+export function pollShare(option: Pick<GroupChatPollOption, 'count'>, votes: number): number {
+  return votes > 0 ? Math.round((option.count / votes) * 100) : 0;
+}
+
 export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -77,12 +120,13 @@ export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
     body: state === 'visible' ? str(r.body) : null,
     state,
     createdAt,
-    kind: r.kind === 'announcement' ? 'announcement' : 'text',
+    kind: r.kind === 'announcement' || r.kind === 'poll' ? r.kind : 'text',
     title: state === 'visible' ? str(r.title) : null,
     pinnedUntil: state === 'visible' ? str(r.pinned_until) : null,
     broadcastCount: count(r.broadcast_count),
     readCount: count(r.read_count),
     readerTotal: count(r.reader_total),
+    poll: state === 'visible' && r.kind === 'poll' ? parseGroupChatPoll(r.poll) : null,
   };
 }
 

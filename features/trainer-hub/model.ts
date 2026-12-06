@@ -115,3 +115,56 @@ export function parseAnnounceResult(raw: unknown): { result: AnnounceResult | nu
     error: null,
   };
 }
+
+// ── Mini-Umfrage (Stufe 3) ──────────────────────────────────────────────────
+
+/** Antworten für den Server: getrimmt, leere weg, doppelte (Gross/Klein egal) weg. */
+export function cleanPollOptions(options: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const o of options) {
+    const t = o.trim();
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+  }
+  return out;
+}
+
+// ── Training fällt aus (Stufe 3) ────────────────────────────────────────────
+
+export interface UpcomingTraining {
+  planId: string;
+  groupId: string;
+  groupTitle: string;
+  title: string;
+  startsAt: string;
+  yesCount: number;
+}
+
+export function parseUpcomingTrainings(raw: unknown): UpcomingTraining[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(x => {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    const planId = str(o.plan_id); const groupId = str(o.group_id); const startsAt = str(o.starts_at);
+    if (!planId || !groupId || !startsAt) return null;
+    const yes = typeof o.yes_count === 'number' ? o.yes_count : Number(o.yes_count);
+    return { planId, groupId, groupTitle: str(o.group_title) ?? '—', title: str(o.title) ?? '—', startsAt,
+      yesCount: Number.isFinite(yes) && yes > 0 ? Math.floor(yes) : 0 };
+  }).filter((x): x is UpcomingTraining => !!x);
+}
+
+export const CANCEL_REASONS = ['weather', 'sick', 'closed', 'other'] as const;
+export type CancelReason = typeof CANCEL_REASONS[number];
+export const CANCEL_REASON_ICON: Record<CancelReason, string> = { weather: '🌧️', sick: '🤒', closed: '🚧', other: '📣' };
+
+export type CancelError = 'invalid' | 'no_access' | 'failed';
+export function parseCancelResult(raw: unknown): { cancelled: number; groupIds: string[]; error: CancelError | null } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { cancelled: 0, groupIds: [], error: 'failed' };
+  const r = raw as Record<string, unknown>;
+  if (r.error === 'invalid' || r.error === 'no_access') return { cancelled: 0, groupIds: [], error: r.error };
+  const n = typeof r.cancelled === 'number' ? r.cancelled : NaN;
+  if (!Number.isFinite(n) || n < 1) return { cancelled: 0, groupIds: [], error: 'failed' };
+  const groupIds = Array.isArray(r.group_ids) ? r.group_ids.filter((g): g is string => typeof g === 'string') : [];
+  return { cancelled: Math.floor(n), groupIds, error: null };
+}
