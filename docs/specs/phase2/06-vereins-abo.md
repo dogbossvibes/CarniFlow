@@ -230,7 +230,7 @@ Eigene Abo-Gruppe **«Verein»** (Apple). Google kennt keine Abo-Gruppen; dort i
 eigenes Abo mit zwei Basisplänen. Vorgeschlagene IDs (endgültig ab Anlage, Apple-IDs können nie
 wiederverwendet werden; Entscheid E1):
 
-> **06.12.2026 (Nutzerin): nur 3 Abos im Store-Angebot:** `anyvo_club_12_monthly` (Verein 12, CHF 25), `anyvo_clubplus_30_monthly` (Plus 30, CHF 79), `anyvo_clubplus_60_monthly` (Plus 60, CHF 139). Grund: 6 Abos sind für Vereine unübersichtlich. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
+> **06.12.2026 (Nutzerin): nur 4 Abos im Store-Angebot:** `anyvo_club_6_monthly` (Verein 6, CHF 15, für kleine Vereine), `anyvo_club_12_monthly` (Verein 12, CHF 25), `anyvo_clubplus_30_monthly` (Plus 30, CHF 79), `anyvo_clubplus_60_monthly` (Plus 60, CHF 139). Grund: 6 Abos sind für Vereine unübersichtlich; Verein 6 bleibt für kleine Vereine. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
 >
 > **05.12.2026: nur Monatsabos anlegen (E2 geändert).** Die Jahresspalten unten bleiben als Reserve, werden im Store aber nicht angelegt.
 
