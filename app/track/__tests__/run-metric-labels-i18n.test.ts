@@ -34,8 +34,12 @@ describe('Absuche: Kennzahlen-Beschriftung ist übersetzbar', () => {
 
 describe('Absuche: Kennzahlen-Beschriftung wird nicht abgeschnitten', () => {
   it('verkleinert lange Beschriftungen statt sie mit … zu kürzen', () => {
-    const tile = source.slice(source.indexOf('metrics.map('), source.indexOf('metrics.map(') + 1600);
-    expect(tile).toContain('adjustsFontSizeToFit');
-    expect(tile).toMatch(/minimumFontScale=\{0\.7\}/);
+    // Kennzahlen stehen im Glas-Panel als LiveTile; die Kachel verkleinert Beschriftung und Wert.
+    const tile = source.slice(source.indexOf('metrics.map('), source.indexOf('metrics.map(') + 400);
+    expect(tile).toContain('<LiveTile');
+    const liveTile = readFileSync(join(__dirname, '..', '..', '..', 'features', 'tracking', 'live', 'LiveGlass.tsx'), 'utf8');
+    const label = liveTile.slice(liveTile.indexOf('s.tileLabel'), liveTile.indexOf('s.tileLabel') + 300);
+    expect(label).toContain('adjustsFontSizeToFit');
+    expect(label).toMatch(/minimumFontScale=\{0\.7\}/);
   });
 });
