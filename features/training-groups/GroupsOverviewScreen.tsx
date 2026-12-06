@@ -138,6 +138,7 @@ export default function GroupsOverviewScreen() {
 
             {/* #144: Verleitung in der Gruppe und Datei-Austausch (vorher Karte «Fährten gemeinsam»
                 in der Fährten-Übersicht). Beide Bildschirme und ihre Aufgaben bleiben unverändert. */}
+            {Platform.OS !== 'web' && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.distractionsAndFiles')}</Text>
               <View style={{ gap: 8 }}>
@@ -148,6 +149,7 @@ export default function GroupsOverviewScreen() {
               </View>
               <Text style={[cs.hint, { marginTop: 8 }]}>{t('groups.openTrackFileHint')}</Text>
             </AnyvoCard>
+            )}
 
             <AnyvoCard>
               {!creating ? (
@@ -171,7 +173,8 @@ export default function GroupsOverviewScreen() {
               )}
               <Text style={[cs.hint, { marginTop: 8 }]}>{t('groups.createHint')}</Text>
             </AnyvoCard>
-            <GroupNotifyCard service={services.notify} />
+            {/* Mitteilungen sind Push auf dem Handy; im Browser ohne Wirkung. */}
+            {Platform.OS !== 'web' && <GroupNotifyCard service={services.notify} />}
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

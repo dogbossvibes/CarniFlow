@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, RefreshControl, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDogs } from '@/hooks/useDogs';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,6 +28,9 @@ import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
+
+// Im Browser (Planer) nur Planung: Gruppentraining, Verleitung und Auswertungen laufen in der App.
+const IS_WEB = Platform.OS === 'web';
 
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
 
@@ -219,7 +222,7 @@ export default function GroupDetailScreen() {
           {/* Community Stufe 3: Gruppenchat (beendete Gruppe: nur lesen). */}
           {group ? <GroupChatCard groupId={groupId} groupTitle={group.title} /> : null}
 
-          {at('training', group?.status === 'active' && (
+          {at('training', !IS_WEB && group?.status === 'active' && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.running')}</Text>
               {runningSessions.length === 0 ? <Text style={cs.body}>{t('groups.trainingNone')}</Text> : null}
@@ -275,7 +278,7 @@ export default function GroupDetailScreen() {
           {at('exams', group?.status === 'active' ? <GroupExamsCard groupId={groupId} /> : null)}
 
           {/* #144: Verleitung anfragen direkt im Gruppentraining (älterer Bereich, gleiche Gruppen). */}
-          {group?.status === 'active' && (
+          {!IS_WEB && group?.status === 'active' && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.distractions')}</Text>
               <Text style={cs.hint}>{t('groups.distractionsHint')}</Text>
@@ -376,7 +379,7 @@ export default function GroupDetailScreen() {
             </AnyvoCard>
           ))}
 
-          {group?.status === 'active' && (data?.evaluations.length ?? 0) > 0 && (
+          {!IS_WEB && group?.status === 'active' && (data?.evaluations.length ?? 0) > 0 && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.evaluations')}</Text>
               {data?.evaluations.map((ev, index) => (

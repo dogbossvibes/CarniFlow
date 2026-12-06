@@ -56,6 +56,9 @@ const de = {
   onlyAppTitle: 'Nur in der ANYVO-App',
   onlyAppBody: 'Im Browser planst du Prüfungen und Fährtengelände deiner Gruppen. Fährten aufnehmen, GPS, Bluetooth und Offline-Karten gibt es nur in der App.',
   toGroups: 'Zu meinen Gruppen',
+  alertOk: 'OK',
+  copiedTitle: 'Kopiert',
+  copiedBody: 'Der Text liegt in der Zwischenablage. Füge ihn in eine Nachricht oder E-Mail ein.',
 };
 const gsw: typeof de = { ...de };
 const en: typeof de = {
@@ -111,6 +114,9 @@ const en: typeof de = {
   onlyAppTitle: 'Only in the ANYVO app',
   onlyAppBody: 'In the browser you plan exams and tracking grounds for your groups. Recording tracks, GPS, Bluetooth and offline maps are only available in the app.',
   toGroups: 'To my groups',
+  alertOk: 'OK',
+  copiedTitle: 'Copied',
+  copiedBody: 'The text is on your clipboard. Paste it into a message or email.',
 };
 const fr: typeof de = {
   tabOverview: 'Aperçu',
@@ -165,6 +171,9 @@ const fr: typeof de = {
   onlyAppTitle: "Uniquement dans l'app ANYVO",
   onlyAppBody: "Dans le navigateur, tu planifies les examens et les terrains de pistage de tes groupes. L'enregistrement des pistes, le GPS, le Bluetooth et les cartes hors ligne sont réservés à l'app.",
   toGroups: 'Vers mes groupes',
+  alertOk: 'OK',
+  copiedTitle: 'Copié',
+  copiedBody: 'Le texte est dans le presse-papiers. Colle-le dans un message ou un e-mail.',
 };
 const it: typeof de = {
   tabOverview: 'Panoramica',
@@ -219,6 +228,9 @@ const it: typeof de = {
   onlyAppTitle: "Solo nell'app ANYVO",
   onlyAppBody: "Nel browser pianifichi prove e terreni di pista dei tuoi gruppi. Registrare piste, GPS, Bluetooth e mappe offline sono disponibili solo nell'app.",
   toGroups: 'Ai miei gruppi',
+  alertOk: 'OK',
+  copiedTitle: 'Copiato',
+  copiedBody: 'Il testo è negli appunti. Incollalo in un messaggio o in un’e-mail.',
 };
 
 export const WEB_NS = 'anyvoWeb';
