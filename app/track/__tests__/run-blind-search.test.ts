@@ -13,7 +13,9 @@ describe('run.tsx — Blind absuchen', () => {
     expect(run).toContain('layPoints={blindSearch ? [] : snapData.laidLatLng} dimLay');
     expect(run).toContain('{...(blindSearch ? { startAnchor: snapData.laidLatLng[0] ?? null } : {})}');
     expect(run).toContain('markers={blindSearch ? [] : mapMarkers} segments={blindSearch ? [] : snapData.segments}');
-    expect(run).toContain("{view === 'map' || blindSearch ? (");
+    // Karte im Vollbild: in der Blindsuche immer Karte, nie die Skizze.
+    expect(run).toContain("{(view === 'map' || blindSearch) && (");
+    expect(run).toContain("{!(view === 'map' || blindSearch) && (");
   });
   it('keine Abweichungswarnungen und keine Führung während der blinden Absuche', () => {
     expect(run).toContain('const offBanner = !arming && s.recording && !blindSearch ? offTrackBanner(s.offTrackState) : null;');
