@@ -91,7 +91,12 @@ export default function ZughundDetailScreen() {
           <Text style={s.title} numberOfLines={1}>{d ? `${t(`disc.${d.discipline}` as ZughundKey)} · ${formatKm(d.distanceM, comma)} km` : t('overviewTitle')}</Text>
           {d && <Text style={s.sub} numberOfLines={1}>{[detail?.startedAt ? new Date(detail.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null, d.dogIds.map(dogName).join(', ')].filter(Boolean).join(' · ')}</Text>}
         </View>
-        <View style={s.iconBtn} />
+        {d ? (
+          <TouchableOpacity testID="zughund-detail-share" accessibilityRole="button" accessibilityLabel={t('share')}
+            onPress={() => router.push(`/zughund/share/${detail?.id}` as never)} style={s.iconBtn}>
+            <Ionicons name="share-outline" size={22} color={C.white} />
+          </TouchableOpacity>
+        ) : <View style={s.iconBtn} />}
       </View>
       {detail === undefined ? <ActivityIndicator style={{ marginTop: 60 }} color={ACCENT} /> : !d ? (
         <Text style={[s.meta, { margin: 24 }]}>{t('notFound')}</Text>

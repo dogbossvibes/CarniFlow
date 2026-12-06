@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -8,13 +8,17 @@ import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
 import { listZughundRuns, toLoadRuns, type ZughundSummary } from '@/features/zughund/history';
+import { deleteZughundRun } from '@/features/zughund/delete';
+import { AnyvoSwipeRow, type AnyvoSwipeAction } from '@/components/ui/AnyvoSwipeRow';
+import { AnyvoActionMenu } from '@/components/ui/AnyvoActionMenu';
 import { dogLoad } from '@/features/zughund/model';
 import { getActiveRun, loadStoredRun, type ActiveRun } from '@/features/zughund/recorder';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 
 // Zughundesport-Übersicht: Lauf starten, unterbrochenen Lauf fortsetzen,
-// Belastung je Hund (letzte 7 Tage) und Verlauf. Nur lesend.
+// Belastung je Hund (letzte 7 Tage) und Verlauf. Ein Lauf lässt sich per Wischen
+// oder langem Drücken teilen oder (nach Rückfrage) löschen.
 export default function ZughundOverviewScreen() {
   const t = useZughundT();
   const { locale } = useT();
@@ -26,6 +30,7 @@ export default function ZughundOverviewScreen() {
   const [runs, setRuns] = useState<ZughundSummary[] | null>(null);
   const [pending, setPending] = useState<ActiveRun | null>(null);
   const [loadedAt, setLoadedAt] = useState(0);
+  const [menuRun, setMenuRun] = useState<ZughundSummary | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (!uid) return;
@@ -43,6 +48,28 @@ export default function ZughundOverviewScreen() {
     return dogs.map(d => ({ dog: d, load: dogLoad(lr, d.id, loadedAt) })).filter(x => x.load.level !== 'none' || x.load.avgKm != null);
   }, [runs, dogs, loadedAt]);
   const dogName = (id: string) => dogs.find(d => d.id === id)?.name ?? '—';
+  const runTitle = (r: ZughundSummary) => [r.discipline ? t(`disc.${r.discipline}` as ZughundKey) : t('overviewTitle'), r.dogIds.map(dogName).join(', ')].join(' · ');
+  const openShare = (r: ZughundSummary) => router.push(`/zughund/share/${r.id}` as never);
+
+  // Löschen nur nach Rückfrage; die Liste ändert sich erst, wenn das Löschen geklappt hat.
+  const confirmDelete = (r: ZughundSummary): Promise<void> => new Promise(resolve => {
+    if (!uid) { resolve(); return; }
+    const date = r.startedAt ? new Date(r.startedAt).toLocaleDateString() : '—';
+    Alert.alert(t('deleteTitle'), t('deleteBody', { what: runTitle(r), date }), [
+      { text: t('cancel'), style: 'cancel', onPress: () => resolve() },
+      { text: t('delete'), style: 'destructive', onPress: () => {
+        void deleteZughundRun(uid, r).then(ok => {
+          if (ok) setRuns(cur => (cur ?? []).filter(x => x.id !== r.id));
+          else Alert.alert(t('deleteFailed'));
+          resolve();
+        });
+      } },
+    ], { cancelable: true, onDismiss: () => resolve() });
+  });
+  const rowActions = (r: ZughundSummary): AnyvoSwipeAction[] => [
+    { key: 'share', label: t('share'), icon: 'share-outline', onPress: () => openShare(r) },
+    { key: 'delete', label: t('delete'), icon: 'trash-outline', destructive: true, onPress: () => confirmDelete(r) },
+  ];
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
@@ -92,9 +119,11 @@ export default function ZughundOverviewScreen() {
         {runs == null ? <ActivityIndicator color={ACCENT} /> : runs.length === 0 ? (
           <Text style={s.meta}>{t('historyEmpty')}</Text>
         ) : runs.map(r => (
-          <TouchableOpacity key={r.id} accessibilityRole="button" style={s.item} onPress={() => router.push(`/zughund/${r.id}` as never)}>
+          <AnyvoSwipeRow key={r.id} testID={`zughund-run-${r.id}`} onPress={() => router.push(`/zughund/${r.id}` as never)}
+            onLongPress={() => setMenuRun(r)} rightActions={rowActions(r)} accessibilityLabel={`${runTitle(r)}, ${t('swipeHint')}`}>
+          <View style={s.item}>
             <View style={{ flex: 1 }}>
-              <Text style={s.itemTitle}>{[r.discipline ? t(`disc.${r.discipline}` as ZughundKey) : t('overviewTitle'), r.dogIds.map(dogName).join(', ')].join(' · ')}</Text>
+              <Text style={s.itemTitle}>{runTitle(r)}</Text>
               <Text style={s.meta}>{[
                 r.startedAt ? new Date(r.startedAt).toLocaleDateString() : null,
                 `${formatKm(r.distanceM, comma)} km`,
@@ -102,9 +131,16 @@ export default function ZughundOverviewScreen() {
               ].filter(Boolean).join(' · ')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
-          </TouchableOpacity>
+          </View>
+          </AnyvoSwipeRow>
         ))}
+        {runs && runs.length > 0 && <Text style={[s.meta, { marginTop: 10 }]}>{t('swipeHint')}</Text>}
       </ScrollView>
+      <AnyvoActionMenu visible={menuRun != null} onClose={() => setMenuRun(null)} title={menuRun ? runTitle(menuRun) : undefined}
+        actions={menuRun ? [
+          { key: 'share', label: t('share'), icon: 'share-outline', onPress: () => openShare(menuRun) },
+          { key: 'delete', label: t('delete'), icon: 'trash-outline', destructive: true, onPress: () => { void confirmDelete(menuRun); } },
+        ] : []} />
     </SafeAreaView>
   );
 }
@@ -127,6 +163,6 @@ const s = StyleSheet.create({
   loadRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   loadValue: { color: C.white, fontSize: 16, fontWeight: '800' },
   meta: { color: C.textMuted, fontSize: 13, marginTop: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
+  item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.bg },
   itemTitle: { color: C.white, fontSize: 15, fontWeight: '700' },
 });

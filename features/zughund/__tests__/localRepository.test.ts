@@ -14,7 +14,7 @@ jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
   runAsync: async (sql: string, ...args: any[]) => mockDb.prepare(sql).run(...args),
 }) }));
 
-import { getLocalZughundData, saveLocalZughundRun, setLocalZughundChecks } from '../localRepository';
+import { deleteLocalZughundRun, getDeletedZughundIds, getLocalZughundData, saveLocalZughundRun, setLocalZughundChecks } from '../localRepository';
 import { emptyCheck, type ZughundData } from '../model';
 
 const row = (id: string) => mockDb.prepare('select * from local_training_sessions where local_id=?').get(id) as any;
@@ -68,5 +68,29 @@ describe('Zughund lokal', () => {
   it('liest bei anderem Typ nichts', async () => {
     expect(await getLocalZughundData('igp-1')).toBeNull();
     expect(await getLocalZughundData('fehlt')).toBeNull();
+  });
+
+  it('löscht nur eigene Zughund-Läufe, ersetzt offene Uploads und meldet das Löschen an', async () => {
+    await saveLocalZughundRun(input);
+    mockDb.exec(`insert into sync_queue(id,entity_type,entity_local_id,operation,priority,status,created_at,updated_at)
+      values ('q1','training_session','z-1','create',1,'pending','t','t'), ('q2','training_session','igp-1','update',1,'pending','t','t')`);
+    const before = [row('igp-1'), row('m-1')];
+    mockEnqueue.mockClear();
+    expect(await deleteLocalZughundRun('z-1', 'jemand-anders')).toBe(false);
+    expect(row('z-1').deleted_at).toBeNull();
+    expect(await deleteLocalZughundRun('igp-1', 'owner')).toBe(false);
+    expect(await deleteLocalZughundRun('m-1', 'owner')).toBe(false);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+
+    expect(await deleteLocalZughundRun('z-1', 'owner')).toBe(true);
+    expect(row('z-1')).toMatchObject({ sync_status: 'deleted_pending', remote_id: 'z-1' });
+    expect(row('z-1').deleted_at).toBeTruthy();
+    const q = (id: string) => mockDb.prepare('select status, last_error from sync_queue where id=?').get(id) as any;
+    expect(q('q1')).toMatchObject({ status: 'completed', last_error: 'superseded_by_delete' });
+    expect(q('q2')).toMatchObject({ status: 'pending' });
+    expect(mockEnqueue).toHaveBeenCalledWith({ entityType: 'training_session', entityLocalId: 'z-1', operation: 'delete', priority: 1 });
+    expect([row('igp-1'), row('m-1')]).toEqual(before);
+    expect(await getDeletedZughundIds('owner')).toEqual(['z-1']);
+    expect(await getDeletedZughundIds('jemand-anders')).toEqual([]);
   });
 });
