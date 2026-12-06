@@ -5,12 +5,14 @@ import { emptyCheck, type ZughundData } from '@/features/zughund/model';
 
 // Bildschirme Zughundesport mit nachgebildeten Daten und Aufnahme.
 const mockPush = jest.fn();
-const mockReplace = jest.fn();
+// Wie die echte Navigation: replace wird verhindert, solange die Sperre aktiv ist.
+let mockPreventing = false;
+const mockReplace = jest.fn((_href: string) => { if (mockPreventing) throw new Error('replace blockiert durch usePreventRemove'); });
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
-  usePreventRemove: () => undefined,
+  usePreventRemove: (on: boolean) => { mockPreventing = on; },
   useFocusEffect: (cb: () => void) => { const { useEffect } = jest.requireActual('react'); useEffect(cb, [cb]); },
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));

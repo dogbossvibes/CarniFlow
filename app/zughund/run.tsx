@@ -48,7 +48,9 @@ try { Speech = require('expo-speech'); } catch { Speech = null; }
 // werden nie berührt. Der laufende Lauf bleibt bis zum erfolgreichen Speichern auch in
 // AsyncStorage (recorder.ts), damit nichts verloren geht.
 
-type Phase = 'setup' | 'live' | 'check' | 'saving';
+// 'saved': lokal gespeichert, Wechsel zur Auswertung folgt. Die Wegnavigations-Sperre
+// ist dann aus, sonst blockiert sie router.replace und der Knopf dreht endlos.
+type Phase = 'setup' | 'live' | 'check' | 'saving' | 'saved';
 type HeatState = { status: 'loading' } | { status: 'unknown' } | { status: 'ok'; tempC: number; humidity: number | null };
 
 function useActiveRun(): ActiveRun | null {
@@ -80,6 +82,7 @@ export default function ZughundRunScreen() {
   const [checks, setChecks] = useState<DogCheck[]>([]);
   const [toHealth, setToHealth] = useState<Record<string, boolean>>({});
   const [finished, setFinished] = useState<ActiveRun | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const lastSpokenKm = useRef(0);
   const [detent, setDetent] = useState<SheetDetent>('medium');
   const [sheetH, setSheetH] = useState(300);
@@ -350,8 +353,14 @@ export default function ZughundRunScreen() {
     void syncNow().catch(() => {});
     hapticSuccess();
     if (failed) Alert.alert(t('healthFailed'));
-    router.replace(`/zughund/${localId}` as never);
-  }, [finished, uid, checks, toHealth, t, comma, router]);
+    // Erst nach dem Rendern ohne Sperre navigieren (siehe Effekt unten).
+    setSavedId(localId);
+    setPhase('saved');
+  }, [finished, uid, checks, toHealth, t, comma]);
+
+  useEffect(() => {
+    if (phase === 'saved' && savedId) router.replace(`/zughund/${savedId}` as never);
+  }, [phase, savedId, router]);
 
   // ── Darstellung ───────────────────────────────────────────────────────────
   if (phase === 'live' && run) {
@@ -415,11 +424,11 @@ export default function ZughundRunScreen() {
     );
   }
 
-  if ((phase === 'check' || phase === 'saving') && finished) {
+  if ((phase === 'check' || phase === 'saving' || phase === 'saved') && finished) {
     return (
       <SafeAreaView style={st.safe} edges={['top', 'bottom']}>
         <View style={st.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('discard')} onPress={discard} style={st.iconBtn} disabled={phase === 'saving'}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('discard')} onPress={discard} style={st.iconBtn} disabled={phase === 'saving' || phase === 'saved'}>
             <Ionicons name="close" size={22} color={C.white} />
           </TouchableOpacity>
           <Text style={st.title}>{`${t(`disc.${finished.discipline}` as ZughundKey)} · ${formatKm(stats?.distanceM ?? 0, comma)} km`}</Text>
@@ -466,8 +475,8 @@ export default function ZughundRunScreen() {
           })}
         </ScrollView>
         <View style={st.footer}>
-          <TouchableOpacity testID="zughund-save" accessibilityRole="button" style={[st.primary, phase === 'saving' && { opacity: 0.6 }]} disabled={phase === 'saving'} onPress={() => { void save(); }}>
-            {phase === 'saving' ? <ActivityIndicator color={C.accentText} /> : <Text style={st.primaryText}>{t('save')}</Text>}
+          <TouchableOpacity testID="zughund-save" accessibilityRole="button" style={[st.primary, (phase === 'saving' || phase === 'saved') && { opacity: 0.6 }]} disabled={phase === 'saving' || phase === 'saved'} onPress={() => { void save(); }}>
+            {phase === 'saving' || phase === 'saved' ? <ActivityIndicator color={C.accentText} /> : <Text style={st.primaryText}>{t('save')}</Text>}
           </TouchableOpacity>
         </View>
       </SafeAreaView>
