@@ -67,6 +67,7 @@ const de = {
   errFailed: 'Absagen hat nicht geklappt. Bitte versuche es nochmals.',
   makeupTitle: 'Nachholtermin: {title}',
   cancel: 'Abbrechen',
+  quietHint: 'Ruhezeit: Zwischen 21 und 7 Uhr erscheint alles sofort im Chat, die Push kommt aber erst um 7 Uhr.',
 };
 
 type Dict = typeof de;
@@ -83,6 +84,7 @@ const gsw: Dict = {
   'msg.other': 'S Training fallt leider us.',
   people: '{count} Persone überchömed e Mitteilig. De Trainingstag wird abgseit, nüt wird glöscht.',
   errFailed: 'Absäge hät nöd klappt. Bitte probier nomal.',
+  quietHint: 'Ruezyt: Zwüsche 21 und 7 Uhr chunnt alles sofort in Chat, d Push aber erscht am 7i.',
 };
 
 const en: Dict = {
@@ -106,6 +108,7 @@ const en: Dict = {
   cancelBtn: 'Cancel {count} trainings', confirmTitle: 'Cancel trainings?', confirmBody: 'The selected training days are cancelled and everyone in these groups gets an announcement.',
   confirmOk: 'Cancel trainings', done: '{count} trainings cancelled.', errInvalid: 'Please enter a message.', errNoAccess: 'You cannot cancel these trainings.',
   errFailed: 'Cancelling failed. Please try again.', makeupTitle: 'Make-up date: {title}', cancel: 'Back',
+  quietHint: 'Quiet hours: between 9 pm and 7 am everything appears in the chat right away, but the push arrives at 7 am.',
 };
 
 const fr: Dict = {
@@ -129,6 +132,7 @@ const fr: Dict = {
   cancelBtn: 'Annuler {count} entraînements', confirmTitle: 'Annuler les entraînements ?', confirmBody: 'Les journées choisies sont annulées et tout le monde dans ces groupes reçoit une annonce.',
   confirmOk: 'Annuler', done: '{count} entraînements annulés.', errInvalid: 'Saisis un message.', errNoAccess: 'Tu ne peux pas annuler ces entraînements.',
   errFailed: 'L’annulation a échoué. Réessaie.', makeupTitle: 'Remplacement : {title}', cancel: 'Retour',
+  quietHint: 'Heures calmes : entre 21 h et 7 h, tout apparaît tout de suite dans le chat, mais la notification arrive à 7 h.',
 };
 
 const it: Dict = {
@@ -152,6 +156,7 @@ const it: Dict = {
   cancelBtn: 'Annulla {count} allenamenti', confirmTitle: 'Annullare gli allenamenti?', confirmBody: 'Le giornate scelte vengono annullate e tutti nei gruppi ricevono una comunicazione.',
   confirmOk: 'Annulla', done: '{count} allenamenti annullati.', errInvalid: 'Inserisci un messaggio.', errNoAccess: 'Non puoi annullare questi allenamenti.',
   errFailed: 'Annullamento non riuscito. Riprova.', makeupTitle: 'Recupero: {title}', cancel: 'Indietro',
+  quietHint: 'Ore di quiete: tra le 21 e le 7 tutto appare subito nella chat, ma la notifica arriva alle 7.',
 };
 
 export const TRAINER_HUB3_NS = 'trainerHub3';
