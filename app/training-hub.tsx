@@ -185,7 +185,7 @@ function TrainingHubContent() {
                 <View style={s.umfrageIcon}><Ionicons name="megaphone" size={18} color={ACCENT} /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.umfrageTitle} numberOfLines={1}>{u.trainer_name}</Text>
-                  <Text style={s.umfrageSub} numberOfLines={1}>{u.training_arten.join(' · ') || 'Terminumfrage'}</Text>
+                  <Text style={s.umfrageSub} numberOfLines={1}>{u.titel || u.training_arten.join(' · ') || 'Terminumfrage'}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={C.subtle} />
               </TouchableOpacity>
