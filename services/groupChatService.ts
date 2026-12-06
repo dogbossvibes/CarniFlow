@@ -60,3 +60,9 @@ export async function groupChatNotifySetting(enabled?: boolean): Promise<boolean
   if (error || typeof data !== 'boolean') return null;
   return data;
 }
+
+/** Mitteilung beenden (nicht mehr oben anheften). */
+export async function unpinGroupChatMessage(messageId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('group_chat_unpin', { p_message: messageId });
+  return !error && data === true;
+}

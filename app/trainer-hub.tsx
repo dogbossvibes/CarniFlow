@@ -11,6 +11,7 @@ import { useHubBadge } from '@/hooks/useHubBadge';
 import { useSession } from '@/hooks/useSession';
 import { getMyClientConnections } from '@/services/connectionService';
 import { useT, type TranslationKey } from '@/i18n';
+import { HubGroupsSection } from '@/features/trainer-hub/HubGroupsSection';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -122,6 +123,8 @@ export default function TrainerHubScreen() {
         <Redirect href="/(tabs)/analytics" />
       ) : (
         <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+          {/* Stufe 1 (Mockup trainerhub/mockup-1): Schnellaktionen und «Meine Gruppen». */}
+          <HubGroupsSection activeClients={activeClients} />
           <View style={s.cards}>
             {CARDS.map(c => (
               <TouchableOpacity

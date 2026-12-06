@@ -1,6 +1,6 @@
 import { groupNotificationPath } from '@/features/training-groups/groupNotificationPath';
 import {
-  isNewDay, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary, senderLabel,
+  isNewDay, isPinned, isSendError, mergeMessages, nameColor, parseGroupChatMessage, parseGroupChatPage, parseGroupChatSummary, senderLabel,
   type GroupChatMessage,
 } from '../groupChatModel';
 
@@ -78,5 +78,40 @@ describe('deleted account', () => {
     const m = parseGroupChatMessage({ ...base, sender_id: 'u1', sender_name: 'Max', sender_deleted: false })!;
     expect(m.senderDeleted).toBe(false);
     expect(senderLabel(m, 'Gelöschtes Konto')).toBe('Max');
+  });
+});
+
+describe('Gruppenchat: Mitteilungen (Trainer Hub Stufe 1)', () => {
+  it('ältere Server ohne neue Felder: Text, nicht angeheftet, keine Zahlen', () => {
+    const m = parseGroupChatMessage(raw('a', '2026-12-03T10:00:00Z'))!;
+    expect(m).toMatchObject({ kind: 'text', title: null, pinnedUntil: null, broadcastCount: null, readCount: null, readerTotal: null, senderIsTrainer: false });
+    const page = parseGroupChatPage({ role: 'member', can_write: true, messages: [] })!;
+    expect(page.canAnnounce).toBe(false);
+    expect(page.pinned).toEqual([]);
+  });
+
+  it('liest Mitteilung mit Titel, Anheften, Gruppenzahl und Gelesen-Zahl', () => {
+    const m = parseGroupChatMessage(raw('a', '2026-12-03T10:00:00Z', {
+      kind: 'announcement', title: 'Platz gesperrt', pinned_until: '2026-12-09T22:59:00Z', broadcast_count: 2,
+      read_count: 6, reader_total: '8', sender_is_trainer: true,
+    }))!;
+    expect(m).toMatchObject({ kind: 'announcement', title: 'Platz gesperrt', pinnedUntil: '2026-12-09T22:59:00Z', broadcastCount: 2, readCount: 6, readerTotal: 8, senderIsTrainer: true });
+    expect(isPinned(m, Date.parse('2026-12-05T00:00:00Z'))).toBe(true);
+    expect(isPinned(m, Date.parse('2026-12-10T00:00:00Z'))).toBe(false);
+  });
+
+  it('zurückgezogene Mitteilung zeigt weder Titel noch Anheften', () => {
+    const m = parseGroupChatMessage(raw('a', '2026-12-03T10:00:00Z', { kind: 'announcement', state: 'withdrawn', title: 'x', pinned_until: '2099-01-01T00:00:00Z' }))!;
+    expect(m.title).toBeNull();
+    expect(isPinned(m)).toBe(false);
+  });
+
+  it('Seite liefert nur sichtbare Mitteilungen als angeheftet', () => {
+    const page = parseGroupChatPage({
+      role: 'leader', can_write: true, can_announce: true, messages: [],
+      pinned: [raw('p1', '2026-12-03T10:00:00Z', { kind: 'announcement', title: 'T' }), raw('p2', '2026-12-03T10:00:00Z'), { bad: 1 }],
+    })!;
+    expect(page.canAnnounce).toBe(true);
+    expect(page.pinned.map(m => m.id)).toEqual(['p1']);
   });
 });

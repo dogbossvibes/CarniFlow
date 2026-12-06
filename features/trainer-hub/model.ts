@@ -1,0 +1,117 @@
+// Trainer Hub: Gruppen und Mitteilungen — reine Logik, kein React, kein Netz.
+// Server: supabase/migrations/20261215120000_trainer_announcements.sql
+// (trainer_hub_groups, group_announce).
+
+export type HubGroupRole = 'owner' | 'organizer' | 'trainer';
+
+export interface HubGroup {
+  groupId: string;
+  title: string;
+  open: boolean;
+  myRole: HubGroupRole;
+  memberCount: number;
+  canAnnounce: boolean;
+  unread: number;
+  /** Aktive Mitglieder ohne mich, nur zum Zusammenzählen im Empfänger-Wähler. */
+  memberIds: string[];
+}
+
+/** Rollen-Text über einen Übersetzer (Keys roleOwner / roleOrganizer / roleTrainer). */
+export function roleLabel(g: Pick<HubGroup, 'myRole'>, t: (k: 'roleOwner' | 'roleOrganizer' | 'roleTrainer') => string): string {
+  return g.myRole === 'owner' ? t('roleOwner') : g.myRole === 'organizer' ? t('roleOrganizer') : t('roleTrainer');
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const num = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+
+export function parseHubGroups(raw: unknown): HubGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HubGroup[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const groupId = str(r.group_id); const title = str(r.title);
+    if (!groupId || !title) continue;
+    const myRole: HubGroupRole = r.my_role === 'owner' || r.my_role === 'organizer' ? r.my_role : 'trainer';
+    out.push({
+      groupId, title, open: r.open === true, myRole,
+      memberCount: num(r.member_count), canAnnounce: r.can_announce === true, unread: num(r.unread),
+      memberIds: Array.isArray(r.member_ids) ? r.member_ids.filter((x): x is string => typeof x === 'string') : [],
+    });
+  }
+  return out;
+}
+
+export interface RecipientSummary {
+  /** Verschiedene Personen insgesamt. */
+  people: number;
+  groups: number;
+  singles: number;
+  /** Personen, die mehrfach vorkommen (in mehreren Gruppen oder Gruppe + einzeln). */
+  duplicates: number;
+}
+
+/** Zählt Empfänger:innen; wer mehrfach vorkommt, zählt einmal. */
+export function summarizeRecipients(groups: readonly Pick<HubGroup, 'memberIds'>[], singleIds: readonly string[]): RecipientSummary {
+  const seen = new Map<string, number>();
+  for (const g of groups) for (const id of new Set(g.memberIds)) seen.set(id, (seen.get(id) ?? 0) + 1);
+  for (const id of new Set(singleIds)) seen.set(id, (seen.get(id) ?? 0) + 1);
+  let duplicates = 0;
+  for (const n of seen.values()) if (n > 1) duplicates++;
+  return { people: seen.size, groups: groups.length, singles: new Set(singleIds).size, duplicates };
+}
+
+/**
+ * Einzelne Personen, die schon über eine gewählte Gruppe erreicht werden, bekommen
+ * keine zweite 1:1-Nachricht.
+ */
+export function singlesOutsideGroups(groups: readonly Pick<HubGroup, 'memberIds'>[], singleIds: readonly string[]): string[] {
+  const inGroups = new Set(groups.flatMap(g => g.memberIds));
+  return [...new Set(singleIds)].filter(id => !inGroups.has(id));
+}
+
+export const PIN_OPTIONS = ['none', '1d', '3d', '7d'] as const;
+export type PinOption = typeof PIN_OPTIONS[number];
+
+/** Ende des Anheftens: am Ende des n-ten Tages (lokal 23:59), damit «bis Samstag» passt. */
+export function pinUntil(option: PinOption, now: Date = new Date()): string | null {
+  if (option === 'none') return null;
+  const days = option === '1d' ? 1 : option === '3d' ? 3 : 7;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 23, 59, 0, 0);
+  return d.toISOString();
+}
+
+/** Text für die 1:1-Nachricht an Einzelne (gleicher Inhalt wie im Gruppenchat). */
+export function directAnnouncementText(title: string, body: string): string {
+  return `📣 ${title.trim()}\n\n${body.trim()}`;
+}
+
+export type AnnounceError = 'invalid' | 'rate_limited' | 'no_access' | 'failed';
+export interface AnnounceResult {
+  sentGroupIds: string[];
+  skipped: { groupId: string; reason: 'no_access' | 'closed' }[];
+}
+
+export function parseAnnounceResult(raw: unknown): { result: AnnounceResult | null; error: AnnounceError | null } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { result: null, error: 'failed' };
+  const r = raw as Record<string, unknown>;
+  if (r.error === 'invalid' || r.error === 'rate_limited' || r.error === 'no_access') return { result: null, error: r.error };
+  if (r.error) return { result: null, error: 'failed' };
+  const sent = Array.isArray(r.sent) ? r.sent : [];
+  const skipped = Array.isArray(r.skipped) ? r.skipped : [];
+  return {
+    result: {
+      sentGroupIds: sent.map(x => (x && typeof x === 'object' ? str((x as Record<string, unknown>).group_id) : null))
+        .filter((x): x is string => !!x),
+      skipped: skipped.map(x => {
+        const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+        const groupId = str(o.group_id);
+        return groupId ? { groupId, reason: o.reason === 'closed' ? 'closed' as const : 'no_access' as const } : null;
+      }).filter((x): x is { groupId: string; reason: 'no_access' | 'closed' } => !!x),
+    },
+    error: null,
+  };
+}
