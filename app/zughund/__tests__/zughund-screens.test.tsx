@@ -18,8 +18,20 @@ jest.mock('expo-router', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: ({ children }: { children?: React.ReactNode }) => <View>{children}</View> };
+  return {
+    SafeAreaView: ({ children }: { children?: React.ReactNode }) => <View>{children}</View>,
+    useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+  };
 });
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+jest.mock('@/components/ui/Glass', () => ({ Glass: () => null }));
+jest.mock('@/features/zughund/LiveMap', () => ({ ZughundLiveMap: () => null }));
+const mockLive = { start: jest.fn(async (..._a: unknown[]) => undefined), update: jest.fn(async (..._a: unknown[]) => undefined), stop: jest.fn(async () => undefined) };
+jest.mock('@/features/zughund/liveStatus', () => ({
+  startLiveStatus: (...a: unknown[]) => mockLive.start(...a),
+  updateLiveStatus: (...a: unknown[]) => mockLive.update(...a),
+  stopLiveStatus: () => mockLive.stop(),
+}));
 jest.mock('@/i18n', () => { const v = { t: (k: string) => k, locale: 'de' }; return { useT: () => v }; });
 jest.mock('@/features/zughund/i18n', () => { const f = (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k); return { useZughundT: () => f }; });
 jest.mock('@/hooks/useSession', () => { const v = { session: { user: { id: 'u1' } } }; return { useSession: () => v }; });
@@ -28,7 +40,7 @@ jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: [{ id: 'dog-1', na
 jest.mock('@/features/tracking/components/TrackingMap', () => ({ TrackingMap: () => null }));
 jest.mock('@/features/tracking/components/HoldToStopButton', () => ({ HoldToStopButton: () => null }));
 jest.mock('@/features/tracking/hooks/useTrackVoiceGuidance', () => ({ speechLanguage: () => 'de-CH' }));
-jest.mock('@/features/tracking/utils/haptics', () => ({ hapticSuccess: jest.fn(), hapticTap: jest.fn() }));
+jest.mock('@/features/tracking/utils/haptics', () => ({ hapticSuccess: jest.fn(), hapticTap: jest.fn(), hapticMarker: jest.fn() }));
 jest.mock('@/features/sync/services/syncEngine', () => ({ syncNow: jest.fn(async () => undefined) }));
 jest.mock('@/services/weatherService', () => ({ fetchCurrentWeather: jest.fn(async () => ({ temperature: 4, humidity: 82 })) }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => undefined), deactivateKeepAwake: jest.fn() }));
@@ -65,10 +77,11 @@ jest.mock('@/features/zughund/recorder', () => ({
   adoptStoredRun: (...a: unknown[]) => (mockRec.adoptStoredRun as (...x: unknown[]) => unknown)(...a),
   loadStoredRun: (...a: unknown[]) => (mockRec.loadStoredRun as (...x: unknown[]) => unknown)(...a),
   setPaused: (...a: unknown[]) => (mockRec.setPaused as (...x: unknown[]) => unknown)(...a),
-  getActiveRun: () => null,
+  getActiveRun: () => mockActive,
   subscribeActiveRun: () => () => {},
   pausedMsAt: (r: { pausedMs: number }) => r.pausedMs,
 }));
+let mockActive: unknown = null;
 const mockSave = jest.fn(async (_i?: unknown) => 'run-1');
 const mockSetChecks = jest.fn(async (_id?: unknown, _c?: unknown) => true);
 jest.mock('@/features/zughund/localRepository', () => ({
@@ -108,7 +121,7 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null;
+  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null; mockActive = null;
   mockList.mockResolvedValue([]);
 });
 
@@ -228,4 +241,32 @@ it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async (
   await flush();
   expect(mockSetChecks).toHaveBeenCalledWith('run-1', [{ ...emptyCheck('dog-1'), paws: 'red', healthConditionId: 'hc-1' }]);
   expect(texts(r)).toContain('🐾 healthSaved');
+});
+
+it('Unterwegs: Vollbild-Karte mit Glas-Panel, Werte auf dem Sperrbildschirm, km-Banner', async () => {
+  // 41 Punkte à 10 m = 400 m; dazu ein Lauf über 1,2 km für den km-Moment.
+  const long = Array.from({ length: 121 }, (_, i) => ({ lat: 47 + (i * 10) / M, lng: 8, t: 1_000_000 + i * 3000, accuracy: 5, altitude: null }));
+  mockActive = { ...stored, points: long, voice: true };
+  mockParams = { resume: 'continue' };
+  mockRec.loadStoredRun.mockResolvedValue(mockActive);
+  let r!: ReactTestRenderer;
+  await act(async () => { r = mount(<Run />); });
+  await flush();
+  expect(r.root.findAll(n => n.props.testID === 'zughund-sheet-medium').length).toBeGreaterThan(0);
+  const km = r.root.findAll(n => n.props.testID === 'zughund-live-km' && n.type === Text)[0];
+  expect(km.props.accessibilityLabel).toBe('1,20 km');
+  // Sperrbildschirm/Benachrichtigung gestartet: Disziplin · Hund und Einzeiler.
+  expect(mockLive.start).toHaveBeenCalledWith(expect.objectContaining({ title: 'disc.canicross · Malu', subtitle: expect.stringContaining('1,20 km') }), 'liveChannel');
+  // km 1 war schon vor dem Fortsetzen vollendet: kein erneutes Banner.
+  expect(r.root.findAll(n => n.props.testID === 'zughund-km-banner')).toHaveLength(0);
+  // Panel gross (Screenreader «erhöhen»): Splits und Hinweis zur Routenfarbe sichtbar.
+  const handle = r.root.findAll(n => n.props.accessibilityRole === 'adjustable' && typeof n.props.onAccessibilityAction === 'function')[0];
+  await act(async () => { handle.props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }); });
+  expect(r.root.findAll(n => n.props.testID === 'zughund-sheet-large').length).toBeGreaterThan(0);
+  expect(texts(r)).toContain('splits');
+  expect(texts(r)).toContain('paceBands');
+  // Halten zum Beenden ist da, kurzes Tippen beendet nicht.
+  const hold = r.root.findAll(n => n.props.testID === 'zughund-hold-end' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { hold.props.onPress(); });
+  expect(mockRec.finishRun).not.toHaveBeenCalled();
 });
