@@ -66,7 +66,7 @@ function ClubOnly({ failed, retry }: { failed: boolean; retry: () => void }) {
 }
 
 /** Kopfzeile im Browser: Marke und Umschalter zwischen Vereins-Planer und Trainer Hub. */
-function WebTopBar({ open, areas }: { open: boolean; areas: WebAreas }) {
+function WebTopBar({ open, signedIn, areas }: { open: boolean; signedIn: boolean; areas: WebAreas }) {
   const router = useRouter();
   const pathname = usePathname();
   const w = useWebT();
@@ -89,6 +89,11 @@ function WebTopBar({ open, areas }: { open: boolean; areas: WebAreas }) {
           <Text style={[s.linkText, !inTrainer && areas.trainer && s.linkTextOn]}>{areas.trainer ? tw('switchClub') : w('myGroups')}</Text>
         </Pressable>
       ) : null}
+      {signedIn ? (
+        <Pressable accessibilityRole="button" style={s.link} onPress={() => { void signOut(); }} testID="web-top-sign-out">
+          <Text style={s.linkMuted}>{w('signOut')}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -99,7 +104,7 @@ function WebShell() {
   return (
     <View style={s.root}>
       <StatusBar style="light" />
-      <WebTopBar open={gate === 'app' && !!session} areas={areas} />
+      <WebTopBar open={gate === 'app' && !!session} signedIn={!!session} areas={areas} />
       {gate === 'app' ? (
         // Liefert den Gruppen-Client der Gruppenseiten; gestartet wird Live-Teilen nur in der App.
         <LiveShareProvider><WebStack areas={areas} /></LiveShareProvider>
@@ -132,13 +137,14 @@ export function WebRoot() {
 }
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg }, flex: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.border },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 6, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.border },
   brand: { color: C.trackPrimary, fontSize: 20, fontWeight: '900', letterSpacing: 2 },
   tag: { color: C.muted, fontSize: 14 },
   link: { minHeight: 40, paddingHorizontal: 12, borderRadius: 10, justifyContent: 'center' },
   linkText: { color: C.white, fontWeight: '700' },
   linkOn: { backgroundColor: C.accentDim },
   linkTextOn: { color: C.accent },
+  linkMuted: { color: C.muted, fontWeight: '600' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 460, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, padding: 24, gap: 12 },
   title: { fontSize: 20, color: C.white, fontWeight: '800' },
