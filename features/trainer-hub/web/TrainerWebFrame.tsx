@@ -42,6 +42,13 @@ export function TrainerWebFrame({ area, groups, activeGroupId, children }: {
         </ScrollView>
       ) : null}
       <ScrollView style={s.main} contentContainerStyle={s.mainInner}>
+        {!wide ? (
+          // Schmaler Bildschirm (Handy, kleines Fenster): Bereiche als Reiter statt Seitenleiste.
+          <View style={s.tabs}>
+            {item(area === 'overview', tw('sideOverview'), () => router.navigate('/trainer-web' as never), 'tw-tab-overview')}
+            {item(area === 'course', tw('sideCourses'), () => router.navigate('/trainer-web/course' as never), 'tw-tab-courses')}
+          </View>
+        ) : null}
         <View style={s.syncRow}><View style={s.syncDot} /><Text style={s.small}>{tw('synced')}</Text></View>
         {children}
       </ScrollView>
@@ -87,7 +94,8 @@ const s = StyleSheet.create({
   dot: { width: 9, height: 9, borderRadius: 5 },
   small: { color: C.textMuted, fontSize: 12 },
   main: { flex: 1 },
-  mainInner: { padding: 20, gap: 16 },
+  mainInner: { padding: 16, gap: 16 },
+  tabs: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   syncRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   syncDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
 });
