@@ -1105,6 +1105,8 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.widgetConnectDesc': 'Neusti Nachrichte vo Kontäkt, Trainer:innen und Gruppe',
   'home.widgetClub': 'Vereinshub',
   'home.widgetClubDesc': 'Din Verein: nöchste Trainingstag und nöchsti Prüefig',
+  'home.widgetTrainings': 'Mini Trainings',
+  'home.widgetTrainingsDesc': 'Nöchschts Training us dine Gruppe, Aamäldige und offni Terminumfroge',
   'home.widgetWeek': 'Wucheüberblick',
   'home.widgetWeekDesc': 'Trainingstäg i dere Wuche',
   'home.widgetSmartAnalysis': 'Smart Analyse',

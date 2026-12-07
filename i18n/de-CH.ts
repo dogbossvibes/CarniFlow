@@ -1127,6 +1127,8 @@ export const deCH = {
   'home.widgetConnectDesc': 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen',
   'home.widgetClub': 'Vereinshub',
   'home.widgetClubDesc': 'Dein Verein: nächster Trainingstag und nächste Prüfung',
+  'home.widgetTrainings': 'Meine Trainings',
+  'home.widgetTrainingsDesc': 'Nächstes Training aus deinen Gruppen, Anmeldungen und offene Terminumfragen',
   'home.widgetWeek': 'Wochenübersicht',
   'home.widgetWeekDesc': 'Trainingstage dieser Woche',
   'home.widgetSmartAnalysis': 'Smart Analyse',
