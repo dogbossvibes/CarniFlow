@@ -14,14 +14,14 @@ import { openLink } from '@/lib/openLink';
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
-const UPDATED = '4. Dezember 2026';
+const UPDATED = '7. Dezember 2026';
 
 interface Section { title: string; body: string }
 
 const SECTIONS: Section[] = [
   {
     title: '1. Geltungsbereich & Anbieter',
-    body:  `Diese Nutzungsbedingungen regeln die Nutzung der ANYVO-App (iOS und Android). Anbieter:\n${LEGAL_PROVIDER_NAME}, ${LEGAL_PROVIDER_ADDRESS}\nE-Mail: ${LEGAL_CONTACT_EMAIL}\n\nPostanschrift in der EU:\n${LEGAL_EU_POSTAL_ADDRESS}\n\nMit der Registrierung oder Nutzung der App akzeptierst du diese Bedingungen.`,
+    body:  `Diese Nutzungsbedingungen regeln die Nutzung der ANYVO-App (iOS und Android) und der Browser-Version von ANYVO (planer.anyvo.app). Anbieter:\n${LEGAL_PROVIDER_NAME}, ${LEGAL_PROVIDER_ADDRESS}\nE-Mail: ${LEGAL_CONTACT_EMAIL}\n\nPostanschrift in der EU:\n${LEGAL_EU_POSTAL_ADDRESS}\n\nMit der Registrierung oder Nutzung der App akzeptierst du diese Bedingungen.`,
   },
   {
     title: '2. Leistung',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as Location from 'expo-location';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
@@ -114,6 +114,20 @@ export default function GroupExamGroundScreen() {
 
   const draft = edit ?? fromGround(ground);
   const dirty = edit !== null;
+  // Ungespeicherte Planung nicht still verlieren: Zurück/Wegnavigieren fragt nach, im Browser auch Tab schliessen und Neu laden.
+  const [allowLeave, setAllowLeave] = useState(false);
+  usePreventRemove(dirty && !allowLeave, ({ repeat }) => {
+    Alert.alert(t('leaveTitle'), t('leaveBody'), [
+      { text: t('leaveStay'), style: 'cancel' },
+      { text: t('leaveDiscard'), style: 'destructive', onPress: () => { setAllowLeave(true); repeat(); } },
+    ]);
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !dirty || typeof window === 'undefined') return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const change = (next: (d: Draft) => Draft) => {
     if (edit === null) setEditBase(ground);
     setHistory(h => record(h, edit));

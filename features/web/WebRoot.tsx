@@ -13,6 +13,7 @@ import { isWebAllowed, webFallback, type WebAreas } from './webRoutes';
 import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { useWebT } from './webI18n';
 import { installWebDialogs, WebAlertHost } from './webAlert';
+import { openLink } from '@/lib/openLink';
 
 /**
  * Hält den Browser auf den freigegebenen Bereichen (Planer, Anmeldung). Andere Seiten werden gar
@@ -98,6 +99,28 @@ function WebTopBar({ open, signedIn, areas }: { open: boolean; signedIn: boolean
   );
 }
 
+/**
+ * Rechtliche Links im Browser, immer sichtbar (auch angemeldet): Impressum muss nach DDG § 5 bzw.
+ * UWG Art. 3 Abs. 1 lit. s ständig erreichbar sein, die Datenschutzerklärung nach DSG/DSGVO ebenso.
+ */
+const IMPRINT_URL = 'https://anyvo.app/impressum';
+function WebLegalFooter() {
+  const router = useRouter();
+  const w = useWebT();
+  const link = (label: string, onPress: () => void, testID: string) => (
+    <Pressable accessibilityRole="link" onPress={onPress} style={s.legalLink} testID={testID}>
+      <Text style={s.legalText}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={s.legal}>
+      {link(w('legalPrivacy'), () => router.push('/privacy'), 'web-legal-privacy')}
+      {link(w('legalTerms'), () => router.push('/terms'), 'web-legal-terms')}
+      {link(w('legalImprint'), () => { void openLink(IMPRINT_URL); }, 'web-legal-imprint')}
+    </View>
+  );
+}
+
 function WebShell() {
   const { gate, areas, retry } = useWebGate();
   const { session } = useSession();
@@ -115,6 +138,7 @@ function WebShell() {
       ) : (
         <ClubOnly failed={gate === 'error'} retry={retry} />
       )}
+      <WebLegalFooter />
     </View>
   );
 }
@@ -145,6 +169,9 @@ const s = StyleSheet.create({
   linkOn: { backgroundColor: C.accentDim },
   linkTextOn: { color: C.accent },
   linkMuted: { color: C.muted, fontWeight: '600' },
+  legal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 2, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg },
+  legalLink: { minHeight: 32, paddingHorizontal: 8, justifyContent: 'center' },
+  legalText: { color: C.muted, fontSize: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 460, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, padding: 24, gap: 12 },
   title: { fontSize: 20, color: C.white, fontWeight: '800' },
