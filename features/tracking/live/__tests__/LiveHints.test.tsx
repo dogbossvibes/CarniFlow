@@ -4,12 +4,18 @@ import { HINT_STACK_TOP, LiveHint, LiveHintStack, LiveNotice, ViewToggleButton }
 
 jest.mock('@/components/ui/Glass', () => ({ Glass: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+// Feste Antwort statt der asynchronen Systemabfrage: sonst rendert ein spätes
+// setState nach dem Testende (CI: «require after the Jest environment has been torn down»).
+jest.mock('@/hooks/useReduceMotion', () => ({ useReduceMotion: () => true }));
 
+const mounted: ReactTestRenderer[] = [];
 function mount(el: React.ReactElement): ReactTestRenderer {
   let r!: ReactTestRenderer;
   act(() => { r = TestRenderer.create(el); });
+  mounted.push(r);
   return r;
 }
+afterEach(() => { act(() => { while (mounted.length) mounted.pop()!.unmount(); }); });
 /** Natives Element (View/Pressable-Host) mit dieser testID. */
 const byTestId = (r: ReactTestRenderer, id: string) => r.root.findAll(n => n.props.testID === id && typeof n.type === 'string')[0];
 const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text).map(n => String(n.props.children));
