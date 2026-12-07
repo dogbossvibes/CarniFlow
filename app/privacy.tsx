@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
+import { useT } from '@/i18n';
+import { isEnglishLegal, LEGAL_EN_NOTE, PRIVACY_EN, PRIVACY_EN_UPDATED } from '@/features/legal/legalEn';
 
 const UPDATED = '8. Dezember 2026';
 
@@ -31,7 +33,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '2. Welche Daten wir verarbeiten',
-    body:  '• Konto: E-Mail-Adresse, optionaler Anzeigename, bei Apple-Anmeldung die von Apple übermittelte Kennung\n• Hunde: Name, Rasse, Geschlecht, Geburtsdatum, Gewicht, Farbe, Sparte/Stufe/Bestwert, Mikrochip-Nr., Tasso-Registrierung, Tierarzt, Impfung, Futter, Foto, Abstammung\n• Trainingseinheiten: Datum, Kategorie, Typ, Trainer, Dauer, Bewertung, Notizen, Fotos, Videos, Sprachnotizen (Audio)\n• Leistungsmetriken: z. B. Motivation, Konzentration, Präzision, Ausdauer, Trieblage, Impulskontrolle\n• Präziser Standort & Fährten: Während einer aktiven Fährten-/Streckenaufnahme werden exakte GPS-Wegpunkte, Marker und die zurückgelegte Route erfasst und gespeichert (nur mit deiner Standort-Berechtigung; Erfassung auch kurz im Hintergrund während laufender Aufnahme)\n• Wetter: zur Position werden Temperatur, Wind und Luftfeuchte abgerufen\n• Trainings- und Fährtenwetter (standardmässig an, im Profil abschaltbar): ungefährer Standort, auf etwa 1 km gerundet, ohne Ortsname, Hund oder Fährte\n• Meldungen: Wenn du eine Person oder Nachricht meldest, speichern wir den Grund, deine optionale Notiz, wer wen gemeldet hat und – bei einer gemeldeten Chat-Nachricht – eine Kopie dieser Nachricht und der bis zu 10 Nachrichten davor, bei einem gemeldeten geteilten Erfolg eine Kopie der Karte, bei einem gemeldeten Profilbild einen Verweis auf das Bild. Meldest du per E-Mail, auch ohne Konto, speichern wir deine E-Mail-Adresse, deinen Namen, falls du ihn angibst, und den Inhalt deiner Meldung\n• Profil für Kontakte: welche Angaben du in «Mein Profil» freigibst (Gruppen, Sparten, Hunde, Abzeichen, bestandene Prüfungen)\n• Profilbild (freiwillig): das Bild, das du unter «Profil bearbeiten» hochlädst. Die App verkleinert es vorher auf 512 × 512 Pixel und speichert es neu, dabei fallen Standort- und Kameradaten (EXIF) weg\n• Gruppenchat: Nachrichten, die du im Chat einer Trainingsgruppe schreibst (Text, Anzeigename, Zeitpunkt), ob du eine Nachricht zurückgezogen hast oder die Gruppenleitung sie ausgeblendet hat, und wann du den Chat zuletzt gelesen hast\n• Geteilte Erfolge: was du selbst teilst (Abzeichen mit Stufe; bestandene Prüfung mit Art, Stufe und Datum, Punkte und Prädikat nur, wenn du sie einschaltest; Meilensteine wie «50. Training»), dazu optional Hundename und ein kurzer Text, wem du es zeigst (Kontakte oder eine Trainingsgruppe), wer eine «Pfote» gegeben hat und wann du die Neuigkeiten zuletzt angesehen hast. Nie Orte, Fährten, Wetter, Notizen oder Fotos\n• Mitteilungen: Push-Token (Gerätekennzeichen), nur wenn du Mitteilungen erlaubst\n• Abo/Käufe: Kauf- und Abo-Status (über RevenueCat)\n• Absturz-/Fehlerberichte: technische Diagnosedaten zur Fehlerbehebung (standardmässig aktiv, im Profil jederzeit deaktivierbar)\n\nWir nutzen KEINE Werbe-Tracking- oder Profiling-SDKs zu Werbezwecken.',
+    body:  '• Konto: E-Mail-Adresse, optionaler Anzeigename, bei Apple-Anmeldung die von Apple übermittelte Kennung\n• Hunde: Name, Rasse, Geschlecht, Geburtsdatum, Gewicht, Farbe, Sparte/Stufe/Bestwert, Mikrochip-Nr., Tasso-Registrierung, Tierarzt, Impfung, Futter, Foto, Abstammung\n• Trainingseinheiten: Datum, Kategorie, Typ, Trainer, Dauer, Bewertung, Notizen, Fotos, Videos, Sprachnotizen (Audio)\n• Leistungsmetriken: z. B. Motivation, Konzentration, Präzision, Ausdauer, Trieblage, Impulskontrolle\n• Präziser Standort & Fährten: Während einer aktiven Fährten-/Streckenaufnahme werden exakte GPS-Wegpunkte, Marker und die zurückgelegte Route erfasst und gespeichert (nur mit deiner Standort-Berechtigung; Erfassung auch kurz im Hintergrund während laufender Aufnahme)\n• Wetter: zur Position werden Temperatur, Wind und Luftfeuchte abgerufen\n• Trainings- und Fährtenwetter (standardmässig an, im Profil abschaltbar): ungefährer Standort, auf etwa 1 km gerundet, ohne Ortsname, Hund oder Fährte\n• Meldungen: Wenn du eine Person oder Nachricht meldest, speichern wir den Grund, deine optionale Notiz, wer wen gemeldet hat und – bei einer gemeldeten Chat-Nachricht – eine Kopie dieser Nachricht und der bis zu 10 Nachrichten davor, bei einem gemeldeten geteilten Erfolg eine Kopie der Karte, bei einem gemeldeten Profilbild einen Verweis auf das Bild. Meldest du per E-Mail, auch ohne Konto, speichern wir deine E-Mail-Adresse, deinen Namen, falls du ihn angibst, und den Inhalt deiner Meldung\n• Profil für Kontakte: welche Angaben du in «Mein Profil» freigibst (Gruppen, Sparten, Hunde, Abzeichen, bestandene Prüfungen)\n• Profilbild (freiwillig): das Bild, das du unter «Profil bearbeiten» hochlädst. Die App verkleinert es vorher auf 512 × 512 Pixel und speichert es neu, dabei fallen Standort- und Kameradaten (EXIF) weg\n• Gruppenchat: Nachrichten, die du im Chat einer Trainingsgruppe schreibst (Text, Anzeigename, Zeitpunkt), ob du eine Nachricht zurückgezogen hast oder die Gruppenleitung sie ausgeblendet hat, und wann du den Chat zuletzt gelesen hast\n• Geteilte Erfolge: was du selbst teilst (Abzeichen mit Stufe; bestandene Prüfung mit Art, Stufe und Datum, Punkte und Prädikat nur, wenn du sie einschaltest; Meilensteine wie «50. Training»), dazu optional Hundename und ein kurzer Text, wem du es zeigst (Kontakte oder eine Trainingsgruppe), wer eine «Pfote» gegeben hat und wann du die Neuigkeiten zuletzt angesehen hast. Nie Orte, Fährten, Wetter, Notizen oder Fotos\n• Mitteilungen: Push-Token (Gerätekennzeichen), nur wenn du Mitteilungen erlaubst\n• Abo/Käufe: Kauf- und Abo-Status (über RevenueCat)\n• Absturz-/Fehlerberichte: technische Diagnosedaten zur Fehlerbehebung (in der App standardmässig aktiv, im Profil jederzeit deaktivierbar; in der Browser-Version nicht eingesetzt)\n\nWir nutzen KEINE Werbe-Tracking- oder Profiling-SDKs zu Werbezwecken.',
   },
   {
     title: '3. Zwecke und Rechtsgrundlagen',
@@ -39,7 +41,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '4. Drittanbieter / Auftragsbearbeiter',
-    body:  '• Supabase (Supabase Inc., USA) — Authentifizierung, Datenbank, Dateispeicher (Fotos, Videos, Sprachnotizen). Übertragung verschlüsselt; Speicherung in der EU (Region Irland).\n• MET Norway (Meteorologisk institutt, Norwegen/EWR) — Wettervorhersage für das Trainings- und Fährtenwetter und das Wetter beim Legen einer Fährte oder Ablenkung; übermittelt wird nur der auf etwa 1 km gerundete Standort, über einen ANYVO-Server (Supabase), ohne IP-Adresse und Konto. Wetterdaten: MET Norway, Lizenz CC BY 4.0.\n• RevenueCat (USA) — Abwicklung/Verwaltung von Abos und Käufen.\n• Sentry (Functional Software Inc., USA; Datenspeicherung in der EU/Deutschland) — Absturz-/Fehlerdiagnose; in der App deaktivierbar.\n• Apple — Anmeldung mit Apple, Push (APNs), Kaufabwicklung im App Store, Spracherkennung der Sprachsteuerung auf iOS (sofern nicht offline auf dem Gerät). Google (FCM) für Push auf Android; Spracherkennung der Sprachsteuerung auf Android (sofern nicht offline auf dem Gerät).\n• Expo (USA) — Zustellung von Push-Mitteilungen (Push-Token).\n• Vercel (Vercel Inc., USA) — Hosting der Website anyvo.app und der Browser-Version von ANYVO (planer.anyvo.app). Beim Aufruf verarbeitet Vercel technisch nötige Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserangaben) in Server-Protokollen, um die Seiten auszuliefern und vor Missbrauch zu schützen. Die Browser-Version setzt keine Werbe- oder Analyse-Cookies; sie speichert nur die Anmeldung im Speicher deines Browsers, bis du dich abmeldest.',
+    body:  '• Supabase (Supabase Inc., USA) — Authentifizierung, Datenbank, Dateispeicher (Fotos, Videos, Sprachnotizen). Übertragung verschlüsselt; Speicherung in der EU (Region Irland).\n• MET Norway (Meteorologisk institutt, Norwegen/EWR) — Wettervorhersage für das Trainings- und Fährtenwetter und das Wetter beim Legen einer Fährte oder Ablenkung; übermittelt wird nur der auf etwa 1 km gerundete Standort, über einen ANYVO-Server (Supabase), ohne IP-Adresse und Konto. Wetterdaten: MET Norway, Lizenz CC BY 4.0.\n• RevenueCat (USA) — Abwicklung/Verwaltung von Abos und Käufen.\n• Sentry (Functional Software Inc., USA; Datenspeicherung in der EU/Deutschland) — Absturz-/Fehlerdiagnose in der App; dort deaktivierbar.\n• Apple — Anmeldung mit Apple, Push (APNs), Kaufabwicklung im App Store, Spracherkennung der Sprachsteuerung auf iOS (sofern nicht offline auf dem Gerät). Google (FCM) für Push auf Android; Spracherkennung der Sprachsteuerung auf Android (sofern nicht offline auf dem Gerät).\n• Expo (USA) — Zustellung von Push-Mitteilungen (Push-Token).\n• Vercel (Vercel Inc., USA) — Hosting der Website anyvo.app und der Browser-Version von ANYVO (planer.anyvo.app). Beim Aufruf verarbeitet Vercel technisch nötige Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserangaben) in Server-Protokollen, um die Seiten auszuliefern und vor Missbrauch zu schützen. Die Browser-Version setzt keine Werbe- oder Analyse-Cookies; sie speichert nur die Anmeldung im Speicher deines Browsers, bis du dich abmeldest.',
   },
   {
     title: '5. Bekanntgabe ins Ausland',
@@ -77,6 +79,10 @@ const SECTIONS: Section[] = [
 
 export default function PrivacyScreen() {
   const router = useRouter();
+  const { locale } = useT();
+  // Englisch, Französisch, Italienisch: englische Fassung (massgeblich bleibt die deutsche).
+  const en = isEnglishLegal(locale);
+  const sections = en ? PRIVACY_EN : SECTIONS;
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -85,8 +91,8 @@ export default function PrivacyScreen() {
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={s.headerSub}>LEGAL</Text>
-          <Text style={s.headerTitle}>Datenschutz</Text>
+          <Text style={s.headerSub}>{en ? 'LEGAL' : 'LEGAL'}</Text>
+          <Text style={s.headerTitle}>{en ? 'Privacy policy' : 'Datenschutz'}</Text>
         </View>
       </View>
 
@@ -95,22 +101,23 @@ export default function PrivacyScreen() {
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={s.updated}>Zuletzt aktualisiert: {UPDATED}</Text>
+        <Text style={s.updated}>{en ? `Last updated: ${PRIVACY_EN_UPDATED}` : `Zuletzt aktualisiert: ${UPDATED}`}</Text>
         <Text style={s.intro}>
-          Diese Datenschutzerklärung beschreibt, wie ANYVO deine Daten erhebt,
-          verwendet und schützt.
+          {en ? 'This privacy policy describes how ANYVO collects, uses and protects your data.' : `Diese Datenschutzerklärung beschreibt, wie ANYVO deine Daten erhebt, verwendet und schützt.`}
         </Text>
 
-        {SECTIONS.map(sec => (
+        {en ? <Text style={s.intro}>{LEGAL_EN_NOTE}</Text> : null}
+
+        {sections.map(sec => (
           <View key={sec.title} style={s.section}>
             <Text style={s.sectionTitle}>{sec.title}</Text>
             <Text style={s.sectionBody}>{sec.body}</Text>
           </View>
         ))}
 
-        <TouchableOpacity style={s.webLink} onPress={() => void openLink('https://anyvo.app/datenschutz')} activeOpacity={0.7}>
+        <TouchableOpacity style={s.webLink} onPress={() => void openLink(en ? 'https://anyvo.app/en/privacy' : 'https://anyvo.app/datenschutz')} activeOpacity={0.7}>
           <Ionicons name="globe-outline" size={15} color={C.accent} />
-          <Text style={s.webLinkText}>Im Web ansehen: anyvo.app/datenschutz</Text>
+          <Text style={s.webLinkText}>{en ? 'View on the web: anyvo.app/en/privacy' : 'Im Web ansehen: anyvo.app/datenschutz'}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 60 }} />
