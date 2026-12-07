@@ -28,6 +28,8 @@ jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string) => k }) }));
 jest.mock('../exams/i18n', () => ({ useClubExamT: () => (k: string) => k }));
 jest.mock('../exams/groundI18n', () => ({ useExamGroundT: () => (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k) }));
 jest.mock('../exams/GroundMap', () => ({ GroundMap: 'GroundMap' }));
+jest.mock('../exams/GroundPlaceSearch', () => ({ GroundPlaceSearch: 'GroundPlaceSearch' }));
+jest.mock('@/features/web/webI18n', () => ({ useWebT: () => (k: string) => k }));
 let mockSignal: ((s: unknown) => void) | null = null;
 let mockPresent: unknown[] = [];
 jest.mock('@/features/tracking-exchange/groups/examLive', () => ({
@@ -97,6 +99,30 @@ it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async 
     .toEqual([[ME, '10:00', null], [null, null, null]]);
   expect(texts()).toContain('saved');
   expect(blocked()).toBe(false);                                        // gespeichert: keine Rückfrage mehr
+});
+
+it('App: Ort suchen setzt die Karte; Ecke antippen, gezielt löschen und Punkt danach einfügen', async () => {
+  mockGroundGet.mockResolvedValue({ ground: null, canPlan: true });
+  mockExamGet.mockResolvedValue({ exam, canPlan: true });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  const flyTo = jest.fn();
+  act(() => { map().props.onReady({ flyTo }); });
+  const search = tree.root.findAll(n => (n.type as unknown) === 'GroundPlaceSearch')[0];
+  act(() => { search.props.onPick({ id: 'ch:1', label: 'Kallnach', detail: null, lat: 47.02, lng: 7.23, source: 'swisstopo' }); });
+  expect(flyTo).toHaveBeenCalledWith({ lat: 47.02, lng: 7.23 });
+  for (const [x, y] of [[0, 0], [200, 0], [200, 100], [0, 100]]) act(() => { map().props.onAdd(corner(x, y)); });
+  expect(button('ptDelete')).toBeUndefined();                          // erst nach Antippen einer Ecke
+  act(() => { map().props.onPointSelect(1); });
+  expect(map().props.activePoint).toBe(1);
+  act(() => { button('ptDelete').props.onPress(); });
+  expect(map().props.outline).toEqual([corner(0, 0), corner(200, 100), corner(0, 100)]);
+  act(() => { map().props.onPointSelect(0); });
+  act(() => { button('ptInsert').props.onPress(); });
+  const o = map().props.outline;
+  expect(o).toHaveLength(4);
+  expect(o[1].lat).toBeCloseTo((corner(0, 0).lat + corner(200, 100).lat) / 2);
+  expect(o[1].lng).toBeCloseTo((corner(0, 0).lng + corner(200, 100).lng) / 2);
+  expect(map().props.activePoint).toBe(1);                              // neuer Punkt ist gewählt
 });
 
 it('Leitung: erneutes Teilen fragt nach; Konflikt zeigt «Neu laden»', async () => {

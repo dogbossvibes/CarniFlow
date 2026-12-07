@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
 
-const UPDATED = '7. Dezember 2026';
+const UPDATED = '8. Dezember 2026';
 
 // Verantwortliche Stelle (revDSG: Identität der verantwortlichen Person).
 const CONTROLLER_NAME    = LEGAL_PROVIDER_NAME;
@@ -51,7 +51,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '7. Karten',
-    body:  '• Normale Karte (z. B. Fährten, Fährtenplaner, Heimzone, Gruppen-Positionen): Die App zeigt die Karte des Betriebssystems, auf iOS Apple Maps, auf Android Google Maps. Dein Gerät lädt die Kartenbilder direkt bei Apple bzw. Google. Dabei erhält der Anbieter deine IP-Adresse und den angezeigten Kartenausschnitt.\n• Offline-Karten (nur wenn du selbst ein Gebiet speicherst): Die Kartenbilder kommen von basemap.de (Bundesamt für Kartographie und Geodäsie, Deutschland). Beim Herunterladen erhält dieser Anbieter deine IP-Adresse und das gewählte Gebiet. Danach zeigt die App die gespeicherten Bilder ohne Internet an.\n• Browser-Version von ANYVO (im Webbrowser): Kartenbilder von swisstopo (Bundesamt für Landestopografie, Schweiz) und basemap.de; die Kartensoftware Leaflet wird von unpkg.com geladen. Auch diese Anbieter erhalten deine IP-Adresse und den angezeigten Kartenausschnitt. Suchst du im Fährtengelände nach einem Ort, geht nur der eingegebene Suchbegriff an swisstopo; für Orte ausserhalb der Schweiz zusätzlich an OpenStreetMap (Dienst Nominatim der OpenStreetMap Foundation, Vereinigtes Königreich).\n\nNicht übertragen werden dabei dein Konto, deine E-Mail-Adresse, Namen von Hunden sowie deine aufgezeichneten Fährten, Marker und GPS-Wegpunkte. Linien, Marker und dein Standort werden auf deinem Gerät über die Karte gezeichnet.',
+    body:  '• Normale Karte (z. B. Fährten, Fährtenplaner, Heimzone, Gruppen-Positionen): Die App zeigt die Karte des Betriebssystems, auf iOS Apple Maps, auf Android Google Maps. Dein Gerät lädt die Kartenbilder direkt bei Apple bzw. Google. Dabei erhält der Anbieter deine IP-Adresse und den angezeigten Kartenausschnitt.\n• Offline-Karten (nur wenn du selbst ein Gebiet speicherst): Die Kartenbilder kommen von basemap.de (Bundesamt für Kartographie und Geodäsie, Deutschland). Beim Herunterladen erhält dieser Anbieter deine IP-Adresse und das gewählte Gebiet. Danach zeigt die App die gespeicherten Bilder ohne Internet an.\n• Browser-Version von ANYVO (im Webbrowser): Kartenbilder von swisstopo (Bundesamt für Landestopografie, Schweiz) und basemap.de; die Kartensoftware Leaflet wird von unpkg.com geladen. Auch diese Anbieter erhalten deine IP-Adresse und den angezeigten Kartenausschnitt. Suchst du im Fährtengelände nach einem Ort (in der App und im Browser), geht nur der eingegebene Suchbegriff an swisstopo; für Orte ausserhalb der Schweiz zusätzlich an OpenStreetMap (Dienst Nominatim der OpenStreetMap Foundation, Vereinigtes Königreich).\n\nNicht übertragen werden dabei dein Konto, deine E-Mail-Adresse, Namen von Hunden sowie deine aufgezeichneten Fährten, Marker und GPS-Wegpunkte. Linien, Marker und dein Standort werden auf deinem Gerät über die Karte gezeichnet.',
   },
   {
     title: '8. Speicherdauer & lokale Daten',
