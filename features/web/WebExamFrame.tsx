@@ -11,8 +11,10 @@ import { hasTrackKind } from '@/features/training-groups/exams/groundLogic';
 import { useClubExamT } from '@/features/training-groups/exams/i18n';
 import { useWebT } from './webI18n';
 
-/** Ab dieser Breite bekommt eine Prüfung im Browser Seitenleiste und Reiter. */
-export const FRAME_MIN = 1200;
+import { FRAME_MIN } from './frameSize';
+import { WebClubFrame } from './club/WebClubFrame';
+
+export { FRAME_MIN };
 export type ExamTab = 'overview' | 'ground';
 
 type Props = { examId: string; groupId?: string | null; active: ExamTab; children: ReactNode };
@@ -59,6 +61,34 @@ function Frame({ examId, groupId: groupParam, active, children }: Props) {
     else router.navigate({ pathname: '/groups/exam/[id]', params: { id: examId, groupId } } as never);
   };
   const exams = list ? sortExams(list.exams, isoDay(new Date())) : [];
+  const tabs = (inline = false) => (
+    <View style={inline ? s.tabsInline : s.tabs} accessibilityRole="tablist">
+      {(['overview', ...(showGround ? ['ground'] as const : [])] as ExamTab[]).map(tab => (
+        <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: tab === active }} onPress={() => go(tab)}
+          style={[s.tab, tab === active ? s.tabOn : null]} testID={`web-tab-${tab}`}>
+          <Text style={[s.tabText, tab === active ? s.tabTextOn : null]}>{w(tab === 'ground' ? 'tabGround' : 'tabOverview')}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  // Mit bekannter Gruppe: im Vereinsrahmen (Navigation «Prüfungen»), oben Pfad und Reiter.
+  if (groupId) {
+    return (
+      <WebClubFrame groupId={groupId} active="exams">
+        <View style={s.main}>
+          <View style={s.crumbRow}>
+            <Pressable accessibilityRole="link" onPress={() => router.navigate({ pathname: '/groups/[id]', params: { id: groupId, focus: 'exams' } } as never)}>
+              <Text style={s.crumb}>{`${w('gExamsCrumb')} ›`}</Text>
+            </Pressable>
+            <Text style={s.crumbTitle} numberOfLines={1}>{exam ? `${exam.title} · ${formatExamDate(exam.examDate)}` : ''}</Text>
+            {tabs(true)}
+          </View>
+          <View style={s.content}>{children}</View>
+        </View>
+      </WebClubFrame>
+    );
+  }
 
   return (
     <View style={s.root}>
@@ -89,14 +119,7 @@ function Frame({ examId, groupId: groupParam, active, children }: Props) {
         </ScrollView>
       </View>
       <View style={s.main}>
-        <View style={s.tabs} accessibilityRole="tablist">
-          {(['overview', ...(showGround ? ['ground'] as const : [])] as ExamTab[]).map(tab => (
-            <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: tab === active }} onPress={() => go(tab)}
-              style={[s.tab, tab === active ? s.tabOn : null]} testID={`web-tab-${tab}`}>
-              <Text style={[s.tabText, tab === active ? s.tabTextOn : null]}>{w(tab === 'ground' ? 'tabGround' : 'tabOverview')}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {tabs()}
         <View style={s.content}>{children}</View>
       </View>
     </View>
@@ -119,5 +142,9 @@ const s = StyleSheet.create({
   tabOn: { borderBottomColor: C.trackPrimary },
   tabText: { color: C.muted, fontSize: 14 },
   tabTextOn: { color: C.trackPrimary, fontWeight: '700' },
-  content: { flex: 1 },
+  content: { flex: 1, minHeight: 0 },
+  tabsInline: { flexDirection: 'row', gap: 4, paddingTop: 6 },
+  crumbRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, borderBottomWidth: 1, borderBottomColor: C.border },
+  crumb: { color: C.muted, fontSize: 13 },
+  crumbTitle: { color: C.white, fontSize: 15, fontWeight: '700', maxWidth: 360, marginRight: 12 },
 });

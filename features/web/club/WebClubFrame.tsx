@@ -6,7 +6,7 @@ import { C } from '@/constants/colors';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { canManageGroup } from '@/features/tracking-exchange/groups/groupModels';
 import { useGroupServices } from '@/features/training-groups/groupHub';
-import { FRAME_MIN } from '../WebExamFrame';
+import { FRAME_MIN } from '../frameSize';
 import { useWebT, type WebKey } from '../webI18n';
 import { tierLabel } from '@/features/club-hub/clubHubLabels';
 import { useClubHubT } from '@/features/club-hub/i18n';
