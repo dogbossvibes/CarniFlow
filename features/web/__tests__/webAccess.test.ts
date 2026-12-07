@@ -3,11 +3,13 @@ import { fetchWebAccess, isPublicWebPath, parseWebAccess, webGate } from '../web
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 const base = { signedIn: true, sessionLoading: false, pathname: '/groups/exam/ground' } as const;
+const NONE = { club: false, trainer: false };
 
-describe('Browser-Planer nur für Vereine', () => {
-  it('zeigt den Planer nur mit bestätigtem Vereinszugang', () => {
-    expect(webGate({ ...base, access: 'allowed' })).toBe('app');
-    expect(webGate({ ...base, access: 'denied' })).toBe('clubOnly');
+describe('Browser nur für Vereine und Trainer:innen', () => {
+  it('zeigt den Browser nur mit bestätigtem Zugang', () => {
+    expect(webGate({ ...base, access: { club: true, trainer: false } })).toBe('app');
+    expect(webGate({ ...base, access: { club: false, trainer: true } })).toBe('app');
+    expect(webGate({ ...base, access: NONE })).toBe('clubOnly');
     expect(webGate({ ...base, access: 'loading' })).toBe('checking');
     expect(webGate({ ...base, access: 'error' })).toBe('error');
   });
@@ -21,22 +23,28 @@ describe('Browser-Planer nur für Vereine', () => {
     expect(isPublicWebPath('/groups')).toBe(false);
     expect(isPublicWebPath('/loginx')).toBe(false);
   });
-  it('ohne Vereinszugang auch Startseite und Hinweisseite gesperrt', () => {
-    expect(webGate({ ...base, pathname: '/', access: 'denied' })).toBe('clubOnly');
-    expect(webGate({ ...base, pathname: '/web-only', access: 'denied' })).toBe('clubOnly');
+  it('ohne Zugang auch Startseite und Hinweisseite gesperrt', () => {
+    expect(webGate({ ...base, pathname: '/', access: NONE })).toBe('clubOnly');
+    expect(webGate({ ...base, pathname: '/web-only', access: NONE })).toBe('clubOnly');
     expect(webGate({ ...base, sessionLoading: true, access: 'loading' })).toBe('checking');
   });
   it('liest die Serverantwort streng; Unklares sperrt', () => {
-    expect(parseWebAccess({ version: 1, serverNowMs: 1, allowed: true })).toBe('allowed');
-    expect(parseWebAccess({ version: 1, serverNowMs: 1, allowed: false })).toBe('denied');
-    for (const bad of [null, [], {}, { version: 2, allowed: true }, { version: 1, allowed: 'true' }]) {
+    expect(parseWebAccess({ version: 2, club: true, trainer: false })).toEqual({ club: true, trainer: false });
+    expect(parseWebAccess({ version: 2, club: false, trainer: true })).toEqual({ club: false, trainer: true });
+    expect(parseWebAccess({ version: 1, serverNowMs: 1, allowed: true })).toEqual({ club: true, trainer: false });
+    expect(parseWebAccess({ version: 1, serverNowMs: 1, allowed: false })).toEqual(NONE);
+    for (const bad of [null, [], {}, { version: 2, allowed: true }, { version: 2, club: 'true', trainer: false }, { version: 1, allowed: 'true' }]) {
       expect(() => parseWebAccess(bad)).toThrow();
     }
   });
-  it('fragt den Server; Fehler sperren', async () => {
-    const rpc = jest.fn(async () => ({ data: { version: 1, serverNowMs: 1, allowed: true }, error: null }));
-    await expect(fetchWebAccess({ rpc })).resolves.toBe('allowed');
-    expect(rpc).toHaveBeenCalledWith('club_web_access_v1');
+  it('fragt den Server; Fehler sperren, alter Server nutzt die Vereinsregel', async () => {
+    const rpc = jest.fn(async () => ({ data: { version: 2, club: false, trainer: true }, error: null }));
+    await expect(fetchWebAccess({ rpc })).resolves.toEqual({ club: false, trainer: true });
+    expect(rpc).toHaveBeenCalledWith('web_access_v2');
+    const old = jest.fn(async (fn: string) => fn === 'web_access_v2'
+      ? { data: null, error: { code: 'PGRST202' } }
+      : { data: { version: 1, serverNowMs: 1, allowed: true }, error: null });
+    await expect(fetchWebAccess({ rpc: old })).resolves.toEqual({ club: true, trainer: false });
     await expect(fetchWebAccess({ rpc: async () => ({ data: null, error: { message: 'x' } }) })).rejects.toThrow();
   });
 });

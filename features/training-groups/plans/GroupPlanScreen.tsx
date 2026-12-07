@@ -17,6 +17,9 @@ import type { EntryInput, PlanEntry, TrainingPlanDetail } from '@/features/track
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { EntryEditorSheet } from './EntryEditorSheet';
 import { PlanDayCard } from './PlanDayCard';
+import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
+import { getPlanReminder } from '@/services/trainerHubService';
+import { reminderKey, type ReminderMinutes } from './reminder';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { canEditEntries, canEditPlan, canRespond, entryState, KIND_KEY, moveEntry, myEntries, nextPosition, STATUS_KEY } from './planLogic';
 
@@ -38,6 +41,8 @@ export default function GroupPlanScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState<{ entry: PlanEntry | null } | null>(null);
+  const tw = useTrainerWebT();
+  const [reminder, setReminder] = useState<ReminderMinutes>(null);
   const [dogChoice, setDogChoice] = useState<Record<string, string | null>>({});
   const generation = useRef(0);
 
@@ -47,8 +52,10 @@ export default function GroupPlanScreen() {
     const token = ++generation.current;
     setLoading(true);
     try {
-      const [r, list] = await Promise.all([plans.get(planId), groups ? groups.list().catch(() => null) : Promise.resolve(null)]);
+      const [r, list, rem] = await Promise.all([plans.get(planId), groups ? groups.list().catch(() => null) : Promise.resolve(null),
+        getPlanReminder(planId).catch(() => null)]);
       if (token !== generation.current) return;
+      setReminder(rem?.minutes ?? null);
       setPlan(r.plan); setCanPlan(r.canPlan);
       setMembers(list?.groups.find(g => g.groupId === r.plan.groupId)?.members ?? []);
       setError(null);
@@ -102,6 +109,9 @@ export default function GroupPlanScreen() {
               <AnyvoCard>
                 <Text style={cs.section}>{t(STATUS_KEY[plan.status])}</Text>
                 {plan.meetingPoint ? <Text style={cs.body}><Ionicons name="location-outline" size={14} color={C.trackTextSec} /> {plan.meetingPoint}</Text> : null}
+                {reminder !== null && plan.status !== 'cancelled' && plan.status !== 'done' ? (
+                  <Text style={cs.body} testID="plan-reminder-line"><Ionicons name="notifications-outline" size={14} color={C.trackTextSec} /> {tw('reminderShort', { when: tw(reminderKey(reminder)) })}</Text>
+                ) : null}
                 {plan.notes ? <Text style={[cs.body, { marginTop: 6 }]}>{plan.notes}</Text> : null}
                 {canPlan && canEditPlan(plan.status) ? (
                   <View style={cs.actions}>

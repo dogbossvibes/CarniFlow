@@ -6,6 +6,8 @@ import {
   type AnnounceError, type AnnounceResult, type AttendanceList, type AttendanceStatus, type CancelError,
   type CourseConfirmation, type HubGroup, type UpcomingTraining,
 } from '@/features/trainer-hub/model';
+import { parseCourseMatrix, parseWebOverview, type CourseMatrix, type WebOverview } from '@/features/trainer-hub/webModel';
+import { parsePlanReminder, type PlanReminder, type ReminderMinutes } from '@/features/training-groups/plans/reminder';
 
 // Trainer Hub: Gruppen und Mitteilungen über die RPCs aus
 // 20261215120000_trainer_announcements.sql. Einzelne Kund:innen bekommen die
@@ -93,4 +95,34 @@ export async function getCourseConfirmation(groupId: string, userId?: string | n
   const { data, error } = await supabase.rpc('course_confirmation', { p_group: groupId, p_user: userId ?? null });
   if (error) return null;
   return parseConfirmation(data);
+}
+
+// ── Trainer Hub im Browser + Erinnerung (20261217120000_trainer_web_reminders.sql) ──
+
+export async function getPlanReminder(planId: string): Promise<PlanReminder | null> {
+  const { data, error } = await supabase.rpc('plan_reminder_get', { p_plan: planId });
+  if (error) return null;
+  return parsePlanReminder(data);
+}
+
+export async function setPlanReminder(planId: string, minutes: ReminderMinutes): Promise<boolean> {
+  const { data, error } = await supabase.rpc('plan_reminder_set', { p_plan: planId, p_minutes: minutes });
+  return !error && !!data && typeof data === 'object' && (data as { ok?: unknown }).ok === true;
+}
+
+export async function getTrainerWebOverview(): Promise<WebOverview> {
+  const { data, error } = await supabase.rpc('trainer_web_overview');
+  if (error) throw new Error('OVERVIEW_FAILED');
+  return parseWebOverview(data);
+}
+
+export async function getCourseMatrix(groupId: string): Promise<CourseMatrix | null> {
+  const { data, error } = await supabase.rpc('course_attendance_matrix', { p_group: groupId });
+  if (error) throw new Error('COURSE_FAILED');
+  return parseCourseMatrix(data);
+}
+
+export async function setCourseMinPresent(groupId: string, min: number | null): Promise<boolean> {
+  const { data, error } = await supabase.rpc('course_min_present_set', { p_group: groupId, p_min: min });
+  return !error && !!data && typeof data === 'object' && (data as { ok?: unknown }).ok === true;
 }
