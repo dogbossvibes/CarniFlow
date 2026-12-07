@@ -6,10 +6,10 @@ import type { GeoPoint, GroundBarrier, GroundField } from '@/features/tracking-e
 import { defaultTileSource, loadLeaflet, TILE_SOURCES, type Leaflet, type LeafletGroup, type LeafletMap } from '@/features/web/leaflet';
 import { useWebT } from '@/features/web/webI18n';
 import { useExamGroundT } from './groundI18n';
+import { fieldColor } from './groundPlan';
 
 // Browser-Gegenstück zu GroundMap.tsx (gleiche Props). Leaflet mit swisstopo/basemap.de statt der nativen Karte.
-const FIELD_COLORS = ['#00FFCC', '#FFB800', '#7AA2FF', '#FF7AC8', '#9BE15D', '#FF8A5B'];
-export const fieldColor = (i: number) => FIELD_COLORS[i % FIELD_COLORS.length];
+export { fieldColor };
 const BARRIER_COLOR = '#FF5A5A';
 const ll = (p: GeoPoint): [number, number] => [p.lat, p.lng];
 const centroid = (ps: GeoPoint[]): GeoPoint | null => (ps.length ? { lat: ps.reduce((a, p) => a + p.lat, 0) / ps.length, lng: ps.reduce((a, p) => a + p.lng, 0) / ps.length } : null);

@@ -9,6 +9,7 @@ import { useCommunityT } from '@/features/community/i18n';
 import { NewsSection } from '@/features/community/NewsSection';
 import { badgeText } from './connectModel';
 import { ConversationRow, openConversation } from './ConversationRow';
+import { useProfilePhotos } from '@/features/community/useProfilePhotos';
 import { useConnectOverview } from './useConnectOverview';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -41,6 +42,7 @@ export function ConnectHubScreen() {
   ];
 
   const list = overview?.conversations ?? [];
+  const photos = useProfilePhotos(list.map(c => (c.kind === 'group' ? null : c.counterpartId)));
 
   return (
     <View style={s.root}>
@@ -94,7 +96,7 @@ export function ConnectHubScreen() {
         ) : (
           <View style={s.card}>
             {list.map((c, i) => (
-              <ConversationRow key={c.key} c={c} first={i === 0} onPress={() => openConversation(router, c)} />
+              <ConversationRow key={c.key} c={c} first={i === 0} photo={c.counterpartId ? photos.get(c.counterpartId) : null} onPress={() => openConversation(router, c)} />
             ))}
           </View>
         )}

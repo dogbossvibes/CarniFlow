@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession';
 import { fetchWebAccess, webGate, type WebGate } from './webAccess';
 import { isWebAllowed, webFallback } from './webRoutes';
 import { useWebT } from './webI18n';
+import { installWebDialogs, WebAlertHost } from './webAlert';
 
 /**
  * Hält den Browser auf den freigegebenen Bereichen (Planer, Anmeldung). Andere Seiten werden gar
@@ -102,10 +103,13 @@ function WebShell() {
  * Speichers und Widgets. Daten kommen ausschliesslich vom Server, und nur mit Vereinszugang.
  */
 export function WebRoot() {
+  // Rückfragen (Alert.alert) und Teilen funktionieren im Browser nur mit eigenem Dialog.
+  installWebDialogs();
   return (
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <WebShell />
+        <WebAlertHost />
       </SessionProvider>
     </QueryClientProvider>
   );

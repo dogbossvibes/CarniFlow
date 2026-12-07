@@ -15,19 +15,20 @@ import { PACE_BAND_COLORS } from './live';
 
 const ACCENT = '#00FFCC';
 
+export interface LiveTile { label: string; value: string; unit: string }
+
 export interface LiveSheetValues {
   km: string;
   clock: string;
-  rate: string;          // aktuelles Tempo (min/km) bzw. km/h
-  avgRate: string;
+  /** Wert und Titel in der kleinen Panel-Stufe (Tempo, km/h oder Höhe). */
+  rate: string;
   rateLabel: string;
-  avgRateLabel: string;
-  rateUnit: string;      // «/km» oder «km/h»
-  climb: string;
+  /** Drei Kacheln je nach Sportart (z. B. Tempo · Ø Tempo · Höhe oder km/h · Höchsttempo · Höhe). */
+  tiles: readonly LiveTile[];
 }
 
 export interface LiveSheetLabels {
-  distance: string; time: string; climb: string; pause: string; resume: string; paused: string;
+  distance: string; time: string; pause: string; resume: string; paused: string;
   holdToEnd: string; more: string; less: string; splits: string; bands: string; kmRunning: string;
 }
 
@@ -75,9 +76,7 @@ export function LiveSheet({
             </View>
           </View>
           <View style={s.tiles}>
-            <Tile label={values.rateLabel} value={values.rate} unit={values.rateUnit} />
-            <Tile label={values.avgRateLabel} value={values.avgRate} unit={values.rateUnit} />
-            <Tile label={labels.climb} value={values.climb} unit="m" />
+            {values.tiles.map(tile => <Tile key={tile.label} label={tile.label} value={tile.value} unit={tile.unit} />)}
           </View>
 
           {detent === 'large' && (

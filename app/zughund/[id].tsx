@@ -12,7 +12,7 @@ import { localDayKey } from '@/features/dogs/dateInput';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
 import {
-  checkIssues, dogLoad, fastestSplit, needsHealthEntry, paceSecPerKm, showsSpeed, speedKmh, type DogCheck, type DogLoad,
+  checkIssues, dogLoad, fastestSplit, gearLabelKey, liveMode, needsHealthEntry, paceSecPerKm, showsSpeed, speedKmh, type DogCheck, type DogLoad,
 } from '@/features/zughund/model';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
 import { setLocalZughundChecks } from '@/features/zughund/localRepository';
@@ -91,7 +91,12 @@ export default function ZughundDetailScreen() {
           <Text style={s.title} numberOfLines={1}>{d ? `${t(`disc.${d.discipline}` as ZughundKey)} · ${formatKm(d.distanceM, comma)} km` : t('overviewTitle')}</Text>
           {d && <Text style={s.sub} numberOfLines={1}>{[detail?.startedAt ? new Date(detail.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null, d.dogIds.map(dogName).join(', ')].filter(Boolean).join(' · ')}</Text>}
         </View>
-        <View style={s.iconBtn} />
+        {d ? (
+          <TouchableOpacity testID="zughund-detail-share" accessibilityRole="button" accessibilityLabel={t('share')}
+            onPress={() => router.push(`/zughund/share/${detail?.id}` as never)} style={s.iconBtn}>
+            <Ionicons name="share-outline" size={22} color={C.white} />
+          </TouchableOpacity>
+        ) : <View style={s.iconBtn} />}
       </View>
       {detail === undefined ? <ActivityIndicator style={{ marginTop: 60 }} color={ACCENT} /> : !d ? (
         <Text style={[s.meta, { margin: 24 }]}>{t('notFound')}</Text>
@@ -107,10 +112,14 @@ export default function ZughundDetailScreen() {
             <Metric label={t('time')} value={formatClock(d.durationS)} />
             <Metric label={speedMode ? t('avgSpeed') : t('avgPace')}
               value={speedMode ? formatOneDecimal(speedKmh(d.distanceM, d.durationS), comma) : formatPace(paceSecPerKm(d.distanceM, d.durationS))} />
-            <Metric label={t('fastestKm')} value={fastest != null ? (speedMode ? formatOneDecimal(3600 / d.splitsS[fastest], comma) : formatPace(d.splitsS[fastest])) : '–'} />
+            {speedMode && d.maxSpeedKmh != null
+              ? <Metric label={t('maxSpeed')} value={formatOneDecimal(d.maxSpeedKmh, comma)} />
+              : <Metric label={t('fastestKm')} value={fastest != null ? (speedMode ? formatOneDecimal(3600 / d.splitsS[fastest], comma) : formatPace(d.splitsS[fastest])) : '–'} />}
           </View>
           <View style={s.row3}>
-            <Metric label={t('moving')} value={formatClock(d.movingS)} />
+            {liveMode(d.discipline) === 'trek' && d.pauseCount != null
+              ? <Metric label={t('pauses')} value={t('pausesValue', { n: d.pauseCount, min: Math.round((d.pauseS ?? 0) / 60) })} />
+              : <Metric label={t('moving')} value={formatClock(d.movingS)} />}
             <Metric label={t('elevation')} value={d.elevationGainM != null ? `+${d.elevationGainM}` : '–'} />
             <Metric label={t('weather')} value={d.heat?.tempC != null ? `${Math.round(d.heat.tempC)} °C` : '–'} />
           </View>
@@ -158,12 +167,13 @@ export default function ZughundDetailScreen() {
             );
           })}
 
-          {d.checks.some(c => c.paws || c.breath || c.gait || c.drive || c.note) && (
+          {d.checks.some(c => c.paws || c.pads || c.breath || c.gait || c.drive || c.note) && (
             <View style={s.card}>
               <Text style={s.cardLabel}>{t('checkCard')}</Text>
               {d.checks.map(c => {
                 const parts = [
                   c.paws ? `${t('paws')}: ${t(`paws.${c.paws}` as ZughundKey)}` : null,
+                  c.pads ? `${t('pads')}: ${t(`pads.${c.pads}` as ZughundKey)}` : null,
                   c.breath ? `${t('breath')}: ${t(`breath.${c.breath}` as ZughundKey)}` : null,
                   c.gait ? `${t('gait')}: ${t(`gait.${c.gait}` as ZughundKey)}` : null,
                   c.drive ? `${t('drive')}: ${t(`drive.${c.drive}` as ZughundKey)}` : null,
@@ -191,9 +201,13 @@ export default function ZughundDetailScreen() {
             </View>
           )}
 
-          {(d.gear.length > 0 || d.surfaces.length > 0) && (
-            <Text style={[s.meta, { marginTop: 14 }]}>
-              {[...d.gear.map(g => t(`gear.${g}` as ZughundKey)), ...d.surfaces.map(x => t(`surface.${x}` as ZughundKey))].join(' · ')}
+          {(d.gear.length > 0 || d.surfaces.length > 0 || d.technique) && (
+            <Text style={[s.meta, { marginTop: 14 }]} testID="zughund-detail-gear">
+              {[
+                ...(d.technique ? [`${t('technique')}: ${t(`technique.${d.technique}` as ZughundKey)}`] : []),
+                ...d.gear.map(g => t(gearLabelKey(g, d.discipline) as ZughundKey)),
+                ...d.surfaces.map(x => t(`surface.${x}` as ZughundKey)),
+              ].join(' · ')}
             </Text>
           )}
           {detail?.source === 'remote' && <Text style={s.meta}>{t('fromServer')}</Text>}

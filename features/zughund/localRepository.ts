@@ -72,3 +72,39 @@ export async function setLocalZughundChecks(localId: string, checks: readonly Do
   if (changed) await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: localId, operation: 'create', priority: 1 });
   return changed;
 }
+
+/**
+ * Lauf auf ausdrücklichen Wunsch löschen. Nur eigene Zeilen mit type = 'zughund'.
+ * Wie bei den übrigen Trainings: weich als gelöscht markieren (deleted_at), noch nicht
+ * hochgeladene Stände dieses Laufs nicht mehr hochladen und die Löschung beim Server
+ * vormerken. remote_id ist bei Trainings immer die lokale ID, darum wird sie gesetzt,
+ * damit die Löschung auch nach einem verlorenen Upload-ACK beim Server ankommt.
+ * Einträge in der Gesundheitsakte bleiben unberührt.
+ */
+export async function deleteLocalZughundRun(localId: string, userId: string): Promise<boolean> {
+  const db = await getLocalDb();
+  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null }>(
+    'select type, user_id, deleted_at from local_training_sessions where local_id = ?', localId);
+  if (!row || row.type !== ZUGHUND_SESSION_TYPE || !userId || row.user_id !== userId) return false;
+  if (row.deleted_at) return true;
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `update local_training_sessions
+        set deleted_at = ?, sync_status = 'deleted_pending', remote_id = coalesce(remote_id, local_id), updated_at = ?
+      where local_id = ? and type = ? and user_id = ? and deleted_at is null`,
+    now, now, localId, ZUGHUND_SESSION_TYPE, userId);
+  await db.runAsync(
+    `update sync_queue set status = 'completed', last_error = 'superseded_by_delete', updated_at = ?
+      where entity_type = 'training_session' and entity_local_id = ? and operation in ('create', 'update') and status in ('pending', 'failed')`,
+    now, localId);
+  await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: localId, operation: 'delete', priority: 1 });
+  return true;
+}
+
+/** IDs der auf diesem Gerät gelöschten Läufe (damit die Serverkopie bis zum Sync nicht wieder auftaucht). */
+export async function getDeletedZughundIds(userId: string): Promise<string[]> {
+  const db = await getLocalDb();
+  const rows = await db.getAllAsync<{ local_id: string }>(
+    'select local_id from local_training_sessions where user_id = ? and type = ? and deleted_at is not null', userId, ZUGHUND_SESSION_TYPE);
+  return rows.map(r => r.local_id);
+}

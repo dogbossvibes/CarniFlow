@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,8 @@ import { nameKey } from '@/features/badges/i18n';
 import { formatDate } from '@/i18n/format';
 import { viewCommunityProfile } from '@/services/communityService';
 import { useCommunityT } from './i18n';
+import { ProfileAvatar } from './ProfileAvatar';
+import { useProfilePhoto } from './useProfilePhotos';
 import { initialOf, profileHasContent, sparteKeyOf, type CommunityProfileView } from './model';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -34,6 +37,8 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
   const tb = useBadgeT();
   const [profile, setProfile] = useState<CommunityProfileView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'hidden' | 'error'>('loading');
+  const photo = useProfilePhoto(userId);
+  const [zoom, setZoom] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -48,7 +53,7 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
   const name = profile?.name ?? fallbackName ?? null;
   const shownName = name ?? (profile?.username ? `@${profile.username}` : t('someone'));
 
-  const openReport = () => router.push({ pathname: '/community/report', params: { userId, name: shownName } } as never);
+  const openReport = () => router.push({ pathname: '/community/report', params: { userId, name: shownName, hasPhoto: photo ? '1' : '' } } as never);
 
   return (
     <View style={cs.root}>
@@ -72,7 +77,11 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
           <ScrollView contentContainerStyle={cs.scroll}>
             {profile.isSelf ? <Text style={cs.hint}>{t('profileSelfHint')}</Text> : null}
             <View style={s.hero}>
-              <View style={s.avatar}><Text style={s.avatarTxt}>{initialOf(name, profile.username)}</Text></View>
+              <Pressable onPress={() => setZoom(true)} disabled={!photo} accessibilityRole={photo ? 'imagebutton' : undefined}
+                accessibilityLabel={photo ? t('photoOpen', { name: shownName }) : undefined} testID="profile-photo">
+                <ProfileAvatar photo={photo} label={initialOf(name, profile.username)} size={photo ? 104 : 64}
+                  style={s.avatar} textSize={24} />
+              </Pressable>
               <Text style={s.name} accessibilityRole="header">{shownName}</Text>
               {profile.username && name ? <Text style={s.username}>@{profile.username}</Text> : null}
               {profile.groups?.length ? (
@@ -173,6 +182,14 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
           </ScrollView>
         )}
       </SafeAreaView>
+      {photo ? (
+        <Modal visible={zoom} transparent animationType="fade" onRequestClose={() => setZoom(false)}>
+          <Pressable style={s.zoomBg} onPress={() => setZoom(false)} accessibilityRole="button" accessibilityLabel={t('photoClose')}>
+            <Image source={{ uri: photo.uri, cacheKey: photo.cacheKey }} style={s.zoomImg} contentFit="contain"
+              accessibilityIgnoresInvertColors />
+          </Pressable>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -180,8 +197,9 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
 const s = StyleSheet.create({
   flex1: { flex: 1 },
   hero: { alignItems: 'center', paddingVertical: 8 },
-  avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: C.trackPrimary, backgroundColor: C.trackCardAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  avatarTxt: { color: C.trackPrimary, fontWeight: '900', fontSize: 24 },
+  avatar: { borderWidth: 2, borderColor: C.trackPrimary, marginBottom: 8 },
+  zoomBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  zoomImg: { width: '100%', aspectRatio: 1, borderRadius: 16 },
   name: { color: C.trackText, fontSize: 20, fontWeight: '900' },
   username: { color: C.trackTextSec, fontSize: 13, marginTop: 2 },
   groupRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 8 },

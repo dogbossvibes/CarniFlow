@@ -6,6 +6,12 @@ import { supabase } from '@/lib/supabase';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 
+// Im Browser kann diese Seite nach dem Einlösen ein zweites Mal eingehängt werden (die Browser-Wurzel
+// wechselt beim Anmelden kurz in den Ladezustand). Ein PKCE-Code gilt nur einmal: Ein zweiter Versuch
+// scheitert und schickte früher trotz gültiger Anmeldung zurück zur Anmeldung. Darum merken wir uns
+// eingelöste Codes für die ganze Seite, nicht nur für eine Instanz.
+const handledWebCodes = new Set<string>();
+
 export default function AuthCallback() {
   const router = useRouter();
   const { t } = useT();
@@ -17,6 +23,8 @@ export default function AuthCallback() {
   // Prevent double-execution: React 19 StrictMode fires effects twice in dev.
   // PKCE codes are single-use — the second call would fail and bounce the user.
   const exchanged = useRef(false);
+  const alive = useRef(true);
+  const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   // Hard fallback: escape the loading screen if nothing resolves within 12s.
@@ -59,19 +67,27 @@ export default function AuthCallback() {
     if (!code) return;
 
     exchanged.current = true;
+    if (handledWebCodes.has(code)) return;
+    handledWebCodes.add(code);
 
     // WEB: Hier gibt es kein openAuthSessionAsync — der Callback MUSS einlösen.
     // Pass just the authorization code; supabase-js reads the stored
     // code_verifier from storage and exchanges them together.
-    supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
-      if (error) {
-        setErrMsg(error.message);
-        setTimeout(() => router.replace('/(auth)/login'), 2500);
-      } else {
-        router.replace('/(tabs)/home');
-      }
+    supabase.auth.exchangeCodeForSession(code).then(async ({ error }) => {
+      if (!error) { router.replace('/(tabs)/home'); return; }
+      // Ist die Anmeldung trotzdem da (Code schon eingelöst), nicht zurück zur Anmeldung schicken.
+      const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (session) { router.replace('/(tabs)/home'); return; }
+      if (!alive.current) return;
+      setErrMsg(error.message);
+      errorTimer.current = setTimeout(() => router.replace('/(auth)/login'), 2500);
     });
   }, [code, oauthError]); // re-run when params arrive
+
+  useEffect(() => () => {
+    alive.current = false;
+    if (errorTimer.current) clearTimeout(errorTimer.current);
+  }, []);
 
   return (
     <View style={s.wrap}>

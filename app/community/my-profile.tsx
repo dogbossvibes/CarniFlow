@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,7 @@ import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { useToast } from '@/components/ui/Toast';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
-import { contactStyles as cs } from '@/features/contacts/contactStyles';
+import { contactStyles as cs, initial } from '@/features/contacts/contactStyles';
 import { useBadges } from '@/features/badges/useBadges';
 import { useCommunityT } from '@/features/community/i18n';
 import { badgeSnapshot, PROFILE_FIELDS, type ProfileField, type ProfileSettings } from '@/features/community/model';
@@ -16,6 +16,8 @@ import { useDogs } from '@/hooks/useDogs';
 import { useSession } from '@/hooks/useSession';
 import { useTrainingFeed } from '@/hooks/useTrainingFeed';
 import { getOwnProfileSettings, saveOwnProfileSettings } from '@/services/communityService';
+import { ProfileAvatar } from '@/features/community/ProfileAvatar';
+import { useProfilePhoto } from '@/features/community/useProfilePhotos';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const ICONS: Record<ProfileField, IconName> = {
@@ -38,6 +40,7 @@ export default function MyCommunityProfileScreen() {
   const snapshot = useMemo(() => badgeSnapshot(summary.badges), [summary]);
 
   const [settings, setSettings] = useState<ProfileSettings | null>(null);
+  const photo = useProfilePhoto(userId);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const refreshed = useRef(false);
   const alive = useRef(true);
@@ -79,6 +82,19 @@ export default function MyCommunityProfileScreen() {
         ) : (
           <ScrollView contentContainerStyle={cs.scroll}>
             <Text style={cs.hint}>{t('myIntro')}</Text>
+            <AnyvoCard>
+              <Text style={cs.section}>{t('photoTitle')}</Text>
+              <TouchableOpacity style={cs.row} onPress={() => router.push('/edit-profile' as never)} accessibilityRole="button"
+                accessibilityLabel={photo ? t('photoChange') : t('photoAdd')} testID="community-photo-row">
+                <ProfileAvatar photo={photo} label={initial(user?.user_metadata?.full_name as string | undefined, null)} size={48}
+                  style={{ borderWidth: 1, borderColor: C.trackPrimary }} />
+                <View style={cs.rowText}>
+                  <Text style={cs.rowTitle}>{photo ? t('photoChange') : t('photoAdd')}</Text>
+                  <Text style={cs.rowSub}>{t('photoVisibility')}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={C.trackTextMut} accessible={false} />
+              </TouchableOpacity>
+            </AnyvoCard>
             <AnyvoCard>
               <Text style={cs.section}>{t('whoSees')}</Text>
               {PROFILE_FIELDS.map((field, index) => (
