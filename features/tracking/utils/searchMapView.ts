@@ -30,6 +30,8 @@ export const SEARCH_VIEW = {
   nearExitM: 25,
   /** Lage der eigenen Position im freien Kartenbereich (0 = oben, 1 = unten). */
   positionFraction: 0.78,
+  /** Legen (Vollbild-Karte mit Glas-Panel): Position höher, damit die gelegte Spur dahinter sichtbar bleibt. */
+  layPositionFraction: 0.6,
   maxLookAheadFraction: 0.35,
   /** Kürzel-Versatz vom Knick (m) — Untergrenze; siehe labelClearancePt. */
   labelOffsetM: 2.5,
@@ -160,10 +162,13 @@ export function googleZoomForSpanM(spanM: number, latitudeDeg: number, mapHeight
  * Look-ahead als Anteil der Kartenhöhe, sodass die eigene Position im FREIEN
  * Bereich zwischen den oberen und unteren Info-Karten liegt (statt darunter).
  */
-export function lookAheadFractionForInsets(mapHeightPt: number, topInsetPt: number, bottomInsetPt: number): number {
+export function lookAheadFractionForInsets(
+  mapHeightPt: number, topInsetPt: number, bottomInsetPt: number,
+  positionFraction: number = SEARCH_VIEW.positionFraction,
+): number {
   if (!(mapHeightPt > 0)) return 0.22;
   const top = clamp(topInsetPt, 0, mapHeightPt), bottom = clamp(bottomInsetPt, 0, mapHeightPt - top);
-  const positionY = top + SEARCH_VIEW.positionFraction * (mapHeightPt - top - bottom);
+  const positionY = top + clamp(positionFraction, 0, 1) * (mapHeightPt - top - bottom);
   return clamp(positionY / mapHeightPt - 0.5, 0, SEARCH_VIEW.maxLookAheadFraction);
 }
 

@@ -98,6 +98,7 @@ import type { SheetDetent } from '@/components/ui/sheetDetents';
 import { GlassFill, GlassPill, LIVE_TOP_BAR_H, LiveTile, LiveTopScrim } from '@/features/tracking/live/LiveGlass';
 import { useTrackLiveT } from '@/features/tracking/live/i18n';
 import { useSearchLiveActivity } from '@/features/tracking/live/useSearchLiveActivity';
+import { HINT_STACK_TOP, LiveHint, LiveHintStack, LiveNotice, ViewToggleButton } from '@/features/tracking/live/LiveHints';
 import { isBlindSearch } from '@/features/training-groups/blindSearch';
 
 // GPS-Debug-Overlay nur im Dev-Build (nur lesend, beeinflusst die Absuche nicht).
@@ -1534,17 +1535,13 @@ export default function TrackRunScreen() {
             <Ionicons name="trophy" size={12} color={FT.acc} />
             <Text className="text-[12px] font-extrabold text-ft-acc" style={{ fontVariant: ['tabular-nums'] }}>{s.score}</Text>
           </GlassPill>
-          <View className="flex-row rounded-full overflow-hidden p-[3px] gap-[2px]">
-            <GlassFill radius={999} />
-            {(['map', 'sketch'] as const).map(k => {
-              const on = view === k;
-              return (
-                <Pressable key={k} onPress={() => setView(k)} className={`px-[10px] py-1.5 rounded-full ${on ? 'bg-ft-acc' : ''}`}>
-                  <Text className={`text-[11.5px] font-bold ${on ? 'text-ft-acc-text' : 'text-white/80'}`}>{k === 'map' ? t('track.viewMap') : t('track.viewSketch')}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* Karte/Skizze als ein runder Knopf (Tippen wechselt) — passt auch auf kleine Handys. */}
+          <ViewToggleButton
+            view={view}
+            onToggle={() => { hapticTap(); setView(view === 'map' ? 'sketch' : 'map'); }}
+            mapLabel={t('track.viewMap')}
+            sketchLabel={t('track.viewSketch')}
+          />
         </View>
 
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, zIndex: 38 }}>
@@ -1588,11 +1585,6 @@ export default function TrackRunScreen() {
               <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={17} color={voiceListening ? FT.accText : FT.text} />
             </Pressable>
           )}
-          {s.recording && voiceListening && (
-            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[106px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
-              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
-            </View>
-          )}
           {!(view === 'map' || blindSearch) && (
             <View className="absolute inset-0 bg-[#08100e]"><TrackSketch accent={layColor} points={snapData.laidLatLng} angleMarkers={sketchAngleMarkers} objectMarkers={sketchObjectMarkers} legs={winkel} objects={s.totalObjects} w={360} h={520} progress={1} /></View>
           )}
@@ -1604,73 +1596,64 @@ export default function TrackRunScreen() {
             <Text className="text-[8.5px] text-ft-muted font-bold tracking-[1px] uppercase mt-px">{t('track.searchDuration')}</Text>
           </View>
 
-          {/* Off-Track-Banner (Phase 2): warning dezent (Amber), off_track deutlicher (Rot),
-              Recovery kurz positiv (Mint). Reines Feedback — kein Freeze, keine Auto-Pause. */}
-          {(offBanner || recoveryVisible) && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              {offBanner === 'off_track' ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(255,93,108,0.16)', borderColor: 'rgba(255,93,108,0.55)' }}>
-                  <Ionicons name="alert-circle" size={18} color={FT.bad} />
-                  <Text className="flex-1 text-[13.5px] font-black text-[#ff8a94]">{t('track.offTrack')}</Text>
+          {/* Hinweise UNTER der Knopfreihe (Sperre/Mikrofon), gestapelt statt übereinander.
+              Off-Track: warning dezent (Amber), off_track deutlich (Rot, Symbol pulsiert),
+              Recovery kurz positiv (Mint). Reines Feedback — kein Freeze, keine Auto-Pause.
+              Fährtenende: persistent, KEIN Auto-Beenden. Nächstes Ereignis: am Platz der
+              Banner, unter 6 m mint hervorgehoben. */}
+          <LiveHintStack top={HINT_STACK_TOP} testID="search-hint-stack">
+            {s.recording && voiceListening && (
+              <LiveHint key="voice" align="flex-end" testID="voice-control-status">
+                <View accessibilityLiveRegion="polite" className="px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+                  <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
                 </View>
-              ) : offBanner === 'warning' ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(255,181,71,0.45)]">
-                  <Ionicons name="warning-outline" size={16} color={FT.warn} />
-                  <Text className="flex-1 text-[13px] font-bold text-ft-warn">{t('track.offTrackWarning')}</Text>
-                </View>
-              ) : recoveryVisible ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(0,255,204,0.45)]">
-                  <Ionicons name="checkmark-circle" size={16} color={FT.acc} />
-                  <Text className="flex-1 text-[13px] font-bold text-ft-acc">{t('track.backOnTrack')}</Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {/* Search Start Acquisition: kurzes Banner zwischen "Jetzt starten" und dem
-              eindeutigen Start-Lock (SEEKING_START zeigt hier bewusst nichts — der
-              Ansatz-Hinweis kam bereits im Arming-Overlay). Kein Freeze, keine
-              Blockade — die Absuche läuft im Hintergrund bereits normal weiter. */}
-          {searchStartBanner && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-ft-glass-line">
-                <Ionicons name="locate-outline" size={16} color={FT.acc} />
-                <Text className="flex-1 text-[13px] font-bold text-ft-text">{searchStartBanner}</Text>
-              </View>
-            </View>
-          )}
-
-          {/* Nächstes Ereignis (z. B. «90 R in 13 m · danach G2 nach 8 m») — am Platz
-              der Banner; unter 6 m mint hervorgehoben. Reine Anzeige. */}
-          {nextEvent && nextEventText && (
-            <View className="absolute top-[84px] left-[14px] right-[62px] flex-row" pointerEvents="none" testID="track-next-event">
-              <View
-                className={`flex-row items-center gap-2 rounded-[18px] overflow-hidden px-4 py-2.5 ${nextEvent.highlight ? 'border' : ''}`}
-                style={nextEvent.highlight ? { backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' } : undefined}
-              >
-                {!nextEvent.highlight && <GlassFill radius={18} />}
-                <Ionicons name="arrow-up" size={15} color={FT.acc} />
-                <Text
-                  className={`shrink text-[13.5px] font-black ${nextEvent.highlight ? 'text-ft-acc' : 'text-ft-text'}`}
-                  style={{ fontVariant: ['tabular-nums'] }}
-                  numberOfLines={1}
+              </LiveHint>
+            )}
+            {offBanner === 'off_track' ? (
+              <LiveHint key="off">
+                <LiveNotice tone="bad" icon="alert" text={t('track.offTrack')} pulse testID="track-off-banner" />
+              </LiveHint>
+            ) : offBanner === 'warning' ? (
+              <LiveHint key="warn">
+                <LiveNotice tone="warn" icon="warning" text={t('track.offTrackWarning')} testID="track-warn-banner" />
+              </LiveHint>
+            ) : recoveryVisible ? (
+              <LiveHint key="back">
+                <LiveNotice tone="good" icon="checkmark" text={t('track.backOnTrack')} testID="track-back-banner" />
+              </LiveHint>
+            ) : null}
+            {/* Search Start Acquisition: kurzes Banner zwischen "Jetzt starten" und dem
+                eindeutigen Start-Lock (SEEKING_START zeigt hier bewusst nichts). */}
+            {searchStartBanner && (
+              <LiveHint key="start">
+                <LiveNotice tone="info" icon="locate" text={searchStartBanner} />
+              </LiveHint>
+            )}
+            {nextEvent && nextEventText && (
+              <LiveHint key="next" align="flex-start" testID="track-next-event">
+                <View
+                  className={`flex-row items-center gap-2 rounded-[18px] overflow-hidden px-4 py-2.5 ${nextEvent.highlight ? 'border' : ''}`}
+                  style={nextEvent.highlight ? { backgroundColor: 'rgba(3,26,22,0.92)', borderColor: FT.acc } : { backgroundColor: 'rgba(12,16,18,0.86)' }}
                 >
-                  {nextEventText}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Fährtenende erreicht — persistentes Mint-Banner. KEIN Auto-Beenden; der
-              Nutzer beendet die Absuche weiterhin bewusst selbst. */}
-          {!arming && s.recording && trackEndReached && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' }}>
-                <Ionicons name="flag" size={18} color={FT.acc} />
-                <Text className="flex-1 text-[13.5px] font-black text-ft-acc">{t('track.trackEndReached')}</Text>
-              </View>
-            </View>
-          )}
+                  <Ionicons name="arrow-up" size={15} color={FT.acc} />
+                  <Text
+                    className={`shrink text-[13.5px] font-black ${nextEvent.highlight ? 'text-ft-acc' : 'text-ft-text'}`}
+                    style={{ fontVariant: ['tabular-nums'] }}
+                    numberOfLines={1}
+                  >
+                    {nextEventText}
+                  </Text>
+                </View>
+              </LiveHint>
+            )}
+            {/* Fährtenende erreicht — persistentes Mint-Banner. KEIN Auto-Beenden; der
+                Nutzer beendet die Absuche weiterhin bewusst selbst. */}
+            {!arming && s.recording && trackEndReached && (
+              <LiveHint key="end">
+                <LiveNotice tone="good" icon="flag" text={t('track.trackEndReached')} />
+              </LiveHint>
+            )}
+          </LiveHintStack>
 
           {/* Teilstrecke + Fährten-Maßstab gestapelt über der Metrik-Leiste. */}
           <View style={{ bottom: mapOverlayLayout.contentBottom }} className="absolute left-[14px] right-[14px] gap-2" pointerEvents="none">
