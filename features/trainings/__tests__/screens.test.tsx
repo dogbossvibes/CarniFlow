@@ -89,7 +89,7 @@ describe('Neue Termine (Trainerin)', () => {
     act(() => press('dates-add'));
     act(() => press('dates-repeat-b4'));
     expect(node.root.findAll(n => typeof n.props.testID === 'string' && /^dates-item-\d$/.test(n.props.testID) && n.type === MockView).length).toBe(4);
-    act(() => node.root.findByProps({ testID: 'dates-title' }).props.onChangeText('Junghunde-Training'));
+    act(() => node.root.findAll(n => n.props.testID === 'dates-title')[0].props.onChangeText('Junghunde-Training'));
     act(() => press('dates-seats-10'));
     expect(text()).toContain('send:2,3');
     mockCreate.mockResolvedValue({ batchId: 'b9', plans: 8, notified: 3 });
@@ -119,7 +119,7 @@ describe('Neue Termine (Trainerin)', () => {
     act(() => press('dates-group-g1'));
     act(() => { press('field-date'); press('field-time'); });
     act(() => press('dates-add'));
-    act(() => node.root.findByProps({ testID: 'dates-title' }).props.onChangeText('T'));
+    act(() => node.root.findAll(n => n.props.testID === 'dates-title')[0].props.onChangeText('T'));
     mockCreate.mockResolvedValue({ error: 'active' });
     await act(async () => { press('btn-send'); });
     expect(text()).toContain('err.active');
