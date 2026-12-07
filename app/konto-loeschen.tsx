@@ -21,7 +21,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '2. Was gelöscht wird',
-    body:  '• Dein Konto (E-Mail-Adresse, Anmeldedaten, Anzeigename)\n• Alle Hunde-Profile (Name, Rasse, Geburtsdatum, Gewicht, Abstammung, Fotos)\n• Alle Trainingseinheiten inkl. Bewertungen, Notizen, Fotos, Videos und Sprachnotizen\n• Fährten-/GPS-Aufzeichnungen, Routen und Marker\n• Leistungsmetriken und Auswertungen\n• Die Verknüpfung deines Abos/Kaufstatus\n\nDie Löschung ist endgültig und kann nicht rückgängig gemacht werden.',
+    body:  '• Dein Konto (E-Mail-Adresse, Anmeldedaten, Anzeigename)\n• Alle Hunde-Profile (Name, Rasse, Geburtsdatum, Gewicht, Abstammung, Fotos)\n• Alle Trainingseinheiten inkl. Bewertungen, Notizen, Fotos, Videos und Sprachnotizen\n• Fährten-/GPS-Aufzeichnungen, Routen und Marker\n• Leistungsmetriken und Auswertungen\n• Die Verknüpfung deines Abos/Kaufstatus\n• Gruppen, die du gegründet hast, samt Trainingstagen, Prüfungen und Gruppenchat, auch für alle Mitglieder\n\nDie Löschung ist endgültig und kann nicht rückgängig gemacht werden.',
   },
   {
     title: '3. Speicherdauer nach der Löschung',

@@ -188,6 +188,9 @@ const de = {
   gUndoBtn: 'Rückgängig',
   gSave: 'Speichern',
   gExamsCrumb: 'Prüfungen',
+  legalPrivacy: 'Datenschutz',
+  legalTerms: 'Nutzungsbedingungen',
+  legalImprint: 'Impressum',
 };
 const gsw: typeof de = { ...de };
 const en: typeof de = {
@@ -375,6 +378,9 @@ const en: typeof de = {
   gUndoBtn: 'Undo',
   gSave: 'Save',
   gExamsCrumb: 'Trials',
+  legalPrivacy: 'Privacy',
+  legalTerms: 'Terms of use',
+  legalImprint: 'Legal notice',
 };
 const fr: typeof de = {
   tabOverview: 'Aperçu',
@@ -561,6 +567,9 @@ const fr: typeof de = {
   gUndoBtn: 'Annuler',
   gSave: 'Enregistrer',
   gExamsCrumb: 'Épreuves',
+  legalPrivacy: 'Confidentialité',
+  legalTerms: 'Conditions d’utilisation',
+  legalImprint: 'Mentions légales',
 };
 const it: typeof de = {
   tabOverview: 'Panoramica',
@@ -747,6 +756,9 @@ const it: typeof de = {
   gUndoBtn: 'Annulla',
   gSave: 'Salva',
   gExamsCrumb: 'Prove',
+  legalPrivacy: 'Privacy',
+  legalTerms: 'Condizioni d’uso',
+  legalImprint: 'Note legali',
 };
 
 export const WEB_NS = 'anyvoWeb';
