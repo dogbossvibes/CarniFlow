@@ -10,8 +10,11 @@ const ME = 'c3333333-3333-4333-8333-333333333333', ANNA = 'a1111111-1111-4111-81
 const E1 = 'a1000000-0000-4000-8000-000000000001', E2 = 'a1000000-0000-4000-8000-000000000002';
 const mockGroundGet = jest.fn(), mockSave = jest.fn(), mockExamGet = jest.fn(), mockPosition = jest.fn();
 let mockId = 0;
+// Rückfrage vor dem Verlassen: letzter Aufruf zeigt, ob gerade blockiert wird.
+const mockPreventRemove = jest.fn();
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ examId: '90000000-0000-4000-8000-000000000001', groupId: '10000000-0000-4000-8000-000000000001' }),
-  useFocusEffect: (cb: () => void | (() => void)) => { const R = jest.requireActual('react'); R.useEffect(cb, [cb]); } }));
+  useFocusEffect: (cb: () => void | (() => void)) => { const R = jest.requireActual('react'); R.useEffect(cb, [cb]); },
+  usePreventRemove: (...a: unknown[]) => mockPreventRemove(...a) }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `f0000000-0000-4000-8000-${String(++mockId).padStart(12, '0')}` }));
 jest.mock('expo-location', () => ({ Accuracy: { High: 6, Balanced: 3 }, requestForegroundPermissionsAsync: async () => ({ status: 'granted' }),
   getCurrentPositionAsync: (...a: unknown[]) => mockPosition(...a) }));
@@ -57,6 +60,7 @@ const press = (testID: string) => tree.root.findAll(n => n.props.testID === test
 const byId = (testID: string) => tree.root.findAll(n => n.props.testID === testID)[0];
 const map = () => tree.root.findAll(n => (n.type as unknown) === 'GroundMap')[0];
 
+const blocked = () => mockPreventRemove.mock.calls[mockPreventRemove.mock.calls.length - 1]?.[0];
 it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async () => {
   mockGroundGet.mockResolvedValue({ ground: null, canPlan: true });
   mockExamGet.mockResolvedValue({ exam, canPlan: true });
@@ -66,8 +70,10 @@ it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async 
   expect(texts()).toContain('outlineHint');
   await act(async () => { button('save').props.onPress(); });
   expect(mockSave).not.toHaveBeenCalled();                              // nichts geändert
+  expect(blocked()).toBe(false);                                        // Verlassen ohne Rückfrage
   for (const [x, y] of [[0, 0], [200, 0], [200, 100], [0, 100]]) act(() => { map().props.onAdd(corner(x, y)); });
   expect(texts().some(s => s.startsWith('area:'))).toBe(true);
+  expect(blocked()).toBe(true);                                         // ungespeichert: Rückfrage beim Verlassen
   act(() => { button('split').props.onPress(); });                      // Standard: 2 Fährten-Starts → 2 Felder
   expect(map().props.fields).toHaveLength(2);
   const [a, b] = map().props.fields;
@@ -90,6 +96,7 @@ it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async 
   expect(input.fields.map((f: { layerUserId: string | null; searchAt: string | null; note: string | null }) => [f.layerUserId, f.searchAt, f.note]))
     .toEqual([[ME, '10:00', null], [null, null, null]]);
   expect(texts()).toContain('saved');
+  expect(blocked()).toBe(false);                                        // gespeichert: keine Rückfrage mehr
 });
 
 it('Leitung: erneutes Teilen fragt nach; Konflikt zeigt «Neu laden»', async () => {
