@@ -10,12 +10,15 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { validatePlanInput } from './planLogic';
 import { REPEAT_OPTIONS, repeatStarts, type RepeatOption } from './repeat';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { getPlanReminder, setPlanReminder } from '@/services/trainerHubService';
 import { REMINDER_OPTIONS, reminderKey, type ReminderMinutes } from './reminder';
+
+const EMPTY_PLAN_SNAPSHOT = JSON.stringify(['', null, '', '', 'none']);
 
 /** Trainingstag anlegen oder ändern (nur Inhaber:in/Organisator:in; Server prüft). */
 export default function GroupPlanFormScreen() {
@@ -39,6 +42,7 @@ export default function GroupPlanFormScreen() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const [error, setError] = useState<GroupErrorCode | null>(null);
+  const [baseline, setBaseline] = useState<string | null>(null);
 
   useEffect(() => {
     const plans = services.plans;
@@ -48,6 +52,7 @@ export default function GroupPlanFormScreen() {
       if (!alive) return;
       const at = new Date(plan.startsAtMs);
       setTitle(plan.title); setDate(at); setTime(at); setMeetingPoint(plan.meetingPoint ?? ''); setNotes(plan.notes ?? '');
+      setBaseline(JSON.stringify([plan.title, at.getTime() - (at.getSeconds() * 1000 + at.getMilliseconds()), plan.meetingPoint ?? '', plan.notes ?? '', 'none']));
     }).catch(e => { if (alive) setError(groupErrorCode(e)); });
     getPlanReminder(planId).then(r => { if (alive && r) { setReminder(r.minutes); setLoadedReminder(r.minutes); } }).catch(() => {});
     return () => { alive = false; };
@@ -59,6 +64,11 @@ export default function GroupPlanFormScreen() {
     d.setHours(time ? time.getHours() : 8, time ? time.getMinutes() : 0, 0, 0);
     return d.getTime();
   })();
+
+  // Vergleichsstand für «ungespeichert»: leeres Formular bzw. der geladene Trainingstag.
+  const snapshot = JSON.stringify([title, startsAtMs, meetingPoint, notes, repeat]);
+  const base = planId ? baseline : EMPTY_PLAN_SNAPSHOT;
+  const { release } = useLeaveGuard(base !== null && (snapshot !== base || reminder !== loadedReminder));
 
   const save = async () => {
     const plans = services.plans;
@@ -90,6 +100,7 @@ export default function GroupPlanFormScreen() {
         const results = await Promise.all(remindIds.map(id => setPlanReminder(id, reminder).catch(() => false)));
         if (results.some(ok => !ok)) Alert.alert(tw('reminderFailed'));
       }
+      release();
       router.replace({ pathname: '/groups/plan/[id]', params: { id: plan.planId, groupId: plan.groupId } } as never);
     } catch (e) { setError(groupErrorCode(e)); }
     finally { setBusy(false); }

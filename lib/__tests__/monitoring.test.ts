@@ -40,6 +40,19 @@ describe('monitoring', () => {
     expect(opts.beforeBreadcrumb({ category: 'console', message: 'x' })).toBeNull();
   });
 
+  it('startet im Browser nie (kein Schalter, Datenschutz nennt nur die App)', async () => {
+    const { Platform } = jest.requireActual('react-native') as typeof import('react-native');
+    const before = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'web' });
+    try {
+      const m = load();
+      await m.initMonitoring();
+      expect(mockInit).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => before });
+    }
+  });
+
   it('startet nicht ohne Sentry-Adresse', async () => {
     delete process.env.EXPO_PUBLIC_SENTRY_DSN;
     const m = load();

@@ -5,8 +5,11 @@ import Screen from '../exams/GroupExamResultScreen';
 // Prüfungsplaner Teil 3: Leitung trägt das Ergebnis einer Anmeldung ein.
 const G = '10000000-0000-4000-8000-000000000001', X = '90000000-0000-4000-8000-000000000001', E = 'a1000000-0000-4000-8000-000000000001';
 const mockGet = jest.fn(), mockList = jest.fn(), mockSet = jest.fn(), mockBack = jest.fn();
+// Rückfrage vor dem Verlassen: letzter Aufruf zeigt, ob gerade blockiert wird.
+const mockPreventRemove = jest.fn();
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ examId: '90000000-0000-4000-8000-000000000001', entryId: 'a1000000-0000-4000-8000-000000000001' }),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: mockBack }) }));
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: mockBack }),
+  usePreventRemove: (...a: unknown[]) => mockPreventRemove(...a) }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeArea' }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -61,6 +64,7 @@ it('Punkte über dem Maximum werden nicht gesendet', async () => {
   expect(mockSet).not.toHaveBeenCalled();
 });
 
+const blocked = () => mockPreventRemove.mock.calls[mockPreventRemove.mock.calls.length - 1]?.[0];
 it('BH: bestanden je Teil; bestehendes Ergebnis wird vorbelegt', async () => {
   mockGet.mockResolvedValue({ exam: exam('bh'), canPlan: true });
   mockList.mockResolvedValue({ canEnter: true, results: [{ entryId: E, examId: X, enteredByUserId: null, totalPoints: null, maxPoints: null, rating: null,
@@ -68,7 +72,9 @@ it('BH: bestanden je Teil; bestehendes Ergebnis wird vorbelegt', async () => {
     sections: [{ key: 'A', label: 'Unterordnung', points: null, maxPoints: null, passed: true }, { key: 'B', label: 'Verkehrsteil', points: null, maxPoints: null, passed: null }] }] });
   mockSet.mockResolvedValue({});
   await act(async () => { tree = renderer.create(<Screen />); });
+  expect(blocked()).toBe(false);                    // vorbelegtes Ergebnis gilt als gespeichert
   act(() => { byId('result-pass-B').props.onPress(); });
+  expect(blocked()).toBe(true);
   act(() => { byId('result-passed').props.onPress(); });
   await act(async () => { button('resultSave').props.onPress(); });
   expect(mockSet).toHaveBeenCalledWith(X, E, expect.objectContaining({ passed: true, placement: 4, notes: 'Gut',
