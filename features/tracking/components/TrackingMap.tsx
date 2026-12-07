@@ -212,6 +212,9 @@ interface Props {
   onUserPan?:       () => void;   // Nutzer verschiebt die Karte selbst → Aufrufer schaltet Follow aus
   /** Absuche-Kartenansicht (Issue #33); wirkt nur zusammen mit `smartFollow`. */
   searchView?:      SearchMapView | null;
+  /** Live-Karte im Vollbild: von Kopfzeile/Panel verdeckte Höhe (pt). Die eigene Position
+   *  bleibt im freien Bereich, die Spur dahinter sichtbar (nur Anzeige, ohne searchView). */
+  followInsets?:    { topPt: number; bottomPt: number } | null;
   hideControls?:    boolean;   // FAB-Spalte ausblenden (z. B. für Live-Overlays)
   controlsTop?:     number;    // Abstand der FAB-Spalte von oben (um Overlays wie die Hunde-Pille zu umgehen)
   style?:           StyleProp<ViewStyle>;
@@ -281,7 +284,7 @@ const CornerGlow = memo(function CornerGlow({ Polyline, parts, color: baseColor 
 
 export function TrackingMap({
   comparison = false, comparisonPaused = false, layPoints, layColor = C.trackPrimary, referenceOverlays, distractionTracks, distractionDraft, runPoints, rawPoints, rejectedPoints, markers = EMPTY_MARKERS, segments = EMPTY_SEGMENTS, breaks, startAnchor, endPoint, endTotalDistanceM, fitToPoints, fitToTrackToken, onStartPress, onMarkerPress, onEndPress, currentPosition, approximatePosition = null, centerOnTrackWithoutFix = false, showUserLocation = true, dogPosition, dogRange, laidDone, cornerGlow, heading,
-  smartFollow = false, courseDeg, speedMps, searchView = null,
+  smartFollow = false, courseDeg, speedMps, searchView = null, followInsets = null,
   follow, mapType = 'hybrid', onToggleFollow, onCompass, onFullscreen, onUserPan, hideControls, controlsTop = 14, style,
 }: Props) {
   const mapRef = useRef<any>(null);
@@ -332,7 +335,9 @@ export function TrackingMap({
   );
   const searchLookAhead = searchView && searchActive
     ? lookAheadFractionForInsets(mapHeightPt, searchView.topInsetPt ?? 0, searchView.bottomInsetPt ?? 0)
-    : undefined;
+    : followInsets && smartFollow && mapHeightPt > 0
+      ? lookAheadFractionForInsets(mapHeightPt, followInsets.topPt, followInsets.bottomPt, SEARCH_VIEW.layPositionFraction)
+      : undefined;
 
   // Smart Follow (nur während aktiver Aufnahme/Absuche): navigationsartige
   // Kamera — Laufrichtung oben, eigene Position im unteren Drittel, weiche
