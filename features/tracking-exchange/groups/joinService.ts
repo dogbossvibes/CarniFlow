@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { GroupApiError, type createGroupRpcClient } from './groupRpc';
-import { id, number, record, text, values } from './groupModels';
+import { id, number, parseGroup, record, text, values, type TrainingGroup } from './groupModels';
 
 // Stufe 1 Gruppentraining: Einladungscodes, Beitrittsanfragen, Rollen.
 // Server: supabase/migrations/20261112140000_training_group_stage1.sql (training_group_join_v1).
@@ -113,6 +113,20 @@ export function createGroupJoinService(client: Client, userId: string) {
     async setRole(groupId: string, memberUserId: string, membershipId: string, role: GroupRole): Promise<void> {
       const data = await call('set_role', { groupId, memberUserId, membershipId, role });
       if (data.groupId !== groupId || data.memberUserId !== memberUserId || data.role !== role) throw new GroupApiError('GROUP_INVALID_RESPONSE');
+    },
+    /** Gruppe umbenennen (Besitzer:in oder Organisator:in). Server: training_group_admin_v1. */
+    async rename(groupId: string, title: string): Promise<TrainingGroup> {
+      const data = await client.call(userId, 'training_group_admin_v1', 'rename', { groupId, title: title.trim() });
+      const group = parseGroup(data.group);
+      if (group.groupId !== groupId) throw new GroupApiError('GROUP_INVALID_RESPONSE');
+      return group;
+    },
+    /** Leitung an ein aktives Mitglied übergeben (nur Besitzer:in); man bleibt Organisator:in. */
+    async transferOwnership(groupId: string, memberUserId: string, membershipId: string): Promise<TrainingGroup> {
+      const data = await client.call(userId, 'training_group_admin_v1', 'transfer', { groupId, memberUserId, membershipId });
+      const group = parseGroup(data.group);
+      if (group.groupId !== groupId || group.ownerUserId !== memberUserId) throw new GroupApiError('GROUP_INVALID_RESPONSE');
+      return group;
     },
   };
 }
