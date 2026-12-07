@@ -267,6 +267,7 @@ export function AnnounceScreen({ preselectGroupId, initialMode = 'announce' }: {
                   </View>
                   {pickedPeople.length > 0 ? <Text style={s.hint}>{t3('pollGroupsOnly')}</Text> : null}
                   {chosenGroups.length === 0 ? <Text style={s.hint}>{t3('pollNeedGroup')}</Text> : null}
+                  <Text style={s.hint}>{t3('quietHint')}</Text>
                 </>
               ) : (<>
               <Text style={s.label}>{t('titleLabel')}</Text>
@@ -291,6 +292,7 @@ export function AnnounceScreen({ preselectGroupId, initialMode = 'announce' }: {
                 </>
               ) : null}
               <Text style={s.hint}>{t('privacyHint')}</Text>
+              <Text style={s.hint}>{t3('quietHint')}</Text>
               </>)}
             </ScrollView>
             <View style={s.footer}>

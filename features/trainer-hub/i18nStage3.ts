@@ -67,6 +67,32 @@ const de = {
   errFailed: 'Absagen hat nicht geklappt. Bitte versuche es nochmals.',
   makeupTitle: 'Nachholtermin: {title}',
   cancel: 'Abbrechen',
+  repeatLabel: 'Wiederholen',
+  'repeat.none': 'Nicht',
+  'repeat.w4': 'Wöchentlich, 4 Mal',
+  'repeat.w8': 'Wöchentlich, 8 Mal',
+  'repeat.w12': 'Wöchentlich, 12 Mal',
+  'repeat.b4': 'Alle 2 Wochen, 4 Mal',
+  repeatHint: 'Die weiteren Termine werden als Entwürfe angelegt. Veröffentliche sie einzeln, dann bekommen die Mitglieder Bescheid und sagen pro Termin zu oder ab.',
+  repeatPartial: 'Nur {done} von {total} Terminen wurden angelegt.',
+  attTitle: 'Anwesenheit',
+  attTerm: 'Termin {index} von {total}',
+  attPresent: 'da',
+  attExcused: 'entschuldigt',
+  attAbsent: 'fehlt',
+  attOpen: 'offen',
+  attSoFar: '{present} von {held} bisher',
+  attDeclined: 'hat abgesagt',
+  attHomework: 'Hausaufgabe an die Gruppe',
+  attConfirm: 'Kursbestätigung teilen',
+  attMine: 'Deine Anwesenheit',
+  attEmpty: 'Noch keine Mitglieder.',
+  attLoadFailed: 'Anwesenheit konnte nicht geladen werden.',
+  attSaveFailed: 'Speichern hat nicht geklappt.',
+  attCancelled: 'Dieser Termin wurde abgesagt.',
+  attPrivacy: 'Mitglieder sehen nur ihre eigene Anwesenheit. Leitung und Trainer:innen sehen die ganze Gruppe.',
+  confText: 'Kursbestätigung\n\n{name} hat am Kurs «{course}» teilgenommen: {present} von {held} Terminen.\n{dates}\n\nAusgestellt von {issuer} mit ANYVO.',
+  quietHint: 'Ruhezeit: Zwischen 21 und 7 Uhr erscheint alles sofort im Chat, die Push kommt aber erst um 7 Uhr.',
 };
 
 type Dict = typeof de;
@@ -83,6 +109,7 @@ const gsw: Dict = {
   'msg.other': 'S Training fallt leider us.',
   people: '{count} Persone überchömed e Mitteilig. De Trainingstag wird abgseit, nüt wird glöscht.',
   errFailed: 'Absäge hät nöd klappt. Bitte probier nomal.',
+  quietHint: 'Ruezyt: Zwüsche 21 und 7 Uhr chunnt alles sofort in Chat, d Push aber erscht am 7i.',
 };
 
 const en: Dict = {
@@ -106,6 +133,17 @@ const en: Dict = {
   cancelBtn: 'Cancel {count} trainings', confirmTitle: 'Cancel trainings?', confirmBody: 'The selected training days are cancelled and everyone in these groups gets an announcement.',
   confirmOk: 'Cancel trainings', done: '{count} trainings cancelled.', errInvalid: 'Please enter a message.', errNoAccess: 'You cannot cancel these trainings.',
   errFailed: 'Cancelling failed. Please try again.', makeupTitle: 'Make-up date: {title}', cancel: 'Back',
+  repeatLabel: 'Repeat', 'repeat.none': 'No', 'repeat.w4': 'Weekly, 4 times', 'repeat.w8': 'Weekly, 8 times',
+  'repeat.w12': 'Weekly, 12 times', 'repeat.b4': 'Every 2 weeks, 4 times',
+  repeatHint: 'The further dates are created as drafts. Publish them one by one; members are then notified and answer per date.',
+  repeatPartial: 'Only {done} of {total} dates were created.',
+  attTitle: 'Attendance', attTerm: 'Session {index} of {total}', attPresent: 'present', attExcused: 'excused', attAbsent: 'absent',
+  attOpen: 'open', attSoFar: '{present} of {held} so far', attDeclined: 'declined', attHomework: 'Homework to the group',
+  attConfirm: 'Share course certificate', attMine: 'Your attendance', attEmpty: 'No members yet.',
+  attLoadFailed: 'Attendance could not be loaded.', attSaveFailed: 'Saving failed.', attCancelled: 'This session was cancelled.',
+  attPrivacy: 'Members only see their own attendance. Leads and trainers see the whole group.',
+  confText: 'Course certificate\n\n{name} took part in the course “{course}”: {present} of {held} sessions.\n{dates}\n\nIssued by {issuer} with ANYVO.',
+  quietHint: 'Quiet hours: between 9 pm and 7 am everything appears in the chat right away, but the push arrives at 7 am.',
 };
 
 const fr: Dict = {
@@ -129,6 +167,17 @@ const fr: Dict = {
   cancelBtn: 'Annuler {count} entraînements', confirmTitle: 'Annuler les entraînements ?', confirmBody: 'Les journées choisies sont annulées et tout le monde dans ces groupes reçoit une annonce.',
   confirmOk: 'Annuler', done: '{count} entraînements annulés.', errInvalid: 'Saisis un message.', errNoAccess: 'Tu ne peux pas annuler ces entraînements.',
   errFailed: 'L’annulation a échoué. Réessaie.', makeupTitle: 'Remplacement : {title}', cancel: 'Retour',
+  repeatLabel: 'Répéter', 'repeat.none': 'Non', 'repeat.w4': 'Chaque semaine, 4 fois', 'repeat.w8': 'Chaque semaine, 8 fois',
+  'repeat.w12': 'Chaque semaine, 12 fois', 'repeat.b4': 'Toutes les 2 semaines, 4 fois',
+  repeatHint: 'Les autres dates sont créées comme brouillons. Publie-les une à une ; les membres sont alors informés et répondent par date.',
+  repeatPartial: 'Seulement {done} dates sur {total} ont été créées.',
+  attTitle: 'Présences', attTerm: 'Séance {index} sur {total}', attPresent: 'présent·e', attExcused: 'excusé·e', attAbsent: 'absent·e',
+  attOpen: 'ouvert', attSoFar: '{present} sur {held} jusqu’ici', attDeclined: 'a annulé', attHomework: 'Devoir pour le groupe',
+  attConfirm: 'Partager l’attestation de cours', attMine: 'Ta présence', attEmpty: 'Pas encore de membres.',
+  attLoadFailed: 'Impossible de charger les présences.', attSaveFailed: 'L’enregistrement a échoué.', attCancelled: 'Cette séance a été annulée.',
+  attPrivacy: 'Les membres ne voient que leur propre présence. La direction et les moniteurs voient tout le groupe.',
+  confText: 'Attestation de cours\n\n{name} a participé au cours « {course} » : {present} séances sur {held}.\n{dates}\n\nÉtablie par {issuer} avec ANYVO.',
+  quietHint: 'Heures calmes : entre 21 h et 7 h, tout apparaît tout de suite dans le chat, mais la notification arrive à 7 h.',
 };
 
 const it: Dict = {
@@ -152,6 +201,17 @@ const it: Dict = {
   cancelBtn: 'Annulla {count} allenamenti', confirmTitle: 'Annullare gli allenamenti?', confirmBody: 'Le giornate scelte vengono annullate e tutti nei gruppi ricevono una comunicazione.',
   confirmOk: 'Annulla', done: '{count} allenamenti annullati.', errInvalid: 'Inserisci un messaggio.', errNoAccess: 'Non puoi annullare questi allenamenti.',
   errFailed: 'Annullamento non riuscito. Riprova.', makeupTitle: 'Recupero: {title}', cancel: 'Indietro',
+  repeatLabel: 'Ripeti', 'repeat.none': 'No', 'repeat.w4': 'Ogni settimana, 4 volte', 'repeat.w8': 'Ogni settimana, 8 volte',
+  'repeat.w12': 'Ogni settimana, 12 volte', 'repeat.b4': 'Ogni 2 settimane, 4 volte',
+  repeatHint: 'Le altre date vengono create come bozze. Pubblicale una alla volta; i membri vengono avvisati e rispondono per ogni data.',
+  repeatPartial: 'Create solo {done} date su {total}.',
+  attTitle: 'Presenze', attTerm: 'Incontro {index} di {total}', attPresent: 'presente', attExcused: 'giustificato', attAbsent: 'assente',
+  attOpen: 'aperto', attSoFar: '{present} su {held} finora', attDeclined: 'ha disdetto', attHomework: 'Compito per il gruppo',
+  attConfirm: 'Condividi attestato del corso', attMine: 'La tua presenza', attEmpty: 'Ancora nessun membro.',
+  attLoadFailed: 'Impossibile caricare le presenze.', attSaveFailed: 'Salvataggio non riuscito.', attCancelled: 'Questo incontro è stato annullato.',
+  attPrivacy: 'I membri vedono solo la propria presenza. La direzione e gli istruttori vedono tutto il gruppo.',
+  confText: 'Attestato del corso\n\n{name} ha partecipato al corso «{course}»: {present} incontri su {held}.\n{dates}\n\nRilasciato da {issuer} con ANYVO.',
+  quietHint: 'Ore di quiete: tra le 21 e le 7 tutto appare subito nella chat, ma la notifica arriva alle 7.',
 };
 
 export const TRAINER_HUB3_NS = 'trainerHub3';

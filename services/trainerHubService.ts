@@ -1,8 +1,10 @@
 import { supabase } from '@/lib/supabase';
 import { getOrCreateChat, sendMessage } from '@/services/chatService';
 import {
-  directAnnouncementText, parseAnnounceResult, parseCancelResult, parseHubGroups, parseUpcomingTrainings,
-  type AnnounceError, type AnnounceResult, type CancelError, type HubGroup, type UpcomingTraining,
+  directAnnouncementText, parseAnnounceResult, parseAttendance, parseCancelResult, parseConfirmation, parseHubGroups,
+  parseUpcomingTrainings,
+  type AnnounceError, type AnnounceResult, type AttendanceList, type AttendanceStatus, type CancelError,
+  type CourseConfirmation, type HubGroup, type UpcomingTraining,
 } from '@/features/trainer-hub/model';
 
 // Trainer Hub: Gruppen und Mitteilungen über die RPCs aus
@@ -72,4 +74,23 @@ export async function cancelTrainings(input: { planIds: string[]; title: string;
   });
   if (error) return { cancelled: 0, groupIds: [], error: 'failed' };
   return parseCancelResult(data);
+}
+
+// ── Stufe 4: Kurs mit Anwesenheit (20261216130000_plan_attendance.sql) ──
+
+export async function getAttendance(planId: string): Promise<{ list: AttendanceList | null; error: boolean }> {
+  const { data, error } = await supabase.rpc('plan_attendance_list', { p_plan: planId });
+  if (error) return { list: null, error: true };
+  return { list: parseAttendance(data), error: false };
+}
+
+export async function setAttendance(planId: string, userId: string, status: AttendanceStatus): Promise<boolean> {
+  const { data, error } = await supabase.rpc('plan_attendance_set', { p_plan: planId, p_user: userId, p_status: status });
+  return !error && !!data && typeof data === 'object' && (data as { ok?: unknown }).ok === true;
+}
+
+export async function getCourseConfirmation(groupId: string, userId?: string | null): Promise<CourseConfirmation | null> {
+  const { data, error } = await supabase.rpc('course_confirmation', { p_group: groupId, p_user: userId ?? null });
+  if (error) return null;
+  return parseConfirmation(data);
 }
