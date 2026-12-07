@@ -108,6 +108,40 @@ describe('reine Hilfen', () => {
     expect(r.accepted).toBe(0);
     expect(r.run.lastAccuracy).toBe(80);
   });
+  // Muster aus der Bildschirmaufnahme 07.12.: ~50 km/h angenommen, dann schneller als 60 km/h,
+  // danach blieb die Distanz für immer stehen, obwohl weiter GPS-Punkte kamen.
+  const M = 111_320;
+  const fixAt = (m: number, s: number) => ({ lat: 47 + m / M, lng: 8, t: 1_000_000 + s * 1000, accuracy: 5, altitude: null });
+  const drive = (fromM: number, fromS: number, toS: number, kmh: number) =>
+    Array.from({ length: toS - fromS }, (_, i) => fixAt(fromM + (kmh / 3.6) * (i + 1), fromS + i + 1));
+  it('bleibt nach einem Abschnitt über dem Tempolimit nicht für immer stehen', () => {
+    const slow = drive(0, 0, 10, 50);                 // 10 s mit 50 km/h: angenommen
+    // 10 s mit 80 km/h, Punkte nur alle 2 s (44 m je Schritt): verworfen
+    const fast = [1, 2, 3, 4, 5].map(i => fixAt((50 / 3.6) * 10 + (80 / 3.6) * 2 * i, 10 + 2 * i));
+    const endFast = (50 / 3.6) * 10 + (80 / 3.6) * 10;
+    const after = drive(endFast, 20, 40, 15);         // danach 15 km/h: muss wieder zählen
+    let r = ingestFixes(base, [fixAt(0, 0), ...slow]).run;
+    expect(r.points).toHaveLength(11);
+    r = ingestFixes(r, fast).run;
+    expect(r.points).toHaveLength(11);               // über 60 km/h zählt weiterhin nicht
+    for (const f of after) r = ingestFixes(r, [f]).run;   // einzeln wie im Vordergrund
+    expect(r.points.length).toBeGreaterThan(11 + 15);
+    expect(r.points[r.points.length - 1]).toEqual(after[after.length - 1]);
+    expect(r.jumpCandidates).toEqual([]);
+  });
+  it('verwirft einen einzelnen GPS-Ausreisser weiterhin', () => {
+    const walk = drive(0, 0, 5, 10);
+    let r = ingestFixes(base, [fixAt(0, 0), ...walk]).run;
+    const lastM = (10 / 3.6) * 5;
+    r = ingestFixes(r, [fixAt(lastM + 400, 6)]).run;   // 400 m in 1 s
+    r = ingestFixes(r, drive(lastM, 6, 12, 10)).run;
+    expect(r.points.some(p => p.t === 1_006_000)).toBe(false);
+    expect(r.points).toHaveLength(12);
+  });
+  it('liest gesammelte Sprünge aus dem Speicher, ältere Puffer ohne Feld bleiben gültig', () => {
+    expect(parseActiveRun(base)!.jumpCandidates).toEqual([]);
+    expect(parseActiveRun({ ...base, jumpCandidates: [fixAt(0, 0), { lat: 'x' }] })!.jumpCandidates).toEqual([fixAt(0, 0)]);
+  });
   it('pausedMsAt zählt die laufende Pause mit', () => {
     expect(pausedMsAt({ pausedAt: 1000, pausedMs: 500 }, 3000)).toBe(2500);
     expect(pausedMsAt({ pausedAt: null, pausedMs: 500 }, 3000)).toBe(500);

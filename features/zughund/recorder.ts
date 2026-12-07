@@ -50,9 +50,25 @@ export interface ActiveRun {
   pausedAt: number | null;
   pausedMs: number;
   lastAccuracy: number | null;
+  /**
+   * Zuletzt als «Sprung» verworfene Punkte, die untereinander zusammenpassen (siehe
+   * ingestFixes). Nur Zwischenspeicher der Aufnahme, nie Teil des gespeicherten Laufs;
+   * ältere Puffer haben das Feld nicht.
+   */
+  jumpCandidates?: Fix[];
 }
 
-export type NewRun = Omit<ActiveRun, 'version' | 'points' | 'pausedAt' | 'pausedMs' | 'lastAccuracy'>;
+export type NewRun = Omit<ActiveRun, 'version' | 'points' | 'pausedAt' | 'pausedMs' | 'lastAccuracy' | 'jumpCandidates'>;
+
+/**
+ * So viele zusammenhängende, als Sprung verworfene Punkte über mindestens diese Zeit
+ * heissen: nicht der neue Punkt ist falsch, sondern der Bezugspunkt ist überholt
+ * (z. B. nach einem Abschnitt über dem Tempolimit oder einer GPS-Lücke). Dann wird
+ * an der neuen Position weiter aufgezeichnet, statt für immer alles zu verwerfen.
+ */
+export const REANCHOR_MIN_FIXES = 3;
+export const REANCHOR_MIN_SPAN_MS = 3000;
+const MAX_JUMP_CANDIDATES = 20;
 
 // ── reine Hilfen (getestet) ──────────────────────────────────────────────────
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -82,23 +98,57 @@ export function parseActiveRun(raw: unknown): ActiveRun | null {
     voice: r.voice === true, startedAt: r.startedAt, points,
     pausedAt: finite(r.pausedAt) ? r.pausedAt : null, pausedMs: finite(r.pausedMs) && r.pausedMs >= 0 ? r.pausedMs : 0,
     lastAccuracy: finite(r.lastAccuracy) ? r.lastAccuracy : null,
+    jumpCandidates: Array.isArray(r.jumpCandidates) ? r.jumpCandidates.flatMap(p => {
+      const o = p as Record<string, unknown> | null;
+      if (!o || !finite(o.lat) || !finite(o.lng) || !finite(o.t)) return [];
+      return [{ lat: o.lat, lng: o.lng, t: o.t, accuracy: finite(o.accuracy) ? o.accuracy : null, altitude: finite(o.altitude) ? o.altitude : null }];
+    }).slice(-MAX_JUMP_CANDIDATES) : [],
   };
 }
 
-/** Neue Fixes in den Lauf übernehmen (rein). Während der Pause wird nur die Genauigkeit aktualisiert. */
+/**
+ * Neue Fixes in den Lauf übernehmen (rein). Während der Pause wird nur die Genauigkeit aktualisiert.
+ *
+ * Ein Punkt, der vom letzten angenommenen Punkt aus unmöglich schnell wäre, wird als Sprung
+ * verworfen. Früher wurde danach jeder weitere Punkt gegen denselben alten Bezugspunkt geprüft:
+ * war man einmal über dem Tempolimit, blieb die Aufnahme für immer stehen (Distanz eingefroren,
+ * Uhr läuft weiter). Jetzt werden verworfene Sprünge gesammelt; passen mindestens
+ * REANCHOR_MIN_FIXES davon über REANCHOR_MIN_SPAN_MS untereinander zusammen, wird an der
+ * neuen Position weiter aufgezeichnet. Ein einzelner Ausreisser bleibt verworfen.
+ */
 export function ingestFixes(run: ActiveRun, fixes: readonly Fix[]): { run: ActiveRun; accepted: number } {
   let points = run.points;
   let accepted = 0;
   let lastAccuracy = run.lastAccuracy;
+  const startCandidates = run.jumpCandidates ?? [];
+  let candidates = startCandidates;
+  const take = (f: Fix) => {
+    if (points === run.points) points = [...points];
+    if (points.length >= MAX_ACTIVE_POINTS) return;
+    points.push(f);
+    accepted++;
+  };
   for (const f of [...fixes].sort((a, b) => a.t - b.t)) {
     if (f.accuracy != null) lastAccuracy = Math.round(f.accuracy);
     if (run.pausedAt != null || f.t < run.startedAt - 5000 || points.length >= MAX_ACTIVE_POINTS) continue;
-    if (judgeFix(points[points.length - 1] ?? null, f) !== 'accept') continue;
-    if (points === run.points) points = [...points];
-    points.push(f);
-    accepted++;
+    const decision = judgeFix(points[points.length - 1] ?? null, f);
+    if (decision === 'accept') {
+      take(f);
+      if (candidates.length) candidates = [];
+      continue;
+    }
+    if (decision !== 'jump') continue;
+    const lastCandidate = candidates[candidates.length - 1];
+    const chain = lastCandidate ? judgeFix(lastCandidate, f) : 'jump';
+    if (chain === 'duplicate') continue;
+    candidates = chain === 'accept' ? [...candidates, f].slice(-MAX_JUMP_CANDIDATES) : [f];
+    if (candidates.length >= REANCHOR_MIN_FIXES && candidates[candidates.length - 1].t - candidates[0].t >= REANCHOR_MIN_SPAN_MS) {
+      for (const c of candidates) take(c);
+      candidates = [];
+    }
   }
-  return { run: accepted || lastAccuracy !== run.lastAccuracy ? { ...run, points, lastAccuracy } : run, accepted };
+  const changed = accepted > 0 || lastAccuracy !== run.lastAccuracy || candidates !== startCandidates;
+  return { run: changed ? { ...run, points, lastAccuracy, jumpCandidates: candidates } : run, accepted };
 }
 
 /** Pausen-Zeit inkl. laufender Pause. */
@@ -224,7 +274,7 @@ export async function setPaused(paused: boolean): Promise<void> {
   await serialize(async () => {
     if (!state) return;
     const now = Date.now();
-    if (paused && state.pausedAt == null) state = { ...state, pausedAt: now };
+    if (paused && state.pausedAt == null) state = { ...state, pausedAt: now, jumpCandidates: [] };
     else if (!paused && state.pausedAt != null) state = { ...state, pausedMs: pausedMsAt(state, now), pausedAt: null };
     else return;
     emit();
