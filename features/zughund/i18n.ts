@@ -81,6 +81,7 @@ const de = {
   mapRecenter: 'Karte wieder folgen lassen',
   mapUnavailable: 'Karte nicht verfügbar',
   liveChannel: 'Zughund-Lauf live',
+  liveKmRunning: 'km {n} läuft',
   gpsWaiting: 'GPS wird gesucht …',
   gpsAccuracy: 'GPS ±{m} m',
   noBackground: 'Ohne Standort im Hintergrund bleibt der Bildschirm an. Sperre das Telefon während des Laufs nicht.',
@@ -241,6 +242,7 @@ const gsw: Dict = {
   'lock.openRecording': 'Zur Ufzeichnig',
   'lock.openZughund': 'Zum Zughund-Lauf',
   'lock.ok': 'OK',
+  liveKmRunning: 'km {n} lauft',
 };
 
 const en: Dict = {
@@ -319,6 +321,7 @@ const en: Dict = {
   mapRecenter: 'Follow on map again',
   mapUnavailable: 'Map not available',
   liveChannel: 'Dog run live',
+  liveKmRunning: 'km {n} in progress',
   gpsWaiting: 'Looking for GPS …',
   gpsAccuracy: 'GPS ±{m} m',
   noBackground: 'Without background location the screen stays on. Do not lock your phone during the run.',
@@ -530,6 +533,7 @@ const fr: Dict = {
   mapRecenter: 'Suivre à nouveau sur la carte',
   mapUnavailable: 'Carte indisponible',
   liveChannel: 'Sortie en direct',
+  liveKmRunning: 'km {n} en cours',
   gpsWaiting: 'Recherche du GPS …',
   noBackground: 'Sans localisation en arrière-plan, l’écran reste allumé. Ne verrouille pas ton téléphone pendant la sortie.',
   voiceKm: 'Kilomètre {km} en {min} minutes {sec}.',
@@ -739,6 +743,7 @@ const it: Dict = {
   mapRecenter: 'Segui di nuovo sulla mappa',
   mapUnavailable: 'Mappa non disponibile',
   liveChannel: 'Uscita in diretta',
+  liveKmRunning: 'km {n} in corso',
   gpsWaiting: 'Ricerca GPS …',
   noBackground: 'Senza posizione in background lo schermo resta acceso. Non bloccare il telefono durante l’uscita.',
   voiceKm: 'Chilometro {km} in {min} minuti {sec}.',

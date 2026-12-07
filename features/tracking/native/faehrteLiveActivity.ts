@@ -1,4 +1,6 @@
 import { Platform } from 'react-native';
+import { createSessionLive, formatElapsed, type SessionActivityContent } from '@/features/live-session/sessionLive';
+import { trackLiveText } from '@/features/tracking/live/i18n';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Dünner Wrapper um expo-live-activity (Software Mansion) für die Fährten-
@@ -9,7 +11,24 @@ import { Platform } from 'react-native';
 //   Android-Build/-Start nicht über ein fehlendes Native-Modul stolpert.
 // • Updates bewusst gedrosselt (alle paar Sekunden, nicht im Sekundentakt) —
 //   Apple throttelt häufige Live-Activity-Updates.
+//
+// Ab dem nächsten nativen Build: grosse Anzeige (iOS eigene Live-Aktivität mit
+// grossen Zahlen, Android 16 Live Update mit Chip). Läuft sie, entfällt die
+// einfache Vorlage. Ältere Builds/Geräte bleiben bei der einfachen.
 // ──────────────────────────────────────────────────────────────────────────
+
+const big = createSessionLive('legen', '', () => trackLiveText('bigChannel'));
+
+/** Inhalt der grossen Anzeige beim Legen (rein, getestet). */
+export function layLiveContent(v: { elapsedS: number; distanceM: number; paused?: boolean; dogName?: string }): SessionActivityContent {
+  const m = Math.max(0, Math.round(Number.isFinite(v.distanceM) ? v.distanceM : 0));
+  const title = v.dogName ? `${trackLiveText('bigLayTitle')} · ${v.dogName}` : trackLiveText('bigLayTitle');
+  return {
+    title, value: String(m), unit: 'm', side: '', detail: '', chip: `${m} m`,
+    elapsedS: v.elapsedS, elapsedText: formatElapsed(v.elapsedS), paused: !!v.paused, pausedLabel: trackLiveText('bigPaused'),
+    progress: -1, progressStart: '', progressEnd: '', points: [],
+  };
+}
 
 type LiveActivityLib = typeof import('expo-live-activity');
 let lib: LiveActivityLib | null = null;
@@ -38,6 +57,8 @@ function fmtDist(meters: number): string {
 
 /** Live Activity beim Aufnahmestart anlegen. Idempotent. */
 export function startFaehrteActivity(dogName?: string): void {
+  if (big.isActive()) return;
+  if (big.start(`legen-${Date.now()}`, layLiveContent({ elapsedS: 0, distanceM: 0, dogName }))) return;
   const la = getLib();
   if (!la || activityId) return;
   try {
@@ -60,6 +81,7 @@ export function startFaehrteActivity(dogName?: string): void {
 
 /** Laufende Live Activity mit Timer/Distanz aktualisieren (gedrosselt aufrufen). */
 export function updateFaehrteActivity(opts: { elapsedS: number; distanceM: number; paused?: boolean; dogName?: string }): void {
+  if (big.isActive()) { big.update(layLiveContent(opts)); return; }
   const la = getLib();
   if (!la || !activityId) return;
   try {
@@ -75,6 +97,7 @@ export function updateFaehrteActivity(opts: { elapsedS: number; distanceM: numbe
 
 /** Live Activity beim Beenden schliessen. Idempotent. */
 export function stopFaehrteActivity(opts?: { elapsedS: number; distanceM: number }): void {
+  big.stop();
   const la = getLib();
   if (!la || !activityId) return;
   try {

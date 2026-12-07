@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 16: Live Updates (beförderte laufende Benachrichtigung mit Chip in der Statusleiste).
+       Normale Berechtigung, keine Abfrage; Nutzer:innen können es in den Einstellungen abschalten. -->
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
+  <!-- Kamera (Profilbild «Foto aufnehmen», CAMERA in app.json) ist optional: ohne diese Zeilen
+       würde Google Play die App für Geräte ohne Kamera ausblenden. -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+</manifest>

@@ -1,4 +1,6 @@
 import { Platform } from 'react-native';
+import { createSessionLive, type SessionActivityContent } from '@/features/live-session/sessionLive';
+import { trackLiveText } from './i18n';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Live-Aktivität für die Absuche (iOS 16.2+): Sperrbildschirm und Dynamic
@@ -10,6 +12,10 @@ import { Platform } from 'react-native';
 //   Absuche weiterhin die bestehende Benachrichtigung des Ortungsdienstes.)
 // • Gedrosselt: Apple drosselt häufige Live-Activity-Updates.
 // ──────────────────────────────────────────────────────────────────────────
+
+// Ab dem nächsten nativen Build zuerst die grosse Anzeige (iOS eigene Live-Aktivität,
+// Android 16 Live Update mit Chip); läuft sie, entfällt die einfache Vorlage.
+const big = createSessionLive('suche', '', () => trackLiveText('bigChannel'));
 
 export const SEARCH_ACTIVITY_MIN_INTERVAL_MS = 5_000;
 
@@ -31,7 +37,9 @@ let lastSentAt = 0;
 let lastKey = '';
 
 /** Beim Start der Absuche (nach dem Ansatz). Idempotent. */
-export function startSearchActivity(text: SearchActivityText): void {
+export function startSearchActivity(text: SearchActivityText, rich?: SessionActivityContent): void {
+  if (big.isActive()) return;
+  if (rich && big.start(`suche-${Date.now()}`, rich)) return;
   const la = getLib();
   if (!la || activityId) return;
   try {
@@ -46,7 +54,8 @@ export function startSearchActivity(text: SearchActivityText): void {
 }
 
 /** Werte aktualisieren; gedrosselt, unveränderter Text wird nicht erneut gesendet. */
-export function updateSearchActivity(text: SearchActivityText, now = Date.now()): void {
+export function updateSearchActivity(text: SearchActivityText, now = Date.now(), rich?: SessionActivityContent): void {
+  if (big.isActive()) { if (rich) big.update(rich, false, now); return; }
   const la = getLib();
   if (!la || !activityId) return;
   const key = `${text.title}|${text.subtitle}`;
@@ -58,6 +67,7 @@ export function updateSearchActivity(text: SearchActivityText, now = Date.now())
 
 /** Beim Beenden oder Verlassen der Absuche. Idempotent, wirft nie. */
 export function stopSearchActivity(finalText?: SearchActivityText): void {
+  big.stop();
   const la = getLib();
   if (la && activityId) {
     try { la.stopActivity(activityId, finalText ?? { title: lastKey.split('|')[0] ?? '' }); } catch (e) { console.warn('[searchActivity] stop', e); }

@@ -31,6 +31,7 @@ jest.mock('@/features/zughund/liveStatus', () => ({
   startLiveStatus: (...a: unknown[]) => mockLive.start(...a),
   updateLiveStatus: (...a: unknown[]) => mockLive.update(...a),
   stopLiveStatus: () => mockLive.stop(),
+  zughundLiveContent: jest.requireActual('@/features/zughund/liveStatus').zughundLiveContent,
 }));
 jest.mock('@/i18n', () => { const v = { t: (k: string) => k, locale: 'de' }; return { useT: () => v }; });
 jest.mock('@/features/zughund/i18n', () => { const f = (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k); return { useZughundT: () => f }; });
@@ -320,7 +321,9 @@ it('Unterwegs: Vollbild-Karte mit Glas-Panel, Werte auf dem Sperrbildschirm, km-
   const km = r.root.findAll(n => n.props.testID === 'zughund-live-km' && n.type === Text)[0];
   expect(km.props.accessibilityLabel).toBe('1,20 km');
   // Sperrbildschirm/Benachrichtigung gestartet: Disziplin · Hund und Einzeiler.
-  expect(mockLive.start).toHaveBeenCalledWith(expect.objectContaining({ title: 'disc.canicross · Malu', subtitle: expect.stringContaining('1,20 km') }), 'liveChannel');
+  expect(mockLive.start).toHaveBeenCalledWith(expect.objectContaining({ title: 'disc.canicross · Malu', subtitle: expect.stringContaining('1,20 km') }), 'liveChannel',
+    // Grosse Anzeige (ab nächstem nativen Build): Zahlen getrennt, Balken im laufenden km.
+    expect.objectContaining({ content: expect.objectContaining({ value: '1,20', unit: 'km', chip: '1,20 km', paused: false }) }));
   // km 1 war schon vor dem Fortsetzen vollendet: kein erneutes Banner.
   expect(r.root.findAll(n => n.props.testID === 'zughund-km-banner')).toHaveLength(0);
   // Panel gross (Screenreader «erhöhen»): Splits und Hinweis zur Routenfarbe sichtbar.
