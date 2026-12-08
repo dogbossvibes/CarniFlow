@@ -1085,6 +1085,8 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "home.widgetConnectDesc": "Latest messages from contacts, trainers and groups",
   "home.widgetClub": "Club hub",
   "home.widgetClubDesc": "Your club: next training day and next trial",
+  "home.widgetTrainings": "My trainings",
+  "home.widgetTrainingsDesc": "Next training from your groups, sign-ups and open date polls",
   "home.widgetWeek": "Week overview",
   "home.widgetWeekDesc": "Training days this week",
   "home.widgetSmartAnalysis": "Smart Analyse",
