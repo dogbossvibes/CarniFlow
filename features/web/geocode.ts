@@ -1,4 +1,4 @@
-// Ortssuche für den Browser-Planer. Es geht nur der eingegebene Suchbegriff hinaus, nie Konto-
+// Ortssuche für den Fährtengelände-Planer (Browser und App). Es geht nur der eingegebene Suchbegriff hinaus, nie Konto-
 // oder Hundedaten. Schweiz: swisstopo (frei nutzbar, darf beim Tippen fragen). Ausserhalb der
 // Schweiz: OpenStreetMap Nominatim, laut Nutzungsregeln nur auf ausdrücklichen Wunsch (Enter),
 // höchstens 1 Anfrage pro Sekunde und mit Quellenangabe.
@@ -61,17 +61,21 @@ export function parseNominatim(data: unknown): Place[] {
 }
 
 type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+export const APP_USER_AGENT = 'ANYVO-App (https://anyvo.app)';
 let lastOsm = 0;
 
 /** Sucht Orte. full = auch ausserhalb der Schweiz (nur nach Enter, Nominatim-Regel). */
-export async function searchPlaces(q: string, opts: { full?: boolean; lang?: string; signal?: AbortSignal; fetcher?: Fetch; now?: () => number } = {}): Promise<Place[]> {
+export async function searchPlaces(q: string, opts: { full?: boolean; lang?: string; signal?: AbortSignal; fetcher?: Fetch; now?: () => number; app?: boolean } = {}): Promise<Place[]> {
   const query = cleanQuery(q);
   if (query.length < MIN_QUERY) return [];
   const fetcher = opts.fetcher ?? (globalThis.fetch as unknown as Fetch);
   const now = opts.now ?? Date.now;
   const get = async (url: string, parse: (d: unknown) => Place[]) => {
     try {
-      const r = await fetcher(url, { signal: opts.signal, headers: { Accept: 'application/json' } });
+      // In der App sendet fetch keinen Browser-Referer: Nominatim verlangt dann eine eigene Kennung
+      // der Anwendung (nur der App-Name, keine Personen- oder Gerätedaten).
+      const headers: Record<string, string> = opts.app ? { Accept: 'application/json', 'User-Agent': APP_USER_AGENT } : { Accept: 'application/json' };
+      const r = await fetcher(url, { signal: opts.signal, headers });
       return r.ok ? parse(await r.json()) : [];
     } catch { return []; }
   };
