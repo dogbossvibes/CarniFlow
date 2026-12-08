@@ -30,6 +30,8 @@ const PRODUCT_PLANS: Record<string, Plan> = {
   anyvo_newbie_monthly_0: 'newbie',
   'anyvo_founder_active_monthly_8.00': 'founder_active',
   anyvo_active_monthly_10: 'active',
+  anyvo_active_yearly: 'active',
+  'anyvo_active_monthly_10:yearly': 'active',
   'anyvo_trainer_monthly_30.00': 'trainer',
 }
 
