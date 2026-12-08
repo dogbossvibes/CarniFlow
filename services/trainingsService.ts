@@ -17,7 +17,10 @@ export async function getMyTrainings(): Promise<{ data: MyTrainings | null; erro
 
 export async function createBatch(form: BatchForm): Promise<{ batchId: string; plans: number; notified: number } | { error: BatchError }> {
   const { data, error } = await supabase.rpc('plan_batch_create', { p_request: batchRequest(form) });
-  if (error) return { error: /ACTIVE_REQUIRED/.test(error.message ?? '') ? 'active' : 'failed' };
+  if (error) {
+    const msg = error.message ?? '';
+    return { error: /CLUB_PLAN_REQUIRED/.test(msg) ? 'club' : /ACTIVE_REQUIRED/.test(msg) ? 'active' : 'failed' };
+  }
   return parseBatchResult(data);
 }
 

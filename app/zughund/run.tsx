@@ -14,6 +14,9 @@ import { useDogs } from '@/hooks/useDogs';
 import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 import { hapticMarker, hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
 import { syncNow } from '@/features/sync/services/syncEngine';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { claimNewbieQuota, quotaBlock } from '@/services/quotaService';
+import { handleQuotaBlock } from '@/features/subscription/quotaUx';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { localDayKey } from '@/features/dogs/dateInput';
 import {
@@ -67,6 +70,7 @@ export default function ZughundRunScreen() {
   const { session } = useSession();
   const uid = session?.user?.id ?? null;
   const { dogs } = useDogs();
+  const { isPro } = useCapabilities();
   const comma = locale !== 'en';
   const run = useActiveRun();
 
@@ -276,8 +280,16 @@ export default function ZughundRunScreen() {
       const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
       if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
     }
+    // NEWBIE-Kontingent 'zughund' (2 Läufe/Monat, Entscheid 2026-12-08). Der Server entscheidet
+    // (Active/Verein Plus: kein Verbrauch). Die Lauf-ID ist die Buchung: gleiche ID bucht nie doppelt.
+    // Fortsetzen nach Neustart läuft nicht hier durch und bucht nichts.
+    const sessionId = Crypto.randomUUID();
+    if (!isPro) {
+      const block = quotaBlock((await claimNewbieQuota('zughund', sessionId)).status);
+      if (block) { handleQuotaBlock(block, 'zughund', tc, () => router.push('/premium' as never)); return; }
+    }
     await beginRun({
-      sessionId: Crypto.randomUUID(), userId: uid, discipline, dogIds, gear, surfaces,
+      sessionId, userId: uid, discipline, dogIds, gear, surfaces,
       technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
     });
     lastSpokenKm.current = 0;
@@ -292,7 +304,7 @@ export default function ZughundRunScreen() {
       setBackground(false);
       Alert.alert(t('permissionDenied'));
     }
-  }, [uid, discipline, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, router]);
+  }, [uid, isPro, discipline, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, tc, router]);
 
   const requestStart = useCallback(async () => {
     if (!dogIds.length) { Alert.alert(t('pickDog')); return; }

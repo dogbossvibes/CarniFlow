@@ -186,7 +186,7 @@ export function planToCapabilities(plan: SubscriptionPlan): { pro_member: boolea
 // ── NEWBIE-Quotas (kostenloses Tier) ─────────────────────────
 // Serverautoritativ erzwungen (RPC claim_newbie_quota, siehe
 // SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql); der Client spiegelt die Limits nur für UX.
-export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail';
+export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail' | 'zughund';
 
 // Max. NEUE Objekte im Zählzeitraum: Hund = 1 (all-time), Training = 2 pro
 // Kalendermonat (UTC), Fährte = 1 pro Kalendermonat (UTC) — konsistent zur
@@ -194,7 +194,12 @@ export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail';
 // supabase/migrations/20260925090000_newbie_track_quota_one.sql). Premium
 // (ACTIVE/FOUNDER/TRAINER) = unbegrenzt (quotaLimit() gibt Infinity zurück).
 // Mantrailing (Spec 02, Entscheid 2026-11-24): eigenes Kontingent 1 Trail/Monat, zusätzlich zur Fährte.
-export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, track: 1, mantrail: 1 };
+// Zughundesport (Entscheid der Nutzerin 2026-12-08): eigenes Kontingent 2 Läufe/Monat.
+export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, track: 1, mantrail: 1, zughund: 2 };
+
+// Offline-Karten (Entscheid der Nutzerin 2026-12-08): NEWBIE speichert höchstens 1 Gebiet.
+// Nur auf dem Gerät (Kacheln liegen lokal, kein Server); bereits gespeicherte Gebiete bleiben.
+export const NEWBIE_OFFLINE_REGION_LIMIT = 1;
 
 export function quotaLimit(isPro: boolean, kind: QuotaKind): number {
   return isPro ? Infinity : NEWBIE_QUOTA[kind];
