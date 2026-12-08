@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
+import { useT } from '@/i18n';
+import { isEnglishLegal, LEGAL_EN_NOTE, TERMS_EN, TERMS_EN_UPDATED } from '@/features/legal/legalEn';
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
@@ -79,6 +81,10 @@ const SECTIONS: Section[] = [
 
 export default function TermsScreen() {
   const router = useRouter();
+  const { locale } = useT();
+  // Englisch, Französisch, Italienisch: englische Fassung (massgeblich bleibt die deutsche).
+  const en = isEnglishLegal(locale);
+  const sections = en ? TERMS_EN : SECTIONS;
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -87,8 +93,8 @@ export default function TermsScreen() {
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={s.headerSub}>LEGAL</Text>
-          <Text style={s.headerTitle}>Nutzungsbedingungen</Text>
+          <Text style={s.headerSub}>{en ? 'LEGAL' : 'LEGAL'}</Text>
+          <Text style={s.headerTitle}>{en ? 'Terms of use' : 'Nutzungsbedingungen'}</Text>
         </View>
       </View>
 
@@ -97,21 +103,23 @@ export default function TermsScreen() {
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={s.updated}>Zuletzt aktualisiert: {UPDATED}</Text>
+        <Text style={s.updated}>{en ? `Last updated: ${TERMS_EN_UPDATED}` : `Zuletzt aktualisiert: ${UPDATED}`}</Text>
         <Text style={s.intro}>
-          Diese Nutzungsbedingungen (AGB) regeln die Nutzung der ANYVO-App.
+          {en ? 'These terms of use govern the use of the ANYVO app.' : `Diese Nutzungsbedingungen (AGB) regeln die Nutzung der ANYVO-App.`}
         </Text>
 
-        {SECTIONS.map(sec => (
+        {en ? <Text style={s.intro}>{LEGAL_EN_NOTE}</Text> : null}
+
+        {sections.map(sec => (
           <View key={sec.title} style={s.section}>
             <Text style={s.sectionTitle}>{sec.title}</Text>
             <Text style={s.sectionBody}>{sec.body}</Text>
           </View>
         ))}
 
-        <TouchableOpacity style={s.webLink} onPress={() => void openLink('https://anyvo.app/agb')} activeOpacity={0.7}>
+        <TouchableOpacity style={s.webLink} onPress={() => void openLink(en ? 'https://anyvo.app/en/terms' : 'https://anyvo.app/agb')} activeOpacity={0.7}>
           <Ionicons name="globe-outline" size={15} color={C.accent} />
-          <Text style={s.webLinkText}>Im Web ansehen: anyvo.app/agb</Text>
+          <Text style={s.webLinkText}>{en ? 'View on the web: anyvo.app/en/terms' : 'Im Web ansehen: anyvo.app/agb'}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 60 }} />
