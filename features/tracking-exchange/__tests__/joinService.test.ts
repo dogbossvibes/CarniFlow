@@ -95,6 +95,32 @@ describe('createGroupJoinService', () => {
   });
 });
 
+describe('Gruppe umbenennen und Leitung übergeben', () => {
+  const BEA = 'b2222222-2222-4222-8222-222222222222';
+  const group = (title: string, owner: string) => ({ groupId: GROUP, title, ownerUserId: owner, status: 'active', createdAtMs: 1, members: [
+    { membershipId: GROUP, userId: USER, displayName: 'Anna', role: owner === USER ? 'owner' : 'member', joinedAtMs: 1 },
+    { membershipId: 'c0000000-0000-4000-8000-000000000001', userId: BEA, displayName: 'Bea', role: owner === BEA ? 'owner' : 'member', joinedAtMs: 2 },
+  ] });
+  it('benennt über training_group_admin_v1 um, Name ohne Leerzeichen am Rand', async () => {
+    const c = client(() => ok({ group: group('Verein Ost', USER) }));
+    const g = await createGroupJoinService(c.client, USER).rename(GROUP, '  Verein Ost ');
+    expect(c.calls[0]).toEqual({ endpoint: 'training_group_admin_v1', action: 'rename', request: { groupId: GROUP, title: 'Verein Ost' } });
+    expect(g.title).toBe('Verein Ost');
+  });
+  it('übergibt die Leitung und prüft die Antwort', async () => {
+    const c = client(() => ok({ group: group('Verein', BEA) }));
+    const g = await createGroupJoinService(c.client, USER).transferOwnership(GROUP, BEA, 'c0000000-0000-4000-8000-000000000001');
+    expect(c.calls[0]).toEqual({ endpoint: 'training_group_admin_v1', action: 'transfer',
+      request: { groupId: GROUP, memberUserId: BEA, membershipId: 'c0000000-0000-4000-8000-000000000001' } });
+    expect(g.ownerUserId).toBe(BEA);
+  });
+  it('Antwort mit falscher Inhaber:in gilt als ungültig', async () => {
+    const c = client(() => ok({ group: group('Verein', USER) }));
+    await expect(createGroupJoinService(c.client, USER).transferOwnership(GROUP, BEA, 'c0000000-0000-4000-8000-000000000001'))
+      .rejects.toEqual(new GroupApiError('GROUP_INVALID_RESPONSE'));
+  });
+});
+
 describe('Rollen im Gruppenmodell', () => {
   const raw = (members: Record<string, unknown>[], status = 'active') => ({ groupId: GROUP, title: 'G', ownerUserId: USER, status, createdAtMs: 1, members });
   const owner = { membershipId: GROUP, userId: USER, displayName: 'O', role: 'owner', joinedAtMs: 1 };
