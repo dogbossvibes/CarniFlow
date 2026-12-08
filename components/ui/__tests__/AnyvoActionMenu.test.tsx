@@ -26,6 +26,16 @@ function setup() {
 }
 
 describe('AnyvoActionMenu', () => {
+  it('zeigt einen langen Hinweis vollständig unter dem Titel', () => {
+    const msg = 'Bitte nur Bilder von dir oder deinem Hund. Andere Personen nur mit deren Einverständnis.';
+    let node!: ReactTestRenderer;
+    act(() => { node = create(<AnyvoActionMenu visible onClose={() => {}} title="Profilbild" message={msg} actions={[]} />); });
+    const texts = (node.root as unknown as { findAllByType: (t: string) => { props: { children?: unknown; numberOfLines?: number } }[] })
+      .findAllByType('Text').filter(t => t.props.children === msg);
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts[0].props.numberOfLines).toBeUndefined();
+  });
+
   it('zeigt jeden Punkt als ansagbaren Knopf mit seinem Text', () => {
     const { node } = setup();
     for (const [key, label] of [['open', 'Öffnen'], ['delete', 'Löschen']]) {
