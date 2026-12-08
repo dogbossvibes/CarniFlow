@@ -84,9 +84,16 @@ export default function EditProfileScreen() {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') { Alert.alert(tc('photoTitle'), tc('photoPermission')); return; }
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
-    });
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
+      });
+    } catch {
+      haptic.error();
+      if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed'));
+      return;
+    }
     await savePhoto(result.canceled ? null : result.assets[0]);
   };
 
@@ -96,10 +103,18 @@ export default function EditProfileScreen() {
     if (!user || photoBusy) return;
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert(tc('photoTitle'), tc('photoCameraPermission')); return; }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
-      cameraType: ImagePicker.CameraType.front,
-    });
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
+        cameraType: ImagePicker.CameraType.front,
+      });
+    } catch {
+      // z. B. Gerät ohne Kamera (Simulator) oder Kamera belegt
+      haptic.error();
+      if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed'));
+      return;
+    }
     await savePhoto(result.canceled ? null : result.assets[0]);
   };
 
@@ -249,7 +264,8 @@ export default function EditProfileScreen() {
             {photoBusy ? <ActivityIndicator size="small" color={C.accentText} /> : <Ionicons name="camera" size={14} color={C.accentText} />}
           </View>
         </TouchableOpacity>
-        <Text style={s.photoLink}>{photo ? tc('photoChange') : tc('photoAdd')}</Text>
+        <Text style={s.photoLink} onPress={photoBusy ? undefined : () => setPhotoMenu(true)} suppressHighlighting
+          accessible={false} testID="edit-profile-photo-link">{photo ? tc('photoChange') : tc('photoAdd')}</Text>
         <Text style={s.photoHint}>{tc('photoVisibility')}</Text>
 
         <Input label={t('profile.name')} placeholder={t('profile.namePlaceholder')} value={name} onChangeText={setName} autoCapitalize="words" />
@@ -305,7 +321,7 @@ export default function EditProfileScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-      <AnyvoActionMenu visible={photoMenu} onClose={() => setPhotoMenu(false)} title={`${tc('photoTitle')} · ${tc('photoRules')}`} actions={photoActions} />
+      <AnyvoActionMenu visible={photoMenu} onClose={() => setPhotoMenu(false)} title={tc('photoTitle')} message={tc('photoRules')} actions={photoActions} />
       {toast}
     </SafeAreaView>
   );

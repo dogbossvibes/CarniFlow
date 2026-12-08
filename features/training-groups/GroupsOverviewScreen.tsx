@@ -69,7 +69,7 @@ export default function GroupsOverviewScreen() {
     <View style={cs.root}>
       <SafeAreaView edges={['top']} style={cs.flex}>
         <ContactScreenHeader title={t('groups.title')} />
-        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { void load(); }} tintColor={C.trackPrimary} />}>
             <Text style={cs.body}>{t('groups.intro')}</Text>
