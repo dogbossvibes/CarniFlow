@@ -13,6 +13,10 @@ import { parsePlanReminder, type PlanReminder, type ReminderMinutes } from '@/fe
 // 20261215120000_trainer_announcements.sql. Einzelne Kund:innen bekommen die
 // Mitteilung als normale 1:1-Nachricht über den bestehenden Chat.
 
+// Trainer-Hub-Werkzeuge brauchen Trainer-Abo oder Vereinsplatz in der Gruppe (Server-Trigger,
+// 20261219120000). Die Ablehnung zeigt den bestehenden Hinweis «nicht erlaubt».
+const clubPlanRequired = (error: { message?: string } | null) => /CLUB_PLAN_REQUIRED/.test(error?.message ?? '');
+
 export async function listTrainerHubGroups(): Promise<{ groups: HubGroup[]; error: boolean }> {
   const { data, error } = await supabase.rpc('trainer_hub_groups');
   if (error) return { groups: [], error: true };
@@ -25,7 +29,7 @@ export async function announceToGroups(input: {
   const { data, error } = await supabase.rpc('group_announce', {
     p_groups: input.groupIds, p_title: input.title.trim(), p_body: input.body.trim(), p_pinned_until: input.pinnedUntil,
   });
-  if (error) return { result: null, error: 'failed' };
+  if (error) return { result: null, error: clubPlanRequired(error) ? 'no_access' : 'failed' };
   return parseAnnounceResult(data);
 }
 
@@ -60,7 +64,7 @@ export async function createGroupPoll(input: {
     p_groups: input.groupIds, p_question: input.question.trim(), p_options: input.options,
     p_anonymous: input.anonymous, p_closes_at: input.closesAt,
   });
-  if (error) return { result: null, error: 'failed' };
+  if (error) return { result: null, error: clubPlanRequired(error) ? 'no_access' : 'failed' };
   return parseAnnounceResult(data);
 }
 
@@ -74,7 +78,7 @@ export async function cancelTrainings(input: { planIds: string[]; title: string;
   const { data, error } = await supabase.rpc('trainer_cancel_trainings', {
     p_plans: input.planIds, p_title: input.title.trim(), p_body: input.body.trim(),
   });
-  if (error) return { cancelled: 0, groupIds: [], error: 'failed' };
+  if (error) return { cancelled: 0, groupIds: [], error: clubPlanRequired(error) ? 'no_access' : 'failed' };
   return parseCancelResult(data);
 }
 

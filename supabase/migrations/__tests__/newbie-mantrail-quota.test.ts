@@ -18,7 +18,7 @@ describe('Migration newbie_mantrail_quota', () => {
   });
   it('Limits: dog 1, training 2, track 1, mantrail 1 – wie im Client', () => {
     expect(body).toContain("when 'dog' then 1 when 'training' then 2 when 'track' then 1 when 'mantrail' then 1 else 0");
-    expect(NEWBIE_QUOTA).toEqual({ dog: 1, training: 2, track: 1, mantrail: 1 });
+    expect(NEWBIE_QUOTA).toEqual({ dog: 1, training: 2, track: 1, mantrail: 1, zughund: 2 });
     expect(quotaLimit(true, 'mantrail')).toBe(Infinity);
   });
   it('Premium bleibt unbegrenzt, Sperre und Idempotenz wie bisher', () => {

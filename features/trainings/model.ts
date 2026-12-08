@@ -265,7 +265,7 @@ export function addDates(list: readonly number[], more: readonly number[]): numb
   return [...new Set([...list, ...more])].sort((a, b) => a - b).slice(0, DATES_MAX);
 }
 
-export type BatchError = 'invalid' | 'no_access' | 'limit' | 'active' | 'failed';
+export type BatchError = 'invalid' | 'no_access' | 'limit' | 'active' | 'club' | 'failed';
 
 export function parseBatchResult(raw: unknown): { batchId: string; plans: number; notified: number } | { error: BatchError } {
   const r = rec(raw);

@@ -201,7 +201,7 @@ export default function ProfilScreen() {
   };
 
   const { expiresAt } = usePlan();
-  const { isPro, isTrainerModule, plan } = useCapabilities();
+  const { isPro, isTrainerModule, hasClubRights, plan } = useCapabilities();
   const diagnosticsAccess = useDiagnosticsAccess();   // intern: Diagnose-Bereich (fail closed)
   const { access } = useAccess();
   // Sichtbares Plan-Label für die Mitgliedschafts-Row. „Lifetime"/Sonderrechte
@@ -704,9 +704,9 @@ export default function ProfilScreen() {
           <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} onPress={() => router.push('/club-hub' as never)} />
         </View>
 
-        {/* Trainer-Tools — nur mit Trainer-Modul */}
+        {/* Trainer-Tools — mit Trainer-Modul oder Vereinsplatz (Gruppen-Werkzeuge) */}
         <Text style={s.abschnitt}>{t('profile.secTrainerTools')}</Text>
-        {isTrainerModule ? (
+        {isTrainerModule || hasClubRights ? (
           <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
             <EinstellungZeile icon="grid-outline" label={t('profile.trainerHub')} onPress={() => router.push('/trainer-hub')} />
           </View>

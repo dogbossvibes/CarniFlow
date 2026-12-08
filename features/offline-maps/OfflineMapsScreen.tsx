@@ -5,6 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { NEWBIE_OFFLINE_REGION_LIMIT } from '@/features/subscription/plans';
 import { C } from '@/constants/colors';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { MAPS_AVAILABLE, RNMaps } from '@/components/tracking/TrackMap';
@@ -36,6 +39,11 @@ const OUTCOME_TEXT: Record<DownloadOutcome, string> = {
 export default function OfflineMapsScreen() {
   const { t } = useTranslation(OFFLINE_MAPS_NS);
   const regions = useOfflineRegions();
+  const router = useRouter();
+  const { isPro, loading: capsLoading } = useCapabilities();
+  // NEWBIE: höchstens 1 Gebiet (Entscheid 2026-12-08). Bestehende Gebiete bleiben, Fortsetzen
+  // und Löschen gehen immer; gesperrt ist nur das Herunterladen eines weiteren Gebiets.
+  const newbieFull = !capsLoading && !isPro && (regions?.length ?? 0) >= NEWBIE_OFFLINE_REGION_LIMIT;
   const [view, setView] = useState<MapRegion>(START);
   const [detail, setDetail] = useState<OfflineDetail>('standard');
   const [freeBytes, setFreeBytes] = useState<number | null>(null);
@@ -89,7 +97,7 @@ export default function OfflineMapsScreen() {
   };
 
   const startNew = () => {
-    if (!plan.ok) return;
+    if (!plan.ok || newbieFull) return;
     const now = new Date().toISOString();
     void run({
       id: Crypto.randomUUID(), name: t('regionName', { n: (regions?.length ?? 0) + 1 }), sourceId: DEFAULT_OFFLINE_SOURCE,
@@ -161,6 +169,11 @@ export default function OfflineMapsScreen() {
               <View style={s.bar}><View style={[s.barFill, { width: `${progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0}%` }]} /></View>
               <Text style={s.hint}>{t('keepOpen')}</Text>
               <AnyvoButton label={t('cancel')} variant="secondary" onPress={() => { cancelled.current = true; }} />
+            </View>
+          ) : newbieFull ? (
+            <View style={s.progressBox} testID="offline-maps-newbie-limit">
+              <Text style={s.body}>{t('newbieLimit', { n: NEWBIE_OFFLINE_REGION_LIMIT })}</Text>
+              <AnyvoButton label={t('newbieUpgrade')} icon="lock-open-outline" onPress={() => router.push('/premium' as never)} />
             </View>
           ) : (
             <AnyvoButton label={t('download')} icon="cloud-download-outline" disabled={!plan.ok || !regions} onPress={startNew} />

@@ -106,6 +106,7 @@ const de = {
   'err.no_access': 'Du darfst in einer der Gruppen keine Termine ausgeben.',
   'err.limit': 'Zu viele offene Termine in einer Gruppe (höchstens 30).',
   'err.active': 'Termine ausgeben braucht ACTIVE.',
+  'err.club': 'Termine ausgeben gehört zum Vereins-Abo (Vereinsplatz in dieser Gruppe) oder zum Trainer-Abo.',
   'err.failed': 'Senden hat nicht geklappt.',
 };
 
@@ -230,6 +231,7 @@ const en: Dict = {
   'err.no_access': 'You may not publish dates in one of the groups.',
   'err.limit': 'Too many open dates in a group (at most 30).',
   'err.active': 'Publishing dates needs ACTIVE.',
+  'err.club': 'Publishing dates is part of the club plan (club seat in this group) or the Trainer plan.',
   'err.failed': 'Sending failed.',
 };
 

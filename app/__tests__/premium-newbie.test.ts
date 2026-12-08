@@ -41,7 +41,7 @@ describe('NEWBIE ist kein Trial — Paywall (app/premium.tsx)', () => {
 
   it('NEWBIE-Karte wirbt nicht mehr mit 7 Tagen / „Alle Active-Funktionen" / Auto-Wechsel zu Active', () => {
     expect(premium).not.toMatch(/features: \['premium\.feature7Days', 'premium\.featureActive', 'premium\.featureThenActive'/);
-    expect(premium).toMatch(/features: \['premium\.featureOneDog', 'premium\.featureTwoTrainingsMonth', 'premium\.featureOneTrackMonth', 'premium\.featureTrainerConnect', 'premium\.featureHealthRecord', 'premium\.featureHealthSharing', 'premium\.featureBackpackNewbie', 'premium\.featureFiveCommands', 'premium\.featureCalendarTimer'\]/);
+    expect(premium).toMatch(/features: \['premium\.featureOneDog', 'premium\.featureTwoTrainingsMonth', 'premium\.featureOneTrackMonth', 'premium\.featureOneTrailMonth', 'premium\.featureTwoPullRunsMonth', 'premium\.featureOneOfflineArea', 'premium\.featureJoinGroups', 'premium\.featureCommunityFree', 'premium\.featureEmergencyCard', 'premium\.featureTrainerConnect', 'premium\.featureHealthRecord', 'premium\.featureHealthSharing', 'premium\.featureBackpackNewbie', 'premium\.featureFiveCommands', 'premium\.featureCalendarTimer'\]/);
   });
 
   it('Customer Release Phase 8: weder NEWBIE- noch ACTIVE-Karte behaupten „Kein Trainerzugang" — beide connecten ungegatet', () => {

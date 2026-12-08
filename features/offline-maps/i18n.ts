@@ -42,6 +42,8 @@ const de = {
   errNoSpace: 'Der Gerätespeicher wird knapp. Der Download wurde angehalten.',
   license: 'Karte: © GeoBasis-DE / BKG, Lizenz CC BY 4.0',
   profileRow: 'Offline-Karten',
+  newbieLimit: 'Mit Newbie speicherst du {{n}} Gebiet. Lösche es, um ein anderes zu laden, oder speichere mit Active beliebig viele.',
+  newbieUpgrade: 'Active ansehen',
 };
 const en: typeof de = {
   title: 'Offline maps',
@@ -84,5 +86,7 @@ const en: typeof de = {
   errNoSpace: 'Device storage is running low. The download was paused.',
   license: 'Map: © GeoBasis-DE / BKG, licence CC BY 4.0',
   profileRow: 'Offline maps',
+  newbieLimit: 'With Newbie you can save {{n}} area. Delete it to download another one, or save as many as you like with Active.',
+  newbieUpgrade: 'See Active',
 };
 registerGroupResources(OFFLINE_MAPS_NS, { de, en });

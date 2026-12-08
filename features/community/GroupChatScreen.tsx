@@ -14,6 +14,8 @@ import { useToast } from '@/components/ui/Toast';
 import { formatDate, formatTime } from '@/i18n/format';
 import { haptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { getGroupClub } from '@/features/subscription/clubPlan';
 import {
   closeGroupPoll, groupChatNotifySetting, hideGroupChatMessage, listGroupChat, markGroupChatRead, sendGroupChat,
   unpinGroupChatMessage, voteGroupPoll, withdrawGroupChatMessage,
@@ -50,6 +52,16 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   const [role, setRole] = useState<GroupChatRole>('member');
   const [canWrite, setCanWrite] = useState(true);
   const [canAnnounce, setCanAnnounce] = useState(false);
+  // Mitteilungen sind ein Trainer-Hub-Werkzeug: Trainer-Abo oder Vereinsplatz in dieser Gruppe
+  // (Entscheid 2026-12-08). Der Server prüft dasselbe; hier wird nur der Knopf ausgeblendet.
+  const { isTrainerModule } = useCapabilities();
+  const [clubSeat, setClubSeat] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void getGroupClub(groupId).then(c => { if (alive) setClubSeat(c?.mySeat === true); });
+    return () => { alive = false; };
+  }, [groupId]);
+  const canUseHubTools = isTrainerModule || clubSeat;
   const [pinned, setPinned] = useState<GroupChatMessage[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'no_access' | 'error'>('loading');
   const [hasOlder, setHasOlder] = useState(false);
@@ -244,7 +256,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
           <Text style={s.headerTitle} accessibilityRole="header">{t('gcTitle')}</Text>
           {groupTitle ? <Text style={s.headerSub} numberOfLines={1}>{groupTitle}</Text> : null}
         </View>
-        {canAnnounce && canWrite ? (
+        {canAnnounce && canWrite && canUseHubTools ? (
           <TouchableOpacity style={s.iconBtn} hitSlop={8} testID="group-chat-announce"
             onPress={() => router.push({ pathname: '/trainer/announce', params: { groupId } } as never)}
             accessibilityRole="button" accessibilityLabel={tHub('announceInChat')}>

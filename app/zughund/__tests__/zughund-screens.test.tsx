@@ -118,6 +118,13 @@ jest.mock('@/components/ui/AnyvoActionMenu', () => {
     ) : null),
   };
 });
+let mockIsPro = true;
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ isPro: mockIsPro, loading: false }) }));
+const mockClaim = jest.fn(async (_k?: unknown, _r?: unknown) => ({ status: 'ok', used: 1, limit: 2 }));
+jest.mock('@/services/quotaService', () => ({
+  claimNewbieQuota: (k: unknown, r: unknown) => mockClaim(k, r),
+  quotaBlock: (st: string) => (st === 'ok' ? null : { code: st === 'exceeded' ? 'quota_exceeded' : 'quota_error', message: st }),
+}));
 jest.mock('@/features/home-zone/store', () => { const z: unknown[] = []; return { useHomeZones: () => z }; });
 jest.mock('@/features/zughund/share/ShareCanvas', () => {
   const { forwardRef } = jest.requireActual('react');
@@ -163,7 +170,7 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null; mockActive = null;
+  jest.clearAllMocks(); mockParams = {}; mockBg = 'denied'; mockBusy = null; mockActive = null; mockIsPro = true;
   mockList.mockResolvedValue([]);
 });
 
@@ -200,6 +207,47 @@ it('Start: Hitzeampel, ein Hund vorgewählt, Offenlegung vor dem Hintergrund-Sta
   await flush();
   expect(mockRec.beginRun).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'run-new', userId: 'u1', discipline: 'canicross', dogIds: ['dog-1'], heat: { tempC: 4, humidity: 82, level: 'good' } }));
   expect(mockRec.startWatchers).toHaveBeenCalledWith(expect.objectContaining({ allowBackground: true }));
+});
+
+describe('Newbie-Kontingent (2 Läufe pro Monat)', () => {
+  it('Active fragt kein Kontingent an', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await press(r, 'startRun');
+    await press(r, 'continue');
+    await flush();
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockRec.beginRun).toHaveBeenCalled();
+  });
+
+  it('Newbie mit freiem Lauf: bucht mit der Lauf-ID und startet', async () => {
+    mockIsPro = false;
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await press(r, 'startRun');
+    await press(r, 'continue');
+    await flush();
+    expect(mockClaim).toHaveBeenCalledWith('zughund', 'run-new');
+    expect(mockRec.beginRun).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'run-new' }));
+  });
+
+  it('Newbie ohne freien Lauf: Hinweis mit Weg zu Active, kein Start', async () => {
+    mockIsPro = false;
+    mockClaim.mockResolvedValueOnce({ status: 'exceeded', used: 2, limit: 2 });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await press(r, 'startRun');
+    await press(r, 'continue');
+    await flush();
+    expect(alert).toHaveBeenCalledWith('premium.newbieLimitTitle', 'premium.newbieZughundLimit', expect.anything());
+    expect(mockRec.beginRun).not.toHaveBeenCalled();
+    expect(mockRec.startWatchers).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
 });
 
 it('Sperre: läuft eine Fährte, startet kein Zughund-Lauf (Hinweis mit Weg zur Aufzeichnung)', async () => {
