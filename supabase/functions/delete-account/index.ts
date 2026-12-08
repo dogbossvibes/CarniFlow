@@ -9,7 +9,7 @@ const corsHeaders = {
 // Löscht das Konto + alle eigenen Daten des EINGELOGGTEN Users (DSGVO / App-Store
 // 5.1.1(v)). DB-Daten gehen über `on delete cascade` (auth.users) automatisch mit;
 // Storage-Dateien (Pfad-Präfix = User-ID) werden zusätzlich best-effort entfernt.
-const USER_BUCKETS = ['training-photos', 'training-videos', 'training-audio', 'dog-avatars', 'dog-documents']
+const USER_BUCKETS = ['training-photos', 'training-videos', 'training-audio', 'dog-avatars', 'dog-documents', 'profile-photos']
 
 async function purgeFolder(admin: any, bucket: string, prefix: string) {
   const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 })
@@ -50,6 +50,13 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     )
+
+    // 2b) Gruppen der Person an ein Mitglied übergeben, bevor das Konto (und per Fremdschlüssel
+    // jede eigene Gruppe) wegfällt. Sonst verlören alle Mitglieder Trainingstage, Prüfungen und
+    // Chat. Fehlt die Funktion auf einem älteren Server (PGRST202), läuft die Löschung wie bisher;
+    // jeder andere Fehler bricht ab, bevor etwas gelöscht ist.
+    const handover = await admin.rpc('training_private_handover_owned_groups', { p_user: user.id })
+    if (handover.error && handover.error.code !== 'PGRST202') throw handover.error
 
     // 3) Storage best-effort leeren (eigener User-Ordner je Bucket).
     for (const bucket of USER_BUCKETS) {

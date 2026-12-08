@@ -119,6 +119,8 @@ describe('TrackingMap — no rulers or distance ticks', () => {
       expect(source).not.toContain('showMapScale');
       expect(source).not.toContain('setMapScaleHeight');
       expect(source).toContain('mapBottomOverlayLayout(mapMetricsHeight, 0, false)');
+      // Werte stehen im Glas-Panel; der Rahmen über der Karte endet am Panel.
+      expect(source).toContain('const mapMetricsHeight = 0;');
     }
   });
 });

@@ -28,6 +28,7 @@ export const SPARTEN_STIL: Record<string, SparteStil> = {
   schutzdienst: { farbe: C.sparteKarteSchutzdienst, buchstabe: 'S',  buchstabenFarbe: C.sparteAkzentSchutzdienst },
   obedience:    { farbe: C.sparteKarteObedience,    buchstabe: 'O',  buchstabenFarbe: '#B48BC6' },
   rally:        { farbe: C.sparteKarteRally,        buchstabe: 'RO', buchstabenFarbe: '#C2B2DA' },
+  zughund:      { farbe: C.sparteKarteZughund,      buchstabe: 'Z',  buchstabenFarbe: '#A3BFA7' },
   eigene:       { farbe: C.sparteKarteEigene,                       buchstabenFarbe: C.sparteAkzentEigene },
 };
 

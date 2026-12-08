@@ -12,7 +12,7 @@ import { readContinuityPoint } from '@/features/tracking/utils/trackContinuity';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -93,6 +93,12 @@ import { computeTrackAnalyticsV3 } from '@/features/tracking/engine/trackAnalyti
 import * as Crypto from 'expo-crypto';
 import { PocketLockOverlay } from '@/features/tracking/components/PocketLockOverlay';
 import { HoldToStopButton } from '@/features/tracking/components/HoldToStopButton';
+import { GlassDetentSheet } from '@/components/ui/GlassDetentSheet';
+import type { SheetDetent } from '@/components/ui/sheetDetents';
+import { GlassFill, GlassPill, LIVE_TOP_BAR_H, LiveTile, LiveTopScrim } from '@/features/tracking/live/LiveGlass';
+import { useTrackLiveT } from '@/features/tracking/live/i18n';
+import { useSearchLiveActivity } from '@/features/tracking/live/useSearchLiveActivity';
+import { HINT_STACK_TOP, LiveHint, LiveHintStack, LiveNotice, ViewToggleButton } from '@/features/tracking/live/LiveHints';
 import { isBlindSearch } from '@/features/training-groups/blindSearch';
 
 // GPS-Debug-Overlay nur im Dev-Build (nur lesend, beeinflusst die Absuche nicht).
@@ -290,9 +296,17 @@ export default function TrackRunScreen() {
   const [finishing, setFinishing] = useState(false);
   const [pendingExit, setPendingExit] = useState<string | null>(null);
   const [pocketLock, setPocketLock] = useState(false);
-  const [mapMetricsHeight, setMapMetricsHeight] = useState(64);
+  // Werte stehen jetzt im Glas-Panel, nicht mehr als Leiste auf der Karte.
+  const mapMetricsHeight = 0;
   const mapOverlayLayout = mapBottomOverlayLayout(mapMetricsHeight, 0, false);
   const [arming, setArming] = useState(false);   // true = Navigation zum Fährtenansatz (Suchzeit läuft NICHT)
+  // Neue Live-Ansicht: Karte im Vollbild, Werte + Knöpfe im Glas-Panel (nur Anzeige).
+  // Overlays liegen in einem Rahmen zwischen Glas-Kopfzeile und Panel.
+  const lt = useTrackLiveT();
+  const [sheetDetent, setSheetDetent] = useState<SheetDetent>('medium');
+  const [sheetHeight, setSheetHeight] = useState(210);
+  const chromeTop = insets.top + LIVE_TOP_BAR_H;
+  const frameBottom = arming ? 0 : sheetHeight + 8;
   // Geführte erste Absuche: ein Hinweis beim Weg zum Ansatz; reine Anzeige, kein Start-Gate.
   const searchGuide = useFirstTrackGuide({ guideId: 'guide_first_search', legacyTopicId: 'track_search',
     steps: FIRST_SEARCH_GUIDE, reached: arming });
@@ -1392,6 +1406,12 @@ export default function TrackRunScreen() {
     ? nextObjectDistance(snapData.laidObjects.map((o, i) => ({ atM: o.atM, status: s.objectStatuses[i] })), s.dogProgressM)
     : null;
 
+  // Sperrbildschirm/Dynamic Island während der Absuche (iOS, nur Anzeige, gedrosselt).
+  useSearchLiveActivity(!arming && s.recording, {
+    dogName, currentM: scaleReadout?.currentM ?? null, totalM: scaleReadout?.totalM ?? null,
+    distanceM: s.distanceM, found: s.foundObjects, objects: s.totalObjects, elapsedS: s.elapsedS,
+  });
+
   // Hinweis «Nächstes Ereignis» (reine Anzeige): Distanz relativ zur virtuellen
   // Hundeposition (dogProgressM) — derselbe Maßstab wie die Sprachansagen.
   // Off-Track-/Start-/Ende-Banner haben Vorrang.
@@ -1425,106 +1445,10 @@ export default function TrackRunScreen() {
 
   return (
     <View className="flex-1 bg-ft-bg">
-      <SafeAreaView edges={['bottom']} className="flex-1">
-        {/* Top-Bar — explizit unter Dynamic Island/Statusbar. */}
-        <View className="flex-row items-center gap-3 px-[18px] pb-[10px]" style={{ paddingTop: insets.top + 8 }}>
-          <Pressable
-            className="w-9 h-9 rounded-[11px] border border-ft-line-strong bg-white/5 items-center justify-center"
-            onPress={arming
-              ? () => router.replace((effectiveId ? `/track/liegen?id=${effectiveId}${dogId ? `&dogId=${dogId}` : ''}` : dogId ? `/track/liegen?dogId=${dogId}` : '/track') as never)
-              : guardedBack}
-            hitSlop={8}
-          >
-            <Ionicons name="chevron-back" size={18} color={FT.text} />
-          </Pressable>
-          {arming ? (
-            <View className="flex-row items-center gap-[6px] px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(0,255,204,0.4)]">
-              <Ionicons name="locate" size={12} color={FT.acc} />
-              <Text className="text-[11px] font-extrabold tracking-[1.4px] text-ft-acc">ANSATZ</Text>
-            </View>
-          ) : (
-            <View className="flex-row items-center gap-[7px] px-3 py-1.5 rounded-full" style={{ backgroundColor: 'rgba(255,93,108,0.14)', borderWidth: 1, borderColor: 'rgba(255,93,108,0.3)' }}>
-              <RecDot />
-              <Text className="text-[11px] font-extrabold tracking-[1.4px] text-[#ff8a94]">LIVE</Text>
-            </View>
-          )}
-          <View className="flex-1" />
-          <HelpButton topicId="track_search" autoShow={searchGuide.decided && !searchGuide.active} tint={FT.text} size={18} />
-          {/* T-216: Abstand zum Hund während der Absuche umschalten (1 → 5 → 10 m). */}
-          {!arming && s.recording && !blindSearch && (
-            <Pressable
-              onPress={() => { hapticTap(); const next = nextHandlerDistance(searchHandlerDistanceM); setSearchHandlerDistanceM(next); rememberHandlerDistance(next); }}
-              hitSlop={8} accessibilityRole="button"
-              accessibilityLabel={t('track.searchHandlerDistanceChange', { meters: String(searchHandlerDistanceM) })}
-              className="h-9 px-2.5 rounded-[11px] flex-row items-center gap-1 border bg-white/5 border-ft-line-strong">
-              <Ionicons name="paw" size={13} color={FT.acc} />
-              <Text className="text-[12px] font-extrabold text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>{searchHandlerDistanceM} m</Text>
-            </Pressable>
-          )}
-          {/* Sprachausgabe an/aus */}
-          <Pressable onPress={() => setVoiceOverride(!voiceOn)} hitSlop={8}
-            className={`w-9 h-9 rounded-[11px] items-center justify-center border ${voiceOn ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.4)]' : 'bg-white/5 border-ft-line-strong'}`}>
-            <Ionicons name={voiceOn ? 'volume-high' : 'volume-mute'} size={17} color={voiceOn ? FT.acc : FT.muted} />
-          </Pressable>
-          {/* Live-Score */}
-          <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-ft-acc-dim border border-[rgba(0,255,204,0.4)]">
-            <Ionicons name="trophy" size={12} color={FT.acc} />
-            <Text className="text-[12px] font-extrabold text-ft-acc" style={{ fontVariant: ['tabular-nums'] }}>{s.score}</Text>
-          </View>
-          <View className="flex-row bg-white/5 rounded-[11px] p-[3px] gap-[2px]">
-            {(['map', 'sketch'] as const).map(k => {
-              const on = view === k;
-              return (
-                <Pressable key={k} onPress={() => setView(k)} className={`px-[11px] py-1.5 rounded-lg ${on ? 'bg-ft-acc' : ''}`}>
-                  <Text className={`text-[11.5px] font-bold ${on ? 'text-ft-acc-text' : 'text-ft-muted'}`}>{k === 'map' ? t('track.viewMap') : t('track.viewSketch')}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {(runPoints.some(p => p.breakBefore) || snapData.laidPoints.some(p => p.breakBefore)) && (
-          <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-white/5" accessibilityLiveRegion="polite">
-            <Text className="text-ft-muted text-[12px]">{t('track.continuityNotice')}</Text>
-          </View>
-        )}
-        {s.recording && !!dbg?.rawArchiveError && (
-          <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-white/5" accessibilityLiveRegion="polite">
-            <Text className="text-ft-warn text-[12px]">{t('track.rawArchiveIncomplete')}</Text>
-          </View>
-        )}
-        {/* Karte / Skizze */}
-        <View className="flex-1 mx-[14px] rounded-[24px] overflow-hidden border border-ft-line bg-[#08100e]">
-          {!arming && s.recording && (
-            <Pressable
-              accessibilityLabel={pocketLock ? 'Absuche entsperren' : 'Absuche sperren'}
-              accessibilityHint={pocketLock ? 'Zum Entsperren gedrückt halten' : 'Sperrt gefährliche Touch-Aktionen'}
-              onPress={() => { if (!pocketLock) { hapticTap(); setPocketLock(true); } }}
-              className={`absolute top-[64px] right-[14px] z-30 w-9 h-9 rounded-[11px] items-center justify-center border ${pocketLock ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
-              style={{ elevation: 30 }}
-            >
-              <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={17} color={pocketLock ? FT.accText : FT.text} />
-            </Pressable>
-          )}
-          {!arming && s.recording && !pocketLock && voiceControl.available && (
-            <Pressable
-              testID="voice-control-toggle"
-              accessibilityRole="switch"
-              accessibilityState={{ checked: voiceListening }}
-              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
-              onPress={toggleVoiceControl}
-              className={`absolute top-[64px] right-[58px] z-30 w-9 h-9 rounded-[11px] items-center justify-center border ${voiceListening ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
-              style={{ elevation: 30 }}
-            >
-              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={17} color={voiceListening ? FT.accText : FT.text} />
-            </Pressable>
-          )}
-          {s.recording && voiceListening && (
-            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[106px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
-              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
-            </View>
-          )}
-          {view === 'map' || blindSearch ? (
+      <View className="flex-1">
+        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert. */}
+        <View className="absolute inset-0 bg-[#08100e]">
+          {(view === 'map' || blindSearch) && (
             <TrackingMap
               distractionTracks={distractionTracks}
                   layColor={layColor}
@@ -1546,91 +1470,190 @@ export default function TrackRunScreen() {
               follow={follow}
               onToggleFollow={() => setFollow(f => !f)}
               onUserPan={() => setFollow(false)}
-              controlsTop={124}
+              controlsTop={chromeTop + 124}
               searchView={arming ? null : {
                 handlerProgressM: s.progressM,
                 dogProgressM: s.dogProgressM,
                 offTrack: !blindSearch && s.offTrackState === 'off_track',
-                topInsetPt: 132,
-                bottomInsetPt: mapOverlayLayout.contentBottom + 44,
+                topInsetPt: chromeTop + 132,
+                bottomInsetPt: frameBottom + mapOverlayLayout.contentBottom + 44,
               }}
             />
+          )}
+        </View>
+        <LiveTopScrim height={chromeTop + 34} />
+
+        {/* Glas-Kopfzeile — unter Dynamic Island/Statusbar. */}
+        <View pointerEvents="box-none" className="absolute left-0 right-0 flex-row items-center gap-1.5 px-2.5"
+          style={{ top: insets.top + 4, height: LIVE_TOP_BAR_H - 8, zIndex: 40 }}>
+          <Pressable
+            className="w-9 h-9 rounded-full overflow-hidden items-center justify-center"
+            onPress={arming
+              ? () => router.replace((effectiveId ? `/track/liegen?id=${effectiveId}${dogId ? `&dogId=${dogId}` : ''}` : dogId ? `/track/liegen?dogId=${dogId}` : '/track') as never)
+              : guardedBack}
+            hitSlop={8}
+          >
+            <GlassFill radius={18} />
+            <Ionicons name="chevron-back" size={18} color={FT.text} />
+          </Pressable>
+          {arming ? (
+            <GlassPill tint="rgba(0,255,204,0.25)" style={{ paddingHorizontal: 10 }}>
+              <Ionicons name="locate" size={12} color={FT.acc} />
+              <Text className="text-[11px] font-extrabold tracking-[1.4px] text-ft-acc">ANSATZ</Text>
+            </GlassPill>
           ) : (
-            <View className="flex-1 bg-[#08100e]"><TrackSketch accent={layColor} points={snapData.laidLatLng} angleMarkers={sketchAngleMarkers} objectMarkers={sketchObjectMarkers} legs={winkel} objects={s.totalObjects} w={360} h={520} progress={1} /></View>
+            <GlassPill tint="rgba(255,93,108,0.28)" style={{ paddingHorizontal: 10 }}>
+              <RecDot />
+              <Text className="text-[11px] font-extrabold tracking-[1.4px] text-[#ffb3ba]">LIVE</Text>
+            </GlassPill>
+          )}
+          <View className="flex-1" />
+          <View className="w-9 h-9 rounded-full overflow-hidden items-center justify-center">
+            <GlassFill radius={18} />
+            <HelpButton topicId="track_search" autoShow={searchGuide.decided && !searchGuide.active} tint={FT.text} size={18} />
+          </View>
+          {/* T-216: Abstand zum Hund während der Absuche umschalten (1 → 5 → 10 m). */}
+          {!arming && s.recording && !blindSearch && (
+            <Pressable
+              onPress={() => { hapticTap(); const next = nextHandlerDistance(searchHandlerDistanceM); setSearchHandlerDistanceM(next); rememberHandlerDistance(next); }}
+              hitSlop={8} accessibilityRole="button"
+              accessibilityLabel={t('track.searchHandlerDistanceChange', { meters: String(searchHandlerDistanceM) })}
+              className="h-9 px-2.5 rounded-full overflow-hidden flex-row items-center gap-1">
+              <GlassFill radius={18} />
+              <Ionicons name="paw" size={13} color={FT.acc} />
+              <Text className="text-[12px] font-extrabold text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>{searchHandlerDistanceM} m</Text>
+            </Pressable>
+          )}
+          {/* Sprachausgabe an/aus */}
+          <Pressable onPress={() => setVoiceOverride(!voiceOn)} hitSlop={8}
+            className="w-9 h-9 rounded-full overflow-hidden items-center justify-center">
+            <GlassFill radius={18} tint={voiceOn ? 'rgba(0,255,204,0.3)' : undefined} />
+            <Ionicons name={voiceOn ? 'volume-high' : 'volume-mute'} size={17} color={voiceOn ? FT.acc : FT.muted} />
+          </Pressable>
+          {/* Live-Score */}
+          <GlassPill style={{ paddingHorizontal: 9, gap: 5 }}>
+            <Ionicons name="trophy" size={12} color={FT.acc} />
+            <Text className="text-[12px] font-extrabold text-ft-acc" style={{ fontVariant: ['tabular-nums'] }}>{s.score}</Text>
+          </GlassPill>
+          {/* Karte/Skizze als ein runder Knopf (Tippen wechselt) — passt auch auf kleine Handys. */}
+          <ViewToggleButton
+            view={view}
+            onToggle={() => { hapticTap(); setView(view === 'map' ? 'sketch' : 'map'); }}
+            mapLabel={t('track.viewMap')}
+            sketchLabel={t('track.viewSketch')}
+          />
+        </View>
+
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, zIndex: 38 }}>
+          {(runPoints.some(p => p.breakBefore) || snapData.laidPoints.some(p => p.breakBefore)) && (
+            <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-black/80" accessibilityLiveRegion="polite">
+              <Text className="text-ft-muted text-[12px]">{t('track.continuityNotice')}</Text>
+            </View>
+          )}
+          {s.recording && !!dbg?.rawArchiveError && (
+            <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-black/80" accessibilityLiveRegion="polite">
+              <Text className="text-ft-warn text-[12px]">{t('track.rawArchiveIncomplete')}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Rahmen zwischen Kopfzeile und Glas-Panel: Overlays wie bisher in der Kartenkachel. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, bottom: frameBottom }}>
+          {!arming && s.recording && (
+            <Pressable
+              accessibilityLabel={pocketLock ? 'Absuche entsperren' : 'Absuche sperren'}
+              accessibilityHint={pocketLock ? 'Zum Entsperren gedrückt halten' : 'Sperrt gefährliche Touch-Aktionen'}
+              onPress={() => { if (!pocketLock) { hapticTap(); setPocketLock(true); } }}
+              className="absolute top-[64px] right-[14px] z-30 w-9 h-9 rounded-full overflow-hidden items-center justify-center"
+              style={{ elevation: 30 }}
+            >
+              <GlassFill radius={18} active={pocketLock} />
+              <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={17} color={pocketLock ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {!arming && s.recording && !pocketLock && voiceControl.available && (
+            <Pressable
+              testID="voice-control-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: voiceListening }}
+              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
+              onPress={toggleVoiceControl}
+              className="absolute top-[64px] right-[58px] z-30 w-9 h-9 rounded-full overflow-hidden items-center justify-center"
+              style={{ elevation: 30 }}
+            >
+              <GlassFill radius={18} active={voiceListening} />
+              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={17} color={voiceListening ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {!(view === 'map' || blindSearch) && (
+            <View className="absolute inset-0 bg-[#08100e]"><TrackSketch accent={layColor} points={snapData.laidLatLng} angleMarkers={sketchAngleMarkers} objectMarkers={sketchObjectMarkers} legs={winkel} objects={s.totalObjects} w={360} h={520} progress={1} /></View>
           )}
 
           {/* Timer (oben links) */}
-          <View className="absolute top-[14px] left-[14px] rounded-[16px] px-4 py-[10px] bg-ft-glass border border-ft-glass-line">
-            <Text className="text-[30px] text-ft-text font-black" style={{ fontVariant: ['tabular-nums'] }}>{fmtClock(s.elapsedS)}</Text>
+          <View className="absolute top-[14px] left-[14px] rounded-[20px] overflow-hidden px-4 py-[9px]">
+            <GlassFill radius={20} />
+            <Text className="text-[28px] text-ft-text font-black" style={{ fontVariant: ['tabular-nums'] }}>{fmtClock(s.elapsedS)}</Text>
             <Text className="text-[8.5px] text-ft-muted font-bold tracking-[1px] uppercase mt-px">{t('track.searchDuration')}</Text>
           </View>
 
-          {/* Off-Track-Banner (Phase 2): warning dezent (Amber), off_track deutlicher (Rot),
-              Recovery kurz positiv (Mint). Reines Feedback — kein Freeze, keine Auto-Pause. */}
-          {(offBanner || recoveryVisible) && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              {offBanner === 'off_track' ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(255,93,108,0.16)', borderColor: 'rgba(255,93,108,0.55)' }}>
-                  <Ionicons name="alert-circle" size={18} color={FT.bad} />
-                  <Text className="flex-1 text-[13.5px] font-black text-[#ff8a94]">{t('track.offTrack')}</Text>
+          {/* Hinweise UNTER der Knopfreihe (Sperre/Mikrofon), gestapelt statt übereinander.
+              Off-Track: warning dezent (Amber), off_track deutlich (Rot, Symbol pulsiert),
+              Recovery kurz positiv (Mint). Reines Feedback — kein Freeze, keine Auto-Pause.
+              Fährtenende: persistent, KEIN Auto-Beenden. Nächstes Ereignis: am Platz der
+              Banner, unter 6 m mint hervorgehoben. */}
+          <LiveHintStack top={HINT_STACK_TOP} testID="search-hint-stack">
+            {s.recording && voiceListening && (
+              <LiveHint key="voice" align="flex-end" testID="voice-control-status">
+                <View accessibilityLiveRegion="polite" className="px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+                  <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
                 </View>
-              ) : offBanner === 'warning' ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(255,181,71,0.45)]">
-                  <Ionicons name="warning-outline" size={16} color={FT.warn} />
-                  <Text className="flex-1 text-[13px] font-bold text-ft-warn">{t('track.offTrackWarning')}</Text>
-                </View>
-              ) : recoveryVisible ? (
-                <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-[rgba(0,255,204,0.45)]">
-                  <Ionicons name="checkmark-circle" size={16} color={FT.acc} />
-                  <Text className="flex-1 text-[13px] font-bold text-ft-acc">{t('track.backOnTrack')}</Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {/* Search Start Acquisition: kurzes Banner zwischen "Jetzt starten" und dem
-              eindeutigen Start-Lock (SEEKING_START zeigt hier bewusst nichts — der
-              Ansatz-Hinweis kam bereits im Arming-Overlay). Kein Freeze, keine
-              Blockade — die Absuche läuft im Hintergrund bereits normal weiter. */}
-          {searchStartBanner && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3 bg-ft-glass border border-ft-glass-line">
-                <Ionicons name="locate-outline" size={16} color={FT.acc} />
-                <Text className="flex-1 text-[13px] font-bold text-ft-text">{searchStartBanner}</Text>
-              </View>
-            </View>
-          )}
-
-          {/* Nächstes Ereignis (z. B. «90 R in 13 m · danach G2 nach 8 m») — am Platz
-              der Banner; unter 6 m mint hervorgehoben. Reine Anzeige. */}
-          {nextEvent && nextEventText && (
-            <View className="absolute top-[84px] left-[14px] right-[62px] flex-row" pointerEvents="none" testID="track-next-event">
-              <View
-                className={`flex-row items-center gap-2 rounded-[16px] px-4 py-2.5 border ${nextEvent.highlight ? '' : 'bg-ft-glass border-ft-glass-line'}`}
-                style={nextEvent.highlight ? { backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' } : undefined}
-              >
-                <Ionicons name="arrow-up" size={15} color={FT.acc} />
-                <Text
-                  className={`shrink text-[13.5px] font-black ${nextEvent.highlight ? 'text-ft-acc' : 'text-ft-text'}`}
-                  style={{ fontVariant: ['tabular-nums'] }}
-                  numberOfLines={1}
+              </LiveHint>
+            )}
+            {offBanner === 'off_track' ? (
+              <LiveHint key="off">
+                <LiveNotice tone="bad" icon="alert" text={t('track.offTrack')} pulse testID="track-off-banner" />
+              </LiveHint>
+            ) : offBanner === 'warning' ? (
+              <LiveHint key="warn">
+                <LiveNotice tone="warn" icon="warning" text={t('track.offTrackWarning')} testID="track-warn-banner" />
+              </LiveHint>
+            ) : recoveryVisible ? (
+              <LiveHint key="back">
+                <LiveNotice tone="good" icon="checkmark" text={t('track.backOnTrack')} testID="track-back-banner" />
+              </LiveHint>
+            ) : null}
+            {/* Search Start Acquisition: kurzes Banner zwischen "Jetzt starten" und dem
+                eindeutigen Start-Lock (SEEKING_START zeigt hier bewusst nichts). */}
+            {searchStartBanner && (
+              <LiveHint key="start">
+                <LiveNotice tone="info" icon="locate" text={searchStartBanner} />
+              </LiveHint>
+            )}
+            {nextEvent && nextEventText && (
+              <LiveHint key="next" align="flex-start" testID="track-next-event">
+                <View
+                  className={`flex-row items-center gap-2 rounded-[18px] overflow-hidden px-4 py-2.5 ${nextEvent.highlight ? 'border' : ''}`}
+                  style={nextEvent.highlight ? { backgroundColor: 'rgba(3,26,22,0.92)', borderColor: FT.acc } : { backgroundColor: 'rgba(12,16,18,0.86)' }}
                 >
-                  {nextEventText}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Fährtenende erreicht — persistentes Mint-Banner. KEIN Auto-Beenden; der
-              Nutzer beendet die Absuche weiterhin bewusst selbst. */}
-          {!arming && s.recording && trackEndReached && (
-            <View className="absolute top-[84px] left-[14px] right-[14px]" pointerEvents="none">
-              <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3.5 border" style={{ backgroundColor: 'rgba(0,255,204,0.16)', borderColor: 'rgba(0,255,204,0.55)' }}>
-                <Ionicons name="flag" size={18} color={FT.acc} />
-                <Text className="flex-1 text-[13.5px] font-black text-ft-acc">{t('track.trackEndReached')}</Text>
-              </View>
-            </View>
-          )}
+                  <Ionicons name="arrow-up" size={15} color={FT.acc} />
+                  <Text
+                    className={`shrink text-[13.5px] font-black ${nextEvent.highlight ? 'text-ft-acc' : 'text-ft-text'}`}
+                    style={{ fontVariant: ['tabular-nums'] }}
+                    numberOfLines={1}
+                  >
+                    {nextEventText}
+                  </Text>
+                </View>
+              </LiveHint>
+            )}
+            {/* Fährtenende erreicht — persistentes Mint-Banner. KEIN Auto-Beenden; der
+                Nutzer beendet die Absuche weiterhin bewusst selbst. */}
+            {!arming && s.recording && trackEndReached && (
+              <LiveHint key="end">
+                <LiveNotice tone="good" icon="flag" text={t('track.trackEndReached')} />
+              </LiveHint>
+            )}
+          </LiveHintStack>
 
           {/* Teilstrecke + Fährten-Maßstab gestapelt über der Metrik-Leiste. */}
           <View style={{ bottom: mapOverlayLayout.contentBottom }} className="absolute left-[14px] right-[14px] gap-2" pointerEvents="none">
@@ -1643,59 +1666,24 @@ export default function TrackRunScreen() {
               </Text>
             </View>
           )}
-          {scaleReadout && (
-            <View testID="distance-scale-readout" className="self-start flex-row items-center gap-2 rounded-full px-3 py-1.5 bg-ft-glass border border-ft-glass-line">
-              <Ionicons name="resize-outline" size={13} color={FT.acc} />
-              <Text className="text-[12.5px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>
-                {t('track.scale.progress', { current: String(scaleReadout.currentM), total: String(scaleReadout.totalM) })}
-              </Text>
-              {nextObject && (
-                <Text className="text-[12px] font-bold text-ft-muted" style={{ fontVariant: ['tabular-nums'] }}>
-                  {`· ${t('track.scale.nextObject', { meters: String(Math.max(1, Math.round(nextObject.distanceM))) })}`}
-                </Text>
-              )}
-            </View>
-          )}
+          {/* Fortschritt (Massstab) steht jetzt im Glas-Panel. */}
           </View>
 
           {/* Hunde-Pill (oben rechts) */}
-          <View className="absolute top-[14px] right-[14px] flex-row items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 bg-ft-glass border border-ft-glass-line">
+          <View className="absolute top-[14px] right-[14px] flex-row items-center gap-2 rounded-full overflow-hidden py-1.5 pl-1.5 pr-3">
+            <GlassFill radius={999} />
             <View className="w-[26px] h-[26px] rounded-full bg-ft-acc items-center justify-center">
               <Text className="text-[12px] font-extrabold text-ft-acc-text">{(dogName?.[0] ?? '?').toUpperCase()}</Text>
             </View>
             <Text className="text-[12.5px] font-bold text-ft-text">{dogName}</Text>
           </View>
 
-          {/* Metrik-Leiste (unten) */}
-          <View onLayout={e => setMapMetricsHeight(e.nativeEvent.layout.height)} className="absolute left-[14px] right-[14px] bottom-[14px] flex-row rounded-[18px] py-3 px-2 bg-ft-glass border border-ft-glass-line">
-            {metrics.map((mm, i) => {
-              // Live-GPS-Qualität (Punkt 15/Abschnitt 7): nur an der GPS-Kachel,
-              // jetzt als sichtbares Text-Label statt eines kaum erkennbaren
-              // 5×5-Punkts. Accuracy (mm.value, "±X m") bleibt getrennt vom
-              // Qualitätswort (mm.label, "GPS · Gut") — keine Verwechslung.
-              const isGpsTile = mm.label.startsWith('GPS');
-              return (
-                <View key={i} className={`flex-1 items-center ${i > 0 ? 'border-l border-ft-line' : ''}`}>
-                  <Text className={`text-[15px] font-black ${mm.warn ? 'text-ft-warn' : 'text-ft-text'}`} style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1}>{mm.value}</Text>
-                  <Text
-                    className={`text-[8.5px] font-bold tracking-[1px] uppercase mt-px ${isGpsTile && gpsQualityColor ? '' : 'text-ft-muted'}`}
-                    style={isGpsTile && gpsQualityColor ? { color: gpsQualityColor } : undefined}
-                    numberOfLines={1}
-                    // Lange Qualitätswörter (z. B. EN «GPS · EXCELLENT») verkleinern statt abschneiden.
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.7}
-                  >
-                    {mm.label}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
+          {/* Werte stehen jetzt im Glas-Panel unten (siehe GlassDetentSheet). */}
 
           {/* Arming-Overlay: Navigation zum Fährtenansatz. Suchzeit läuft NICHT
               (Recorder ungestartet, Timer 00:00). Start erst per Bestätigung. */}
           {arming && (
-            <View className="absolute inset-0 bg-black/55">
+            <View className="absolute inset-0 bg-black/55" style={{ top: -chromeTop, paddingTop: chromeTop }}>
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 24 }}
@@ -1791,10 +1779,63 @@ export default function TrackRunScreen() {
           )}
         </View>
 
-        {/* Steuerung */}
-        <View className="flex-row gap-3 px-[18px] pt-[14px] pb-[26px]">
+        {/* Glas-Panel (nicht beim Weg zum Ansatz): Werte + Steuerung. Klein = Kurzwerte,
+            mittel/gross = Suchdauer, Fortschritt, Werte. Die Knöpfe sind in jeder Höhe da
+            und rufen dieselben Funktionen auf wie bisher. */}
+        {!arming && (
+        <GlassDetentSheet
+          testID="search-live-sheet"
+          detent={sheetDetent === 'large' ? 'medium' : sheetDetent}
+          onDetent={d => setSheetDetent(d === 'large' ? 'medium' : d)}
+          moreLabel={lt('sheetMore')}
+          lessLabel={lt('sheetLess')}
+          bottomInset={insets.bottom}
+          onHeight={setSheetHeight}
+          style={{ paddingHorizontal: 12 }}
+        >
+          {sheetDetent === 'small' ? (
+            <View className="flex-row items-baseline justify-between px-1.5 mb-2.5">
+              <Text className="text-[20px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>
+                {scaleReadout ? `${scaleReadout.currentM} / ${scaleReadout.totalM} m` : metrics[0].value}
+              </Text>
+              <Text className={`text-[13px] font-extrabold ${metrics[2].warn ? 'text-ft-warn' : 'text-ft-muted'}`} style={{ fontVariant: ['tabular-nums'] }}>
+                {`${metrics[1].value} ${metrics[1].label} · ${metrics[2].value}`}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View className="flex-row items-end justify-between px-1.5">
+                <View>
+                  <Text className="text-[9.5px] font-extrabold tracking-[1.1px] uppercase text-ft-muted">{t('track.searchDuration')}</Text>
+                  <Text className="text-[40px] leading-[44px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>{fmtClock(s.elapsedS)}</Text>
+                </View>
+                {scaleReadout && (
+                  <View testID="distance-scale-readout" className="items-end pb-1.5">
+                    <Text className="text-[18px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>
+                      {t('track.scale.progress', { current: String(scaleReadout.currentM), total: String(scaleReadout.totalM) })}
+                    </Text>
+                    <Text className="text-[11px] font-bold text-ft-muted" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+                      {nextObject ? t('track.scale.nextObject', { meters: String(Math.max(1, Math.round(nextObject.distanceM))) }) : lt('progress')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              {scaleReadout && scaleReadout.totalM > 0 && (
+                <View className="h-1.5 rounded-full bg-white/10 mx-1.5 mt-2 overflow-hidden">
+                  <View className="h-1.5 rounded-full bg-ft-acc" style={{ width: `${Math.min(100, Math.max(0, (scaleReadout.currentM / scaleReadout.totalM) * 100))}%` }} />
+                </View>
+              )}
+              <View className="flex-row gap-1.5 mt-2.5 mb-2.5">
+                {metrics.map((mm, i) => (
+                  <LiveTile key={i} label={mm.label} value={mm.value} warn={mm.warn}
+                    labelColor={mm.label.startsWith('GPS') && gpsQualityColor ? gpsQualityColor : undefined} />
+                ))}
+              </View>
+            </>
+          )}
+        <View className="flex-row gap-2">
           <Pressable
-            className="flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] bg-white/5 border border-ft-line-strong"
+            className="flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] bg-white/10 border border-ft-line-strong"
             style={(arming || s.foundObjects >= s.totalObjects) ? { opacity: 0.45 } : undefined}
             onPress={() => { hapticSuccess(); s.markObject(); }} disabled={arming || s.foundObjects >= s.totalObjects}
           >
@@ -1803,7 +1844,7 @@ export default function TrackRunScreen() {
           </Pressable>
           {/* T-213: Fährtenverlust des Hundes melden / wieder auf der Fährte (das Handy sieht den Hund nicht). */}
           <Pressable
-            className="flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] bg-white/5 border border-ft-line-strong"
+            className="flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] bg-white/10 border border-ft-line-strong"
             style={arming ? { opacity: 0.45 } : s.manualLossActive ? { borderColor: FT.warn, backgroundColor: 'rgba(255,181,71,0.16)' } : undefined}
             onPress={() => { hapticTap(); s.toggleManualLoss(); }} disabled={arming}
             accessibilityRole="button" accessibilityState={{ selected: s.manualLossActive }}
@@ -1814,7 +1855,7 @@ export default function TrackRunScreen() {
           </Pressable>
           {/* T-222: Abkürzung des Hundes melden — im GPS nicht sicher erkennbar, nur der Mensch sieht sie. */}
           <Pressable
-            className="flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] bg-white/5 border border-ft-line-strong"
+            className="flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] bg-white/10 border border-ft-line-strong"
             style={arming ? { opacity: 0.45 } : undefined}
             onPress={() => { hapticTap(); s.markShortcut(); }} disabled={arming}
             accessibilityRole="button"
@@ -1831,11 +1872,13 @@ export default function TrackRunScreen() {
             disabled={finishing || arming}
             busy={finishing}
             label={t('track.evaluate')}
-            containerClassName="h-[60px] rounded-[18px]"
+            containerClassName="h-[60px] rounded-[20px]"
             containerStyle={{ flex: 1.3 }}
           />
         </View>
-      </SafeAreaView>
+        </GlassDetentSheet>
+        )}
+      </View>
 
       <PocketLockOverlay
         visible={pocketLock && !arming && s.recording}

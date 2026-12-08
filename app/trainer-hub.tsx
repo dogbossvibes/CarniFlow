@@ -11,6 +11,7 @@ import { useHubBadge } from '@/hooks/useHubBadge';
 import { useSession } from '@/hooks/useSession';
 import { getMyClientConnections } from '@/services/connectionService';
 import { useT, type TranslationKey } from '@/i18n';
+import { HubGroupsSection } from '@/features/trainer-hub/HubGroupsSection';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -39,7 +40,10 @@ export default function TrainerHubScreen() {
   const router = useRouter();
   const { t } = useT();
   const insets = useSafeAreaInsets();
-  const { isTrainerModule, loading } = useCapabilities();
+  const { isTrainerModule, hasClubRights, loading } = useCapabilities();
+  // Trainer Hub: Trainer-Abo oder Vereinsplatz (Entscheid der Nutzerin 2026-12-08). Mit Vereinsplatz
+  // allein gibt es die Gruppen-Werkzeuge, aber nicht Trainerprofil, Kund:innen und Trainingspläne.
+  const canHub = isTrainerModule || hasClubRights;
   const { session } = useSession();
   const uid = session?.user.id;
   const requests = useHubBadge();
@@ -70,14 +74,15 @@ export default function TrainerHubScreen() {
   // Vertikale Tools-Liste — Umfragen bündelt die bisher verstreuten Einstiege
   // (Terminumfragen, Mini Umfragen, Neue Umfrage) in einem Dialog. Navigation
   // unverändert: alle Routen sind die bisherigen.
-  const TOOLS: Tool[] = [
-    { icon: 'trail-sign', color: C.accent, titleKey: 'trainer.sharedTracks', subKey: 'trainer.sharedTracksSub', route: '/trainer/shared-tracks' },
-    { icon: 'clipboard', color: C.accent, titleKey: 'trainer.plans', subKey: 'trainer.plansToolSub', route: '/trainer/plaene' },
+  const ALL_TOOLS: (Tool & { trainerOnly?: boolean })[] = [
+    { icon: 'trail-sign', color: C.accent, titleKey: 'trainer.sharedTracks', subKey: 'trainer.sharedTracksSub', route: '/trainer/shared-tracks', trainerOnly: true },
+    { icon: 'clipboard', color: C.accent, titleKey: 'trainer.plans', subKey: 'trainer.plansToolSub', route: '/trainer/plaene', trainerOnly: true },
     { icon: 'bar-chart', color: C.trackBlue, titleKey: 'trainer.stats', subKey: 'trainer.statsToolSub', route: '/(tabs)/activity' },
     { icon: 'chatbubble-ellipses', color: C.sparteObedience, titleKey: 'profile.messages', subKey: 'trainer.messagesHubSub', route: '/chat' },
     { icon: 'list', color: C.sparteUnterordnung, titleKey: 'trainer.surveys', subKey: 'trainer.surveysToolSub', onPress: openSurvey },
-    { icon: 'link', color: C.sparteSchutzdienst, titleKey: 'trainer.connections', subKey: 'trainer.connectionsToolSub', route: '/(tabs)/clients' },
+    { icon: 'link', color: C.sparteSchutzdienst, titleKey: 'trainer.connections', subKey: 'trainer.connectionsToolSub', route: '/(tabs)/clients', trainerOnly: true },
   ];
+  const TOOLS = ALL_TOOLS.filter(tool => isTrainerModule || !tool.trainerOnly);
 
   // Schliessen: zurück auf den Herkunfts-Screen; ohne History (Deep-Link) sicher
   // auf den Analyse-Tab. Funktioniert identisch auf iOS und Android; der
@@ -118,12 +123,14 @@ export default function TrainerHubScreen() {
 
       {/* Capabilities laden noch → nur den Rahmen zeigen (kein Content-Flash).
           Keine Trainer-Berechtigung → sicher auf Analyse umleiten, kein Hub-Inhalt. */}
-      {loading ? null : !isTrainerModule ? (
+      {loading ? null : !canHub ? (
         <Redirect href="/(tabs)/analytics" />
       ) : (
         <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+          {/* Stufe 1 (Mockup trainerhub/mockup-1): Schnellaktionen und «Meine Gruppen». */}
+          <HubGroupsSection activeClients={activeClients} />
           <View style={s.cards}>
-            {CARDS.map(c => (
+            {(isTrainerModule ? CARDS : []).map(c => (
               <TouchableOpacity
                 key={c.route}
                 style={[s.card, isGlass && s.cardGlass]}
@@ -219,7 +226,7 @@ export default function TrainerHubScreen() {
                 <Text style={s.sheetOptionTxt}>{t('trainer.surveyTermPolls')}</Text>
                 <Ionicons name="chevron-forward" size={16} color={C.subtle} />
               </TouchableOpacity>
-              <TouchableOpacity style={s.sheetOption} onPress={() => go('/umfrage/meine')} activeOpacity={0.8}>
+              <TouchableOpacity style={s.sheetOption} onPress={() => go('/trainer/announce?mode=poll')} activeOpacity={0.8}>
                 <View style={[s.sheetOptionIcon, { backgroundColor: `${C.sparteUnterordnung}1A` }]}>
                   <Ionicons name="list" size={20} color={C.sparteUnterordnung} />
                 </View>

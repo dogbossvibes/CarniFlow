@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AnyvoSessionActivityModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.anyvosessionactivity.AnyvoSessionActivityModule"]
+  }
+}

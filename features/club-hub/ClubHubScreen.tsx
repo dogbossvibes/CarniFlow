@@ -20,8 +20,8 @@ import { ClubPurchaseEntry } from './ClubPurchaseEntry';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-/** Adresse des Browser-Planers. Leer = Kachel «Am Computer» ausgeblendet, bis die Adresse feststeht. */
-export const CLUB_WEB_PLANNER_URL: string | null = null;
+/** Adresse des Browser-Planers (Vercel-Projekt anyvo-planer, seit 06.12.2026). null = Knopf «Am Computer» ausgeblendet. */
+export const CLUB_WEB_PLANNER_URL: string | null = 'https://planer.anyvo.app';
 
 
 interface Tile { key: string; icon: IconName; title: ClubHubKey; sub: string; onPress: () => void }

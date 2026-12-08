@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n';
 // ──────────────────────────────────────────────────────────────────────────
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
-export type HomeWidgetId      = 'connect' | 'club' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
+export type HomeWidgetId      = 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
 export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
@@ -78,7 +78,7 @@ export interface HomeScreenConfig {
 }
 
 export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact'];
-export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
+export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
 export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = ['add_dog', 'start_timer', 'track_gps', 'lay_track', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack'];
 export const MAX_QUICK_ACTIONS = 6;
 
@@ -156,6 +156,7 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
   connect:         { label: 'Anyvis',           icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
   club:            { label: 'Vereinshub',       icon: 'business-outline', description: 'Dein Verein: nächster Trainingstag und nächste Prüfung' },
+  trainings:       { label: 'Meine Trainings',  icon: 'calendar-number-outline', description: 'Nächstes Training aus deinen Gruppen, Anmeldungen und offene Terminumfragen' },
   week:            { label: 'Wochenübersicht',  icon: 'calendar-outline', description: 'Trainingstage dieser Woche' },
   track_weather:   { label: 'Trainingswetter',  icon: 'partly-sunny-outline', description: 'Ampel fürs Training, je nach Sparte auch für Fährte und Mantrailing' },
   smart_analysis:  { label: 'Smart Analyse',    icon: 'sparkles-outline', description: 'Coach & deterministische Hinweise' },
@@ -171,7 +172,7 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
   quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'lay_track', 'start_obedience'],
-  widgetOrder:   ['connect', 'club', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
+  widgetOrder:   ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
   hiddenWidgets: [],
   widgetConfigs: [],
   fabActionId:   DEFAULT_FAB_ACTION,
@@ -250,7 +251,9 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
     // (ohne Verein zeigt das Widget nichts an).
     const after = w === 'track_weather' ? widgetOrder.indexOf('week')
       : w === 'badges' ? widgetOrder.indexOf('recent_sessions')
-      : w === 'club' ? widgetOrder.indexOf('connect') : -1;
+      : w === 'club' ? widgetOrder.indexOf('connect')
+      // «Meine Trainings» einmalig nach dem Vereinshub (ohne Trainings unsichtbar).
+      : w === 'trainings' ? Math.max(widgetOrder.indexOf('club'), widgetOrder.indexOf('connect')) : -1;
     if (w === 'connect') widgetOrder.unshift(w);
     else if (after >= 0) widgetOrder.splice(after + 1, 0, w);
     else widgetOrder.push(w);   // neue Widgets ergänzen

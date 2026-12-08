@@ -10,8 +10,11 @@ const ME = 'c3333333-3333-4333-8333-333333333333', ANNA = 'a1111111-1111-4111-81
 const E1 = 'a1000000-0000-4000-8000-000000000001', E2 = 'a1000000-0000-4000-8000-000000000002';
 const mockGroundGet = jest.fn(), mockSave = jest.fn(), mockExamGet = jest.fn(), mockPosition = jest.fn();
 let mockId = 0;
+// Rückfrage vor dem Verlassen: letzter Aufruf zeigt, ob gerade blockiert wird.
+const mockPreventRemove = jest.fn();
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ examId: '90000000-0000-4000-8000-000000000001', groupId: '10000000-0000-4000-8000-000000000001' }),
-  useFocusEffect: (cb: () => void | (() => void)) => { const R = jest.requireActual('react'); R.useEffect(cb, [cb]); } }));
+  useFocusEffect: (cb: () => void | (() => void)) => { const R = jest.requireActual('react'); R.useEffect(cb, [cb]); },
+  usePreventRemove: (...a: unknown[]) => mockPreventRemove(...a) }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `f0000000-0000-4000-8000-${String(++mockId).padStart(12, '0')}` }));
 jest.mock('expo-location', () => ({ Accuracy: { High: 6, Balanced: 3 }, requestForegroundPermissionsAsync: async () => ({ status: 'granted' }),
   getCurrentPositionAsync: (...a: unknown[]) => mockPosition(...a) }));
@@ -25,6 +28,8 @@ jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string) => k }) }));
 jest.mock('../exams/i18n', () => ({ useClubExamT: () => (k: string) => k }));
 jest.mock('../exams/groundI18n', () => ({ useExamGroundT: () => (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k) }));
 jest.mock('../exams/GroundMap', () => ({ GroundMap: 'GroundMap' }));
+jest.mock('../exams/GroundPlaceSearch', () => ({ GroundPlaceSearch: 'GroundPlaceSearch' }));
+jest.mock('@/features/web/webI18n', () => ({ useWebT: () => (k: string) => k }));
 let mockSignal: ((s: unknown) => void) | null = null;
 let mockPresent: unknown[] = [];
 jest.mock('@/features/tracking-exchange/groups/examLive', () => ({
@@ -57,6 +62,7 @@ const press = (testID: string) => tree.root.findAll(n => n.props.testID === test
 const byId = (testID: string) => tree.root.findAll(n => n.props.testID === testID)[0];
 const map = () => tree.root.findAll(n => (n.type as unknown) === 'GroundMap')[0];
 
+const blocked = () => mockPreventRemove.mock.calls[mockPreventRemove.mock.calls.length - 1]?.[0];
 it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async () => {
   mockGroundGet.mockResolvedValue({ ground: null, canPlan: true });
   mockExamGet.mockResolvedValue({ exam, canPlan: true });
@@ -66,8 +72,10 @@ it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async 
   expect(texts()).toContain('outlineHint');
   await act(async () => { button('save').props.onPress(); });
   expect(mockSave).not.toHaveBeenCalled();                              // nichts geändert
+  expect(blocked()).toBe(false);                                        // Verlassen ohne Rückfrage
   for (const [x, y] of [[0, 0], [200, 0], [200, 100], [0, 100]]) act(() => { map().props.onAdd(corner(x, y)); });
   expect(texts().some(s => s.startsWith('area:'))).toBe(true);
+  expect(blocked()).toBe(true);                                         // ungespeichert: Rückfrage beim Verlassen
   act(() => { button('split').props.onPress(); });                      // Standard: 2 Fährten-Starts → 2 Felder
   expect(map().props.fields).toHaveLength(2);
   const [a, b] = map().props.fields;
@@ -90,6 +98,31 @@ it('Leitung: Fläche zeichnen, in Felder teilen, zuteilen und speichern', async 
   expect(input.fields.map((f: { layerUserId: string | null; searchAt: string | null; note: string | null }) => [f.layerUserId, f.searchAt, f.note]))
     .toEqual([[ME, '10:00', null], [null, null, null]]);
   expect(texts()).toContain('saved');
+  expect(blocked()).toBe(false);                                        // gespeichert: keine Rückfrage mehr
+});
+
+it('App: Ort suchen setzt die Karte; Ecke antippen, gezielt löschen und Punkt danach einfügen', async () => {
+  mockGroundGet.mockResolvedValue({ ground: null, canPlan: true });
+  mockExamGet.mockResolvedValue({ exam, canPlan: true });
+  await act(async () => { tree = renderer.create(<Screen />); });
+  const flyTo = jest.fn();
+  act(() => { map().props.onReady({ flyTo }); });
+  const search = tree.root.findAll(n => (n.type as unknown) === 'GroundPlaceSearch')[0];
+  act(() => { search.props.onPick({ id: 'ch:1', label: 'Kallnach', detail: null, lat: 47.02, lng: 7.23, source: 'swisstopo' }); });
+  expect(flyTo).toHaveBeenCalledWith({ lat: 47.02, lng: 7.23 });
+  for (const [x, y] of [[0, 0], [200, 0], [200, 100], [0, 100]]) act(() => { map().props.onAdd(corner(x, y)); });
+  expect(button('ptDelete')).toBeUndefined();                          // erst nach Antippen einer Ecke
+  act(() => { map().props.onPointSelect(1); });
+  expect(map().props.activePoint).toBe(1);
+  act(() => { button('ptDelete').props.onPress(); });
+  expect(map().props.outline).toEqual([corner(0, 0), corner(200, 100), corner(0, 100)]);
+  act(() => { map().props.onPointSelect(0); });
+  act(() => { button('ptInsert').props.onPress(); });
+  const o = map().props.outline;
+  expect(o).toHaveLength(4);
+  expect(o[1].lat).toBeCloseTo((corner(0, 0).lat + corner(200, 100).lat) / 2);
+  expect(o[1].lng).toBeCloseTo((corner(0, 0).lng + corner(200, 100).lng) / 2);
+  expect(map().props.activePoint).toBe(1);                              // neuer Punkt ist gewählt
 });
 
 it('Leitung: erneutes Teilen fragt nach; Konflikt zeigt «Neu laden»', async () => {

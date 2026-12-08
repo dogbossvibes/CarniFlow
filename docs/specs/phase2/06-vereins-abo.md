@@ -293,6 +293,8 @@ Migration nein · OTA nein · Build nein.
 
 #### B1 · Vereinsprodukte vom persönlichen Abo trennen (Schutz-PR)
 
+**Stand 05.12.: gemergt als PR #432** (Deploy und OTA durch MASTER II mit Freigabe).
+
 Muss **live sein, bevor** ein Vereinsprodukt in einem Store kaufbar ist.
 
 - `supabase/functions/_shared/normalizer.ts`: Liste `CLUB_PRODUCTS` (alle IDs aus Abschnitt 3,
@@ -364,6 +366,27 @@ Abhängigkeiten: B1 live; Store-Produkte und Entitlement `club` angelegt.
 braucht es auf **Staging** einen Schalter `CLUB_SANDBOX_ALLOWED=true` (nur Staging-Funktionen,
 nie Production) oder Tests mit aufgezeichneten Antworten. Staging hat die persönliche Abo-Autorität
 nicht (`subscription_apply_owned_v1` fehlt dort); der Vereinsteil muss deshalb auch ohne sie laufen.
+
+**Umsetzung (05.12., PR nach #432), Abweichungen vom Plan oben:**
+
+- Migration `20261213120000_club_store_plans.sql`: Spalten `store_key`, `store_product_id`,
+  `store_environment`, `period_ends_at`, `cancel_at_period_end`, `grant_until`; Tabelle
+  `club_group_reservations`; RPC `club_plan_store_apply_v1(owner, attribute, receipts)` (nur service_role).
+- Reservierung als **eigene** RPC `club_plan_reserve_v1({title, displayName})` statt
+  `club_plan_v1('reserve_group')`, weil `club_plan_v1` nur liest. Höchstens 5 pro Tag; eine Reservierung
+  bindet bis 7 Tage nach dem Anlegen (verspätete Bestätigung), danach nicht mehr.
+- Gratiszeitraum bleibt beim Wechsel auf Store erhalten (`grant_until`), auch nach einer Erstattung.
+- `club_plan_v1` liefert zusätzlich `source`, `cancelAtPeriodEnd`, `storeProductId` und für die Leitung
+  `lastPlan` (Anzeige «Abgelaufen» im Vereinshub). `pending` liefert die App selbst aus dem Store-Stand
+  (aktives Vereinsprodukt ohne Plan = «wird geprüft»), ohne eigene Tabelle.
+- **Sandbox statt Staging-Schalter:** Staging hat die persönliche Abo-Autorität nicht, der Ablauf läuft
+  dort nicht. Stattdessen Secret `CLUB_SANDBOX_OWNERS` (Komma-Liste von Konto-IDs) in Production:
+  Nur für diese Testkonten zählen Sandbox-Käufe (TestFlight, Android-Testkanal), Plan mit Vermerk
+  «Sandbox-Testkauf». Persönliche Abos ignorieren Sandbox weiter. Leer = aus. Auch für das
+  Prüfkonto von Apple nutzbar (Apple prüft Käufe in der Sandbox).
+- Sandbox-Webhooks werden weiter ignoriert; Testkäufe werden über `subscription-sync` erkannt.
+- Lokal geprüft: `supabase/local/club_store_plans_cases.sql` (36 Fälle), Unit-Tests
+  `supabase/functions/__tests__/club-store.test.ts`.
 
 #### B3 · Kauf in der App
 

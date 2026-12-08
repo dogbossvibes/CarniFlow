@@ -1,5 +1,6 @@
 import { takePendingGroupJoin } from '@/stores/pendingGroupJoin';
 import { groupNotificationPath } from '@/features/training-groups/groupNotificationPath';
+import { umfragePath } from '@/features/umfrage/model';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
@@ -104,7 +105,7 @@ export default function TabLayout() {
 
   // Push-/Notification-Tap → in den passenden Bereich navigieren (data.type).
   useEffect(() => {
-    const route = (data: { type?: string; sessionId?: string; groupId?: string; trackId?: string } | undefined) => {
+    const route = (data: { type?: string; sessionId?: string; groupId?: string; trackId?: string; umfrage_id?: string } | undefined) => {
       switch (data?.type) {
         // Nachricht: Anyvis zeigt alle Chats (Kontakte, Trainer, Gruppen).
         case 'message':     router.push('/anyvo-connect' as never); break;
@@ -117,6 +118,8 @@ export default function TabLayout() {
         case 'liegezeit':   router.push((data.sessionId ? `/track/liegen?id=${data.sessionId}` : '/track/liegen') as never); break;
         // Pfoten-Sammelmitteilung (Spec 7, A): «Ich teile» mit den geteilten Erfolgen.
         case 'community_shares': router.push('/shared-dogs' as never); break;
+        // Terminumfrage an Gruppen (Trainer Hub Stufe 2): Einladung, Erinnerung, Termin fix, Nachrücken.
+        case 'umfrage': router.push(umfragePath(data) as never); break;
       }
     };
     const sub = Notifications.addNotificationResponseReceivedListener(resp =>

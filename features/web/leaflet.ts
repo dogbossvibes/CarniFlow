@@ -6,11 +6,12 @@ export const LEAFLET_JS = { href: `${BASE}leaflet.js`, integrity: 'sha256-20nQCc
 export const LEAFLET_CSS = { href: `${BASE}leaflet.css`, integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=' };
 
 export type LatLng = { lat: number; lng: number };
-export type LeafletEvent = { latlng: LatLng; target: { getLatLng: () => LatLng } };
+export type LeafletEvent = { latlng: LatLng; target: { getLatLng: () => LatLng }; originalEvent?: { preventDefault?: () => void; stopPropagation?: () => void } };
 export type LeafletLayer = {
   addTo: (target: unknown) => LeafletLayer;
   on: (event: string, handler: (e: LeafletEvent) => void) => LeafletLayer;
   bindTooltip?: (text: string) => LeafletLayer;
+  remove?: () => LeafletLayer;
 };
 export type LeafletGroup = LeafletLayer & { clearLayers: () => void };
 export type LeafletMap = {
@@ -19,6 +20,12 @@ export type LeafletMap = {
   setView: (center: [number, number], zoom: number, options?: Record<string, unknown>) => void;
   remove: () => void;
   invalidateSize: () => void;
+  zoomIn?: () => void;
+  zoomOut?: () => void;
+  flyTo?: (center: [number, number], zoom: number, options?: Record<string, unknown>) => void;
+  latLngToContainerPoint?: (p: [number, number]) => { x: number; y: number };
+  getContainer?: () => HTMLElement;
+  off?: (event: string, handler?: (e: LeafletEvent) => void) => void;
 };
 export type Leaflet = {
   map: (el: HTMLElement, options: Record<string, unknown>) => LeafletMap;

@@ -14,7 +14,7 @@ export type BadgeId =
   | 'streakWeeks' | 'trainingDays'
   | 'spring' | 'summer' | 'autumn' | 'winter' | 'yearRound' | 'earlyBird'
   | 'places'
-  | 'disciplines' | 'trackKm' | 'focus'
+  | 'disciplines' | 'trackKm' | 'pullKm' | 'focus'
   | 'examsPassed' | 'examTop';
 
 export interface BadgeDef {
@@ -38,6 +38,7 @@ export const BADGES: readonly BadgeDef[] = [
   { id: 'places',       group: 'place',      icon: 'location-outline',     thresholds: [3, 10, 25] },
   { id: 'disciplines',  group: 'discipline', icon: 'apps-outline',         thresholds: [2, 3, 5] },
   { id: 'trackKm',      group: 'discipline', icon: 'footsteps-outline',    thresholds: [5, 25, 100] },
+  { id: 'pullKm',       group: 'discipline', icon: 'bicycle-outline',      thresholds: [25, 100, 500] },
   { id: 'focus',        group: 'discipline', icon: 'ribbon-outline',       thresholds: [10, 50, 150] },
   { id: 'examsPassed',  group: 'exam',       icon: 'school-outline',       thresholds: [1, 3, 6] },
   { id: 'examTop',      group: 'exam',       icon: 'trophy-outline',       thresholds: [1, 2, 5] },
@@ -53,6 +54,7 @@ export interface BadgeActivity {
   disciplines: string[];
   startedAt: string | null;             // ISO-Zeitpunkt, falls bekannt
   trackMeters: number | null;           // nur GPS-Fährten
+  pullMeters?: number | null;           // nur Zughund-Läufe (Canicross, Bikejöring …)
   place: { lat: number; lng: number } | null;
   placeName: string | null;
 }
@@ -100,6 +102,7 @@ export function activityFromFeedItem(it: FeedItem): BadgeActivity | null {
     disciplines,
     startedAt: it.started_at ?? null,
     trackMeters: it.source === 'track' && finite(it.distance_meters) && it.distance_meters > 0 ? it.distance_meters : null,
+    pullMeters: it.source === 'session' && it.sessionType === 'zughund' && finite(it.distance_meters) && it.distance_meters > 0 ? it.distance_meters : null,
     place: p && finite(p.lat) && finite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && !(p.lat === 0 && p.lng === 0) ? p : null,
     placeName: it.location_name?.trim() || null,
   };
@@ -224,6 +227,7 @@ export function computeBadges(
   }
 
   const trackMeters = acts.reduce((s, a) => s + (a.trackMeters ?? 0), 0);
+  const pullMeters = acts.reduce((s, a) => s + (a.pullMeters ?? 0), 0);
 
   const values: Record<BadgeId, number> = {
     streakWeeks:  longestWeekStreak(dayList),
@@ -237,6 +241,7 @@ export function computeBadges(
     places,
     disciplines:  disciplineCount.size,
     trackKm:      Math.floor(trackMeters / 100) / 10,
+    pullKm:       Math.floor(pullMeters / 100) / 10,
     focus:        focus?.count ?? 0,
     examsPassed:  exs.filter(e => e.passed === true).length,
     examTop:      exs.filter(isTopExam).length,

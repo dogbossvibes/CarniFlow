@@ -188,6 +188,25 @@ export const DISCIPLINES: Discipline[] = [
     ],
   },
   {
+    key:      'zughund',
+    label:    'Zughundesport',    // = Sparten-Label in constants/sparten.ts (Profil-Filter)
+    subtitle: 'Canicross, Bikejöring & Co.',
+    emoji:    '🛷',
+    icon:     'bicycle',
+    accent:   C.sparteKarteZughund,       // Salbei
+    hero:     false,
+    exercises: [
+      'Canicross',
+      'Bikejöring',
+      'Scooter',
+      'Skijöring',
+      'Dogtrekking',
+      'Geschirr gewöhnen',
+      'Richtungskommandos',
+      'Eigene Übung',
+    ],
+  },
+  {
     key:      'eigene',
     label:    'Eigene Kategorie',
     subtitle: 'Individuelles Training',

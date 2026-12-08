@@ -1,6 +1,7 @@
 import { KeyboardAwareScrollView as ScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -13,6 +14,13 @@ import { checkUsernameAvailable, mapUsernameCheckResult, updateDisplayName, upda
 import type { UsernameValidationError } from '@/services/profileService';
 import { useT, type TranslationKey } from '@/i18n';
 import { haptic } from '@/lib/haptics';
+import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
+import { useToast } from '@/components/ui/Toast';
+import { useCommunityT } from '@/features/community/i18n';
+import { ProfileAvatar } from '@/features/community/ProfileAvatar';
+import { invalidateProfilePhotos, useProfilePhoto } from '@/features/community/useProfilePhotos';
+import { cleanupOwnPhotoFiles, clearOwnProfilePhoto, setOwnProfilePhoto } from '@/services/profilePhotoService';
+import { hasCameraUsage } from '@/modules/anyvo-session-activity';
 
 const PROVIDER_LABEL: Record<string, string> = { apple: 'Apple', google: 'Google' };
 
@@ -50,6 +58,105 @@ export default function EditProfileScreen() {
 
   const currentEmail = user?.email ?? '';
   const initialen = (name.trim() || currentEmail).split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+  // Profilbild (Anyvis): sofort gespeichert, unabhängig von «Speichern».
+  const tc = useCommunityT();
+  const { showToast, toast } = useToast();
+  const photo = useProfilePhoto(user?.id);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  // Ältere Builds (iOS 60, Android 53/54) haben keine Kamera-Erlaubnis: dort nur Mediathek.
+  const cameraAvailable = useMemo(() => hasCameraUsage(), []);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // Liegengebliebene alte Dateien (z. B. nach abgeschlossener Meldung) aufräumen.
+  const cleaned = useRef(false);
+  useEffect(() => {
+    if (!user?.id || cleaned.current) return;
+    cleaned.current = true;
+    void cleanupOwnPhotoFiles(user.id);
+  }, [user?.id]);
+
+  const pickPhoto = async () => {
+    if (!user || photoBusy) return;
+    // Android: System Photo Picker (kein READ_MEDIA nötig). iOS: Erlaubnis wie bei Hundefotos.
+    if (Platform.OS !== 'android') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') { Alert.alert(tc('photoTitle'), tc('photoPermission')); return; }
+    }
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
+      });
+    } catch {
+      haptic.error();
+      if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed'));
+      return;
+    }
+    await savePhoto(result.canceled ? null : result.assets[0]);
+  };
+
+  // Kamera: nur in Builds mit Kamera-Erlaubnis (siehe cameraAvailable). Bild geht direkt
+  // in den Zuschnitt und wird wie ein Mediathek-Bild gespeichert, nicht in die Fotos-App.
+  const takePhoto = async () => {
+    if (!user || photoBusy) return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') { Alert.alert(tc('photoTitle'), tc('photoCameraPermission')); return; }
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
+        cameraType: ImagePicker.CameraType.front,
+      });
+    } catch {
+      // z. B. Gerät ohne Kamera (Simulator) oder Kamera belegt
+      haptic.error();
+      if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed'));
+      return;
+    }
+    await savePhoto(result.canceled ? null : result.assets[0]);
+  };
+
+  const savePhoto = async (asset: ImagePicker.ImagePickerAsset | null | undefined) => {
+    if (!user || !asset) return;
+    setPhotoBusy(true);
+    try {
+      await setOwnProfilePhoto(user.id, { uri: asset.uri, width: asset.width, height: asset.height });
+      await invalidateProfilePhotos();
+      haptic.success();
+      if (alive.current) showToast(tc('photoSaved'));
+    } catch {
+      haptic.error();
+      if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed'));
+    } finally {
+      if (alive.current) setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = () => {
+    if (!user || photoBusy) return;
+    Alert.alert(tc('photoRemoveTitle'), tc('photoRemoveBody'), [
+      { text: tc('photoCancel'), style: 'cancel' },
+      { text: tc('photoRemoveConfirm'), style: 'destructive', onPress: () => {
+        setPhotoBusy(true);
+        void clearOwnProfilePhoto(user.id)
+          .then(async () => { await invalidateProfilePhotos(); haptic.success(); if (alive.current) showToast(tc('photoRemoved')); })
+          .catch(() => { haptic.error(); if (alive.current) Alert.alert(tc('photoTitle'), tc('photoFailed')); })
+          .finally(() => { if (alive.current) setPhotoBusy(false); });
+      } },
+    ]);
+  };
+
+  // Das Blatt schliesst zuerst; der Foto-Dialog öffnet erst danach (iOS zeigt
+  // sonst zwei Fenster gleichzeitig nicht an).
+  const photoActions: AnyvoMenuAction[] = [
+    ...(cameraAvailable ? [{ key: 'take', label: tc('photoTake'), icon: 'camera-outline' as const,
+      onPress: () => { setTimeout(() => { void takePhoto(); }, 400); } }] : []),
+    { key: 'pick', label: tc('photoPick'), icon: 'images-outline', onPress: () => { setTimeout(() => { void pickPhoto(); }, 400); } },
+    ...(photo ? [{ key: 'remove', label: tc('photoRemove'), icon: 'trash-outline' as const, destructive: true,
+      onPress: () => { setTimeout(removePhoto, 400); } }] : []),
+  ];
 
   // Hydrieren aus dem Profil-Cache (einmalig).
   useEffect(() => {
@@ -149,9 +256,17 @@ export default function EditProfileScreen() {
       </View>
 
       <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={s.avatarKreis}>
-          <Text style={s.avatarText}>{initialen || '?'}</Text>
-        </View>
+        <TouchableOpacity style={s.avatarWrap} onPress={() => setPhotoMenu(true)} disabled={photoBusy} activeOpacity={0.8}
+          accessibilityRole="button" accessibilityLabel={photo ? tc('photoChange') : tc('photoAdd')} testID="edit-profile-photo">
+          <ProfileAvatar photo={photo} label={initialen || '?'} size={84} color={C.accent} backgroundColor={C.accentDim}
+            style={photo ? s.avatarPhoto : s.avatarKreis} textSize={30} />
+          <View style={s.camBadge}>
+            {photoBusy ? <ActivityIndicator size="small" color={C.accentText} /> : <Ionicons name="camera" size={14} color={C.accentText} />}
+          </View>
+        </TouchableOpacity>
+        <Text style={s.photoLink} onPress={photoBusy ? undefined : () => setPhotoMenu(true)} suppressHighlighting
+          accessible={false} testID="edit-profile-photo-link">{photo ? tc('photoChange') : tc('photoAdd')}</Text>
+        <Text style={s.photoHint}>{tc('photoVisibility')}</Text>
 
         <Input label={t('profile.name')} placeholder={t('profile.namePlaceholder')} value={name} onChangeText={setName} autoCapitalize="words" />
 
@@ -206,6 +321,8 @@ export default function EditProfileScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      <AnyvoActionMenu visible={photoMenu} onClose={() => setPhotoMenu(false)} title={tc('photoTitle')} message={tc('photoRules')} actions={photoActions} />
+      {toast}
     </SafeAreaView>
   );
 }
@@ -220,8 +337,12 @@ const s = StyleSheet.create({
   saveTxt: { fontSize: 14, color: C.accentText, fontWeight: '800' },
 
   content: { paddingHorizontal: 20, paddingTop: 4 },
-  avatarKreis: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.accentDim, borderWidth: 1, borderColor: C.accentMid, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 24 },
-  avatarText:  { fontSize: 30, color: C.accent, fontWeight: '900' },
+  avatarWrap:  { alignSelf: 'center', marginBottom: 8 },
+  avatarKreis: { borderWidth: 1, borderColor: C.accentMid },
+  avatarPhoto: { borderWidth: 2, borderColor: C.accent },
+  camBadge:    { position: 'absolute', right: -2, bottom: 0, width: 30, height: 30, borderRadius: 15, backgroundColor: C.accent, borderWidth: 3, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  photoLink:   { textAlign: 'center', fontSize: 13, color: C.accent, fontWeight: '800' },
+  photoHint:   { textAlign: 'center', fontSize: 12, color: C.subtle, marginTop: 4, marginBottom: 20, lineHeight: 17, paddingHorizontal: 12 },
 
   label:   { fontSize: 10, color: C.muted, fontWeight: '700', letterSpacing: 1.5, marginTop: 22, marginBottom: 10 },
   readonly: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.cardAlt, borderRadius: 12, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingVertical: 13 },

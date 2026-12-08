@@ -31,6 +31,7 @@ import { useProfile } from "@/hooks/useProfile";
 import { useSession } from "@/hooks/useSession";
 import { useTrainingSessions } from "@/hooks/useTrainingSessions";
 import { signOut, deleteAccount } from "@/services/auth";
+import { LEGAL_CONTACT_EMAIL } from "@/constants/legal";
 import { getPlanSubscription, cancelTrial } from "@/services/subscriptionService";
 import { setShareTrainingsDefault } from "@/services/profileService";
 import { getMyInvitations } from "@/services/umfrageService";
@@ -200,7 +201,7 @@ export default function ProfilScreen() {
   };
 
   const { expiresAt } = usePlan();
-  const { isPro, isTrainerModule, plan } = useCapabilities();
+  const { isPro, isTrainerModule, hasClubRights, plan } = useCapabilities();
   const diagnosticsAccess = useDiagnosticsAccess();   // intern: Diagnose-Bereich (fail closed)
   const { access } = useAccess();
   // Sichtbares Plan-Label für die Mitgliedschafts-Row. „Lifetime"/Sonderrechte
@@ -272,28 +273,28 @@ export default function ProfilScreen() {
 
   const handleKontoLoeschen = () => {
     Alert.alert(
-      "Konto löschen",
-      "Alle deine Daten (Hunde, Trainingseinheiten, Notizen) werden unwiderruflich gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
+      t('profile.deleteTitle'),
+      t('profile.deleteBody'),
       [
-        { text: "Zurück", style: "cancel" },
+        { text: t('profile.deleteBack'), style: "cancel" },
         {
-          text: "Endgültig löschen",
+          text: t('profile.deleteConfirm'),
           style: "destructive",
           onPress: () => {
             Alert.alert(
-              "Bist du sicher?",
-              `Das Konto für ${email} wird dauerhaft gelöscht.`,
+              t('profile.deleteSureTitle'),
+              t('profile.deleteSureBody', { email }),
               [
-                { text: "Zurück", style: "cancel" },
+                { text: t('profile.deleteBack'), style: "cancel" },
                 {
-                  text: "Ja, löschen",
+                  text: t('profile.deleteYes'),
                   style: "destructive",
                   onPress: async () => {
                     if (!user?.id) return;
                     // Vollständige Löschung serverseitig (Storage + auth.users CASCADE).
                     const { error } = await deleteAccount();
                     if (error) {
-                      Alert.alert("Fehler", "Konto konnte nicht gelöscht werden. Bitte kontaktiere shadesofym@gmail.com.");
+                      Alert.alert(t('profile.deleteFailedTitle'), t('profile.deleteFailedBody', { email: LEGAL_CONTACT_EMAIL }));
                       return;
                     }
                     router.replace("/(auth)/login");
@@ -703,9 +704,9 @@ export default function ProfilScreen() {
           <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} onPress={() => router.push('/club-hub' as never)} />
         </View>
 
-        {/* Trainer-Tools — nur mit Trainer-Modul */}
+        {/* Trainer-Tools — mit Trainer-Modul oder Vereinsplatz (Gruppen-Werkzeuge) */}
         <Text style={s.abschnitt}>{t('profile.secTrainerTools')}</Text>
-        {isTrainerModule ? (
+        {isTrainerModule || hasClubRights ? (
           <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
             <EinstellungZeile icon="grid-outline" label={t('profile.trainerHub')} onPress={() => router.push('/trainer-hub')} />
           </View>
@@ -728,7 +729,7 @@ export default function ProfilScreen() {
                   <EinstellungZeile
                     icon="megaphone-outline"
                     label={t('profile.pollFrom', { trainer: u.trainer_name })}
-                    wert={u.training_arten.join(', ') || undefined}
+                    wert={u.titel || u.training_arten.join(', ') || undefined}
                     onPress={() => router.push(`/umfrage/${u.id}`)}
                   />
                   {i < einladungen.length - 1 && <View style={s.trenner} />}

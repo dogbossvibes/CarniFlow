@@ -35,6 +35,7 @@ jest.mock('@/features/anyvo-connect/useConnectOverview', () => ({ useConnectOver
 jest.mock('@/features/anyvo-connect/ConnectHeaderButton', () => ({ ConnectHeaderButton: 'ConnectHeaderButton' }));
 jest.mock('@/features/club-hub/ClubHomeWidget', () => ({ ClubHomeWidget: 'ClubHomeWidget' }));
 jest.mock('@/features/anyvo-connect/ConnectHomeWidget', () => ({ ConnectHomeWidget: 'ConnectHomeWidget' }));
+jest.mock('@/features/trainings/TrainingsHomeWidget', () => ({ TrainingsHomeWidget: 'TrainingsHomeWidget' }));
 
 let tree: ReactTestRenderer;
 afterEach(() => { act(() => tree?.unmount()); });
