@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { createSessionLive, formatElapsed, type SessionActivityContent } from '@/features/live-session/sessionLive';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Lauf-Werte ausserhalb der App: Sperrbildschirm und Benachrichtigung.
@@ -7,6 +8,10 @@ import { Platform } from 'react-native';
 //   Fährte (Titel + Untertitel). Sperrbildschirm und Dynamic Island.
 // • Android: laufende, stille Benachrichtigung im eigenen Kanal, die bei jeder
 //   Aktualisierung an Ort und Stelle ersetzt wird (gleiche Kennung).
+//
+// • Ab dem nächsten nativen Build: grosse Anzeige (iOS eigene Live-Aktivität mit
+//   grossen Zahlen, Android 16 Live Update mit Chip). Läuft sie, entfällt die
+//   einfache Anzeige oben. Ältere Builds und Geräte bleiben bei der einfachen.
 //
 // Nur Anzeige und immer best-effort: Fehler oder fehlende Berechtigungen ändern
 // nichts an der Aufnahme. Startet nie GPS und fragt keine Berechtigung an.
@@ -36,6 +41,11 @@ function notifications(): NotificationsLib | null {
 }
 
 let activityId: string | null = null;
+let channelLabel = '';
+const big = createSessionLive('lauf', 'anyvo://zughund/run', () => channelLabel);
+
+/** Daten für die grosse Anzeige (fertig formatiert). */
+export interface LiveStatusRich { sessionKey: string; content: SessionActivityContent }
 let androidShown = false;
 let channelReady = false;
 let lastSentAt = 0;
@@ -63,9 +73,11 @@ async function showAndroid(text: LiveStatusText, channelName: string): Promise<v
 }
 
 /** Beim Laufstart (oder Fortsetzen) aufrufen. Idempotent. */
-export async function startLiveStatus(text: LiveStatusText, channelName: string): Promise<void> {
+export async function startLiveStatus(text: LiveStatusText, channelName: string, rich?: LiveStatusRich): Promise<void> {
   lastSentAt = Date.now();
   lastText = `${text.title}|${text.subtitle}`;
+  channelLabel = channelName;
+  if (rich && big.start(rich.sessionKey, rich.content)) return;
   try {
     const lib = liveActivity();
     if (lib) {
@@ -82,7 +94,8 @@ export async function startLiveStatus(text: LiveStatusText, channelName: string)
 }
 
 /** Werte aktualisieren; gedrosselt, unveränderter Text wird nicht erneut gesendet. */
-export async function updateLiveStatus(text: LiveStatusText, channelName: string, force = false): Promise<void> {
+export async function updateLiveStatus(text: LiveStatusText, channelName: string, force = false, rich?: LiveStatusRich): Promise<void> {
+  if (big.isActive()) { if (rich) big.update(rich.content, force); return; }
   const key = `${text.title}|${text.subtitle}`;
   const now = Date.now();
   if (!force && (key === lastText || now - lastSentAt < LIVE_STATUS_MIN_INTERVAL_MS)) return;
@@ -97,6 +110,7 @@ export async function updateLiveStatus(text: LiveStatusText, channelName: string
 
 /** Beim Beenden oder Verwerfen. Idempotent, wirft nie. */
 export async function stopLiveStatus(finalText?: LiveStatusText): Promise<void> {
+  big.stop();
   try {
     const lib = liveActivity();
     if (lib && activityId) lib.stopActivity(activityId, finalText ?? { title: lastText.split('|')[0] ?? '' });
@@ -109,4 +123,20 @@ export async function stopLiveStatus(finalText?: LiveStatusText): Promise<void> 
   androidShown = false;
   lastText = '';
   lastSentAt = 0;
+}
+
+/** Inhalt der grossen Anzeige (rein, getestet). Balken = Fortschritt im laufenden Kilometer. */
+export function zughundLiveContent(v: {
+  title: string; distanceM: number; elapsedS: number; paused: boolean; comma: boolean; side: string;
+  pausedLabel: string; kmRunningLabel: (n: number) => string;
+}): SessionActivityContent {
+  const m = Math.max(0, Number.isFinite(v.distanceM) ? v.distanceM : 0);
+  const km = (m / 1000).toFixed(2);
+  const value = v.comma ? km.replace('.', ',') : km;
+  const current = Math.floor(m / 1000) + 1;
+  return {
+    title: v.title, value, unit: 'km', side: v.side, detail: v.kmRunningLabel(current), chip: `${value} km`,
+    elapsedS: v.elapsedS, elapsedText: formatElapsed(v.elapsedS), paused: v.paused, pausedLabel: v.pausedLabel,
+    progress: (m % 1000) / 1000, progressStart: v.kmRunningLabel(current), progressEnd: `${current} km`, points: [],
+  };
 }

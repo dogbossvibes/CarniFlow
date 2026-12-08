@@ -6,8 +6,10 @@
 //   • AnyvoRestingActivityAttributes.swift  (Liegezeit-V2-Schema — dieselbe Datei wie im App-Modul)
 //   • AnyvoRestingActivityWidget.swift       (Liegezeit V2: Sperrbildschirm + Dynamic Island)
 //   • AnyvoQuickStartWidget.swift            (Schnellstart-Widget, reine App-Navigation)
+//   • AnyvoSessionActivityAttributes.swift   (grosse Live-Aktivität Lauf/Fährte — dieselbe Datei wie im App-Modul)
+//   • AnyvoSessionActivityWidget.swift       (grosse Live-Aktivität: Sperrbildschirm + Dynamic Island)
 //   • Localizable.xcstrings                  (Widget-Texte de/en/fr/it)
-//   • Registrierung beider Widgets im WidgetBundle (LiveActivityWidgetBundle.swift)
+//   • Registrierung der Widgets im WidgetBundle (LiveActivityWidgetBundle.swift)
 // App-Target (ANYVO):
 //   • AnyvoAppIntents.swift                  (App Intents + App Shortcuts, feste Routen)
 //   • <lang>.lproj/AppShortcuts.strings      (Siri-Phrasen de/fr/it; .xcstrings erst ab iOS 17,
@@ -29,6 +31,7 @@ const { withXcodeProject } = require('expo/config-plugins');
 const WIDGET_TARGET = 'LiveActivity';
 const APP_PRODUCT_TYPE = '"com.apple.product-type.application"';
 const MODULE_DIR = path.join('modules', 'anyvo-resting-activity');
+const SESSION_MODULE_DIR = path.join('modules', 'anyvo-session-activity');
 const IOS_SRC = path.join('plugins', 'ios');
 
 /** Welche Repo-Datei in welches Target kommt (exportiert für Contract-Tests). */
@@ -36,6 +39,8 @@ const WIDGET_SOURCES = [
   path.join(MODULE_DIR, 'ios', 'AnyvoRestingActivityAttributes.swift'),
   path.join(MODULE_DIR, 'widget', 'AnyvoRestingActivityWidget.swift'),
   path.join(IOS_SRC, 'widget', 'AnyvoQuickStartWidget.swift'),
+  path.join(SESSION_MODULE_DIR, 'ios', 'AnyvoSessionActivityAttributes.swift'),
+  path.join(SESSION_MODULE_DIR, 'widget', 'AnyvoSessionActivityWidget.swift'),
 ];
 const WIDGET_RESOURCES = [path.join(IOS_SRC, 'widget', 'Localizable.xcstrings')];
 const APP_SOURCES = [path.join(IOS_SRC, 'app', 'AnyvoAppIntents.swift')];
@@ -51,10 +56,10 @@ const APP_LOCALIZED_STRINGS = [{ name: 'AppShortcuts.strings', srcDir: path.join
 
 const BUNDLE_FILE = 'LiveActivityWidgetBundle.swift';
 const V1_WIDGET = 'LiveActivityWidget()';
-const BUNDLE_WIDGETS = ['AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()'];
+const BUNDLE_WIDGETS = ['AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()'];
 const SNAPSHOT = Symbol.for('anyvo.liveActivityPrebuildSnapshot');
 
-/** WidgetBundle um V2- und Schnellstart-Widget ergänzen (idempotent). Exportiert für Tests. */
+/** WidgetBundle um V2-, Schnellstart- und Lauf/Fährte-Widget ergänzen (idempotent). Exportiert für Tests. */
 function patchWidgetBundle(source) {
   if (!source.includes(V1_WIDGET)) {
     throw new Error(`[withAnyvoRestingLiveActivity] ${BUNDLE_FILE}: "${V1_WIDGET}" nicht gefunden — Bundle-Format von expo-live-activity hat sich geändert.`);
