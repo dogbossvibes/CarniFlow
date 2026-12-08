@@ -7,7 +7,10 @@ import Screen from '../plans/GroupPlanFormScreen';
 const mockCreate = jest.fn(), mockUpdate = jest.fn(), mockGet = jest.fn(), mockReplace = jest.fn();
 const mockSetReminder = jest.fn(), mockGetReminder = jest.fn();
 let mockParams: Record<string, string> = { groupId: 'g1' };
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams, useRouter: () => ({ replace: mockReplace, back: jest.fn() }) }));
+// Rückfrage vor dem Verlassen: letzter Aufruf zeigt, ob gerade blockiert wird.
+const mockPreventRemove = jest.fn();
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams, useRouter: () => ({ replace: mockReplace, back: jest.fn() }),
+  usePreventRemove: (...a: unknown[]) => mockPreventRemove(...a) }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeArea' }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/components/ui/AnyvoButton', () => ({ AnyvoButton: 'AnyvoButton' }));
@@ -33,12 +36,15 @@ const fill = () => {
   act(() => { dateField.props.onChange(new Date(Date.now() + 3 * 86_400_000)); });
 };
 
+const blocked = () => mockPreventRemove.mock.calls[mockPreventRemove.mock.calls.length - 1]?.[0];
 it('Neuer Trainingstag mit Serie: Erinnerung für jeden angelegten Termin', async () => {
   let n = 0;
   mockCreate.mockImplementation(async () => ({ planId: `p${++n}`, groupId: 'g1' }));
   mockSetReminder.mockResolvedValue(true);
   await act(async () => { tree = renderer.create(<Screen />); });
+  expect(blocked()).toBe(false);
   fill();
+  expect(blocked()).toBe(true);
   act(() => { byId('plan-repeat-w4').props.onPress(); });
   act(() => { byId('plan-reminder-1440').props.onPress(); });
   await act(async () => { await save().props.onPress(); });
@@ -74,9 +80,11 @@ it('Bearbeiten: lädt den Vorlauf und speichert nur bei Änderung', async () => 
   mockSetReminder.mockResolvedValue(true);
   await act(async () => { tree = renderer.create(<Screen />); });
   expect(byId('plan-reminder-120').props.accessibilityState).toEqual({ selected: true });
+  expect(blocked()).toBe(false);                    // geladener Stand gilt als gespeichert
   await act(async () => { await save().props.onPress(); });
   expect(mockSetReminder).not.toHaveBeenCalled();
   act(() => { byId('plan-reminder-none').props.onPress(); });
+  expect(blocked()).toBe(true);
   await act(async () => { await save().props.onPress(); });
   expect(mockSetReminder).toHaveBeenCalledWith('p9', null);
 });

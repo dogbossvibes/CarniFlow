@@ -11,6 +11,7 @@ import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { ClubExamDetail, ClubExamEntry, ClubResultSection } from '@/features/tracking-exchange/groups/examService';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { Chip } from './Chip';
 import { kindLabel, parsePoints, resultSectionsFor, suggestFromSections, validateResult, type ResultIssue } from './examLogic';
 import { formatExamDate } from './format';
@@ -38,6 +39,10 @@ export default function GroupExamResultScreen() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ResultIssue | null>(null);
   const [error, setError] = useState<GroupErrorCode | null>(null);
+  // Vergleichsstand für «ungespeichert»: gesetzt, sobald das Ergebnis geladen ist.
+  const snapshot = JSON.stringify([sections, pointText, passed, rating, placement, notes]);
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const { release } = useLeaveGuard(baseline !== null && snapshot !== baseline);
 
   useEffect(() => {
     const { exams, examResults } = services;
@@ -52,6 +57,8 @@ export default function GroupExamResultScreen() {
       setSections(secs);
       setPointText(Object.fromEntries(secs.map(s => [s.key, show(s.points)])));
       if (old) { setPassed(old.passed); setRating(old.rating ?? ''); setPlacement(show(old.placement)); setNotes(old.notes ?? ''); }
+      setBaseline(JSON.stringify([secs, Object.fromEntries(secs.map(s => [s.key, show(s.points)])), old ? old.passed : null,
+        old ? old.rating ?? '' : '', old ? show(old.placement) : '', old ? old.notes ?? '' : '']));
     }).catch(err => { if (alive) setError(groupErrorCode(err)); });
     return () => { alive = false; };
   }, [services, examId, entryId]);
@@ -81,6 +88,7 @@ export default function GroupExamResultScreen() {
     setBusy(true); setError(null);
     try {
       await examResults.set(examId, entryId, input);
+      release();
       router.back();
     } catch (err) { setError(groupErrorCode(err)); }
     finally { setBusy(false); }
