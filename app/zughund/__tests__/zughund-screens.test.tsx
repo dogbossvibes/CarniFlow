@@ -45,7 +45,8 @@ jest.mock('@/features/tracking/utils/haptics', () => ({ hapticSuccess: jest.fn()
 jest.mock('@/features/sync/services/syncEngine', () => ({ syncNow: jest.fn(async () => undefined) }));
 jest.mock('@/services/weatherService', () => ({ fetchCurrentWeather: jest.fn(async () => ({ temperature: 4, humidity: 82 })) }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => undefined), deactivateKeepAwake: jest.fn() }));
-jest.mock('expo-crypto', () => ({ randomUUID: () => 'run-new' }));
+const mockUuid = jest.fn(() => 'run-new');
+jest.mock('expo-crypto', () => ({ randomUUID: () => mockUuid() }));
 jest.mock('expo-speech', () => ({ speak: jest.fn() }));
 let mockBg = 'denied';
 jest.mock('expo-location', () => ({
@@ -247,6 +248,50 @@ describe('Newbie-Kontingent (2 Läufe pro Monat)', () => {
     expect(alert).toHaveBeenCalledWith('premium.newbieLimitTitle', 'premium.newbieZughundLimit', expect.anything());
     expect(mockRec.beginRun).not.toHaveBeenCalled();
     expect(mockRec.startWatchers).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  it('Doppeltipp auf Start: genau eine Buchung, ein Lauf, Knopf gesperrt mit Ladeanzeige', async () => {
+    mockIsPro = false;
+    mockBg = 'granted';
+    let release!: () => void;
+    mockClaim.mockImplementationOnce(() => new Promise(res => { release = () => res({ status: 'ok', used: 1, limit: 2 }); }));
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    const start = byId(r, 'zughund-start');
+    await act(async () => { start.props.onPress(); });
+    await flush();
+    expect(mockClaim).toHaveBeenCalledTimes(1);
+    expect(byId(r, 'zughund-start').props.disabled).toBe(true);
+    // Zweiter (und dritter) Tipp während der Prüfung wird ignoriert.
+    await act(async () => { byId(r, 'zughund-start').props.onPress(); byId(r, 'zughund-start').props.onPress(); });
+    await flush();
+    await act(async () => { release(); });
+    await flush();
+    expect(mockClaim).toHaveBeenCalledTimes(1);
+    expect(mockClaim).toHaveBeenCalledWith('zughund', 'run-new');
+    expect(mockRec.beginRun).toHaveBeenCalledTimes(1);
+    expect(mockRec.startWatchers).toHaveBeenCalledTimes(1);
+  });
+
+  it('nach Netzfehler bucht der erneute Start dieselbe Lauf-ID (keine zweite Buchung)', async () => {
+    mockIsPro = false;
+    mockBg = 'granted';
+    mockUuid.mockReturnValueOnce('run-a').mockReturnValueOnce('run-b');
+    mockClaim.mockResolvedValueOnce({ status: 'error', used: 0, limit: 0 });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await act(async () => { byId(r, 'zughund-start').props.onPress(); });
+    await flush();
+    expect(mockRec.beginRun).not.toHaveBeenCalled();
+    expect(byId(r, 'zughund-start').props.disabled).toBe(false);
+    await act(async () => { byId(r, 'zughund-start').props.onPress(); });
+    await flush();
+    expect(mockClaim.mock.calls.map(c => c[1])).toEqual(['run-a', 'run-a']);
+    expect(mockRec.beginRun).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'run-a' }));
     alert.mockRestore();
   });
 });

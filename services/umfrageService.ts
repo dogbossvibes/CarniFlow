@@ -97,7 +97,9 @@ export async function createUmfrageV2(input: {
     termine: input.termine, group_ids: input.groupIds, user_ids: input.userIds, antwort_bis: input.antwortBis,
     plaetze: input.plaetze, namen_sichtbar: input.namenSichtbar, erinnerung: input.erinnerung,
   } });
-  if (error) return { umfrageId: null, invited: 0, skippedGroups: 0, error: 'failed' };
+  // Terminumfrage an Gruppen braucht Vereinsplatz in der Gruppe oder Trainer-Abo (Server-Trigger
+  // 20261219120000, errcode 42501, message CLUB_PLAN_REQUIRED).
+  if (error) return { umfrageId: null, invited: 0, skippedGroups: 0, error: /CLUB_PLAN_REQUIRED/.test(error.message ?? '') ? 'club_plan' : 'failed' };
   const res = parseCreate(data);
   // Push an alle Eingeladenen über die bestehende Edge Function (prüft Trainer:in serverseitig).
   if (res.umfrageId) supabase.functions.invoke('notify-appointment', { body: { umfrage_id: res.umfrageId } }).catch(() => {});
