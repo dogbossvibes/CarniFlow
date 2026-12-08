@@ -22,14 +22,17 @@ export type AnyvoMenuAction = {
   testID?: string;
 };
 
-export function AnyvoActionMenu({ visible, onClose, title, actions }: {
+export function AnyvoActionMenu({ visible, onClose, title, message, actions }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  // Längerer Hinweis unter dem Titel (der Titel selbst kürzt nach zwei Zeilen).
+  message?: string;
   actions: readonly AnyvoMenuAction[];
 }) {
   return (
     <AnyvoBottomSheet visible={visible} onClose={onClose} title={title} closeButton>
+      {message ? <Text style={s.message}>{message}</Text> : null}
       <View style={s.list}>
         {actions.map(a => (
           <TouchableOpacity
@@ -65,6 +68,7 @@ export function actionMenuA11y(actions: readonly AnyvoMenuAction[]) {
 }
 
 const s = StyleSheet.create({
+  message: { fontSize: 13.5, lineHeight: 19, color: C.trackTextSec, fontWeight: '600', marginBottom: 12 },
   list:   { gap: 8, paddingBottom: 6 },
   action: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, paddingHorizontal: 14, paddingVertical: 13 },
   label:  { flexShrink: 1, fontSize: 14.5, color: C.trackText, fontWeight: '700' },

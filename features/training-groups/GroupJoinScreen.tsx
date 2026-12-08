@@ -83,7 +83,7 @@ export default function GroupJoinScreen() {
     <View style={cs.root}>
       <SafeAreaView edges={['top']} style={cs.flex}>
         <ContactScreenHeader title={t('groups.joinTitle')} />
-        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
             <Text style={cs.body}>{t('groups.joinIntro')}</Text>
             {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
