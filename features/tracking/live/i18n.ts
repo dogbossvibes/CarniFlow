@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n/config';
 import { registerGroupResources } from '@/features/training-groups/registerResources';
 
 // Texte der neuen Live-Ansicht (Fährte legen/suchen). Eigener Namespace, damit
@@ -22,6 +23,14 @@ const de = {
   searchTitleNoDog: '🐾 Absuche läuft',
   searchSubtitle: '{current} / {total} m · Gegenstände {found}/{objects} · {time}',
   searchSubtitleNoTotal: '{distance} m · Gegenstände {found}/{objects} · {time}',
+  // Grosse Live-Anzeige (Sperrbildschirm / Android-Chip, ab nächstem nativen Build)
+  bigLayTitle: 'Fährte legen',
+  bigSearchTitle: '{dog} sucht',
+  bigSearchTitleNoDog: 'Absuche',
+  bigObjects: 'Gegenstände {found}/{objects}',
+  bigStart: 'Ansatz',
+  bigPaused: 'Pausiert',
+  bigChannel: 'Fährte live',
 };
 type Dict = typeof de;
 
@@ -33,6 +42,8 @@ const gsw: Dict = {
   noObjects: 'No kei Gegeständ',
   searchTitle: '🐾 {dog} suecht',
   searchTitleNoDog: '🐾 Absuechi lauft',
+  bigLayTitle: 'Fährte lege',
+  bigSearchTitle: '{dog} suecht',
 };
 
 const en: Dict = {
@@ -52,6 +63,13 @@ const en: Dict = {
   searchTitleNoDog: '🐾 Search running',
   searchSubtitle: '{current} / {total} m · Articles {found}/{objects} · {time}',
   searchSubtitleNoTotal: '{distance} m · Articles {found}/{objects} · {time}',
+  bigLayTitle: 'Laying track',
+  bigSearchTitle: '{dog} is tracking',
+  bigSearchTitleNoDog: 'Search',
+  bigObjects: 'Articles {found}/{objects}',
+  bigStart: 'Start',
+  bigPaused: 'Paused',
+  bigChannel: 'Track live',
 };
 
 const fr: Dict = {
@@ -72,6 +90,13 @@ const fr: Dict = {
   searchTitleNoDog: '🐾 Recherche en cours',
   searchSubtitle: '{current} / {total} m · Objets {found}/{objects} · {time}',
   searchSubtitleNoTotal: '{distance} m · Objets {found}/{objects} · {time}',
+  bigLayTitle: 'Pose de piste',
+  bigSearchTitle: '{dog} piste',
+  bigSearchTitleNoDog: 'Recherche',
+  bigObjects: 'Objets {found}/{objects}',
+  bigStart: 'Départ',
+  bigPaused: 'En pause',
+  bigChannel: 'Piste en direct',
 };
 
 const it: Dict = {
@@ -92,6 +117,13 @@ const it: Dict = {
   searchTitleNoDog: '🐾 Ricerca in corso',
   searchSubtitle: '{current} / {total} m · Oggetti {found}/{objects} · {time}',
   searchSubtitleNoTotal: '{distance} m · Oggetti {found}/{objects} · {time}',
+  bigLayTitle: 'Posa della traccia',
+  bigSearchTitle: '{dog} sta cercando',
+  bigSearchTitleNoDog: 'Ricerca',
+  bigObjects: 'Oggetti {found}/{objects}',
+  bigStart: 'Partenza',
+  bigPaused: 'In pausa',
+  bigChannel: 'Traccia in diretta',
 };
 
 export const TRACK_LIVE_NS = 'trackLive';
@@ -102,4 +134,9 @@ export type TrackLiveKey = keyof Dict;
 export function useTrackLiveT() {
   const { t } = useTranslation(TRACK_LIVE_NS);
   return useCallback((key: TrackLiveKey, params?: Record<string, string | number>) => t(key, params) as string, [t]);
+}
+
+/** Ohne Hook (Recorder, Hintergrund): Text in der aktuellen App-Sprache. */
+export function trackLiveText(key: TrackLiveKey, params?: Record<string, string | number>): string {
+  try { return i18n.t(key, { ns: TRACK_LIVE_NS, ...params }) as string; } catch { return trackLiveResources.de[key]; }
 }

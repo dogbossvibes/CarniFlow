@@ -1,5 +1,5 @@
 import { KeyboardAwareScrollView as ScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { useCommunityT } from '@/features/community/i18n';
 import { ProfileAvatar } from '@/features/community/ProfileAvatar';
 import { invalidateProfilePhotos, useProfilePhoto } from '@/features/community/useProfilePhotos';
 import { cleanupOwnPhotoFiles, clearOwnProfilePhoto, setOwnProfilePhoto } from '@/services/profilePhotoService';
+import { hasCameraUsage } from '@/modules/anyvo-session-activity';
 
 const PROVIDER_LABEL: Record<string, string> = { apple: 'Apple', google: 'Google' };
 
@@ -64,6 +65,8 @@ export default function EditProfileScreen() {
   const photo = useProfilePhoto(user?.id);
   const [photoMenu, setPhotoMenu] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Ältere Builds (iOS 60, Android 53/54) haben keine Kamera-Erlaubnis: dort nur Mediathek.
+  const cameraAvailable = useMemo(() => hasCameraUsage(), []);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // Liegengebliebene alte Dateien (z. B. nach abgeschlossener Meldung) aufräumen.
@@ -84,8 +87,24 @@ export default function EditProfileScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
     });
-    const asset = result.canceled ? null : result.assets[0];
-    if (!asset) return;
+    await savePhoto(result.canceled ? null : result.assets[0]);
+  };
+
+  // Kamera: nur in Builds mit Kamera-Erlaubnis (siehe cameraAvailable). Bild geht direkt
+  // in den Zuschnitt und wird wie ein Mediathek-Bild gespeichert, nicht in die Fotos-App.
+  const takePhoto = async () => {
+    if (!user || photoBusy) return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') { Alert.alert(tc('photoTitle'), tc('photoCameraPermission')); return; }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false,
+      cameraType: ImagePicker.CameraType.front,
+    });
+    await savePhoto(result.canceled ? null : result.assets[0]);
+  };
+
+  const savePhoto = async (asset: ImagePicker.ImagePickerAsset | null | undefined) => {
+    if (!user || !asset) return;
     setPhotoBusy(true);
     try {
       await setOwnProfilePhoto(user.id, { uri: asset.uri, width: asset.width, height: asset.height });
@@ -117,6 +136,8 @@ export default function EditProfileScreen() {
   // Das Blatt schliesst zuerst; der Foto-Dialog öffnet erst danach (iOS zeigt
   // sonst zwei Fenster gleichzeitig nicht an).
   const photoActions: AnyvoMenuAction[] = [
+    ...(cameraAvailable ? [{ key: 'take', label: tc('photoTake'), icon: 'camera-outline' as const,
+      onPress: () => { setTimeout(() => { void takePhoto(); }, 400); } }] : []),
     { key: 'pick', label: tc('photoPick'), icon: 'images-outline', onPress: () => { setTimeout(() => { void pickPhoto(); }, 400); } },
     ...(photo ? [{ key: 'remove', label: tc('photoRemove'), icon: 'trash-outline' as const, destructive: true,
       onPress: () => { setTimeout(removePhoto, 400); } }] : []),

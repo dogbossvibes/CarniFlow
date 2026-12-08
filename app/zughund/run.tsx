@@ -40,7 +40,7 @@ import type { SheetDetent } from '@/components/ui/sheetDetents';
 import { MomentBanner } from '@/components/ui/MomentBanner';
 import { ZughundLiveMap } from '@/features/zughund/LiveMap';
 import { LiveSheet } from '@/features/zughund/LiveSheet';
-import { startLiveStatus, stopLiveStatus, updateLiveStatus } from '@/features/zughund/liveStatus';
+import { startLiveStatus, stopLiveStatus, updateLiveStatus, zughundLiveContent } from '@/features/zughund/liveStatus';
 
 let Speech: typeof import('expo-speech') | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -227,12 +227,21 @@ export default function ZughundRunScreen() {
     rate: showsSpeed(run.discipline) ? formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma) : formatPace(paceSecPerKm(stats.distanceM, elapsedS)),
     rateUnit: showsSpeed(run.discipline) ? 'km/h' : '/km',
   }) : '';
+  // Grosse Anzeige (ab nächstem nativen Build): Zahlen getrennt, Balken = aktueller Kilometer.
+  const liveRich = run && stats ? zughundLiveContent({
+    title: `${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}`,
+    distanceM: stats.distanceM, elapsedS, paused: run.pausedAt != null, comma,
+    side: showsSpeed(run.discipline) ? `${formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma)} km/h` : `${formatPace(paceSecPerKm(stats.distanceM, elapsedS))} /km`,
+    pausedLabel: t('paused'), kmRunningLabel: n => t('liveKmRunning', { n }),
+  }) : null;
   const liveStarted = useRef(false);
   useEffect(() => {
     if (phase !== 'live' || !run) return;
     const text = { title: liveTitle, subtitle: liveSubtitle || `${formatKm(0, comma)} km` };
-    if (!liveStarted.current) { liveStarted.current = true; void startLiveStatus(text, t('liveChannel')); return; }
-    void updateLiveStatus(text, t('liveChannel'));
+    const rich = liveRich ? { sessionKey: String(run.startedAt), content: liveRich } : undefined;
+    if (!liveStarted.current) { liveStarted.current = true; void startLiveStatus(text, t('liveChannel'), rich); return; }
+    void updateLiveStatus(text, t('liveChannel'), false, rich);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- liveRich ändert sich mit denselben Werten wie der Text
   }, [phase, run, liveTitle, liveSubtitle, t, comma]);
   useEffect(() => {
     if (phase === 'live') return;

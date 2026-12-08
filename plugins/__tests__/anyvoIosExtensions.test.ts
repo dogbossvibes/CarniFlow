@@ -23,6 +23,7 @@ describe('Target-Zuordnung (Source of Truth im Repo)', () => {
   it('Widget-Target: Liegezeit V2 + Schnellstart + Widget-Katalog; App-Target: Intents + Kataloge', () => {
     expect(plugin.WIDGET_SOURCES.map((p: string) => p.split('/').pop())).toEqual([
       'AnyvoRestingActivityAttributes.swift', 'AnyvoRestingActivityWidget.swift', 'AnyvoQuickStartWidget.swift',
+      'AnyvoSessionActivityAttributes.swift', 'AnyvoSessionActivityWidget.swift',
     ]);
     expect(plugin.WIDGET_RESOURCES.map((p: string) => p.split('/').pop())).toEqual(['Localizable.xcstrings']);
     expect(plugin.APP_SOURCES.map((p: string) => p.split('/').pop())).toEqual(['AnyvoAppIntents.swift']);
@@ -35,11 +36,11 @@ describe('Target-Zuordnung (Source of Truth im Repo)', () => {
     expect(plugin.WIDGET_SOURCES.some((p: string) => /Intent/.test(p))).toBe(false);
   });
 
-  it('WidgetBundle: V1 + Liegezeit V2 + Schnellstart, idempotent, je genau einmal', () => {
+  it('WidgetBundle: V1 + Liegezeit V2 + Schnellstart + Lauf/Fährte, idempotent, je genau einmal', () => {
     const src = readFileSync('node_modules/expo-live-activity/ios-files/LiveActivityWidgetBundle.swift', 'utf8');
     const once = plugin.patchWidgetBundle(src);
     expect(plugin.patchWidgetBundle(once)).toBe(once);
-    for (const w of ['LiveActivityWidget()', 'AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()']) {
+    for (const w of ['LiveActivityWidget()', 'AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()']) {
       expect(once.split(w).length - 1).toBe(1);
     }
     expect(() => plugin.patchWidgetBundle('struct X {}')).toThrow(/nicht gefunden/);
