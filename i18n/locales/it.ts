@@ -1115,6 +1115,8 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "home.widgetConnectDesc": "Ultimi messaggi da contatti, istruttori e gruppi",
   "home.widgetClub": "Hub del club",
   "home.widgetClubDesc": "Il tuo club: prossimo allenamento e prossima prova",
+  "home.widgetTrainings": "I miei allenamenti",
+  "home.widgetTrainingsDesc": "Prossimo allenamento dei tuoi gruppi, iscrizioni e sondaggi date aperti",
   "home.widgetWeek": "Panoramica settimanale",
   "home.widgetWeekDesc": "Giorni di allenamento della settimana",
   "home.widgetSmartAnalysis": "Smart Analyse",

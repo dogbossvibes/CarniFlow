@@ -1523,6 +1523,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.widgetConnectDesc": "Derniers messages de tes contacts, entraîneurs et groupes",
   "home.widgetClub": "Espace club",
   "home.widgetClubDesc": "Ton club : prochain entraînement et prochain concours",
+  "home.widgetTrainings": "Mes entraînements",
+  "home.widgetTrainingsDesc": "Prochain entraînement de tes groupes, inscriptions et sondages de dates ouverts",
   "home.widgetWeek": "Vue hebdomadaire",
   "home.widgetWeekDesc": "Jours d’entraînement de la semaine",
   "home.widgetSmartAnalysis": "Smart Analyse",

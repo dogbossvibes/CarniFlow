@@ -21,6 +21,7 @@ import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { getPlanReminder } from '@/services/trainerHubService';
 import { reminderKey, type ReminderMinutes } from './reminder';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
+import { PlanSignupBar } from '@/features/trainings/PlanSignupBar';
 import { canEditEntries, canEditPlan, canRespond, entryState, KIND_KEY, moveEntry, myEntries, nextPosition, STATUS_KEY } from './planLogic';
 
 /** Trainingstag (Spec 04, PR B): Plan, Startliste, eigene Zusage, Planen für Organisator:innen. */
@@ -123,6 +124,11 @@ export default function GroupPlanScreen() {
                 ) : null}
                 {plan.status === 'draft' ? <Text style={[cs.hint, { marginTop: 8 }]}>{t('plans.draftHint')}</Text> : null}
               </AnyvoCard>
+              {/* Termine ausgeben: Anmeldung mit Plätzen und Warteliste (nur wenn eingeschaltet). */}
+              {plan.status !== 'draft' ? (
+                <PlanSignupBar planId={plan.planId} groupId={plan.groupId} title={plan.title} startsAtMs={plan.startsAtMs}
+                  onError={m => Alert.alert(m)} />
+              ) : null}
 
               {/* Am Tag (PR C): starten, Ablaufliste, Tagesauswertung */}
               <PlanDayCard plan={plan} canPlan={canPlan} onPlan={setPlan} />
