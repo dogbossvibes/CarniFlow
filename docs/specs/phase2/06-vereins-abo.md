@@ -230,9 +230,7 @@ Eigene Abo-Gruppe **«Verein»** (Apple). Google kennt keine Abo-Gruppen; dort i
 eigenes Abo mit zwei Basisplänen. Vorgeschlagene IDs (endgültig ab Anlage, Apple-IDs können nie
 wiederverwendet werden; Entscheid E1):
 
-> **06.12.2026 (Nutzerin): nur 4 Abos im Store-Angebot:** `anyvo_club_6_monthly` (Verein 6, CHF 15, für kleine Vereine), `anyvo_club_12_monthly` (Verein 12, CHF 25), `anyvo_clubplus_30_monthly` (Plus 30, CHF 79), `anyvo_clubplus_60_monthly` (Plus 60, CHF 139). Grund: 6 Abos sind für Vereine unübersichtlich; Verein 6 bleibt für kleine Vereine. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
->
-> **05.12.2026: nur Monatsabos anlegen (E2 geändert).** Die Jahresspalten unten bleiben als Reserve, werden im Store aber nicht angelegt.
+> **06.12.2026 (Nutzerin): nur 4 Stufen im Store-Angebot:** Verein 6 (für kleine Vereine), Verein 12, Plus 30, Plus 60, je monatlich und (ab 08.12., E2) jährlich. Grund: 6 Abos sind für Vereine unübersichtlich; Verein 6 bleibt für kleine Vereine. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
 
 | Stufe | Plätze | Apple monatlich | Apple jährlich | Google Abo-ID | Google Basispläne | CHF Monat / Jahr |
 |---|---|---|---|---|---|---|
@@ -472,7 +470,7 @@ Alle Vorschläge wurden am 2026-12-04 so freigegeben («Ja, so gelten»).
 | Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Endgültige Produkt-IDs | Wie Tabelle in Abschnitt 3 (`anyvo_club_6_monthly` …, Google `anyvo_club_6` + `monthly`/`yearly`). Apple-IDs sind nach dem Anlegen endgültig. |
-| E2 | Monatlich **und** jährlich anbieten? | **Geändert 05.12.2026 (Nutzerin): nur monatlich.** Jahres-IDs werden im Store nicht angelegt; Server und App kennen sie weiter (schadet nicht, Jahresabo später ohne Code-Änderung möglich). Die App zeigt die Laufzeit-Wahl nur, wenn der Store mehr als eine Laufzeit liefert. |
+| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben). 05.12. auf «nur monatlich» geändert, **08.12. wieder beides**: Jahr = 11 Monatspreise (1 Monat geschenkt), Rabatte später über Store-Promos. |
 | E3 | Wie kauft eine Leitung **ohne** Gruppe (und ohne ACTIVE, kann heute keine Gruppe erstellen)? | **A:** Im Kaufablauf Vereinsname eingeben; Server reserviert die Gruppe und legt sie erst beim bestätigten Kauf an (keine Gruppe ohne Abo, kein Name bei RevenueCat). B wäre «zuerst Gruppe erstellen», geht ohne ACTIVE aber nicht. |
 | E4 | Testphase im Store? | Nein. Die Gratis-Aktion übernimmt das Kennenlernen; eine Store-Testphase pro Verein ist schwer zu begrenzen. |
 | E5 | Gratis-Aktion ja/nein und Dauer | Ja, **6 Monate für die ersten 10 Vereine**, Stufe nach Bedarf bis Verein 12 / Plus 30, per `grant`. |
