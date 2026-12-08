@@ -304,8 +304,8 @@ export default function UmfrageErstellenScreen() {
   );
 }
 
-const ERR_KEY: Record<CreateError, 'errInvalid' | 'errNoRecipients' | 'errRate' | 'errFailed'> = {
-  invalid: 'errInvalid', no_recipients: 'errNoRecipients', rate_limited: 'errRate', failed: 'errFailed',
+const ERR_KEY: Record<CreateError, 'errInvalid' | 'errNoRecipients' | 'errRate' | 'errClubPlan' | 'errFailed'> = {
+  invalid: 'errInvalid', no_recipients: 'errNoRecipients', rate_limited: 'errRate', club_plan: 'errClubPlan', failed: 'errFailed',
 };
 
 // Kleine Alert-Hülle (Titel + Text + optionaler OK-Callback) — hält handleSend schlank.
