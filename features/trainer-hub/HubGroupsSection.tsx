@@ -6,6 +6,7 @@ import { C } from '@/constants/colors';
 import { listTrainerHubGroups } from '@/services/trainerHubService';
 import { useTrainerHubT } from './i18n';
 import { useTrainerHub3T } from './i18nStage3';
+import { useTrainingsT } from '@/features/trainings/i18n';
 import { roleLabel, type HubGroup } from './model';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -19,6 +20,7 @@ export function HubGroupsSection({ activeClients }: { activeClients: number }) {
   const router = useRouter();
   const t = useTrainerHubT();
   const t3 = useTrainerHub3T();
+  const tt = useTrainingsT();
   const [groups, setGroups] = useState<HubGroup[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -34,7 +36,8 @@ export function HubGroupsSection({ activeClients }: { activeClients: number }) {
 
   const quick: { key: string; icon: IconName; label: string; route: string; primary?: boolean }[] = [
     { key: 'announce', icon: 'megaphone-outline', label: t('quickAnnounce'), route: '/trainer/announce', primary: true },
-    { key: 'poll', icon: 'calendar-outline', label: t('quickPoll'), route: '/umfrage' },
+    // Termine ausgeben: feste Termine zum Anmelden oder «Datum finden» (führt zur Terminumfrage).
+    { key: 'dates', icon: 'calendar-outline', label: tt('quickDates'), route: '/trainer/termine' },
     { key: 'minipoll', icon: 'stats-chart-outline', label: t3('quickMiniPoll'), route: '/trainer/announce?mode=poll' },
     { key: 'cancel', icon: 'rainy-outline', label: t3('quickCancel'), route: '/trainer/cancel' },
   ];
