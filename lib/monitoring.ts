@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { createRateLimiter, scrubBreadcrumb, scrubEvent, scrubValue } from '@/lib/monitoringScrub';
 
 // Crash-/Error-Reporting. Doppelt abgesichert:
@@ -29,6 +30,9 @@ export async function isCrashReportingEnabled(): Promise<boolean> {
 
 // Initialisiert Sentry, sofern DSN vorhanden UND vom Nutzer nicht deaktiviert.
 export async function initMonitoring(): Promise<void> {
+  // Browser-Version: keine Fehlerberichte. Dort gibt es keinen Schalter zum Abschalten, und die
+  // Datenschutzerklärung beschreibt Sentry nur für die App.
+  if (Platform.OS === 'web') return;
   if (initialized || !DSN) return;
   if (!(await isCrashReportingEnabled())) { optedOut = true; return; }
   if (optedOut || initialized) return;   // während des Lesens deaktiviert oder parallel gestartet

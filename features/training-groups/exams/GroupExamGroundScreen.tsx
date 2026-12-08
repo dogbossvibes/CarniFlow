@@ -18,10 +18,13 @@ import {
   type BarrierKind, type ExamGround, type GeoPoint, type GroundField, type GroundTerrain,
 } from '@/features/tracking-exchange/groups/groundService';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { Chip } from './Chip';
 import { kindLabel } from './examLogic';
 import { formatExamDate } from './format';
-import { GroundMap } from './GroundMap';
+import { GroundMap, type GroundMapApi } from './GroundMap';
+import { GroundPlaceSearch } from './GroundPlaceSearch';
+import { useWebT } from '@/features/web/webI18n';
 import { GroundPlanOverview } from './GroundPlanOverview';
 import {
   areaM2, badTimes, checkField, distanceToFieldM, fieldExtentM, fieldsFromSplit, firstHeading, myFields, pathLengthM, seedFor,
@@ -88,6 +91,9 @@ export default function GroupExamGroundScreen() {
   /** Rückgängig/Wiederholen der ungespeicherten Planung (null = gespeicherter Stand). */
   const [history, setHistory] = useState<History<Draft | null>>(emptyHistory);
   const [activePoint, setActivePoint] = useState<number | null>(null);
+  /** Karte in der App: für die Ortssuche (flyTo). */
+  const mapApi = useRef<GroundMapApi | null>(null);
+  const w = useWebT();
   const { width, height } = useWindowDimensions();
   const wide = Platform.OS === 'web' && width >= WIDE_MIN;
   const wideRef = useRef(wide);
@@ -114,6 +120,8 @@ export default function GroupExamGroundScreen() {
 
   const draft = edit ?? fromGround(ground);
   const dirty = edit !== null;
+  // Ungespeicherte Planung nicht still verlieren (Zurück, Wegnavigieren, im Browser Tab schliessen).
+  useLeaveGuard(dirty, t('leaveBody'));
   const change = (next: (d: Draft) => Draft) => {
     if (edit === null) setEditBase(ground);
     setHistory(h => record(h, edit));
@@ -289,7 +297,10 @@ export default function GroupExamGroundScreen() {
   const leaderMap = () => (
       <AnyvoCard>
         {editable ? (
-          <View style={row}>
+          <GroundPlaceSearch onPick={pl => { mapApi.current?.flyTo({ lat: pl.lat, lng: pl.lng }); setActivePoint(null); if (mode !== 'barrier' && mode !== 'access') setMode('outline'); }} />
+        ) : null}
+        {editable ? (
+          <View style={[row, { marginTop: 8 }]}>
             {(['outline', 'barrier', 'access'] as const).map(m => (
               <Chip key={m} label={t(m === 'outline' ? 'modeOutline' : m === 'barrier' ? 'modeBarrier' : 'modeAccess')} on={mode === m || (m === 'outline' && mode === 'select')}
                 onPress={() => { if (mode === 'barrier' && m !== 'barrier') finishBarrier(); setMode(m); }} testID={`ground-mode-${m}`} />
@@ -301,8 +312,25 @@ export default function GroupExamGroundScreen() {
           <GroundMap outline={draft.outline} fields={draft.fields} selected={selected} onSelect={setSelected} height={wide ? Math.max(420, height - 300) : undefined}
             barriers={draft.terrain.barriers} pending={pending} access={draft.terrain.access}
             onAdd={editable ? tapMap : undefined}
-            onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined} />
+            onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined}
+            activePoint={editable && mode === 'outline' ? activePoint : null} onPointSelect={editable && mode === 'outline' ? setActivePoint : undefined}
+            onReady={api => { mapApi.current = api; }} />
         </View>
+        {editable && mode === 'outline' && activePoint !== null && activePoint < draft.outline.length ? (
+          // Gewählte Ecke (Ecke auf der Karte antippen): gezielt löschen oder danach einen Punkt einfügen.
+          <View style={{ marginTop: 8 }}>
+            <Text style={cs.hint}>{w('ptTitle', { n: activePoint + 1, m: draft.outline.length })}</Text>
+            <View style={cs.actions}>
+              <AnyvoButton style={cs.flex} label={w('ptDelete')} variant="ghost" onPress={() => removeCorner(activePoint)} />
+              <AnyvoButton style={cs.flex} label={w('ptInsert')} variant="secondary"
+                disabled={draft.outline.length < 2 || draft.outline.length >= GROUND_LIMITS.outline}
+                onPress={() => {
+                  const a = draft.outline[activePoint], b = draft.outline[(activePoint + 1) % draft.outline.length];
+                  insertCorner(activePoint, { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
+                }} />
+            </View>
+          </View>
+        ) : null}
         {editable && mode === 'barrier' ? (
           <>
             <Text style={[cs.hint, { marginTop: 8 }]}>{t('barrierKind')}</Text>

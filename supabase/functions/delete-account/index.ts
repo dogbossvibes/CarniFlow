@@ -51,6 +51,13 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     )
 
+    // 2b) Gruppen der Person an ein Mitglied übergeben, bevor das Konto (und per Fremdschlüssel
+    // jede eigene Gruppe) wegfällt. Sonst verlören alle Mitglieder Trainingstage, Prüfungen und
+    // Chat. Fehlt die Funktion auf einem älteren Server (PGRST202), läuft die Löschung wie bisher;
+    // jeder andere Fehler bricht ab, bevor etwas gelöscht ist.
+    const handover = await admin.rpc('training_private_handover_owned_groups', { p_user: user.id })
+    if (handover.error && handover.error.code !== 'PGRST202') throw handover.error
+
     // 3) Storage best-effort leeren (eigener User-Ordner je Bucket).
     for (const bucket of USER_BUCKETS) {
       try { await purgeFolder(admin, bucket, user.id) } catch { /* best-effort */ }

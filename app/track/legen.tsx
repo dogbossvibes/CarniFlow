@@ -56,6 +56,7 @@ import { useToast } from '@/components/ui/Toast';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
 import { GlassDetentSheet } from '@/components/ui/GlassDetentSheet';
 import { MomentBanner } from '@/components/ui/MomentBanner';
+import { HINT_STACK_TOP, LiveHint, LiveHintStack } from '@/features/tracking/live/LiveHints';
 import type { SheetDetent } from '@/components/ui/sheetDetents';
 import { GlassFill, GlassPill, LIVE_TOP_BAR_H, LiveTile, LiveTopScrim } from '@/features/tracking/live/LiveGlass';
 import { closedLegSteps, layLegs, legBarFraction } from '@/features/tracking/live/legs';
@@ -933,6 +934,7 @@ export default function LegenScreen() {
               onToggleFollow={() => setMapFollowMode(!mapFollowMode)}
               onUserPan={() => { if (mapFollowMode) setMapFollowMode(false); }}
               controlsTop={chromeTop + 124}
+              followInsets={phase === 'recording' ? { topPt: chromeTop + HINT_STACK_TOP, bottomPt: frameBottom } : null}
               mapType="hybrid"
             />
           )}
@@ -1030,11 +1032,6 @@ export default function LegenScreen() {
               <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={19} color={voiceListening ? FT.accText : FT.text} />
             </Pressable>
           )}
-          {phase === 'recording' && voiceListening && (
-            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[112px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
-              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
-            </View>
-          )}
           {view === 'sketch' && (
             <View className="absolute inset-0 bg-[#08100e]">
               <TrackSketch accent={layColor} points={trackPoints} angleMarkers={angleMarkers} objectMarkers={objectMarkers} legs={winkel} objects={gegenstaende} w={340} h={520} progress={1} />
@@ -1059,34 +1056,50 @@ export default function LegenScreen() {
             </View>
           )}
 
-          {/* Andere Fährten (read-only Referenz) — nur mit mindestens einer Referenz. */}
-          {view === 'map' && phase === 'recording' && (
-            <TrackReferenceOverlayControl
-              overlays={referenceOverlays}
-              visible={showReferenceTracks}
-              onVisibleChange={setShowReferenceTracks}
-              style={{ position: 'absolute', top: 100, left: 14, zIndex: 20 }}
-            />
-          )}
+
 
           {/* Werte stehen jetzt im Glas-Panel unten (siehe GlassDetentSheet). */}
 
-          {/* Session läuft bereits; nur der erste Geometriepunkt wartet noch. */}
-          {phase === 'recording' && startLockActive && (
-            <View className="absolute top-[64px] left-0 right-0 items-center px-4" pointerEvents="none">
-              <View className="flex-row items-center gap-2 px-3 py-1.5 rounded-full bg-ft-glass border border-ft-glass-line">
-                <ActivityIndicator size="small" color={FT.acc} />
-                <Text className="text-[11px] font-bold text-ft-text">{t('track.recordingGpsStabilizing')}</Text>
-              </View>
-            </View>
-          )}
-
-          {phase === 'recording' && !startLockActive && ((examTemplate && examGuidance) || (windRel && weather)) && (
-            <View className="absolute top-[64px] left-0 right-0 items-center px-4 gap-1.5" pointerEvents="none">
-              {examTemplate && examGuidance && <ExamTemplateBanner template={examTemplate} guidance={examGuidance} t={t} />}
-              {windRel && weather && <WindRelationPill relation={windRel} speedKmh={weather.windSpeed} t={t} />}
-            </View>
-          )}
+          {/* Hinweise UNTER der Knopfreihe (Sperre/Regen/Mikrofon): stapeln sich und rücken
+              weich nach, statt von den runden Knöpfen überdeckt zu werden. Nur Anzeige. */}
+          <LiveHintStack top={HINT_STACK_TOP} testID="lay-hint-stack">
+            {phase === 'recording' && voiceListening && (
+              <LiveHint key="voice" align="flex-end" testID="voice-control-status">
+                <View accessibilityLiveRegion="polite" className="px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+                  <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
+                </View>
+              </LiveHint>
+            )}
+            {/* Session läuft bereits; nur der erste Geometriepunkt wartet noch. */}
+            {phase === 'recording' && startLockActive && (
+              <LiveHint key="gps" align="center">
+                <View className="flex-row items-center gap-2 px-3 py-2 rounded-[16px] border border-ft-glass-line" style={{ backgroundColor: 'rgba(12,16,18,0.88)' }}>
+                  <ActivityIndicator size="small" color={FT.acc} />
+                  <Text className="shrink text-[12px] font-bold text-ft-text">{t('track.recordingGpsStabilizing')}</Text>
+                </View>
+              </LiveHint>
+            )}
+            {phase === 'recording' && !startLockActive && examTemplate && examGuidance && (
+              <LiveHint key="exam" align="center">
+                <ExamTemplateBanner template={examTemplate} guidance={examGuidance} t={t} />
+              </LiveHint>
+            )}
+            {phase === 'recording' && !startLockActive && windRel && weather && (
+              <LiveHint key="wind" align="center">
+                <WindRelationPill relation={windRel} speedKmh={weather.windSpeed} t={t} />
+              </LiveHint>
+            )}
+            {/* Andere Fährten (read-only Referenz) — nur mit mindestens einer Referenz. */}
+            {view === 'map' && phase === 'recording' && referenceOverlays.length > 0 && (
+              <LiveHint key="refs" align="flex-start" interactive>
+                <TrackReferenceOverlayControl
+                  overlays={referenceOverlays}
+                  visible={showReferenceTracks}
+                  onVisibleChange={setShowReferenceTracks}
+                />
+              </LiveHint>
+            )}
+          </LiveHintStack>
 
           {phase === 'recording' && activeSegment && (
             <View style={{ bottom: mapOverlayLayout.contentBottom }} className="absolute left-[14px] right-[14px] rounded-[18px] p-3 bg-ft-glass border border-ft-glass-line">

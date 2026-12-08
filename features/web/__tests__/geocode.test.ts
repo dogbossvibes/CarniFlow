@@ -37,4 +37,13 @@ describe('geocode', () => {
     const failing = async () => { throw new Error('net'); };
     expect(await searchPlaces('Bern', { fetcher: failing as never })).toEqual([]);
   });
+
+  it('App schickt eine App-Kennung ohne Personendaten, der Browser nicht', async () => {
+    const seen: Record<string, string>[] = [];
+    const fetcher = async (_url: string, init?: { headers?: Record<string, string> }) => { seen.push(init?.headers ?? {}); return { ok: true, json: async () => ({ results: [] }) }; };
+    await searchPlaces('Kallnach', { fetcher, app: true });
+    await searchPlaces('Kallnach', { fetcher });
+    expect(seen[0]['User-Agent']).toBe('ANYVO-App (https://anyvo.app)');
+    expect(seen[1]['User-Agent']).toBeUndefined();
+  });
 });

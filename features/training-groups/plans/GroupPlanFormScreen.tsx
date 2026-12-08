@@ -10,9 +10,15 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { validatePlanInput } from './planLogic';
 import { REPEAT_OPTIONS, repeatStarts, type RepeatOption } from './repeat';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
+import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
+import { getPlanReminder, setPlanReminder } from '@/services/trainerHubService';
+import { REMINDER_OPTIONS, reminderKey, type ReminderMinutes } from './reminder';
+
+const EMPTY_PLAN_SNAPSHOT = JSON.stringify(['', null, '', '', 'none']);
 
 /** Trainingstag anlegen oder ändern (nur Inhaber:in/Organisator:in; Server prüft). */
 export default function GroupPlanFormScreen() {
@@ -29,9 +35,14 @@ export default function GroupPlanFormScreen() {
   const [notes, setNotes] = useState('');
   const [repeat, setRepeat] = useState<RepeatOption>('none');
   const t3 = useTrainerHub3T();
+  const tw = useTrainerWebT();
+  const [reminder, setReminder] = useState<ReminderMinutes>(null);
+  // Im Bearbeiten nur speichern, wenn sich der Vorlauf geändert hat.
+  const [loadedReminder, setLoadedReminder] = useState<ReminderMinutes>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const [error, setError] = useState<GroupErrorCode | null>(null);
+  const [baseline, setBaseline] = useState<string | null>(null);
 
   useEffect(() => {
     const plans = services.plans;
@@ -41,7 +52,9 @@ export default function GroupPlanFormScreen() {
       if (!alive) return;
       const at = new Date(plan.startsAtMs);
       setTitle(plan.title); setDate(at); setTime(at); setMeetingPoint(plan.meetingPoint ?? ''); setNotes(plan.notes ?? '');
+      setBaseline(JSON.stringify([plan.title, at.getTime() - (at.getSeconds() * 1000 + at.getMilliseconds()), plan.meetingPoint ?? '', plan.notes ?? '', 'none']));
     }).catch(e => { if (alive) setError(groupErrorCode(e)); });
+    getPlanReminder(planId).then(r => { if (alive && r) { setReminder(r.minutes); setLoadedReminder(r.minutes); } }).catch(() => {});
     return () => { alive = false; };
   }, [services.plans, planId]);
 
@@ -52,6 +65,11 @@ export default function GroupPlanFormScreen() {
     return d.getTime();
   })();
 
+  // Vergleichsstand für «ungespeichert»: leeres Formular bzw. der geladene Trainingstag.
+  const snapshot = JSON.stringify([title, startsAtMs, meetingPoint, notes, repeat]);
+  const base = planId ? baseline : EMPTY_PLAN_SNAPSHOT;
+  const { release } = useLeaveGuard(base !== null && (snapshot !== base || reminder !== loadedReminder));
+
   const save = async () => {
     const plans = services.plans;
     const issue = validatePlanInput({ title, startsAtMs, meetingPoint, notes });
@@ -61,16 +79,28 @@ export default function GroupPlanFormScreen() {
     try {
       const input = { title, startsAtMs, meetingPoint, notes };
       const plan = planId ? await plans.update(planId, input) : await plans.create(groupId, input);
+      const remindIds: string[] = [];
+      if (planId ? reminder !== loadedReminder : reminder !== null) remindIds.push(plan.planId);
       // Wiederholen: weitere Termine als Entwürfe (nur beim Anlegen). Ein Fehler stoppt die Reihe,
       // der erste Termin bleibt bestehen.
       if (!planId && repeat !== 'none') {
         const starts = repeatStarts(startsAtMs, repeat).slice(1);
         let done = 1;
         for (const at of starts) {
-          try { await plans.create(groupId, { ...input, startsAtMs: at }); done++; } catch { break; }
+          try {
+            const extra = await plans.create(groupId, { ...input, startsAtMs: at });
+            if (reminder !== null) remindIds.push(extra.planId);
+            done++;
+          } catch { break; }
         }
         if (done < starts.length + 1) Alert.alert(t3('repeatPartial', { done, total: starts.length + 1 }));
       }
+      // Die Erinnerung ist ein eigener Aufruf; scheitert er, bleibt der Trainingstag gespeichert.
+      if (remindIds.length) {
+        const results = await Promise.all(remindIds.map(id => setPlanReminder(id, reminder).catch(() => false)));
+        if (results.some(ok => !ok)) Alert.alert(tw('reminderFailed'));
+      }
+      release();
       router.replace({ pathname: '/groups/plan/[id]', params: { id: plan.planId, groupId: plan.groupId } } as never);
     } catch (e) { setError(groupErrorCode(e)); }
     finally { setBusy(false); }
@@ -109,6 +139,18 @@ export default function GroupPlanFormScreen() {
               {repeat !== 'none' ? <Text style={cs.hint}>{t3('repeatHint')}</Text> : null}
             </>
           ) : null}
+          <Text style={cs.hint}>{tw('reminderLabel')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {REMINDER_OPTIONS.map(o => (
+              <TouchableOpacity key={String(o)} onPress={() => setReminder(o)} testID={`plan-reminder-${o ?? 'none'}`}
+                accessibilityRole="radio" accessibilityState={{ selected: reminder === o }}
+                style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, justifyContent: 'center',
+                  borderColor: reminder === o ? C.accent : C.border, backgroundColor: C.card }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: reminder === o ? C.accent : C.muted }}>{tw(reminderKey(o))}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {reminder !== null ? <Text style={cs.hint}>{tw('reminderHint')}</Text> : null}
           <Text style={cs.hint}>{t('plans.meetingPrivacy')}</Text>
           {problem ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{t(problem)}</Text> : null}
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{t(errorKey)}</Text> : null}

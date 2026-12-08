@@ -188,6 +188,11 @@ const de = {
   gUndoBtn: 'Rückgängig',
   gSave: 'Speichern',
   gExamsCrumb: 'Prüfungen',
+  gsSearchMoreApp: 'Auf der Tastatur «Suchen» tippen: auch ausserhalb der Schweiz.',
+  gsNoHitApp: 'Nichts gefunden. «Suchen» auf der Tastatur sucht auch ausserhalb der Schweiz.',
+  legalPrivacy: 'Datenschutz',
+  legalTerms: 'Nutzungsbedingungen',
+  legalImprint: 'Impressum',
 };
 const gsw: typeof de = { ...de };
 const en: typeof de = {
@@ -375,6 +380,11 @@ const en: typeof de = {
   gUndoBtn: 'Undo',
   gSave: 'Save',
   gExamsCrumb: 'Trials',
+  gsSearchMoreApp: 'Tap «Search» on the keyboard to search outside Switzerland too.',
+  gsNoHitApp: 'Nothing found. «Search» on the keyboard also searches outside Switzerland.',
+  legalPrivacy: 'Privacy',
+  legalTerms: 'Terms of use',
+  legalImprint: 'Legal notice',
 };
 const fr: typeof de = {
   tabOverview: 'Aperçu',
@@ -561,6 +571,11 @@ const fr: typeof de = {
   gUndoBtn: 'Annuler',
   gSave: 'Enregistrer',
   gExamsCrumb: 'Épreuves',
+  gsSearchMoreApp: 'Touche «Rechercher» sur le clavier : aussi hors de Suisse.',
+  gsNoHitApp: 'Rien trouvé. «Rechercher» sur le clavier cherche aussi hors de Suisse.',
+  legalPrivacy: 'Confidentialité',
+  legalTerms: 'Conditions d’utilisation',
+  legalImprint: 'Mentions légales',
 };
 const it: typeof de = {
   tabOverview: 'Panoramica',
@@ -747,6 +762,11 @@ const it: typeof de = {
   gUndoBtn: 'Annulla',
   gSave: 'Salva',
   gExamsCrumb: 'Prove',
+  gsSearchMoreApp: 'Tocca «Cerca» sulla tastiera: anche fuori dalla Svizzera.',
+  gsNoHitApp: 'Nessun risultato. «Cerca» sulla tastiera cerca anche fuori dalla Svizzera.',
+  legalPrivacy: 'Privacy',
+  legalTerms: 'Condizioni d’uso',
+  legalImprint: 'Note legali',
 };
 
 export const WEB_NS = 'anyvoWeb';

@@ -113,6 +113,8 @@ export default function GroupDetailScreen() {
     return () => clearTimeout(timer);
   }, [code]);
 
+  /** Gruppenname in Bearbeitung (null = nicht am Umbenennen). */
+  const [renameText, setRenameText] = useState<string | null>(null);
   const run = async (key: string, operation: () => Promise<unknown>, after?: () => void) => {
     if (busy) return false;
     setBusy(key); setError(null);
@@ -182,6 +184,10 @@ export default function GroupDetailScreen() {
             ])
           : setRole,
       });
+    }
+    if (isOwner && group.status === 'active') {
+      buttons.push({ text: t('groups.transfer'), onPress: () => confirm(t('groups.transferConfirm', { name: member.displayName }), t('groups.transfer'),
+        () => { void run(`transfer-${member.userId}`, () => join.transferOwnership(groupId, member.userId, member.membershipId)); }) });
     }
     const evals = services.evaluations;
     if (isOwner && evals) {
@@ -412,6 +418,27 @@ export default function GroupDetailScreen() {
             </AnyvoCard>
           )}
 
+          {group?.status === 'active' && manage && (renameText === null ? (
+            <TouchableOpacity style={[cs.textButton, { alignSelf: 'center' }]} accessibilityRole="button" disabled={!!busy}
+              onPress={() => setRenameText(group.title)} testID="group-rename">
+              <Text style={cs.body}>{t('groups.rename')}</Text>
+            </TouchableOpacity>
+          ) : (
+            <AnyvoCard>
+              <Text style={cs.hint}>{t('groups.renameLabel')}</Text>
+              <TextInput style={cs.input} value={renameText} onChangeText={setRenameText} maxLength={80} autoFocus
+                accessibilityLabel={t('groups.renameLabel')} placeholderTextColor={C.trackTextMut} testID="group-rename-input" />
+              <View style={cs.actions}>
+                <AnyvoButton style={cs.flex} label={t('groups.renameSave')} loading={busy === 'rename'}
+                  disabled={!!busy || !renameText.trim() || renameText.trim() === group.title}
+                  onPress={() => { const join = services.join; if (join) void run('rename', () => join.rename(groupId, renameText), () => setRenameText(null)); }} />
+                <AnyvoButton style={cs.flex} label={t('groups.cancel')} variant="ghost" onPress={() => setRenameText(null)} />
+              </View>
+            </AnyvoCard>
+          ))}
+          {group?.status === 'active' && isOwner && group.members.length > 1 ? (
+            <Text style={[cs.hint, { textAlign: 'center' }]}>{t('groups.ownerLeaveHint')}</Text>
+          ) : null}
           {group?.status === 'active' && me && (
             <TouchableOpacity style={[cs.textButton, { alignSelf: 'center' }]} accessibilityRole="button" disabled={!!busy}
               onPress={() => {
