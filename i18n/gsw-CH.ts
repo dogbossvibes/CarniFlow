@@ -1302,6 +1302,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "track.profile.details": "Fährte und Wiederufnahm prüefe",
   "track.profile.noOpen": "Kei offeni gspeicherti Fährte uf däm Grät.",
   "track.profile.cancelledToggle": "Abbrocheni Fährte",
+  "track.profile.cancelledCount": "{count} abbroche",
   'dog.trackColor.section': 'FÄHRTEFARB',
   'dog.trackColor.title': 'Fährtefarb',
   "track.settings.title": "Fährte-Iistellige",

@@ -1324,6 +1324,7 @@ export const deCH = {
   "track.profile.details": "Fährte und Wiederaufnahme prüfen",
   "track.profile.noOpen": "Keine offene gespeicherte Fährte auf diesem Gerät.",
   "track.profile.cancelledToggle": "Abgebrochene Fährten",
+  "track.profile.cancelledCount": "{count} abgebrochen",
   'dog.trackColor.section': 'FÄHRTENFARBE',
   'dog.trackColor.title': 'Fährtenfarbe',
   "track.settings.title": "Fährten-Einstellungen",
