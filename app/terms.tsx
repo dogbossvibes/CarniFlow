@@ -16,7 +16,7 @@ import { isEnglishLegal, LEGAL_EN_NOTE, TERMS_EN, TERMS_EN_UPDATED } from '@/fea
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
-const UPDATED = '7. Dezember 2026';
+const UPDATED = '9. Dezember 2026';
 
 interface Section { title: string; body: string }
 
@@ -35,7 +35,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '4. Abonnements & Käufe',
-    body:  `Kostenpflichtige Funktionen werden als Abonnement oder Einmalkauf über den Apple App Store bzw. Google Play angeboten. Abrechnung, automatische Verlängerung und Kündigung erfolgen über dein Store-Konto gemäss dessen Bedingungen; die Kündigung ist dort jederzeit möglich. Es gelten die zum Kaufzeitpunkt angezeigten Preise. Für digitale Inhalte kann das gesetzliche Widerrufsrecht erlöschen, sobald die Leistung mit deiner Zustimmung beginnt.`,
+    body:  `Kostenpflichtige Funktionen werden als Abonnement oder Einmalkauf über den Apple App Store bzw. Google Play angeboten. Abrechnung, automatische Verlängerung und Kündigung erfolgen über dein Store-Konto gemäss dessen Bedingungen; die Kündigung ist dort jederzeit möglich. Es gelten die zum Kaufzeitpunkt angezeigten Preise. Für digitale Inhalte kann das gesetzliche Widerrufsrecht erlöschen, sobald die Leistung mit deiner Zustimmung beginnt.\n\nVereins-Abo: Das Vereins-Abo kauft die Leitung einer Trainingsgruppe über ihr eigenes Store-Konto. Es schaltet die Vereinsfunktionen der Gruppe und die gekaufte Zahl an Plätzen frei; die Leitung vergibt die Plätze an Mitglieder. Mitglieder mit Platz erhalten zusätzlich ANYVO Active, solange sie einen Platz haben und das Vereins-Abo läuft. Ein Vereins-Abo ersetzt kein persönliches Abo und umgekehrt. Pro Store-Konto ist ein Vereins-Abo möglich. Kündigung, Wechsel der Grösse (Zahl der Plätze) und Erstattungen laufen über Apple bzw. Google. Nach einer Kündigung bleibt das Vereins-Abo bis zum Ende des bezahlten Zeitraums aktiv; danach enden die Vereinsrechte und die Plätze. Die Einträge der Gruppe und ihrer Mitglieder bleiben erhalten.`,
   },
   {
     title: '5. Zulässige Nutzung',
