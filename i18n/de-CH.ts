@@ -2395,7 +2395,7 @@ export const deCH = {
   'premium.featureTrainerDashboard': 'Trainer-Dashboard',
   'premium.featureHealthRecord': 'Gesundheitsakte',
   'premium.featureHealthSharing': 'Gesundheitsfreigaben',
-  'premium.featureBackpack': 'Rucksack',
+  'premium.featureBackpack': 'Backpack',
   'premium.featureBackpackNewbie': 'Backpack – bis 2 Einträge pro Hund',
   'premium.featureFiveCommands': '5 Kommandos',
   'premium.featureUnlimitedCommands': 'Unbegrenzte Kommandos',

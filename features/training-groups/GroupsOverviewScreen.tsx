@@ -73,7 +73,7 @@ export default function GroupsOverviewScreen() {
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { void load(); }} tintColor={C.trackPrimary} />}>
             <Text style={cs.body}>{t('groups.intro')}</Text>
-            {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
+            {errorKey && !creating ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
             {!data && loading ? <Text style={cs.hint} accessibilityLiveRegion="polite">{t('groups.loading')}</Text> : null}
 
             {invitations.length > 0 && (
@@ -169,6 +169,8 @@ export default function GroupsOverviewScreen() {
                       disabled={!title.trim() || !name || !!busy}
                       onPress={() => { const groups = services.groups; if (groups) void run('create', () => groups.create(title, name), () => { setCreating(false); setTitle(''); }); }} />
                   </View>
+                  {/* Fehler direkt beim Knopf zeigen: oben im Bildschirm wäre er bei offenem Formular nicht sichtbar. */}
+                  {errorKey ? <Text testID="groups-create-error" style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{t(errorKey)}</Text> : null}
                 </View>
               )}
               <Text style={[cs.hint, { marginTop: 8 }]}>{t('groups.createHint')}</Text>
