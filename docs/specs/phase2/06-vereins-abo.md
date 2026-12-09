@@ -13,16 +13,17 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
   Organisator-Rolle. Platz = Besitzer:in oder Organisator:in der Vereinsgruppe.
 - **Verein Plus** = alles aus Verein **und Active für alle aktiven Mitglieder der Vereinsgruppe**,
   Stufe nach Mitgliederzahl.
-- Preise (Active kostet aktuell CHF 5/Monat; Store ist die Quelle der Wahrheit, Jahresabo = 10 Monatspreise):
+- Preise (Active kostet aktuell CHF 5/Monat bzw. CHF 55/Jahr; Store ist die Quelle der Wahrheit,
+  Jahresabo = **11 Monatspreise**, Entscheid der Nutzerin 08.12.2026, vorher 10):
 
   | Abo | Grenze | CHF/Monat | CHF/Jahr |
   |---|---|---|---|
-  | Verein 6 | 6 Organisator:innen | 15 | 150 |
-  | Verein 12 | 12 Organisator:innen | 25 | 250 |
-  | Verein 20 | 20 Organisator:innen | 35 | 350 |
-  | Verein Plus 15 | 15 Mitglieder | 45 | 450 |
-  | Verein Plus 30 | 30 Mitglieder | 79 | 790 |
-  | Verein Plus 60 | 60 Mitglieder | 139 | 1390 |
+  | Verein 6 | 6 Organisator:innen | 15 | 165 |
+  | Verein 12 | 12 Organisator:innen | 25 | 275 |
+  | Verein 20 | 20 Organisator:innen | 35 | 385 |
+  | Verein Plus 15 | 15 Mitglieder | 45 | 495 |
+  | Verein Plus 30 | 30 Mitglieder | 79 | 869 |
+  | Verein Plus 60 | 60 Mitglieder | 139 | 1529 |
 
   Grössere Vereine auf Anfrage (Grant durch MASTER II).
 - Gruppenlimit: normal 50 Mitglieder. Gruppen mit aktivem Verein Plus dürfen bis zur gekauften
@@ -234,12 +235,12 @@ wiederverwendet werden; Entscheid E1):
 
 | Stufe | Plätze | Apple monatlich | Apple jährlich | Google Abo-ID | Google Basispläne | CHF Monat / Jahr |
 |---|---|---|---|---|---|---|
-| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 150 |
-| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 250 |
-| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 350 |
-| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 450 |
-| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 790 |
-| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1390 |
+| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 165 |
+| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 275 |
+| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 385 |
+| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 495 |
+| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 869 |
+| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1529 |
 
 In RevenueCat heissen die Google-Produkte dann `anyvo_club_6:monthly` usw. Der Server übersetzt
 jede Produkt-ID in **Stufe** (`club` | `club_plus`) und **Plätze** (`seat_limit`). Die Plätze kommen

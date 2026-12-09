@@ -80,13 +80,15 @@ export function hasStorePackageForProduct(packages: PurchasePackage[], productId
 // Exact base plans observed in the same ANYVO catalog; never strip arbitrary SKUs.
 const STORE_PRODUCT_ALIASES: Record<string, string> = {
   'anyvo_active_monthly_10:anyvo-active-monthly-400': 'anyvo_active_monthly_10',
+  // Active-Jahresabo (08.12.2026): Google-Basisplan `yearly` im bestehenden Active-Abo.
+  'anyvo_active_monthly_10:yearly': 'anyvo_active_yearly',
   'anyvo_trainer_monthly_30.00:anyvo-trainer-monthly-3000': 'anyvo_trainer_monthly_30.00',
 };
-function canonicalStoreProduct(identifier: string): string { return STORE_PRODUCT_ALIASES[identifier] ?? identifier; }
+export function canonicalStoreProduct(identifier: string): string { return STORE_PRODUCT_ALIASES[identifier] ?? identifier; }
 
 const TRAINER_IDS = new Set(['trainer', 'anyvo_trainer_monthly_30.00']);
 const FOUNDER_IDS = new Set(['founder', 'founder_active', 'anyvo_founder_active_monthly_8.00']);
-const ACTIVE_IDS = new Set(['pro', 'active', 'anyvo_active_monthly_10']);
+const ACTIVE_IDS = new Set(['pro', 'active', 'anyvo_active_monthly_10', 'anyvo_active_yearly']);
 const NEWBIE_IDS = new Set(['newbie', 'anyvo_newbie_monthly_0']);
 
 function rankIdentifier(id: string | null | undefined): RestorablePlan | null {
