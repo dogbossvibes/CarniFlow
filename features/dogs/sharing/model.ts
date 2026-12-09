@@ -46,3 +46,17 @@ export function projectSharedDogs(rows: ReceivedHealthGrant[], now = Date.now())
   }
   return [...dogs.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** Hunde, die ich gerade betreue: Freigabe mit Betreuungs-Steckbrief. Spätestes Ende gewinnt, unbegrenzt = null. */
+export interface CaringDog { dog: SharedDog; until: string | null }
+export function caringDogs(dogs: SharedDog[]): CaringDog[] {
+  const result: CaringDog[] = [];
+  for (const dog of dogs) {
+    const care = dog.grants.filter(grant => grant.permissions.includes('can_view_care_profile'));
+    if (!care.length) continue;
+    const until = care.some(grant => grant.expires_at === null) ? null
+      : care.map(grant => grant.expires_at as string).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    result.push({ dog, until });
+  }
+  return result;
+}

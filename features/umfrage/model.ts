@@ -126,7 +126,7 @@ export function deadlineIso(day: Date): string {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 0, 0).toISOString();
 }
 
-export type CreateError = 'invalid' | 'no_recipients' | 'rate_limited' | 'failed';
+export type CreateError = 'invalid' | 'no_recipients' | 'rate_limited' | 'club_plan' | 'failed';
 export function parseCreate(raw: unknown): { umfrageId: string | null; invited: number; skippedGroups: number; error: CreateError | null } {
   const r = obj(raw);
   if (r.error === 'invalid' || r.error === 'no_recipients' || r.error === 'rate_limited') return { umfrageId: null, invited: 0, skippedGroups: 0, error: r.error };

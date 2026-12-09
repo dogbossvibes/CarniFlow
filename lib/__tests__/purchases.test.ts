@@ -147,3 +147,32 @@ describe('Vereins-Abo (Spec 6, B1) im persönlichen Kaufpfad', () => {
     expect(fromCustomerInfo(info(['pro', 'club'], ['anyvo_active_monthly_10', 'anyvo_club_6_monthly'])).plan).toBe('active');
   });
 });
+
+describe('Vereins-Abo (Spec 6, B3) Kaufhilfen', () => {
+  const { clubPackagesFromOfferings, activeClubProductId, buildClubAndroidChange } = jest.requireActual('@/lib/purchases') as typeof import('@/lib/purchases');
+  const pkg = (id: string, product: string, price = 'CHF 15.00') => ({ identifier: id, product: { identifier: product, priceString: price } });
+  it('liest nur das Offering «verein» und nur bekannte Vereinsprodukte', () => {
+    const offerings = {
+      current: { availablePackages: [pkg('$rc_monthly', 'anyvo_active_monthly_10')] },
+      all: { verein: { availablePackages: [pkg('clubplus_15_monthly', 'anyvo_clubplus_15_monthly'), pkg('club_6_yearly', 'anyvo_club_6:yearly'),
+        pkg('club_6_monthly', 'anyvo_club_6_monthly'), pkg('odd', 'anyvo_active_monthly_10')] } },
+    };
+    const list = clubPackagesFromOfferings(offerings);
+    expect(list.map(p => p.id)).toEqual(['club_6_monthly', 'club_6_yearly', 'clubplus_15_monthly']);
+    expect(list[1]).toMatchObject({ tier: 'club', seats: 6, period: 'yearly', productId: 'anyvo_club_6:yearly' });
+    expect(clubPackagesFromOfferings({ current: offerings.current })).toEqual([]);
+  });
+  it('findet das laufende Vereinsprodukt neben persönlichen Abos', () => {
+    expect(activeClubProductId(['anyvo_active_monthly_10', 'anyvo_club_12:monthly'])).toBe('anyvo_club_12:monthly');
+    expect(activeClubProductId(['anyvo_active_monthly_10'])).toBeNull();
+  });
+  it('Android-Wechsel nur zwischen Vereinsprodukten: höher sofort, tiefer später', () => {
+    expect(buildClubAndroidChange('android', 'anyvo_club_6:monthly', { productId: 'anyvo_club_12:monthly', tier: 'club', seats: 12 }))
+      .toEqual({ oldProductIdentifier: 'anyvo_club_6:monthly', replacementMode: 'WITH_TIME_PRORATION' });
+    expect(buildClubAndroidChange('android', 'anyvo_clubplus_15:monthly', { productId: 'anyvo_club_20:monthly', tier: 'club', seats: 20 }))
+      .toEqual({ oldProductIdentifier: 'anyvo_clubplus_15:monthly', replacementMode: 'DEFERRED' });
+    expect(buildClubAndroidChange('android', 'anyvo_active_monthly_10', { productId: 'anyvo_club_6:monthly', tier: 'club', seats: 6 })).toBeNull();
+    expect(buildClubAndroidChange('ios', 'anyvo_club_6_monthly', { productId: 'anyvo_club_12_monthly', tier: 'club', seats: 12 })).toBeNull();
+    expect(buildClubAndroidChange('android', null, { productId: 'anyvo_club_6:monthly', tier: 'club', seats: 6 })).toBeNull();
+  });
+});

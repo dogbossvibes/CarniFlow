@@ -21,7 +21,9 @@ jest.mock('@/services/dogs', () => ({ updateDog: (...a: unknown[]) => mockUpdate
 jest.mock('../TrackResumeCta', () => ({ TrackResumeCta: () => null }));
 jest.mock('../ActiveFaehrteCard', () => ({ ActiveFaehrteCard: () => null }));
 let view: any;
-const mount = async () => { await act(async () => { view = TestRenderer.create(<DogTrackingPanel userId="u" dogId="d" dogName="Malu" />); }); };
+const pressToggle = async () => { await act(async () => { view.root.findAll((n: any) => n.props.testID === 'dog-tracking-toggle' && typeof n.props.onPress === 'function')[0].props.onPress(); }); };
+// Standard: Panel aufgeklappt, damit die bestehenden Inhaltsprüfungen unverändert gelten.
+const mount = async (open = true) => { await act(async () => { view = TestRenderer.create(<DogTrackingPanel userId="u" dogId="d" dogName="Malu" />); }); if (open) await pressToggle(); };
 beforeEach(() => {
   jest.clearAllMocks(); mockActive = null; mockDog = { id: 'd', owner_id: 'u', track_overlay_color_key: 'violet' };
   mockGetTracks.mockResolvedValue([{ id: 's', date: '2026-10-08', cancelled: true }]);
@@ -91,9 +93,11 @@ it('a late color save cannot refresh the previous account/dog context', async ()
 
 it('verlinkt die Fährten-Einstellungen des Hundes mit Kurzübersicht', async () => {
   await act(async () => { view = TestRenderer.create(<DogTrackingPanel userId="owner-1" dogId="dog-1" dogName="Aron" />); });
+  await pressToggle();
   const link = view.root.find((n: any) => n.props?.testID === 'dog-track-settings-link' && typeof n.props.onPress === 'function');
   const shown = view.root.findAll((n: any) => typeof n.children?.[0] === 'string').map((n: any) => n.children[0]);
   expect(shown).toContain('track.settings.indication.down · 10 m');
+  expect(shown).toContain('track.settings.indication.down · 10 m · track.profile.cancelledCount');
   act(() => { link.props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/dog-track-settings/[id]', params: { id: 'dog-1', name: 'Aron' } });
 });
@@ -155,5 +159,53 @@ describe('abgebrochene Fährte «abgeschlossen»', () => {
     expect(mockGetTracks).toHaveBeenCalledTimes(2);
     expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
     expect(view.root.findAll((n: any) => n.props.testID === 'dog-closed-track-s').length).toBeGreaterThan(0);
+  });
+});
+
+describe('einklappbarer Fährten-Bereich (2026-12-09)', () => {
+  const ids = (id: string) => view.root.findAll((n: any) => n.props.testID === id);
+  it('standardmässig eingeklappt: nur Kopfzeile mit Zusammenfassung, Inhalt erst nach Tippen', async () => {
+    await mount(false);
+    expect(ids('dog-tracking-toggle')[0].props.accessibilityState).toEqual({ expanded: false });
+    expect(ids('dog-tracking-body')).toHaveLength(0);
+    expect(ids('dog-track-settings-link')).toHaveLength(0);
+    expect(ids('dog-cancelled-toggle')).toHaveLength(0);
+    await pressToggle();
+    expect(ids('dog-tracking-toggle')[0].props.accessibilityState).toEqual({ expanded: true });
+    expect(ids('dog-track-settings-link').length).toBeGreaterThan(0);
+    await pressToggle();
+    expect(ids('dog-tracking-body')).toHaveLength(0);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+  it('offen gespeicherte Fährte bleibt eingeklappt direkt fortsetzbar (nicht doppelt beim Aufklappen)', async () => {
+    mockGetTracks.mockResolvedValue([{ id: 'r', date: '2026-11-20T17:00:00.000Z', cancelled: false }]);
+    await mount(false);
+    expect(ids('dog-tracking-collapsed-resume').length).toBeGreaterThan(0);
+    expect(view.root.findByType(TrackResumeCta).props).toMatchObject({ sessionId: 'r', dogId: 'd', userId: 'u' });
+    await pressToggle();
+    expect(ids('dog-tracking-collapsed-resume')).toHaveLength(0);
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(1);
+  });
+  it('nur abgebrochene Fährten: eingeklappt kein Fortsetzen-Knopf', async () => {
+    await mount(false);
+    expect(ids('dog-tracking-collapsed-resume')).toHaveLength(0);
+    expect(view.root.findAllByType(TrackResumeCta)).toHaveLength(0);
+  });
+  it('laufende Fährte bleibt eingeklappt sichtbar', async () => {
+    const { ActiveFaehrteCard } = jest.requireMock('../ActiveFaehrteCard');
+    mockActive = { sessionId: 'live', dogId: 'd', status: 'resting' };
+    await mount(false);
+    expect(view.root.findAllByType(ActiveFaehrteCard)).toHaveLength(1);
+    await pressToggle();
+    expect(view.root.findAllByType(ActiveFaehrteCard)).toHaveLength(1);
+  });
+  it('gesteuert vom Hundeprofil: Tippen meldet onToggle, expanded bestimmt die Anzeige', async () => {
+    const onToggle = jest.fn();
+    await act(async () => { view = TestRenderer.create(<DogTrackingPanel userId="u" dogId="d" dogName="Malu" expanded={false} onToggle={onToggle} />); });
+    await pressToggle();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(ids('dog-tracking-body')).toHaveLength(0);
+    await act(async () => { view.update(<DogTrackingPanel userId="u" dogId="d" dogName="Malu" expanded onToggle={onToggle} />); });
+    expect(ids('dog-tracking-body').length).toBeGreaterThan(0);
   });
 });

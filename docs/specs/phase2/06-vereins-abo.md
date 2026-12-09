@@ -13,16 +13,17 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
   Organisator-Rolle. Platz = Besitzer:in oder Organisator:in der Vereinsgruppe.
 - **Verein Plus** = alles aus Verein **und Active für alle aktiven Mitglieder der Vereinsgruppe**,
   Stufe nach Mitgliederzahl.
-- Preise (Active kostet aktuell CHF 5/Monat; Store ist die Quelle der Wahrheit, Jahresabo = 10 Monatspreise):
+- Preise (Active kostet aktuell CHF 5/Monat bzw. CHF 55/Jahr; Store ist die Quelle der Wahrheit,
+  Jahresabo = **11 Monatspreise**, Entscheid der Nutzerin 08.12.2026, vorher 10):
 
   | Abo | Grenze | CHF/Monat | CHF/Jahr |
   |---|---|---|---|
-  | Verein 6 | 6 Organisator:innen | 15 | 150 |
-  | Verein 12 | 12 Organisator:innen | 25 | 250 |
-  | Verein 20 | 20 Organisator:innen | 35 | 350 |
-  | Verein Plus 15 | 15 Mitglieder | 45 | 450 |
-  | Verein Plus 30 | 30 Mitglieder | 79 | 790 |
-  | Verein Plus 60 | 60 Mitglieder | 139 | 1390 |
+  | Verein 6 | 6 Organisator:innen | 15 | 165 |
+  | Verein 12 | 12 Organisator:innen | 25 | 275 |
+  | Verein 20 | 20 Organisator:innen | 35 | 385 |
+  | Verein Plus 15 | 15 Mitglieder | 45 | 495 |
+  | Verein Plus 30 | 30 Mitglieder | 79 | 869 |
+  | Verein Plus 60 | 60 Mitglieder | 139 | 1529 |
 
   Grössere Vereine auf Anfrage (Grant durch MASTER II).
 - Gruppenlimit: normal 50 Mitglieder. Gruppen mit aktivem Verein Plus dürfen bis zur gekauften
@@ -230,14 +231,16 @@ Eigene Abo-Gruppe **«Verein»** (Apple). Google kennt keine Abo-Gruppen; dort i
 eigenes Abo mit zwei Basisplänen. Vorgeschlagene IDs (endgültig ab Anlage, Apple-IDs können nie
 wiederverwendet werden; Entscheid E1):
 
+> **06.12.2026 (Nutzerin): nur 4 Stufen im Store-Angebot:** Verein 6 (für kleine Vereine), Verein 12, Plus 30, Plus 60, je monatlich und (ab 08.12., E2) jährlich. Grund: 6 Abos sind für Vereine unübersichtlich; Verein 6 bleibt für kleine Vereine. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
+
 | Stufe | Plätze | Apple monatlich | Apple jährlich | Google Abo-ID | Google Basispläne | CHF Monat / Jahr |
 |---|---|---|---|---|---|---|
-| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 150 |
-| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 250 |
-| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 350 |
-| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 450 |
-| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 790 |
-| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1390 |
+| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 165 |
+| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 275 |
+| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 385 |
+| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 495 |
+| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 869 |
+| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1529 |
 
 In RevenueCat heissen die Google-Produkte dann `anyvo_club_6:monthly` usw. Der Server übersetzt
 jede Produkt-ID in **Stufe** (`club` | `club_plus`) und **Plätze** (`seat_limit`). Die Plätze kommen
@@ -468,7 +471,7 @@ Alle Vorschläge wurden am 2026-12-04 so freigegeben («Ja, so gelten»).
 | Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Endgültige Produkt-IDs | Wie Tabelle in Abschnitt 3 (`anyvo_club_6_monthly` …, Google `anyvo_club_6` + `monthly`/`yearly`). Apple-IDs sind nach dem Anlegen endgültig. |
-| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben, Jahr = 10 Monate). |
+| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben). 05.12. auf «nur monatlich» geändert, **08.12. wieder beides**: Jahr = 11 Monatspreise (1 Monat geschenkt), Rabatte später über Store-Promos. |
 | E3 | Wie kauft eine Leitung **ohne** Gruppe (und ohne ACTIVE, kann heute keine Gruppe erstellen)? | **A:** Im Kaufablauf Vereinsname eingeben; Server reserviert die Gruppe und legt sie erst beim bestätigten Kauf an (keine Gruppe ohne Abo, kein Name bei RevenueCat). B wäre «zuerst Gruppe erstellen», geht ohne ACTIVE aber nicht. |
 | E4 | Testphase im Store? | Nein. Die Gratis-Aktion übernimmt das Kennenlernen; eine Store-Testphase pro Verein ist schwer zu begrenzen. |
 | E5 | Gratis-Aktion ja/nein und Dauer | Ja, **6 Monate für die ersten 10 Vereine**, Stufe nach Bedarf bis Verein 12 / Plus 30, per `grant`. |

@@ -84,6 +84,13 @@ export default function ZughundRunScreen() {
   const [heat, setHeat] = useState<HeatState>({ status: 'loading' });
   const [weekKm, setWeekKm] = useState<Record<string, number>>({});
   const [showDisclosure, setShowDisclosure] = useState(false);
+  // Start-Sperre: ein zweiter Tipp während Prüfung/Kontingentbuchung wird ignoriert, sonst
+  // bucht ein Doppeltipp zwei Läufe. Die Lauf-ID bleibt bis zum erfolgreichen Start dieselbe,
+  // damit auch ein erneuter Versuch (z. B. nach Netzfehler) dieselbe Buchung trifft.
+  const [starting, setStarting] = useState(false);
+  const startLock = useRef(false);
+  const beginLock = useRef(false);
+  const pendingSessionId = useRef<string | null>(null);
   const [background, setBackground] = useState(true);
   const [now, setNow] = useState(Date.now());
   const [checks, setChecks] = useState<DogCheck[]>([]);
@@ -270,59 +277,77 @@ export default function ZughundRunScreen() {
   };
 
   const begin = useCallback(async (allowBackground: boolean) => {
-    if (!uid) return;
-    // Sperre: nie parallel zu einer laufenden Fährte/einem Mantrail aufzeichnen (rein lesend).
-    const busy = await activeFaehrteRecording();
-    if (busy) { alertFaehrteBusy(busy, router); return; }
-    const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
-    if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
-    if (allowBackground) {
-      const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
-      if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
-    }
-    // NEWBIE-Kontingent 'zughund' (2 Läufe/Monat, Entscheid 2026-12-08). Der Server entscheidet
-    // (Active/Verein Plus: kein Verbrauch). Die Lauf-ID ist die Buchung: gleiche ID bucht nie doppelt.
-    // Fortsetzen nach Neustart läuft nicht hier durch und bucht nichts.
-    const sessionId = Crypto.randomUUID();
-    if (!isPro) {
-      const block = quotaBlock((await claimNewbieQuota('zughund', sessionId)).status);
-      if (block) { handleQuotaBlock(block, 'zughund', tc, () => router.push('/premium' as never)); return; }
-    }
-    await beginRun({
-      sessionId, userId: uid, discipline, dogIds, gear, surfaces,
-      technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
-    });
-    lastSpokenKm.current = 0;
-    setDismissedKm(0);
-    hapticSuccess();
-    setNow(Date.now());
-    setPhase('live');
+    if (!uid || beginLock.current) return;
+    beginLock.current = true;
+    setStarting(true);
     try {
-      const r = await startWatchers({ notificationTitle: t('notifTitle'), notificationBody: t('notifBody'), allowBackground });
-      setBackground(r.background);
-    } catch {
-      setBackground(false);
-      Alert.alert(t('permissionDenied'));
+      // Sperre: nie parallel zu einer laufenden Fährte/einem Mantrail aufzeichnen (rein lesend).
+      const busy = await activeFaehrteRecording();
+      if (busy) { alertFaehrteBusy(busy, router); return; }
+      const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
+      if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
+      if (allowBackground) {
+        const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
+        if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
+      }
+      // NEWBIE-Kontingent 'zughund' (2 Läufe/Monat, Entscheid 2026-12-08). Der Server entscheidet
+      // (Active/Verein Plus: kein Verbrauch). Die Lauf-ID ist die Buchung: gleiche ID bucht nie doppelt.
+      // Fortsetzen nach Neustart läuft nicht hier durch und bucht nichts.
+      const sessionId = pendingSessionId.current ?? Crypto.randomUUID();
+      pendingSessionId.current = sessionId;
+      if (!isPro) {
+        const block = quotaBlock((await claimNewbieQuota('zughund', sessionId)).status);
+        if (block) { handleQuotaBlock(block, 'zughund', tc, () => router.push('/premium' as never)); return; }
+      }
+      await beginRun({
+        sessionId, userId: uid, discipline, dogIds, gear, surfaces,
+        technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
+      });
+      pendingSessionId.current = null;
+      lastSpokenKm.current = 0;
+      setDismissedKm(0);
+      hapticSuccess();
+      setNow(Date.now());
+      setPhase('live');
+      try {
+        const r = await startWatchers({ notificationTitle: t('notifTitle'), notificationBody: t('notifBody'), allowBackground });
+        setBackground(r.background);
+      } catch {
+        setBackground(false);
+        Alert.alert(t('permissionDenied'));
+      }
+    } finally {
+      beginLock.current = false;
+      setStarting(false);
     }
   }, [uid, isPro, discipline, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, tc, router]);
 
   const requestStart = useCallback(async () => {
+    if (startLock.current || beginLock.current) return;
     if (!dogIds.length) { Alert.alert(t('pickDog')); return; }
-    const busy = await activeFaehrteRecording();
-    if (busy) { alertFaehrteBusy(busy, router); return; }
-    const go = async () => {
-      const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
-      if (bg?.status === 'granted') void begin(true);
-      else setShowDisclosure(true);
-    };
-    if (level === 'hot' && heat.status === 'ok') {
-      Alert.alert(t('heatConfirmTitle'), t('heatConfirmBody', { temp: Math.round(heat.tempC) }), [
-        { text: t('cancel'), style: 'cancel' },
-        { text: t('startAnyway'), style: 'destructive', onPress: () => { void go(); } },
-      ]);
-      return;
+    startLock.current = true;
+    setStarting(true);
+    try {
+      const busy = await activeFaehrteRecording();
+      if (busy) { alertFaehrteBusy(busy, router); return; }
+      const go = async () => {
+        const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
+        if (bg?.status === 'granted') void begin(true);
+        else setShowDisclosure(true);
+      };
+      if (level === 'hot' && heat.status === 'ok') {
+        Alert.alert(t('heatConfirmTitle'), t('heatConfirmBody', { temp: Math.round(heat.tempC) }), [
+          { text: t('cancel'), style: 'cancel' },
+          { text: t('startAnyway'), style: 'destructive', onPress: () => { void go(); } },
+        ]);
+        return;
+      }
+      await go();
+    } finally {
+      startLock.current = false;
+      // begin() läuft ggf. weiter und hält den Ladezustand selbst.
+      if (!beginLock.current) setStarting(false);
     }
-    await go();
   }, [dogIds.length, level, heat, t, begin, router]);
 
   function openCheck(done: ActiveRun) {
@@ -614,8 +639,9 @@ export default function ZughundRunScreen() {
         ) : null}
       </ScrollView>
       <View style={st.footer}>
-        <TouchableOpacity testID="zughund-start" accessibilityRole="button" style={[st.primary, !dogIds.length && { opacity: 0.5 }]} onPress={() => { void requestStart(); }}>
-          <Ionicons name="play" size={18} color={C.accentText} />
+        <TouchableOpacity testID="zughund-start" accessibilityRole="button" accessibilityState={{ busy: starting, disabled: starting }} disabled={starting}
+          style={[st.primary, (!dogIds.length || starting) && { opacity: 0.5 }]} onPress={() => { void requestStart(); }}>
+          {starting ? <ActivityIndicator size="small" color={C.accentText} /> : <Ionicons name="play" size={18} color={C.accentText} />}
           <Text style={st.primaryText}>{t('startRun')}</Text>
         </TouchableOpacity>
       </View>

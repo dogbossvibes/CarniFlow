@@ -13,7 +13,7 @@ const date=(x:unknown):number=>{const n=Date.parse(str(x));if(!Number.isSafeInte
 // Produktstammdaten (Store-ID, App) ändern sich nicht; kein Kontozustand. Spart V2-Abfragen.
 const productCache=new Map<string,Json>();
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const catalog:Catalog={project:'proj38d74453',apps:{app8ff9cf8027:'app_store',appb5d35dd723:'play_store'},products:{anyvo_active_monthly_10:{plan:'active',entitlement:'anyvo_active_monthly_10'},'anyvo_trainer_monthly_30.00':{plan:'trainer',entitlement:'anyvo_trainer_monthly_30.00'},'anyvo_founder_active_monthly_8.00':{plan:'founder_active',entitlement:'anyvo_founder_active_monthly_8.00'}}};
+export const catalog:Catalog={project:'proj38d74453',apps:{app8ff9cf8027:'app_store',appb5d35dd723:'play_store'},products:{anyvo_active_monthly_10:{plan:'active',entitlement:'anyvo_active_monthly_10'},anyvo_active_yearly:{plan:'active',entitlement:'anyvo_active_monthly_10'},'anyvo_trainer_monthly_30.00':{plan:'trainer',entitlement:'anyvo_trainer_monthly_30.00'},'anyvo_founder_active_monthly_8.00':{plan:'founder_active',entitlement:'anyvo_founder_active_monthly_8.00'}}};
 /** Uses only authenticated GET requests; no synthetic customer probes or provider mutations. */
 export type ClubOptions={sandboxOwners?:Set<string>};
 export type ClubProof={inputs:ClubApplyInput[];incomplete:boolean};
