@@ -10,7 +10,7 @@ import { openLink } from '@/lib/openLink';
 import { useT } from '@/i18n';
 import { isEnglishLegal, LEGAL_EN_NOTE, ACCOUNT_DELETION_EN, ACCOUNT_DELETION_EN_UPDATED } from '@/features/legal/legalEn';
 
-const UPDATED = '2. Juli 2026';
+const UPDATED = '9. Dezember 2026';
 
 const CONTACT_EMAIL = 'shadesofym@gmail.com';
 
@@ -31,7 +31,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '4. Abo separat kündigen',
-    body:  'Ein laufendes Abonnement wird über deinen Google-Play- bzw. App-Store-Account verwaltet und läuft mit der Konto-Löschung NICHT automatisch aus. Bitte kündige ein aktives Abo zusätzlich in den Einstellungen deines Stores.',
+    body:  'Ein laufendes Abonnement wird über deinen Google-Play- bzw. App-Store-Account verwaltet und läuft mit der Konto-Löschung NICHT automatisch aus. Bitte kündige ein aktives Abo zusätzlich in den Einstellungen deines Stores. Das gilt auch für ein Vereins-Abo, das du als Leitung einer Trainingsgruppe gekauft hast.',
   },
   {
     title: '5. Kein Zugriff mehr auf die App?',

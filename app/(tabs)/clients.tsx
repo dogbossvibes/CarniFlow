@@ -14,6 +14,7 @@ import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { ConnectionView } from '@/types/connection';
 import type { TrainerProfile } from '@/types/trainer';
 import { useT } from '@/i18n';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 function initial(name: string | null) { return (name?.trim()?.[0] ?? '?').toUpperCase(); }
 
@@ -22,6 +23,7 @@ function initial(name: string | null) { return (name?.trim()?.[0] ?? '?').toUppe
 // führt NIE hierher; dieses Gate ist Verteidigung in der Tiefe, falls doch
 // jemand ungegated hierher navigiert (z. B. ein alter Deep-Link).
 export default function ClientsScreen() {
+  const bottomInset = useTabContentBottomInset();
   const router = useRouter();
   const { t } = useT();
   const { session } = useSession();
@@ -158,7 +160,7 @@ export default function ClientsScreen() {
             )}
           </>
         )}
-        <View style={{ height: 120 }} />
+        <View style={{ height: bottomInset }} />
       </ScrollView>
     </SafeAreaView>
   );
