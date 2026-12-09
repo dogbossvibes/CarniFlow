@@ -12,10 +12,12 @@ export type ClubPeriod = 'monthly' | 'yearly';
 export interface ClubStep { tier: ClubTier; seats: number; key: string }
 export interface ClubProductInfo extends ClubStep { period: ClubPeriod }
 
+// Angebot ab 09.12.2026: nur Verein Plus 6/15/30/60. «Verein» (club_*) bleibt als Reserve erkannt.
 export const CLUB_STEPS: readonly ClubStep[] = Object.freeze([
   { tier: 'club', seats: 6, key: 'club_6' },
   { tier: 'club', seats: 12, key: 'club_12' },
   { tier: 'club', seats: 20, key: 'club_20' },
+  { tier: 'club_plus', seats: 6, key: 'clubplus_6' },
   { tier: 'club_plus', seats: 15, key: 'clubplus_15' },
   { tier: 'club_plus', seats: 30, key: 'clubplus_30' },
   { tier: 'club_plus', seats: 60, key: 'clubplus_60' },

@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { offeredPeriods, visiblePackages } from '../ClubPurchaseScreen';
+import { offeredPeriods, offeredTiers, visiblePackages } from '../ClubPurchaseScreen';
 import { ClubPurchaseEntry } from '../ClubPurchaseEntry';
 import { GroupClubCard } from '@/features/training-groups/GroupClubCard';
 import { parseGroupClub, parseGroupClubLastPlan } from '@/features/subscription/clubPlan';
@@ -45,6 +45,15 @@ describe('Produkte und Auswahl', () => {
     expect(offeredPeriods(all)).toEqual(['monthly', 'yearly']);
     expect(offeredPeriods(all.filter(x => x.period === 'monthly'))).toEqual(['monthly']);
     expect(offeredPeriods([])).toEqual([]);
+  });
+  it('nur Verein Plus im Store (ab 09.12.): Plus 6 bekannt, keine Stufen-Wahl', () => {
+    expect(clubProductInfo('anyvo_clubplus_6_monthly')).toEqual({ tier: 'club_plus', seats: 6, key: 'clubplus_6', period: 'monthly' });
+    expect(clubProductInfo('anyvo_clubplus_6:yearly')?.seats).toBe(6);
+    expect(clubRank({ tier: 'club_plus', seats: 6 })).toBeLessThan(clubRank({ tier: 'club_plus', seats: 15 }));
+    const plus = ['anyvo_clubplus_60_monthly', 'anyvo_clubplus_6_monthly', 'anyvo_clubplus_15_monthly', 'anyvo_clubplus_30_monthly'].map(id => p(id));
+    expect(offeredTiers(plus)).toEqual(['club_plus']);
+    expect(visiblePackages(plus, 'club_plus', 'monthly').map(x => x.seats)).toEqual([6, 15, 30, 60]);
+    expect(offeredTiers([...plus, p('anyvo_club_6_monthly')])).toEqual(['club', 'club_plus']);
   });
 });
 
