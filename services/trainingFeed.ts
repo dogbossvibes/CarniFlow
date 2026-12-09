@@ -17,6 +17,8 @@ export interface FeedItem extends TrainingUnit {
   location_name?: string | null;
   /** Nur GPS-Fährten: liegt nur auf diesem Gerät, Upload ausstehend oder fehlgeschlagen. */
   localOnly?: boolean;
+  /** Nur Alt-Sitzungen (training_sessions): Sitzungstyp, z. B. 'zughund' für einen Zughund-Lauf. */
+  sessionType?: string | null;
 }
 
 export function sessionToFeedItem(s: TrainingSession): FeedItem {
@@ -55,7 +57,19 @@ export function sessionToFeedItem(s: TrainingSession): FeedItem {
     dog:          s.dog,
     exercises:    [exercise],
     source:       'session',
+    // Zughund-Lauf: Typ und Strecke mitgeben (Verlauf öffnet die eigene Auswertung,
+    // Abzeichen zählen die Kilometer). Andere Sitzungen bleiben wie bisher.
+    ...(sessionType(s) === 'zughund' ? { sessionType: 'zughund', distance_meters: sessionDistance(s) } : {}),
   };
+}
+
+function sessionType(s: TrainingSession): string | null {
+  const v = (s as { type?: unknown }).type;
+  return typeof v === 'string' ? v : null;
+}
+function sessionDistance(s: TrainingSession): number | null {
+  const v = (s as { distance_meters?: unknown }).distance_meters;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
 }
 
 export function unitToFeedItem(u: TrainingUnit): FeedItem {

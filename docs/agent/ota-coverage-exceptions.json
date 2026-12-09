@@ -811,5 +811,11 @@
     "reason": "Nutzerentscheid 21.11.2026: Android-OTA «Android 53: fremd gelegte Gruppenfährte nur mit Absuche weitergeben». Einzige offene Datei ist app.json (Android-Buildnummer und Plugin-Liste weichen zwischen main und der Android-Linie bewusst ab). Reine Build-Konfiguration, kein fehlender App-Inhalt; alle übrigen Dateien dieser OTA sind auf main enthalten.",
     "decidedBy": "Nutzerin via Claude-Aufgaben-Sitzung (OTA-Abdeckung main 2026-11-20)",
     "date": "2026-11-21"
+  },
+  {
+    "group": "d92690cd-9f21-4e67-92dc-d4c9af6e1345",
+    "reason": "Inhalt weiter enthalten: PR 479 erweitert dieselbe Newbie-Zeile in app/premium.tsx, premium.featureBackpackNewbie aus der OTA vom 30.09. (iOS 1.0.3, feat(backpack): limit NEWBIE to two items per dog) bleibt drin; Zeilenvergleich meldet nur deshalb fehlend",
+    "decidedBy": "Nutzerin via MASTER-Chat",
+    "date": "2026-12-08"
   }
 ]

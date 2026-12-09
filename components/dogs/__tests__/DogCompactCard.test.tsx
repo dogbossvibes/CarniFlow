@@ -60,3 +60,15 @@ describe('DogCompactCard – Bedienhilfen (T-184 Etappe 3b)', () => {
     expect(view.root.findAll(n => n.props.accessible === false && typeof n.props.onPress === 'function').length).toBeGreaterThan(0);
   });
 });
+
+describe('DogCompactCard – Betreuung (09.12.2026)', () => {
+  test('zeigt das Betreuungs-Abzeichen und liest es vor', () => {
+    render({ careLabel: 'Bei Lisa bis 14.12.2026' });
+    expect(texts()).toContain('Bei Lisa bis 14.12.2026');
+    expect(view.root.findAll(n => String(n.props.accessibilityLabel ?? '').includes('Bei Lisa bis 14.12.2026')).length).toBeGreaterThan(0);
+  });
+  test('ohne Betreuung kein Abzeichen', () => {
+    render();
+    expect(texts().join(' ')).not.toContain('Bei ');
+  });
+});

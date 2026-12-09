@@ -55,3 +55,7 @@ jest.mock('@sentry/react-native', () => ({
   captureException: jest.fn(),
   withScope: jest.fn((fn) => fn({ setTag: jest.fn(), setExtras: jest.fn() })),
 }));
+
+// Grosse Live-Anzeige / Kamera-Prüfung (natives Modul erst ab dem nächsten Build): in Tests
+// standardmässig «nicht im Build», damit 'expo' nicht geladen wird. Tests können überschreiben.
+jest.mock('@/modules/anyvo-session-activity/src/AnyvoSessionActivityModule', () => ({ __esModule: true, default: null }));

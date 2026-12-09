@@ -13,16 +13,17 @@ Konzept und Mockup: Projektordner `marketing/vereine/05-vereins-abo-konzept.md`,
   Organisator-Rolle. Platz = Besitzer:in oder Organisator:in der Vereinsgruppe.
 - **Verein Plus** = alles aus Verein **und Active für alle aktiven Mitglieder der Vereinsgruppe**,
   Stufe nach Mitgliederzahl.
-- Preise (Active kostet aktuell CHF 5/Monat; Store ist die Quelle der Wahrheit, Jahresabo = 10 Monatspreise):
+- Preise (Active kostet aktuell CHF 5/Monat bzw. CHF 55/Jahr; Store ist die Quelle der Wahrheit,
+  Jahresabo = **11 Monatspreise**, Entscheid der Nutzerin 08.12.2026, vorher 10):
 
   | Abo | Grenze | CHF/Monat | CHF/Jahr |
   |---|---|---|---|
-  | Verein 6 | 6 Organisator:innen | 15 | 150 |
-  | Verein 12 | 12 Organisator:innen | 25 | 250 |
-  | Verein 20 | 20 Organisator:innen | 35 | 350 |
-  | Verein Plus 15 | 15 Mitglieder | 45 | 450 |
-  | Verein Plus 30 | 30 Mitglieder | 79 | 790 |
-  | Verein Plus 60 | 60 Mitglieder | 139 | 1390 |
+  | Verein 6 | 6 Organisator:innen | 15 | 165 |
+  | Verein 12 | 12 Organisator:innen | 25 | 275 |
+  | Verein 20 | 20 Organisator:innen | 35 | 385 |
+  | Verein Plus 15 | 15 Mitglieder | 45 | 495 |
+  | Verein Plus 30 | 30 Mitglieder | 79 | 869 |
+  | Verein Plus 60 | 60 Mitglieder | 139 | 1529 |
 
   Grössere Vereine auf Anfrage (Grant durch MASTER II).
 - Gruppenlimit: normal 50 Mitglieder. Gruppen mit aktivem Verein Plus dürfen bis zur gekauften
@@ -230,14 +231,16 @@ Eigene Abo-Gruppe **«Verein»** (Apple). Google kennt keine Abo-Gruppen; dort i
 eigenes Abo mit zwei Basisplänen. Vorgeschlagene IDs (endgültig ab Anlage, Apple-IDs können nie
 wiederverwendet werden; Entscheid E1):
 
+> **06.12.2026 (Nutzerin): nur 4 Stufen im Store-Angebot:** Verein 6 (für kleine Vereine), Verein 12, Plus 30, Plus 60, je monatlich und (ab 08.12., E2) jährlich. Grund: 6 Abos sind für Vereine unübersichtlich; Verein 6 bleibt für kleine Vereine. Die übrigen IDs bleiben im Code als Reserve und kommen nicht ins Offering `verein`; grössere Vereine per Mail/grant.
+
 | Stufe | Plätze | Apple monatlich | Apple jährlich | Google Abo-ID | Google Basispläne | CHF Monat / Jahr |
 |---|---|---|---|---|---|---|
-| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 150 |
-| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 250 |
-| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 350 |
-| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 450 |
-| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 790 |
-| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1390 |
+| Verein 6 | 6 Organisator:innen | `anyvo_club_6_monthly` | `anyvo_club_6_yearly` | `anyvo_club_6` | `monthly`, `yearly` | 15 / 165 |
+| Verein 12 | 12 | `anyvo_club_12_monthly` | `anyvo_club_12_yearly` | `anyvo_club_12` | `monthly`, `yearly` | 25 / 275 |
+| Verein 20 | 20 | `anyvo_club_20_monthly` | `anyvo_club_20_yearly` | `anyvo_club_20` | `monthly`, `yearly` | 35 / 385 |
+| Verein Plus 15 | 15 Mitglieder | `anyvo_clubplus_15_monthly` | `anyvo_clubplus_15_yearly` | `anyvo_clubplus_15` | `monthly`, `yearly` | 45 / 495 |
+| Verein Plus 30 | 30 | `anyvo_clubplus_30_monthly` | `anyvo_clubplus_30_yearly` | `anyvo_clubplus_30` | `monthly`, `yearly` | 79 / 869 |
+| Verein Plus 60 | 60 | `anyvo_clubplus_60_monthly` | `anyvo_clubplus_60_yearly` | `anyvo_clubplus_60` | `monthly`, `yearly` | 139 / 1529 |
 
 In RevenueCat heissen die Google-Produkte dann `anyvo_club_6:monthly` usw. Der Server übersetzt
 jede Produkt-ID in **Stufe** (`club` | `club_plus`) und **Plätze** (`seat_limit`). Die Plätze kommen
@@ -288,6 +291,8 @@ läuft mit B3 mit. Kein PR ändert Aufzeichnung, Fährtenlogik oder persönliche
 Migration nein · OTA nein · Build nein.
 
 #### B1 · Vereinsprodukte vom persönlichen Abo trennen (Schutz-PR)
+
+**Stand 05.12.: gemergt als PR #432** (Deploy und OTA durch MASTER II mit Freigabe).
 
 Muss **live sein, bevor** ein Vereinsprodukt in einem Store kaufbar ist.
 
@@ -360,6 +365,27 @@ Abhängigkeiten: B1 live; Store-Produkte und Entitlement `club` angelegt.
 braucht es auf **Staging** einen Schalter `CLUB_SANDBOX_ALLOWED=true` (nur Staging-Funktionen,
 nie Production) oder Tests mit aufgezeichneten Antworten. Staging hat die persönliche Abo-Autorität
 nicht (`subscription_apply_owned_v1` fehlt dort); der Vereinsteil muss deshalb auch ohne sie laufen.
+
+**Umsetzung (05.12., PR nach #432), Abweichungen vom Plan oben:**
+
+- Migration `20261213120000_club_store_plans.sql`: Spalten `store_key`, `store_product_id`,
+  `store_environment`, `period_ends_at`, `cancel_at_period_end`, `grant_until`; Tabelle
+  `club_group_reservations`; RPC `club_plan_store_apply_v1(owner, attribute, receipts)` (nur service_role).
+- Reservierung als **eigene** RPC `club_plan_reserve_v1({title, displayName})` statt
+  `club_plan_v1('reserve_group')`, weil `club_plan_v1` nur liest. Höchstens 5 pro Tag; eine Reservierung
+  bindet bis 7 Tage nach dem Anlegen (verspätete Bestätigung), danach nicht mehr.
+- Gratiszeitraum bleibt beim Wechsel auf Store erhalten (`grant_until`), auch nach einer Erstattung.
+- `club_plan_v1` liefert zusätzlich `source`, `cancelAtPeriodEnd`, `storeProductId` und für die Leitung
+  `lastPlan` (Anzeige «Abgelaufen» im Vereinshub). `pending` liefert die App selbst aus dem Store-Stand
+  (aktives Vereinsprodukt ohne Plan = «wird geprüft»), ohne eigene Tabelle.
+- **Sandbox statt Staging-Schalter:** Staging hat die persönliche Abo-Autorität nicht, der Ablauf läuft
+  dort nicht. Stattdessen Secret `CLUB_SANDBOX_OWNERS` (Komma-Liste von Konto-IDs) in Production:
+  Nur für diese Testkonten zählen Sandbox-Käufe (TestFlight, Android-Testkanal), Plan mit Vermerk
+  «Sandbox-Testkauf». Persönliche Abos ignorieren Sandbox weiter. Leer = aus. Auch für das
+  Prüfkonto von Apple nutzbar (Apple prüft Käufe in der Sandbox).
+- Sandbox-Webhooks werden weiter ignoriert; Testkäufe werden über `subscription-sync` erkannt.
+- Lokal geprüft: `supabase/local/club_store_plans_cases.sql` (36 Fälle), Unit-Tests
+  `supabase/functions/__tests__/club-store.test.ts`.
 
 #### B3 · Kauf in der App
 
@@ -445,7 +471,7 @@ Alle Vorschläge wurden am 2026-12-04 so freigegeben («Ja, so gelten»).
 | Nr | Frage | Entscheid |
 |---|---|---|
 | E1 | Endgültige Produkt-IDs | Wie Tabelle in Abschnitt 3 (`anyvo_club_6_monthly` …, Google `anyvo_club_6` + `monthly`/`yearly`). Apple-IDs sind nach dem Anlegen endgültig. |
-| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben, Jahr = 10 Monate). |
+| E2 | Monatlich **und** jährlich anbieten? | Ja, beides (wie 30.11. freigegeben). 05.12. auf «nur monatlich» geändert, **08.12. wieder beides**: Jahr = 11 Monatspreise (1 Monat geschenkt), Rabatte später über Store-Promos. |
 | E3 | Wie kauft eine Leitung **ohne** Gruppe (und ohne ACTIVE, kann heute keine Gruppe erstellen)? | **A:** Im Kaufablauf Vereinsname eingeben; Server reserviert die Gruppe und legt sie erst beim bestätigten Kauf an (keine Gruppe ohne Abo, kein Name bei RevenueCat). B wäre «zuerst Gruppe erstellen», geht ohne ACTIVE aber nicht. |
 | E4 | Testphase im Store? | Nein. Die Gratis-Aktion übernimmt das Kennenlernen; eine Store-Testphase pro Verein ist schwer zu begrenzen. |
 | E5 | Gratis-Aktion ja/nein und Dauer | Ja, **6 Monate für die ersten 10 Vereine**, Stufe nach Bedarf bis Verein 12 / Plus 30, per `grant`. |

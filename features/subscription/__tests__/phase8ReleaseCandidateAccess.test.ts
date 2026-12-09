@@ -18,7 +18,7 @@ import { addCommand, getCommands, deleteCommand } from '@/features/dogs/dogComma
 
 describe('NEWBIE — core model', () => {
   it('quotas: dog=1, training=2/month, track=1/month', () => {
-    expect(NEWBIE_QUOTA).toEqual({ dog: 1, training: 2, track: 1, mantrail: 1 });   // Mantrailing: eigenes Kontingent (Spec 02)
+    expect(NEWBIE_QUOTA).toEqual({ dog: 1, training: 2, track: 1, mantrail: 1, zughund: 2 });   // Mantrailing: eigenes Kontingent (Spec 02)
   });
   it('first monthly track allowed, next blocked until reset', () => {
     expect(quotaAllowsNew(false, 'track', 0)).toBe(true);
@@ -93,10 +93,26 @@ describe('Trainer Connect entry points — ungated for every plan, never paywall
 });
 
 describe('Professional Trainer functionality — stays gated behind trainer_module specifically, never generic isPro', () => {
-  it('app/trainer-hub.tsx gates on isTrainerModule, redirects to analytics (not premium)', () => {
+  it('app/trainer-hub.tsx gates on Trainer-Abo or club seat (2026-12-08), redirects to analytics (not premium)', () => {
     const content = readFileSync('app/trainer-hub.tsx', 'utf8');
-    expect(content).toMatch(/!isTrainerModule/);
+    expect(content).toMatch(/const canHub = isTrainerModule \|\| hasClubRights;/);
+    expect(content).toMatch(/\{loading \? null : !canHub \? \(/);
+    expect(content).not.toMatch(/\bisPro\b/);
     expect(content).toMatch(/<Redirect href="\/\(tabs\)\/analytics" \/>/);
+  });
+  it('app/trainer-hub.tsx: with a club seat only, trainer profile, clients, plans and shared tracks stay hidden', () => {
+    const content = readFileSync('app/trainer-hub.tsx', 'utf8');
+    expect(content).toMatch(/\(isTrainerModule \? CARDS : \[\]\)\.map/);
+    expect(content).toMatch(/ALL_TOOLS\.filter\(tool => isTrainerModule \|\| !tool\.trainerOnly\)/);
+    for (const route of ['/trainer/shared-tracks', '/trainer/plaene', '/(tabs)/clients']) {
+      const line = content.split('\n').find(l => l.includes(`route: '${route}'`) && !l.includes('CardSub'));
+      expect(line).toMatch(/trainerOnly: true/);
+    }
+  });
+  it('group chat shows the announcement button only with Trainer-Abo or a club seat in that group', () => {
+    const content = readFileSync('features/community/GroupChatScreen.tsx', 'utf8');
+    expect(content).toMatch(/const canUseHubTools = isTrainerModule \|\| clubSeat;/);
+    expect(content).toMatch(/canAnnounce && canWrite && canUseHubTools \?/);
   });
   it('app/(tabs)/clients.tsx (professional client management, "Trainer-Profil anlegen") gates on isTrainerModule, redirects a non-trainer to /trainer (client connect), not to a paywall', () => {
     const content = readFileSync('app/(tabs)/clients.tsx', 'utf8');

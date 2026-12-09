@@ -72,6 +72,7 @@ const QUICK_ACTION_LABEL_KEY: Record<HomeQuickActionId, TranslationKey> = {
 const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
   connect: 'home.widgetConnect',
   club: 'home.widgetClub',
+  trainings: 'home.widgetTrainings',
   week: 'home.widgetWeek',
   track_weather: 'home.widgetTrackWeather',
   smart_analysis: 'home.widgetSmartAnalysis',
@@ -85,6 +86,7 @@ const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
 const WIDGET_DESC_KEY: Record<HomeWidgetId, TranslationKey> = {
   connect: 'home.widgetConnectDesc',
   club: 'home.widgetClubDesc',
+  trainings: 'home.widgetTrainingsDesc',
   week: 'home.widgetWeekDesc',
   track_weather: 'home.widgetTrackWeatherDesc',
   smart_analysis: 'home.widgetSmartAnalysisDesc',

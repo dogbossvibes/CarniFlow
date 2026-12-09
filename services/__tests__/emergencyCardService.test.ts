@@ -17,7 +17,7 @@ jest.mock('expo-crypto', () => {
 });
 
 import { createHash } from 'crypto';
-import { createEmergencyCard, emergencyCardLink, getStoredEmergencyToken, isEmergencyCardActive, newEmergencyToken, revokeEmergencyCard, DEFAULT_EMERGENCY_FIELDS } from '@/services/emergencyCardService';
+import { emergencyCardGaps, createEmergencyCard, emergencyCardLink, getStoredEmergencyToken, isEmergencyCardActive, newEmergencyToken, revokeEmergencyCard, DEFAULT_EMERGENCY_FIELDS } from '@/services/emergencyCardService';
 
 describe('emergency card', () => {
   beforeEach(() => { mockInsert.mockReset(); mockUpdate.mockReset(); mockStore.clear(); });
@@ -50,5 +50,38 @@ describe('emergency card', () => {
     expect(isEmergencyCardActive({ revoked_at: null, expires_at: null }, now)).toBe(true);
     expect(isEmergencyCardActive({ revoked_at: null, expires_at: '2026-12-02T00:00:00Z' }, now)).toBe(false);
     expect(isEmergencyCardActive({ revoked_at: '2026-12-01T00:00:00Z', expires_at: null }, now)).toBe(false);
+  });
+});
+
+describe('empty field hints follow the public card rules', () => {
+  const full = {
+    dog: { vet: 'Praxis', microchip_number: '756', weight_kg: 30 },
+    care: { emergency_vet: 'Tierspital', emergency_contact: 'Anna' },
+    hasAllergies: true, hasWeightEntry: true, activeMedications: [{ dosage: null, dose_amount: 16 }],
+  };
+
+  it('reports nothing when everything is there', () => {
+    expect(emergencyCardGaps(full)).toEqual({});
+  });
+
+  it('reports every empty field', () => {
+    expect(emergencyCardGaps({ dog: {}, care: null, hasAllergies: false, hasWeightEntry: false, activeMedications: [] })).toEqual({
+      show_weight: { kind: 'empty' }, show_allergies: { kind: 'empty' }, show_medications: { kind: 'empty' },
+      show_vet: { kind: 'empty' }, show_contact: { kind: 'empty' }, show_microchip: { kind: 'empty' },
+    });
+  });
+
+  it('uses the vet and weight from the dog profile as fallback, like the card', () => {
+    const gaps = emergencyCardGaps({ ...full, care: { emergency_vet: '  ', emergency_contact: 'Anna' }, hasWeightEntry: false });
+    expect(gaps).toEqual({});
+  });
+
+  it('counts active medications without a dose', () => {
+    const gaps = emergencyCardGaps({ ...full, activeMedications: [{ dosage: '1 Tablette', dose_amount: null }, { dosage: '', dose_amount: null }, { dosage: null, dose_amount: null }] });
+    expect(gaps.show_medications).toEqual({ kind: 'missingDose', count: 2 });
+  });
+
+  it('new cards show the weight', () => {
+    expect(DEFAULT_EMERGENCY_FIELDS.show_weight).toBe(true);
   });
 });

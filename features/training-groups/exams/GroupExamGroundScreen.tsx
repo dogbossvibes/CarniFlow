@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as Location from 'expo-location';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -18,19 +18,26 @@ import {
   type BarrierKind, type ExamGround, type GeoPoint, type GroundField, type GroundTerrain,
 } from '@/features/tracking-exchange/groups/groundService';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { Chip } from './Chip';
 import { kindLabel } from './examLogic';
 import { formatExamDate } from './format';
-import { GroundMap } from './GroundMap';
+import { GroundMap, type GroundMapApi } from './GroundMap';
+import { GroundPlaceSearch } from './GroundPlaceSearch';
+import { useWebT } from '@/features/web/webI18n';
+import { GroundPlanOverview } from './GroundPlanOverview';
 import {
   areaM2, badTimes, checkField, distanceToFieldM, fieldExtentM, fieldsFromSplit, firstHeading, myFields, pathLengthM, seedFor,
   splitIntoFields, suggestLayAt, templateFor, TRACK_KINDS,
 } from './groundLogic';
 import { suggestTrack } from './trackSuggest';
+import { emptyHistory, insertPoint, record, redo as redoStep, removePoint, undo as undoStep, type History } from './groundEdit';
+import { GroundWorkspace } from '@/features/web/ground/GroundWorkspace';
 import { mergeGround, type GroundState, type MergeConflict } from './groundMerge';
 import { useExamLive, type ExamLiveSignal } from '@/features/tracking-exchange/groups/examLive';
 import { useExamGroundT } from './groundI18n';
 import { useClubExamT } from './i18n';
+import i18n from '@/i18n/config';
 
 const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginTop: 6 };
 const isTrack = (e: ClubExamEntry) => (TRACK_KINDS as readonly string[]).includes(e.examType);
@@ -38,7 +45,8 @@ const PLANNABLE = new Set(['draft', 'published']);
 type Draft = { outline: GeoPoint[]; fields: GroundField[]; permissionOk: boolean; terrain: GroundTerrain; base: number | null };
 const fromGround = (g: ExamGround | null): Draft => ({ outline: g?.outline ?? [], fields: g?.fields ?? [], permissionOk: g?.permissionOk === true,
   terrain: g?.terrain ?? EMPTY_TERRAIN, base: g?.updatedAtMs ?? null });
-type Mode = 'outline' | 'barrier' | 'access';
+/** «select» nur im Browser: Klicks setzen keine Punkte, Ecken lassen sich wählen und verschieben. */
+type Mode = 'select' | 'outline' | 'barrier' | 'access';
 const WIND_DIRS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 /** Zufahrt zählt für ein Feld, wenn sie höchstens so weit davon entfernt ist (m). */
 const ACCESS_NEAR_M = 60;
@@ -80,8 +88,17 @@ export default function GroupExamGroundScreen() {
   const [rounds, setRounds] = useState<Record<string, number>>({});
   const [sketchMsg, setSketchMsg] = useState<Record<string, string>>({});
   const generation = useRef(0);
+  /** Rückgängig/Wiederholen der ungespeicherten Planung (null = gespeicherter Stand). */
+  const [history, setHistory] = useState<History<Draft | null>>(emptyHistory);
+  const [activePoint, setActivePoint] = useState<number | null>(null);
+  /** Karte in der App: für die Ortssuche (flyTo). */
+  const mapApi = useRef<GroundMapApi | null>(null);
+  const w = useWebT();
   const { width, height } = useWindowDimensions();
   const wide = Platform.OS === 'web' && width >= WIDE_MIN;
+  const wideRef = useRef(wide);
+  useEffect(() => { wideRef.current = wide; }, [wide]);
+  const firstLoad = useRef(true);
 
   const load = useCallback(async (force = false) => {
     const { grounds, exams, groups } = services;
@@ -91,8 +108,10 @@ export default function GroupExamGroundScreen() {
       const [gr, ex, list] = await Promise.all([grounds.get(examId), exams.get(examId), groups ? groups.list().catch(() => null) : Promise.resolve(null)]);
       if (token !== generation.current) return;
       setGround(gr.ground); setCanPlan(gr.canPlan); setExam(ex.exam);
+      // Im Browser startet die Karte im Auswahlmodus: kein versehentlicher Punkt. Nach der Ortssuche oder mit «Fläche» wird gezeichnet.
+      if (firstLoad.current) { firstLoad.current = false; if (wideRef.current) setMode('select'); }
       setMembers(list?.groups.find(x2 => x2.groupId === ex.exam.groupId)?.members ?? []);
-      if (force) { setEdit(null); setEditBase(null); }
+      if (force) { setEdit(null); setEditBase(null); setHistory(emptyHistory()); setActivePoint(null); }
       setError(null);
     } catch (e) { if (token === generation.current) setError(groupErrorCode(e)); }
     finally { if (token === generation.current) setLoaded(true); }
@@ -101,9 +120,31 @@ export default function GroupExamGroundScreen() {
 
   const draft = edit ?? fromGround(ground);
   const dirty = edit !== null;
+  // Ungespeicherte Planung nicht still verlieren (Zurück, Wegnavigieren, im Browser Tab schliessen).
+  useLeaveGuard(dirty, t('leaveBody'));
   const change = (next: (d: Draft) => Draft) => {
     if (edit === null) setEditBase(ground);
+    setHistory(h => record(h, edit));
     setEdit(e => next(e ?? fromGround(ground))); setNotice(null); setProblem(null);
+  };
+  /** Schritt zurück: zuerst offene Sperrlinien-Punkte, dann die Planung. Zurück auf null = gespeicherter Stand. */
+  const undo = () => {
+    if (pending.length) { setPending(x2 => x2.slice(0, -1)); return; }
+    const r = undoStep(history, edit);
+    if (!r) return;
+    setHistory(r.history); setEdit(r.value); if (r.value === null) setEditBase(null);
+    setActivePoint(null); setNotice(null); setProblem(null);
+  };
+  const redo = () => {
+    const r = redoStep(history, edit);
+    if (!r) return;
+    if (edit === null) setEditBase(ground);
+    setHistory(r.history); setEdit(r.value); setActivePoint(null);
+  };
+  const removeCorner = (i: number) => { change(d => ({ ...d, outline: removePoint(d.outline, i) })); setActivePoint(null); };
+  const insertCorner = (after: number, p: GeoPoint) => {
+    if (draft.outline.length >= GROUND_LIMITS.outline) return;
+    change(d => ({ ...d, outline: insertPoint(d.outline, after, p) })); setActivePoint(after + 1);
   };
   const patch = (fieldId: string, p: Partial<GroundField>) => change(d => ({
     ...d, fields: d.fields.map(f => {
@@ -130,7 +171,7 @@ export default function GroupExamGroundScreen() {
   };
   const clear = () => Alert.alert(t('clear'), t('clearText'), [
     { text: tc('cancel'), style: 'cancel' },
-    { text: t('clear'), style: 'destructive', onPress: () => change(d => ({ ...d, outline: [], fields: [] })) },
+    { text: t('clear'), style: 'destructive', onPress: () => { change(d => ({ ...d, outline: [], fields: [] })); setActivePoint(null); } },
   ]);
 
   const conflictText = (cs2: MergeConflict[]) => t('liveConflict', {
@@ -142,7 +183,7 @@ export default function GroupExamGroundScreen() {
     if (!current) return { draft: null, conflicts: [] };
     const { merged, conflicts } = mergeGround(stateOf(base), { outline: current.outline, fields: current.fields, permissionOk: current.permissionOk, terrain: current.terrain }, stateOf(next));
     const d = { ...merged, base: next?.updatedAtMs ?? null };
-    setEdit(d); setEditBase(next);
+    setEdit(d); setEditBase(next); setHistory(emptyHistory()); setActivePoint(null);
     return { draft: d, conflicts };
   };
   const refreshGround = async (by: string | null) => {
@@ -173,7 +214,7 @@ export default function GroupExamGroundScreen() {
     try {
       const fields = draft.fields.map(f => ({ ...f, layAt: blank(f.layAt), searchAt: blank(f.searchAt), note: blank(f.note) }));
       const r = await grounds.save(examId, { outline: draft.outline, fields, permissionOk: draft.permissionOk, terrain: draft.terrain }, draft.base);
-      setGround(r.ground); setEdit(null); setEditBase(null); setNotice(t('saved'));
+      setGround(r.ground); setEdit(null); setEditBase(null); setHistory(emptyHistory()); setNotice(t('saved'));
     } catch (e) {
       const code = groupErrorCode(e);
       if (code !== 'GROUP_CONFLICT') { setError(code); return; }
@@ -192,6 +233,7 @@ export default function GroupExamGroundScreen() {
 
   const setTerrain = (p: Partial<GroundTerrain>) => change(d => ({ ...d, terrain: { ...d.terrain, ...p } }));
   const tapMap = (p: GeoPoint) => {
+    if (mode === 'select' && wide) return;
     if (mode === 'access') { setTerrain({ access: p }); return; }
     if (mode === 'barrier') { if (pending.length < GROUND_LIMITS.barrierPoints) setPending(x2 => [...x2, p]); return; }
     if (draft.outline.length < GROUND_LIMITS.outline) change(d => ({ ...d, outline: [...d.outline, p] }));
@@ -255,9 +297,12 @@ export default function GroupExamGroundScreen() {
   const leaderMap = () => (
       <AnyvoCard>
         {editable ? (
-          <View style={row}>
+          <GroundPlaceSearch onPick={pl => { mapApi.current?.flyTo({ lat: pl.lat, lng: pl.lng }); setActivePoint(null); if (mode !== 'barrier' && mode !== 'access') setMode('outline'); }} />
+        ) : null}
+        {editable ? (
+          <View style={[row, { marginTop: 8 }]}>
             {(['outline', 'barrier', 'access'] as const).map(m => (
-              <Chip key={m} label={t(m === 'outline' ? 'modeOutline' : m === 'barrier' ? 'modeBarrier' : 'modeAccess')} on={mode === m}
+              <Chip key={m} label={t(m === 'outline' ? 'modeOutline' : m === 'barrier' ? 'modeBarrier' : 'modeAccess')} on={mode === m || (m === 'outline' && mode === 'select')}
                 onPress={() => { if (mode === 'barrier' && m !== 'barrier') finishBarrier(); setMode(m); }} testID={`ground-mode-${m}`} />
             ))}
           </View>
@@ -267,8 +312,25 @@ export default function GroupExamGroundScreen() {
           <GroundMap outline={draft.outline} fields={draft.fields} selected={selected} onSelect={setSelected} height={wide ? Math.max(420, height - 300) : undefined}
             barriers={draft.terrain.barriers} pending={pending} access={draft.terrain.access}
             onAdd={editable ? tapMap : undefined}
-            onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined} />
+            onMove={editable && mode === 'outline' ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined}
+            activePoint={editable && mode === 'outline' ? activePoint : null} onPointSelect={editable && mode === 'outline' ? setActivePoint : undefined}
+            onReady={api => { mapApi.current = api; }} />
         </View>
+        {editable && mode === 'outline' && activePoint !== null && activePoint < draft.outline.length ? (
+          // Gewählte Ecke (Ecke auf der Karte antippen): gezielt löschen oder danach einen Punkt einfügen.
+          <View style={{ marginTop: 8 }}>
+            <Text style={cs.hint}>{w('ptTitle', { n: activePoint + 1, m: draft.outline.length })}</Text>
+            <View style={cs.actions}>
+              <AnyvoButton style={cs.flex} label={w('ptDelete')} variant="ghost" onPress={() => removeCorner(activePoint)} />
+              <AnyvoButton style={cs.flex} label={w('ptInsert')} variant="secondary"
+                disabled={draft.outline.length < 2 || draft.outline.length >= GROUND_LIMITS.outline}
+                onPress={() => {
+                  const a = draft.outline[activePoint], b = draft.outline[(activePoint + 1) % draft.outline.length];
+                  insertCorner(activePoint, { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
+                }} />
+            </View>
+          </View>
+        ) : null}
         {editable && mode === 'barrier' ? (
           <>
             <Text style={[cs.hint, { marginTop: 8 }]}>{t('barrierKind')}</Text>
@@ -310,7 +372,7 @@ export default function GroupExamGroundScreen() {
     </>
   );
 
-  const leaderSide = () => (
+  const leaderSide = (inBar = false) => (
     <>
       {editable && draft.outline.length >= 3 ? (
         <AnyvoCard>
@@ -445,7 +507,7 @@ export default function GroupExamGroundScreen() {
 
       {problem ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{t(problem)}</Text> : null}
       {problem === 'conflict' ? <AnyvoButton label={t('reload')} variant="secondary" onPress={() => void load(true)} /> : null}
-      {editable ? (
+      {editable && !inBar ? (
         <>
           {dirty ? <Text style={cs.hint}>{t('unsaved')}</Text> : null}
           <AnyvoButton label={t('save')} loading={busy} disabled={busy || !dirty} onPress={() => void save()} />
@@ -498,25 +560,44 @@ export default function GroupExamGroundScreen() {
     );
   }
 
-  // Browser am Laptop: Karte links, Planung rechts, beide einzeln scrollbar.
+  // Browser am Laptop: Arbeitsfläche mit Karte über die ganze Höhe, Werkzeugen auf der Karte und Schritten rechts.
   if (wide && loaded && exam && canPlan) {
+    const workMode: Mode = !editable ? 'select' : mode;
     return (
-      <View style={cs.root}>
-        <ContactScreenHeader title={t('title')} subtitle={`${exam.title} · ${formatExamDate(exam.examDate)}`} />
-        <View style={ws.split}>
-          <ScrollView style={ws.mapCol} contentContainerStyle={ws.colContent} keyboardShouldPersistTaps="handled">
-            {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}
-            {liveLine()}
-            {leaderMap()}
-            <Text style={cs.hint}>{t('planningOnly')}</Text>
-            <Text style={cs.hint}>{t('privacy')}</Text>
-          </ScrollView>
-          <ScrollView style={ws.sideCol} contentContainerStyle={ws.colContent} keyboardShouldPersistTaps="handled">
-            {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
-            {leaderSide()}
-          </ScrollView>
-        </View>
-      </View>
+      <GroundWorkspace
+        examId={examId} groupId={exam.groupId} title={t('title')} subtitle={[exam.title, formatExamDate(exam.examDate), exam.location].filter(Boolean).join(' · ')}
+        editable={editable} mode={workMode}
+        onMode={m => { if (mode === 'barrier' && m !== 'barrier') finishBarrier(); setActivePoint(null); setMode(m); }}
+        outline={draft.outline} fields={draft.fields} barriers={draft.terrain.barriers} access={draft.terrain.access} pendingCount={pending.length}
+        starts={entries.length} dirty={dirty} busy={busy} onSave={() => void save()}
+        canUndo={pending.length > 0 || history.past.length > 0} canRedo={history.future.length > 0} onUndo={undo} onRedo={redo}
+        onClear={clear} onFinishBarrier={finishBarrier}
+        activePoint={activePoint} onPointSelect={editable ? setActivePoint : undefined}
+        onRemovePoint={editable ? removeCorner : undefined} onInsertPoint={editable ? insertCorner : undefined}
+        onAdopt={g => { change(d => ({ ...d, outline: g.outline, terrain: { ...d.terrain, barriers: g.terrain?.barriers ?? [], access: g.terrain?.access ?? null } })); setMode('select'); }}
+        mapProps={{
+          outline: draft.outline, fields: draft.fields, selected, onSelect: setSelected,
+          barriers: draft.terrain.barriers, pending, access: draft.terrain.access,
+          onAdd: editable && workMode !== 'select' ? tapMap : undefined,
+          onMove: editable && (workMode === 'select' || workMode === 'outline') ? (i, p) => change(d => ({ ...d, outline: d.outline.map((q, k) => (k === i ? p : q)) })) : undefined,
+        }}
+        top={<>
+          {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}
+          {liveLine()}
+        </>}
+        side={<>
+          {notice ? <Text style={[cs.body, { color: C.trackPrimary }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+          {draft.fields.length ? (
+            <GroundPlanOverview title={`${t('title')} · ${exam.title}`} subtitle={[formatExamDate(exam.examDate), exam.location].filter(Boolean).join(' · ')}
+              outline={draft.outline} fields={draft.fields} permissionOk={draft.permissionOk} dirty={dirty}
+              trackEntries={entries} entryOf={entryOf} entryText={entryText} memberName={memberName}
+              selected={selected} onSelect={setSelected} lang={i18n.language || 'de'} />
+          ) : null}
+          {leaderSide(true)}
+          <Text style={cs.hint}>{t('planningOnly')}</Text>
+          <Text style={cs.hint}>{t('privacy')}</Text>
+        </>}
+      />
     );
   }
 

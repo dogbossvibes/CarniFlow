@@ -57,6 +57,7 @@
     var gender = c.gender === 'female' ? 'Hündin' : c.gender === 'male' ? 'Rüde' : '';
     el('meta').textContent = [c.breed, gender].filter(Boolean).join(' · ');
     var health = el('health'); health.innerHTML = '';
+    if (c.weight && typeof c.weight.value === 'number') health.appendChild(row('Gewicht', String(c.weight.value).replace('.', ',') + ' ' + (c.weight.unit || 'kg')));
     if (Array.isArray(c.allergies) && c.allergies.length) health.appendChild(row('Allergien / Unverträglichkeiten', c.allergies.map(function(a){ return a.name; }).join(', ')));
     if (Array.isArray(c.medications) && c.medications.length) health.appendChild(row('Medikamente', c.medications.map(dose).join('\n')));
     health.hidden = !health.childNodes.length;

@@ -17,6 +17,11 @@ import type { EntryInput, PlanEntry, TrainingPlanDetail } from '@/features/track
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
 import { EntryEditorSheet } from './EntryEditorSheet';
 import { PlanDayCard } from './PlanDayCard';
+import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
+import { getPlanReminder } from '@/services/trainerHubService';
+import { reminderKey, type ReminderMinutes } from './reminder';
+import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
+import { PlanSignupBar } from '@/features/trainings/PlanSignupBar';
 import { canEditEntries, canEditPlan, canRespond, entryState, KIND_KEY, moveEntry, myEntries, nextPosition, STATUS_KEY } from './planLogic';
 
 /** Trainingstag (Spec 04, PR B): Plan, Startliste, eigene Zusage, Planen für Organisator:innen. */
@@ -26,6 +31,7 @@ export default function GroupPlanScreen() {
   const groupId = typeof groupParam === 'string' ? groupParam : '';
   const { t } = useT();
   const router = useRouter();
+  const t3 = useTrainerHub3T();
   const services = useGroupServices();
   const userId = services.userId;
   const { dogs } = useDogs();
@@ -36,6 +42,8 @@ export default function GroupPlanScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState<{ entry: PlanEntry | null } | null>(null);
+  const tw = useTrainerWebT();
+  const [reminder, setReminder] = useState<ReminderMinutes>(null);
   const [dogChoice, setDogChoice] = useState<Record<string, string | null>>({});
   const generation = useRef(0);
 
@@ -45,8 +53,10 @@ export default function GroupPlanScreen() {
     const token = ++generation.current;
     setLoading(true);
     try {
-      const [r, list] = await Promise.all([plans.get(planId), groups ? groups.list().catch(() => null) : Promise.resolve(null)]);
+      const [r, list, rem] = await Promise.all([plans.get(planId), groups ? groups.list().catch(() => null) : Promise.resolve(null),
+        getPlanReminder(planId).catch(() => null)]);
       if (token !== generation.current) return;
+      setReminder(rem?.minutes ?? null);
       setPlan(r.plan); setCanPlan(r.canPlan);
       setMembers(list?.groups.find(g => g.groupId === r.plan.groupId)?.members ?? []);
       setError(null);
@@ -100,6 +110,9 @@ export default function GroupPlanScreen() {
               <AnyvoCard>
                 <Text style={cs.section}>{t(STATUS_KEY[plan.status])}</Text>
                 {plan.meetingPoint ? <Text style={cs.body}><Ionicons name="location-outline" size={14} color={C.trackTextSec} /> {plan.meetingPoint}</Text> : null}
+                {reminder !== null && plan.status !== 'cancelled' && plan.status !== 'done' ? (
+                  <Text style={cs.body} testID="plan-reminder-line"><Ionicons name="notifications-outline" size={14} color={C.trackTextSec} /> {tw('reminderShort', { when: tw(reminderKey(reminder)) })}</Text>
+                ) : null}
                 {plan.notes ? <Text style={[cs.body, { marginTop: 6 }]}>{plan.notes}</Text> : null}
                 {canPlan && canEditPlan(plan.status) ? (
                   <View style={cs.actions}>
@@ -111,6 +124,11 @@ export default function GroupPlanScreen() {
                 ) : null}
                 {plan.status === 'draft' ? <Text style={[cs.hint, { marginTop: 8 }]}>{t('plans.draftHint')}</Text> : null}
               </AnyvoCard>
+              {/* Termine ausgeben: Anmeldung mit Plätzen und Warteliste (nur wenn eingeschaltet). */}
+              {plan.status !== 'draft' ? (
+                <PlanSignupBar planId={plan.planId} groupId={plan.groupId} title={plan.title} startsAtMs={plan.startsAtMs}
+                  onError={m => Alert.alert(m)} />
+              ) : null}
 
               {/* Am Tag (PR C): starten, Ablaufliste, Tagesauswertung */}
               <PlanDayCard plan={plan} canPlan={canPlan} onPlan={setPlan} />
@@ -213,6 +231,10 @@ export default function GroupPlanScreen() {
                 ) : null}
               </AnyvoCard>
 
+              {plan.status !== 'draft' && plan.status !== 'cancelled' ? (
+                <AnyvoButton label={t3('attTitle')} icon="checkbox-outline" variant="secondary"
+                  onPress={() => router.push({ pathname: '/trainer/attendance', params: { planId: plan.planId } } as never)} />
+              ) : null}
               {canPlan && (plan.status === 'draft' || plan.status === 'published' || plan.status === 'started') ? (
                 <AnyvoButton label={t('plans.cancel')} variant="danger" onPress={cancelPlan} disabled={!!busy} />
               ) : null}

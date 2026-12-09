@@ -37,6 +37,10 @@ export interface GroupClub {
   seatsUsed?: number;
   activeUntilMs?: number;
   seatUserIds?: string[];
+  /** Nur für die Leitung: Store-Abo oder Freischaltung von Hand. */
+  source?: 'store' | 'grant';
+  /** Store-Abo gekündigt: läuft bis activeUntilMs, danach keine Vereinsrechte. */
+  cancelAtPeriodEnd?: boolean;
 }
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
@@ -55,7 +59,22 @@ export function parseGroupClub(data: unknown): GroupClub | null {
     seatsUsed: num(c.seatsUsed),
     activeUntilMs: num(c.activeUntilMs),
     seatUserIds: ids,
+    source: c.source === 'store' || c.source === 'grant' ? c.source : undefined,
+    cancelAtPeriodEnd: c.cancelAtPeriodEnd === true ? true : undefined,
   };
+}
+
+// Letzter abgelaufener Plan einer Gruppe (nur für die Leitung, Anzeige «Abgelaufen»).
+export interface GroupClubLastPlan { tier: 'club' | 'club_plus'; source?: 'store' | 'grant'; activeUntilMs?: number }
+export function parseGroupClubLastPlan(data: unknown): GroupClubLastPlan | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (d.club && typeof d.club === 'object') return null;
+  const last = d.lastPlan;
+  if (!last || typeof last !== 'object') return null;
+  const l = last as Record<string, unknown>;
+  if (l.tier !== 'club' && l.tier !== 'club_plus') return null;
+  return { tier: l.tier, source: l.source === 'store' || l.source === 'grant' ? l.source : undefined, activeUntilMs: num(l.activeUntilMs) };
 }
 
 // Ohne Migration, ohne Netz oder ohne Mitgliedschaft: kein Vereins-Abo anzeigen.
@@ -68,4 +87,32 @@ export async function getGroupClub(groupId: string): Promise<GroupClub | null> {
   } catch {
     return null;
   }
+}
+
+// ── Kauf (Spec 6, B3) ────────────────────────────────────────────────────────
+// Vereinsname vor dem Kauf reservieren (Entscheid E3 A). Legt KEINE Gruppe an; der Server
+// legt sie erst nach dem bestätigten Kauf an. null = nicht möglich (offline, Limit, alte DB).
+export async function reserveClubGroup(title: string, displayName: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('club_plan_reserve_v1', { p_request: { title: title.trim(), displayName: displayName.trim() } });
+    const id = !error && data && typeof data === 'object' ? (data as Record<string, unknown>).groupId : null;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Nach dem Kauf: Server-Prüfung anstossen (kein Ergebnis aus der App gilt als Beweis) und
+ * warten, bis die Gruppe ihren Plan hat. false = noch nicht bestätigt («wird geprüft»).
+ */
+export async function confirmClubPurchase(groupId: string, opts: { attempts?: number; delayMs?: number } = {}): Promise<boolean> {
+  const attempts = opts.attempts ?? 6, delayMs = opts.delayMs ?? 1500;
+  for (let i = 0; i < attempts; i++) {
+    try { await supabase.functions.invoke('subscription-sync', { body: {} }); } catch { /* nächster Versuch */ }
+    const club = await getGroupClub(groupId);
+    if (club) return true;
+    if (i < attempts - 1) await new Promise(resolve => setTimeout(resolve, delayMs * (i + 1)));
+  }
+  return false;
 }

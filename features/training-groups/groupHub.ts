@@ -39,6 +39,7 @@ export function groupErrorCode(error: unknown): GroupErrorCode {
 export function groupErrorText(code: GroupErrorCode | null): TranslationKey | null {
   if (!code) return null;
   if (code === 'TRACKING_ACTIVE_REQUIRED') return 'groups.errActive';
+  if (code === 'CLUB_PLAN_REQUIRED') return 'groups.errClubPlan';
   if (code === 'GROUP_LIMIT') return 'groups.errLimit';
   if (code === 'GROUP_CONNECTION' || code === 'GROUP_INVALID_RESPONSE' || code === 'GROUP_MAINTENANCE_UNAVAILABLE') return 'groups.errConnection';
   if (code === 'GROUP_CONFLICT' || code === 'GROUP_INVALID_REQUEST' || code === 'GROUP_EXPIRED' || code === 'GROUP_REVOKED') return 'groups.errConflict';

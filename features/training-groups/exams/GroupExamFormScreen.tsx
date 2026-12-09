@@ -14,6 +14,7 @@ import {
 } from '@/features/tracking-exchange/groups/examService';
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from '../groupHub';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { Chip } from './Chip';
 import { kindLabel, validateExamInput, type ExamFormIssue } from './examLogic';
 import { dayFromIso } from './format';
@@ -46,6 +47,10 @@ export default function GroupExamFormScreen() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ExamFormIssue | null>(null);
   const [error, setError] = useState<GroupErrorCode | null>(null);
+  // Vergleichsstand für «ungespeichert»: leeres Formular bzw. der geladene Stand der Prüfung.
+  const snapshot = JSON.stringify([title, examDate, kinds, practice, location, judge, deadline, maxText, url, notes, helpers]);
+  const [baseline, setBaseline] = useState<string | null>(examId ? null : snapshot);
+  const { release } = useLeaveGuard(baseline !== null && snapshot !== baseline);
 
   useEffect(() => {
     const exams = services.exams;
@@ -57,6 +62,8 @@ export default function GroupExamFormScreen() {
       setLocation(exam.location ?? ''); setJudge(exam.judge ?? ''); setDeadline(exam.entryDeadline);
       setMaxText(exam.maxStarters != null ? String(exam.maxStarters) : ''); setUrl(exam.officialUrl ?? '');
       setNotes(exam.notes ?? ''); setHelpers(exam.helpersNeeded);
+      setBaseline(JSON.stringify([exam.title, exam.examDate, exam.examKinds, exam.practice, exam.location ?? '', exam.judge ?? '',
+        exam.entryDeadline, exam.maxStarters != null ? String(exam.maxStarters) : '', exam.officialUrl ?? '', exam.notes ?? '', exam.helpersNeeded]));
     }).catch(e => { if (alive) setError(groupErrorCode(e)); });
     return () => { alive = false; };
   }, [services.exams, examId]);
@@ -78,6 +85,7 @@ export default function GroupExamFormScreen() {
     setBusy(true); setError(null);
     try {
       const exam = examId ? await exams.update(examId, input) : await exams.create(groupId, input);
+      release();
       router.replace({ pathname: '/groups/exam/[id]', params: { id: exam.examId, groupId: exam.groupId } } as never);
     } catch (e) { setError(groupErrorCode(e)); }
     finally { setBusy(false); }

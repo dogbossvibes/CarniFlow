@@ -10,6 +10,9 @@
  * Apple: `anyvo_club_6_monthly` …; Google: Abo `anyvo_club_6` mit Basisplan `monthly`/`yearly`,
  * in RevenueCat als `anyvo_club_6:monthly`. Die Liste in features/subscription/clubProducts.ts
  * muss gleich bleiben (Test prüft das).
+ *
+ * Angebot ab 09.12.2026: nur Verein Plus 6/15/30/60 (Entscheid Nutzerin). Die Stufen «Verein»
+ * (club_6/12/20) bleiben als Reserve erkannt, werden aber nicht im Store angeboten.
  */
 export type ClubTier = 'club' | 'club_plus';
 export type ClubPeriod = 'monthly' | 'yearly';
@@ -22,6 +25,7 @@ const STEPS: { tier: ClubTier; key: string; seatLimit: number }[] = [
   { tier: 'club', key: 'club_6', seatLimit: 6 },
   { tier: 'club', key: 'club_12', seatLimit: 12 },
   { tier: 'club', key: 'club_20', seatLimit: 20 },
+  { tier: 'club_plus', key: 'clubplus_6', seatLimit: 6 },
   { tier: 'club_plus', key: 'clubplus_15', seatLimit: 15 },
   { tier: 'club_plus', key: 'clubplus_30', seatLimit: 30 },
   { tier: 'club_plus', key: 'clubplus_60', seatLimit: 60 },

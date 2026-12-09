@@ -36,12 +36,14 @@ function v1(subs: Record<string, Record<string, unknown>>, ents: Record<string, 
 }
 
 describe('Produktliste Verein', () => {
-  it('kennt 6 Stufen × monatlich/jährlich für Apple und Google', () => {
-    expect(Object.keys(CLUB_PRODUCTS)).toHaveLength(24);
+  it('kennt 7 Stufen × monatlich/jährlich für Apple und Google', () => {
+    expect(Object.keys(CLUB_PRODUCTS)).toHaveLength(28);
     expect(clubProductOf('anyvo_club_6_monthly')).toEqual({ tier: 'club', seatLimit: 6, period: 'monthly' });
     expect(clubProductOf('anyvo_clubplus_60:yearly')).toEqual({ tier: 'club_plus', seatLimit: 60, period: 'yearly' });
     expect(clubProductOf('anyvo_club_12_yearly')?.seatLimit).toBe(12);
     expect(clubProductOf('anyvo_clubplus_30_monthly')?.tier).toBe('club_plus');
+    expect(clubProductOf('anyvo_clubplus_6_monthly')).toEqual({ tier: 'club_plus', seatLimit: 6, period: 'monthly' });
+    expect(clubProductOf('anyvo_clubplus_6:yearly')).toEqual({ tier: 'club_plus', seatLimit: 6, period: 'yearly' });
   });
   it('rät nicht über Präfixe und kennt keine persönlichen Produkte', () => {
     for (const id of ['anyvo_club_7_monthly', 'anyvo_club_6', 'anyvo_club_6_monthly_x', active, 'anyvo_trainer_monthly_30.00', '', 'toString', null]) {

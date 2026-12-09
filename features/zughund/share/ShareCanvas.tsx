@@ -1,0 +1,210 @@
+import { forwardRef } from 'react';
+import Svg, { Circle, Defs, G, Image as SvgImage, LinearGradient, Polyline, RadialGradient, Rect, Stop, Text as SvgText, ClipPath } from 'react-native-svg';
+import type { ShareFormat, ShareRoute, ShareTemplate } from './model';
+
+// ──────────────────────────────────────────────────────────────────────────
+// Teilen-Bild eines Zughund-Laufs als SVG. Gezeichnet wird in Bildpixeln
+// (1080 breit); die Vorschau skaliert nur. Das PNG entsteht über
+// react-native-svg toDataURL (bereits in der App, kein neues natives Modul).
+// Reine Darstellung: alle Texte und die Route (ohne Heimzone) kommen fertig an.
+// ──────────────────────────────────────────────────────────────────────────
+
+export const SHARE_ACCENT = '#00FFCC';
+const ICON = require('@/assets/images/app-icon.png');
+
+export interface ShareContent {
+  discipline: string;           // «Canicross»
+  dogsLine: string;             // «mit Yam und Malu»
+  dogName: string;              // erster Hund, für die Vorlage «Hund»
+  date: string;                 // «6. Dez. 2026»
+  km: string;                   // «8,42»
+  stats: readonly { label: string; value: string }[];
+  weekLine: string | null;      // «Diese Woche 21,6 km»
+  weekRatio: number;            // 0–1 für den Ring
+  recordedWith: string;         // «Aufgezeichnet mit»
+  photoUri: string | null;      // eigenes Foto oder Profilbild
+}
+
+export interface ShareCanvasProps {
+  template: ShareTemplate;
+  width: number;                // Bildgrösse in px
+  height: number;
+  previewWidth: number;         // Anzeigebreite
+  content: ShareContent;
+  route: ShareRoute;
+  routeBox: { x: number; y: number; w: number; h: number };
+}
+
+/** Rechteck, in das die Route je Vorlage gezeichnet wird (in Bildpixeln). */
+export function routeBoxFor(template: ShareTemplate, format: ShareFormat, width: number, height: number) {
+  if (template === 'photo') return { x: width - 330, y: height - 560, w: 250, h: 190 };
+  if (template === 'sticker') return { x: 300, y: 60, w: 480, h: 330 };
+  if (template === 'dog') return { x: 0, y: 0, w: 0, h: 0 };
+  return format === 'post' ? { x: 90, y: 150, w: 900, h: 420 } : { x: 90, y: 240, w: 900, h: 900 };
+}
+
+function RouteLines({ route, width }: { route: ShareRoute; width: number }) {
+  return (
+    <G>
+      {route.lines.map((l, i) => <Polyline key={`g${i}`} points={l.points} fill="none" stroke={l.color} strokeOpacity={0.18} strokeWidth={width * 3.2} strokeLinecap="round" strokeLinejoin="round" />)}
+      {route.lines.map((l, i) => <Polyline key={`h${i}`} points={l.points} fill="none" stroke={l.color} strokeOpacity={0.35} strokeWidth={width * 1.9} strokeLinecap="round" strokeLinejoin="round" />)}
+      {route.lines.map((l, i) => <Polyline key={`l${i}`} points={l.points} fill="none" stroke={l.color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />)}
+      {route.start && <Circle cx={route.start.x} cy={route.start.y} r={width * 0.9} fill="none" stroke="#fff" strokeWidth={width * 0.35} />}
+      {route.end && <Circle cx={route.end.x} cy={route.end.y} r={width * 0.9} fill="#fff" />}
+    </G>
+  );
+}
+
+function Brand({ x, y, label, center, width }: { x: number; y: number; label: string | null; center?: boolean; width: number }) {
+  // Ein Textzug («Aufgezeichnet mit ANYVO»), damit nichts auseinanderläuft. Nur fürs
+  // Mittig-Setzen wird die Breite geschätzt (≈ 0,5 em je Zeichen).
+  const textW = (label ? (label.length + 1) * 17 : 0) + 5 * 27;
+  const x0 = center ? (width - (64 + 16 + textW)) / 2 : x;
+  return (
+    <G>
+      <SvgImage href={ICON} x={x0} y={y - 46} width={64} height={64} />
+      <SvgText x={x0 + 80} y={y} fontSize={34} fill="#e6f2ef">
+        {label ? `${label} ` : ''}
+        <SvgText fontSize={38} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={7}>ANYVO</SvgText>
+      </SvgText>
+    </G>
+  );
+}
+
+function Stats({ x, y, stats, gap, valueSize, align = 'start', width }: {
+  x: number; y: number; stats: ShareContent['stats']; gap: number; valueSize: number; align?: 'start' | 'middle'; width?: number;
+}) {
+  return (
+    <G>
+      {stats.map((st, i) => {
+        const cx = align === 'middle' && width ? (width / (stats.length * 2)) * (i * 2 + 1) : x + i * gap;
+        return (
+          <G key={st.label}>
+            <SvgText x={cx} y={y} fontSize={28} fontWeight="800" fill="#a9bbb6" letterSpacing={3} textAnchor={align}>{st.label.toUpperCase()}</SvgText>
+            <SvgText x={cx} y={y + valueSize + 8} fontSize={valueSize} fontWeight="800" fill="#ffffff" textAnchor={align}>{st.value}</SvgText>
+          </G>
+        );
+      })}
+    </G>
+  );
+}
+
+function BigKm({ x, y, km, size, anchor = 'start' }: { x: number; y: number; km: string; size: number; anchor?: 'start' | 'middle' }) {
+  return (
+    <SvgText x={x} y={y} fontSize={size} fontWeight="900" fill="#ffffff" letterSpacing={-size * 0.03} textAnchor={anchor}>
+      {km}
+      <SvgText fontSize={size * 0.32} fontWeight="700" fill="#a9bbb6" letterSpacing={0}>{' km'}</SvgText>
+    </SvgText>
+  );
+}
+
+function Pill({ x, y, label, anchor = 'start' }: { x: number; y: number; label: string; anchor?: 'start' | 'end' }) {
+  const w = label.length * 21 + 56;
+  const left = anchor === 'end' ? x - w : x;
+  return (
+    <G>
+      <Rect x={left} y={y} width={w} height={64} rx={32} fill="rgba(0,255,204,0.16)" stroke="rgba(0,255,204,0.45)" strokeWidth={2} />
+      <SvgText x={left + w / 2} y={y + 43} fontSize={28} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={3} textAnchor="middle">{label.toUpperCase()}</SvgText>
+    </G>
+  );
+}
+
+export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanvas({ template, width: W, height: H, previewWidth, content: c, route, routeBox }, ref) {
+  const previewHeight = Math.round(previewWidth * (H / W));
+  const story = H > W;
+  let body: React.ReactNode;
+
+  if (template === 'photo') {
+    const cardH = 560, cardY = H - cardH - 48;
+    body = (
+      <G>
+        <Rect x={0} y={0} width={W} height={H} fill="url(#bgDeep)" />
+        {c.photoUri ? <SvgImage href={{ uri: c.photoUri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" /> : null}
+        <Rect x={0} y={0} width={W} height={H} fill="url(#shade)" />
+        <Brand x={48} y={110} label={null} width={W} />
+        <Pill x={W - 48} y={62} label={c.discipline} anchor="end" />
+        <Rect x={48} y={cardY} width={W - 96} height={cardH} rx={56} fill="rgba(10,14,15,0.62)" stroke="rgba(255,255,255,0.18)" strokeWidth={2} />
+        <SvgText x={96} y={cardY + 84} fontSize={28} fontWeight="800" fill="#a9bbb6" letterSpacing={3}>{`${c.dogsLine} · ${c.date}`.toUpperCase()}</SvgText>
+        <BigKm x={90} y={cardY + 270} km={c.km} size={190} />
+        <RouteLines route={route} width={9} />
+        <Stats x={96} y={cardY + 360} stats={c.stats} gap={300} valueSize={58} />
+        <SvgText x={96} y={cardY + cardH - 44} fontSize={30} fill="#cfe0db">{`${c.recordedWith} ANYVO`}</SvgText>
+      </G>
+    );
+  } else if (template === 'route') {
+    const base = H - (story ? 120 : 70);
+    body = (
+      <G>
+        <Rect x={0} y={0} width={W} height={H} fill="url(#glow)" />
+        <Brand x={60} y={110} label={c.recordedWith} width={W} />
+        <RouteLines route={route} width={story ? 16 : 12} />
+        <Pill x={60} y={base - (story ? 460 : 400)} label={`${c.discipline} · ${c.dogsLine}`} />
+        <BigKm x={52} y={base - (story ? 170 : 140)} km={c.km} size={story ? 250 : 210} />
+        <Stats x={60} y={base - 70} stats={c.stats} gap={310} valueSize={64} />
+      </G>
+    );
+  } else if (template === 'dog') {
+    const r = story ? 300 : 210, cy = story ? 520 : 300, cx = W / 2;
+    const circ = 2 * Math.PI * (r + 34);
+    const top = cy + r + 110;
+    body = (
+      <G>
+        <Defs>
+          <ClipPath id="dogClip"><Circle cx={cx} cy={cy} r={r} /></ClipPath>
+        </Defs>
+        <Rect x={0} y={0} width={W} height={H} fill="url(#bgDog)" />
+        <Circle cx={cx} cy={cy} r={r + 34} stroke="#1d3530" strokeWidth={26} fill="none" />
+        <Circle cx={cx} cy={cy} r={r + 34} stroke={SHARE_ACCENT} strokeWidth={26} fill="none" strokeLinecap="round"
+          strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - Math.max(0.04, Math.min(1, c.weekRatio)))} transform={`rotate(-90 ${cx} ${cy})`} />
+        <Circle cx={cx} cy={cy} r={r} fill="#13302a" />
+        {c.photoUri
+          ? <SvgImage href={{ uri: c.photoUri }} x={cx - r} y={cy - r} width={r * 2} height={r * 2} preserveAspectRatio="xMidYMid slice" clipPath="url(#dogClip)" />
+          : <SvgText x={cx} y={cy + r * 0.32} fontSize={r * 0.9} fontWeight="900" fill={SHARE_ACCENT} textAnchor="middle">{c.dogName.slice(0, 1).toUpperCase()}</SvgText>}
+        {c.weekLine ? <SvgText x={cx} y={top} fontSize={30} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={4} textAnchor="middle">{c.weekLine.toUpperCase()}</SvgText> : null}
+        <SvgText x={cx} y={top + (story ? 110 : 90)} fontSize={story ? 96 : 76} fontWeight="900" fill="#ffffff" textAnchor="middle">{c.dogName}</SvgText>
+        <SvgText x={cx} y={top + (story ? 170 : 140)} fontSize={38} fill="#a9bbb6" textAnchor="middle">{`${c.discipline} · ${c.date}`}</SvgText>
+        {story ? (
+          <G>
+            <BigKm x={cx} y={top + 420} km={c.km} size={200} anchor="middle" />
+            <Stats x={0} y={top + 500} stats={c.stats} gap={0} valueSize={60} align="middle" width={W} />
+          </G>
+        ) : (
+          <Stats x={0} y={top + 200} stats={[{ label: 'km', value: c.km }, ...c.stats.slice(0, 2)]} gap={0} valueSize={60} align="middle" width={W} />
+        )}
+        <Brand x={0} y={H - 64} label={c.recordedWith} center width={W} />
+      </G>
+    );
+  } else {
+    // Sticker: durchsichtig, nur Route, Werte und Marke.
+    body = (
+      <G>
+        <RouteLines route={route} width={12} />
+        <SvgText x={W / 2} y={490} fontSize={32} fontWeight="900" fill="#ffffff" letterSpacing={4} textAnchor="middle">{`${c.discipline} · ${c.dogName}`.toUpperCase()}</SvgText>
+        <BigKm x={W / 2} y={700} km={c.km} size={210} anchor="middle" />
+        <SvgText x={W / 2} y={800} fontSize={60} fontWeight="800" fill="#ffffff" textAnchor="middle">{c.stats.slice(0, 2).map(s => s.value).join('   ')}</SvgText>
+        <Brand x={0} y={940} label={null} center width={W} />
+      </G>
+    );
+  }
+
+  return (
+    <Svg ref={ref} width={previewWidth} height={previewHeight} viewBox={`0 0 ${W} ${H}`} testID={`zughund-share-canvas-${template}`}>
+      <Defs>
+        <LinearGradient id="bgDeep" x1="0" y1="0" x2="0.4" y2="1">
+          <Stop offset="0" stopColor="#0f2a24" /><Stop offset="0.65" stopColor="#05090b" />
+        </LinearGradient>
+        <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#000" stopOpacity={0.45} /><Stop offset="0.3" stopColor="#000" stopOpacity={0} />
+          <Stop offset="0.55" stopColor="#000" stopOpacity={0} /><Stop offset="1" stopColor="#000" stopOpacity={0.6} />
+        </LinearGradient>
+        <RadialGradient id="glow" cx="0.5" cy="0.3" r="0.9">
+          <Stop offset="0" stopColor="#0f2a24" /><Stop offset="0.7" stopColor="#05090b" />
+        </RadialGradient>
+        <LinearGradient id="bgDog" x1="0" y1="0" x2="0.3" y2="1">
+          <Stop offset="0" stopColor="#12302a" /><Stop offset="0.65" stopColor="#06100e" />
+        </LinearGradient>
+      </Defs>
+      {body}
+    </Svg>
+  );
+});

@@ -9,12 +9,15 @@ export type AuthoritySnapshot = {
 };
 const products: Record<string, AuthorityPlan> = {
   anyvo_active_monthly_10: 'active',
+  anyvo_active_yearly: 'active',
   'anyvo_founder_active_monthly_8.00': 'founder_active',
   'anyvo_trainer_monthly_30.00': 'trainer',
 };
 // Observed in ANYVO RevenueCat project 38d74453, 2026-10-11 (read-only catalog).
 export const VERIFIED_PRODUCT_ALIASES: Record<string,string> = {
  'anyvo_active_monthly_10:anyvo-active-monthly-400': 'anyvo_active_monthly_10',
+ // Active-Jahresabo (08.12.2026): Google-Basisplan `yearly` im bestehenden Active-Abo.
+ 'anyvo_active_monthly_10:yearly': 'anyvo_active_yearly',
  'anyvo_trainer_monthly_30.00:anyvo-trainer-monthly-3000': 'anyvo_trainer_monthly_30.00',
 };
 const rank: Record<AuthorityPlan, number> = { newbie: 0, active: 1, founder_active: 2, trainer: 3 };

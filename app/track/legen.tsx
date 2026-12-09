@@ -4,10 +4,11 @@ import { SpecialAnglePicker } from '@/features/tracking/components/SpecialAngleP
 import { countLaidCorners, projectAngleMarkers, type SpecialGeometry } from '@/features/tracking/utils/specialAngleGeometry';
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { loadLayRecovery } from '@/features/tracking/services/trackRecoveryService';
+import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { hapticTap, hapticSuccess, hapticMarker, hapticAngle, hapticWarning } from '@/features/tracking/utils/haptics';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
@@ -53,6 +54,13 @@ import { QaReferenceMarker } from '@/features/tracking/components/QaReferenceMar
 import type { GpsStats } from '@/features/tracking/engine/types';
 import { useToast } from '@/components/ui/Toast';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
+import { GlassDetentSheet } from '@/components/ui/GlassDetentSheet';
+import { MomentBanner } from '@/components/ui/MomentBanner';
+import { HINT_STACK_TOP, LiveHint, LiveHintStack } from '@/features/tracking/live/LiveHints';
+import type { SheetDetent } from '@/components/ui/sheetDetents';
+import { GlassFill, GlassPill, LIVE_TOP_BAR_H, LiveTile, LiveTopScrim } from '@/features/tracking/live/LiveGlass';
+import { closedLegSteps, layLegs, legBarFraction } from '@/features/tracking/live/legs';
+import { useTrackLiveT } from '@/features/tracking/live/i18n';
 import { HelpButton } from '@/components/help/HelpButton';
 import { FirstTrackGuideCard, GUIDE_TARGET_STYLE, useFirstTrackGuide } from '@/components/help/FirstTrackGuide';
 import { FIRST_LAY_GUIDE } from '@/features/help/helpRegistry';
@@ -241,7 +249,15 @@ export default function LegenScreen() {
   // Regenmodus: zweite, vereinfachte Ansicht (nur Anzeige — Aufnahme läuft unverändert weiter).
   const [rainMode, setRainMode] = useState(false);
   const { t: tRain } = useTranslation('rainMode');
-  const [mapMetricsHeight, setMapMetricsHeight] = useState(64);
+  // Neue Live-Ansicht: Karte im Vollbild, Werte + Knöpfe im Glas-Panel (nur Anzeige).
+  // Die Overlays liegen in einem Rahmen zwischen Glas-Kopfzeile und Panel; ihre
+  // Abstände innerhalb des Rahmens bleiben wie in der bisherigen Kartenkachel.
+  const lt = useTrackLiveT();
+  const [sheetDetent, setSheetDetent] = useState<SheetDetent>('medium');
+  const [sheetHeight, setSheetHeight] = useState(230);
+  const chromeTop = insets.top + LIVE_TOP_BAR_H;
+  const frameBottom = phase === 'recording' ? sheetHeight + 8 : 0;
+  const mapMetricsHeight = 0;   // Werte stehen im Glas-Panel, nicht mehr als Leiste auf der Karte
   const mapOverlayLayout = mapBottomOverlayLayout(mapMetricsHeight, 0, false);
   const [pendingExit, setPendingExit] = useState<{ href: string } | { back: true } | null>(null);
 
@@ -402,6 +418,7 @@ export default function LegenScreen() {
     windowHeight,
     safeAreaTop: insets.top,
     safeAreaBottom: insets.bottom,
+    bottomControlsHeight: Math.max(0, sheetHeight + 8 - insets.bottom),
   });
 
   // Regel 4: pro Hund max. EINE aktive Fährte. Der eigentliche Aufnahmestart
@@ -542,6 +559,14 @@ export default function LegenScreen() {
       beganRef.current = false;
       resumeFailedRef.current = true;
       Alert.alert(t('common.error'), t('track.continuation.resumeFailed'));
+      return;
+    }
+
+    // Sperre: keine neue Fährte, solange ein Zughund-Lauf aufzeichnet (rein lesend, Fortsetzen nie gesperrt).
+    if (!resumed && await isZughundRunActive()) {
+      beganRef.current = false;
+      hapticWarning();
+      alertZughundBusy(router);
       return;
     }
 
@@ -855,6 +880,28 @@ export default function LegenScreen() {
     { value: gpsAccuracy != null ? `±${Math.round(gpsAccuracy)} m` : '–', label: gpsLabel, warn: gpsPoor, labelColor: gpsQualityColor },
   ];
 
+  // Glas-Panel gross: Schenkel und Gegenstände aus den bereits gesetzten Markern (nur Anzeige).
+  const cornerStepList = projectAngleMarkers(markers)
+    .filter(m => m.type === 'winkel' && m.angleKind !== 'abriss' && m.angleKind !== 'absatz')
+    .map(m => metersToSteps(m.distance_from_start ?? 0, stepLengthM));
+  const liveLegs = layLegs(cornerStepList, currentStep);
+  const liveObjects = markers.filter(isScoredObject)
+    .map(m => ({ id: m.id, step: metersToSteps(m.distance_from_start ?? 0, stepLengthM),
+      label: GEGENSTAND_MATERIALS.find(x => x.material === m.material)?.label.split(' · ')[0] ?? '' }))
+    .sort((a, b) => a.step - b.step);
+
+  // Winkel-Moment: kurzes Glas-Banner mit der Länge des eben abgeschlossenen Schenkels.
+  // Haptik und Ansage kommen wie bisher vom Setzen/Erkennen des Winkels; hier nur Anzeige.
+  // Beim Start/Fortsetzen zählen bereits vorhandene Winkel nicht als neuer Moment.
+  const [cornerMoment, setCornerMoment] = useState<{ n: number; steps: number | null } | null>(null);
+  const [cornersSeen, setCornersSeen] = useState<number | null>(null);
+  if (phase === 'recording' && cornersSeen !== winkel) {
+    if (cornersSeen !== null && winkel > cornersSeen) setCornerMoment({ n: winkel, steps: closedLegSteps(cornerStepList, winkel) });
+    setCornersSeen(winkel);
+  } else if (phase !== 'recording' && cornersSeen !== null) {
+    setCornersSeen(null);
+  }
+
   // GPS-Debug (nur Dev): schlankes gpsDebug → GpsStats fürs PrecisionDebugPanel (nur lesend).
   const dbg = rec.gpsDebug;
   const rej = dbg?.rejectedCount ?? 0;
@@ -869,96 +916,10 @@ export default function LegenScreen() {
 
   return (
     <View className="flex-1 bg-ft-bg">
-      <SafeAreaView edges={['bottom']} className="flex-1">
-        {/* Top-Bar: Zurück · LIVE · Karte/Skizze — explizit unter Dynamic Island/Statusbar. */}
-        <View className="flex-row items-center gap-3 px-[18px] pb-3" style={{ paddingTop: insets.top + 8 }}>
-          <Pressable
-            className="w-10 h-10 rounded-[12px] border border-ft-line-strong bg-white/10 items-center justify-center"
-            accessibilityLabel="Zur Aufnahme"
-            onPress={guardedBack} hitSlop={10}
-          >
-            <Ionicons name="chevron-back" size={20} color={FT.text} />
-          </Pressable>
-          {phase === 'recording' && (
-            <View
-              className="flex-row items-center gap-[7px] px-3 py-1.5 rounded-full"
-              style={{ backgroundColor: 'rgba(255,93,108,0.24)', borderWidth: 1, borderColor: 'rgba(255,93,108,0.55)' }}
-            >
-              <RecDot />
-              <Text className="text-[12px] font-extrabold tracking-[1.4px] text-[#ff9aa2]">{t('track.liveLive')}</Text>
-            </View>
-          )}
-          <View className="flex-1" />
-          <HelpButton topicId="track_laying" autoShow={layGuide.decided && !layGuide.active} tint={FT.text} />
-          <View className="flex-row bg-white/10 rounded-[12px] p-[3px] gap-[2px]">
-            {(['map', 'sketch'] as const).map(k => {
-              const on = view === k;
-              return (
-                <Pressable key={k} onPress={() => setView(k)} className={`px-[12px] py-1.5 rounded-lg ${on ? 'bg-ft-acc' : ''}`}>
-                  <Text className={`text-[12px] font-extrabold ${on ? 'text-ft-acc-text' : 'text-white/80'}`}>
-                    {k === 'map' ? t('track.viewMap') : t('track.viewSketch')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* QA-Diagnose: tatsächlich aktive Engine/Source. Rendert ausserhalb des
-            QA-Modus nichts — auch keinen Abstand. */}
-        <QaModeBadge />
-        {phase === 'recording' && <QaReferenceMarker hidden={pocketLock} paused={isPaused} mark={rec.markQaReference} label={rec.labelQaReference} />}
-
-        {phase === 'recording' && !!dbg?.rawArchiveError && (
-          <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-white/5" accessibilityLiveRegion="polite">
-            <Text className="text-ft-warn text-[12px]">{t('track.rawArchiveIncomplete')}</Text>
-          </View>
-        )}
-
-        {/* Karte / Skizze */}
-        <View className="flex-1 mx-[14px] rounded-[24px] overflow-hidden border border-ft-line bg-[#08100e]">
-          {phase === 'recording' && (
-            <Pressable
-              accessibilityLabel={pocketLock ? 'Aufnahme entsperren' : 'Aufnahme sperren'}
-              accessibilityHint={pocketLock ? 'Zum Entsperren gedrückt halten' : 'Sperrt gefährliche Touch-Aktionen'}
-              onPress={() => { if (!pocketLock) { hapticTap(); setPocketLock(true); } }}
-              className={`absolute top-[64px] right-[14px] z-30 w-10 h-10 rounded-[12px] border items-center justify-center ${pocketLock ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
-              style={{ elevation: 30 }}
-            >
-              <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={19} color={pocketLock ? FT.accText : FT.text} />
-            </Pressable>
-          )}
-          {phase === 'recording' && !pocketLock && (
-            <Pressable
-              testID="rain-mode-toggle"
-              accessibilityRole="button"
-              accessibilityLabel={tRain('on')}
-              onPress={() => { hapticTap(); setGsPicker(false); setWinkelSheet(false); setSegmentSheet(false); setRainMode(true); }}
-              className="absolute top-[64px] right-[62px] z-30 w-10 h-10 rounded-[12px] border items-center justify-center bg-black/90 border-ft-line-strong"
-              style={{ elevation: 30 }}
-            >
-              <Ionicons name="water-outline" size={19} color={FT.text} />
-            </Pressable>
-          )}
-          {phase === 'recording' && !pocketLock && voiceControl.available && (
-            <Pressable
-              testID="voice-control-toggle"
-              accessibilityRole="switch"
-              accessibilityState={{ checked: voiceListening }}
-              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
-              onPress={toggleVoiceControl}
-              className={`absolute top-[64px] right-[110px] z-30 w-10 h-10 rounded-[12px] border items-center justify-center ${voiceListening ? 'bg-ft-acc border-ft-acc' : 'bg-black/90 border-ft-line-strong'}`}
-              style={{ elevation: 30 }}
-            >
-              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={19} color={voiceListening ? FT.accText : FT.text} />
-            </Pressable>
-          )}
-          {phase === 'recording' && voiceListening && (
-            <View testID="voice-control-status" accessibilityLiveRegion="polite" className="absolute top-[112px] right-[14px] z-30 px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
-              <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
-            </View>
-          )}
-          {view === 'map' ? (
+      <View className="flex-1">
+        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert. */}
+        <View className="absolute inset-0 bg-[#08100e]">
+          {view === 'map' && (
             <TrackingMap
                   layColor={layColor}
               layPoints={trackPoints}
@@ -972,24 +933,122 @@ export default function LegenScreen() {
               follow={mapFollowMode}
               onToggleFollow={() => setMapFollowMode(!mapFollowMode)}
               onUserPan={() => { if (mapFollowMode) setMapFollowMode(false); }}
-              controlsTop={124}
+              controlsTop={chromeTop + 124}
+              followInsets={phase === 'recording' ? { topPt: chromeTop + HINT_STACK_TOP, bottomPt: frameBottom } : null}
               mapType="hybrid"
             />
-          ) : (
-            <View className="flex-1 bg-[#08100e]">
+          )}
+        </View>
+        <LiveTopScrim height={chromeTop + 34} />
+
+        {/* Glas-Kopfzeile: Zurück · LIVE · Hilfe · Karte/Skizze — unter Dynamic Island/Statusbar. */}
+        <View pointerEvents="box-none" className="absolute left-0 right-0 flex-row items-center gap-2 px-3"
+          style={{ top: insets.top + 4, height: LIVE_TOP_BAR_H - 8, zIndex: 40 }}>
+          <Pressable
+            className="w-10 h-10 rounded-full overflow-hidden items-center justify-center"
+            accessibilityLabel="Zur Aufnahme"
+            onPress={guardedBack} hitSlop={10}
+          >
+            <GlassFill radius={20} />
+            <Ionicons name="chevron-back" size={20} color={FT.text} />
+          </Pressable>
+          {phase === 'recording' && (
+            <GlassPill tint="rgba(255,93,108,0.28)">
+              <RecDot />
+              <Text className="text-[12px] font-extrabold tracking-[1.4px] text-[#ffb3ba]">{t('track.liveLive')}</Text>
+            </GlassPill>
+          )}
+          <View className="flex-1" />
+          <View className="w-10 h-10 rounded-full overflow-hidden items-center justify-center">
+            <GlassFill radius={20} />
+            <HelpButton topicId="track_laying" autoShow={layGuide.decided && !layGuide.active} tint={FT.text} />
+          </View>
+          <View className="flex-row rounded-full overflow-hidden p-[3px] gap-[2px]">
+            <GlassFill radius={999} />
+            {(['map', 'sketch'] as const).map(k => {
+              const on = view === k;
+              return (
+                <Pressable key={k} onPress={() => setView(k)} className={`px-[12px] py-1.5 rounded-full ${on ? 'bg-ft-acc' : ''}`}>
+                  <Text className={`text-[12px] font-extrabold ${on ? 'text-ft-acc-text' : 'text-white/80'}`}>
+                    {k === 'map' ? t('track.viewMap') : t('track.viewSketch')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* QA-Diagnose: tatsächlich aktive Engine/Source. Rendert ausserhalb des
+            QA-Modus nichts — auch keinen Abstand. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, zIndex: 38 }}>
+          <QaModeBadge />
+          {phase === 'recording' && <QaReferenceMarker hidden={pocketLock} paused={isPaused} mark={rec.markQaReference} label={rec.labelQaReference} />}
+
+          {phase === 'recording' && !!dbg?.rawArchiveError && (
+            <View className="mx-[14px] mb-2 px-3 py-2 rounded-xl bg-black/80" accessibilityLiveRegion="polite">
+              <Text className="text-ft-warn text-[12px]">{t('track.rawArchiveIncomplete')}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Rahmen zwischen Kopfzeile und Glas-Panel: Overlays wie bisher in der Kartenkachel. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, bottom: frameBottom }}>
+          {phase === 'recording' && (
+            <Pressable
+              accessibilityLabel={pocketLock ? 'Aufnahme entsperren' : 'Aufnahme sperren'}
+              accessibilityHint={pocketLock ? 'Zum Entsperren gedrückt halten' : 'Sperrt gefährliche Touch-Aktionen'}
+              onPress={() => { if (!pocketLock) { hapticTap(); setPocketLock(true); } }}
+              className="absolute top-[64px] right-[14px] z-30 w-10 h-10 rounded-full overflow-hidden items-center justify-center"
+              style={{ elevation: 30 }}
+            >
+              <GlassFill radius={20} active={pocketLock} />
+              <Ionicons name={pocketLock ? 'lock-closed' : 'lock-open-outline'} size={19} color={pocketLock ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {phase === 'recording' && !pocketLock && (
+            <Pressable
+              testID="rain-mode-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={tRain('on')}
+              onPress={() => { hapticTap(); setGsPicker(false); setWinkelSheet(false); setSegmentSheet(false); setRainMode(true); }}
+              className="absolute top-[64px] right-[62px] z-30 w-10 h-10 rounded-full overflow-hidden items-center justify-center"
+              style={{ elevation: 30 }}
+            >
+              <GlassFill radius={20} />
+              <Ionicons name="water-outline" size={19} color={FT.text} />
+            </Pressable>
+          )}
+          {phase === 'recording' && !pocketLock && voiceControl.available && (
+            <Pressable
+              testID="voice-control-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: voiceListening }}
+              accessibilityLabel={t(voiceListening ? 'voiceField.toggleOff' : 'voiceField.toggleOn')}
+              onPress={toggleVoiceControl}
+              className="absolute top-[64px] right-[110px] z-30 w-10 h-10 rounded-full overflow-hidden items-center justify-center"
+              style={{ elevation: 30 }}
+            >
+              <GlassFill radius={20} active={voiceListening} />
+              <Ionicons name={voiceListening ? 'mic' : 'mic-outline'} size={19} color={voiceListening ? FT.accText : FT.text} />
+            </Pressable>
+          )}
+          {view === 'sketch' && (
+            <View className="absolute inset-0 bg-[#08100e]">
               <TrackSketch accent={layColor} points={trackPoints} angleMarkers={angleMarkers} objectMarkers={objectMarkers} legs={winkel} objects={gegenstaende} w={340} h={520} progress={1} />
             </View>
           )}
 
           {/* Timer (oben links) */}
-          <View className="absolute top-[14px] left-[14px] rounded-[16px] px-4 py-[10px] bg-ft-glass border border-ft-glass-line">
-            <Text className="text-[30px] text-ft-text font-black" style={{ fontVariant: ['tabular-nums'] }}>{clock(durationSeconds)}</Text>
+          <View className="absolute top-[14px] left-[14px] rounded-[20px] overflow-hidden px-4 py-[9px]">
+            <GlassFill radius={20} />
+            <Text className="text-[28px] text-ft-text font-black" style={{ fontVariant: ['tabular-nums'] }}>{clock(durationSeconds)}</Text>
             <Text className="text-[8.5px] text-ft-muted font-bold tracking-[1px] uppercase mt-px">{t('track.runtime')}</Text>
           </View>
 
           {/* Hunde-Anzeige (oben rechts) — Auswahl erfolgt im Warmup-Setup */}
           {activeDog && (
-            <View className="absolute top-[14px] right-[14px] flex-row items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 bg-ft-glass border border-ft-glass-line">
+            <View className="absolute top-[14px] right-[14px] flex-row items-center gap-2 rounded-full overflow-hidden py-1.5 pl-1.5 pr-3">
+              <GlassFill radius={999} />
               <View className="w-[26px] h-[26px] rounded-full bg-ft-acc items-center justify-center">
                 <Text className="text-[12px] font-extrabold text-ft-acc-text">{(activeDog.name?.[0] ?? '?').toUpperCase()}</Text>
               </View>
@@ -997,46 +1056,50 @@ export default function LegenScreen() {
             </View>
           )}
 
-          {/* Andere Fährten (read-only Referenz) — nur mit mindestens einer Referenz. */}
-          {view === 'map' && phase === 'recording' && (
-            <TrackReferenceOverlayControl
-              overlays={referenceOverlays}
-              visible={showReferenceTracks}
-              onVisibleChange={setShowReferenceTracks}
-              style={{ position: 'absolute', top: 100, left: 14, zIndex: 20 }}
-            />
-          )}
 
-          {/* Metrik-Leiste (unten) */}
-          <View onLayout={e => setMapMetricsHeight(e.nativeEvent.layout.height)} className="absolute left-[14px] right-[14px] bottom-[14px] flex-row rounded-[18px] py-3 px-2 bg-ft-glass border border-ft-glass-line">
-            {metrics.map((mm, i) => (
-              <View key={i} className={`flex-1 items-center ${i > 0 ? 'border-l border-ft-line' : ''}`}>
-                <Text className={`text-[15px] font-black ${mm.warn ? 'text-ft-warn' : 'text-ft-text'}`} style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1}>{mm.value}</Text>
-                <Text
-                  className={`text-[8.5px] font-bold tracking-[1px] uppercase mt-px ${mm.labelColor ? '' : 'text-ft-muted'}`}
-                  style={mm.labelColor ? { color: mm.labelColor } : undefined}
-                  numberOfLines={1}
-                >{mm.label}</Text>
-              </View>
-            ))}
-          </View>
 
-          {/* Session läuft bereits; nur der erste Geometriepunkt wartet noch. */}
-          {phase === 'recording' && startLockActive && (
-            <View className="absolute top-[64px] left-0 right-0 items-center px-4" pointerEvents="none">
-              <View className="flex-row items-center gap-2 px-3 py-1.5 rounded-full bg-ft-glass border border-ft-glass-line">
-                <ActivityIndicator size="small" color={FT.acc} />
-                <Text className="text-[11px] font-bold text-ft-text">{t('track.recordingGpsStabilizing')}</Text>
-              </View>
-            </View>
-          )}
+          {/* Werte stehen jetzt im Glas-Panel unten (siehe GlassDetentSheet). */}
 
-          {phase === 'recording' && !startLockActive && ((examTemplate && examGuidance) || (windRel && weather)) && (
-            <View className="absolute top-[64px] left-0 right-0 items-center px-4 gap-1.5" pointerEvents="none">
-              {examTemplate && examGuidance && <ExamTemplateBanner template={examTemplate} guidance={examGuidance} t={t} />}
-              {windRel && weather && <WindRelationPill relation={windRel} speedKmh={weather.windSpeed} t={t} />}
-            </View>
-          )}
+          {/* Hinweise UNTER der Knopfreihe (Sperre/Regen/Mikrofon): stapeln sich und rücken
+              weich nach, statt von den runden Knöpfen überdeckt zu werden. Nur Anzeige. */}
+          <LiveHintStack top={HINT_STACK_TOP} testID="lay-hint-stack">
+            {phase === 'recording' && voiceListening && (
+              <LiveHint key="voice" align="flex-end" testID="voice-control-status">
+                <View accessibilityLiveRegion="polite" className="px-2.5 py-1 rounded-full bg-black/90 border border-ft-line-strong">
+                  <Text className="text-ft-text text-[12px]">{`${t('voiceField.listening')}${voiceControl.offline === true ? ' · offline' : ''}`}</Text>
+                </View>
+              </LiveHint>
+            )}
+            {/* Session läuft bereits; nur der erste Geometriepunkt wartet noch. */}
+            {phase === 'recording' && startLockActive && (
+              <LiveHint key="gps" align="center">
+                <View className="flex-row items-center gap-2 px-3 py-2 rounded-[16px] border border-ft-glass-line" style={{ backgroundColor: 'rgba(12,16,18,0.88)' }}>
+                  <ActivityIndicator size="small" color={FT.acc} />
+                  <Text className="shrink text-[12px] font-bold text-ft-text">{t('track.recordingGpsStabilizing')}</Text>
+                </View>
+              </LiveHint>
+            )}
+            {phase === 'recording' && !startLockActive && examTemplate && examGuidance && (
+              <LiveHint key="exam" align="center">
+                <ExamTemplateBanner template={examTemplate} guidance={examGuidance} t={t} />
+              </LiveHint>
+            )}
+            {phase === 'recording' && !startLockActive && windRel && weather && (
+              <LiveHint key="wind" align="center">
+                <WindRelationPill relation={windRel} speedKmh={weather.windSpeed} t={t} />
+              </LiveHint>
+            )}
+            {/* Andere Fährten (read-only Referenz) — nur mit mindestens einer Referenz. */}
+            {view === 'map' && phase === 'recording' && referenceOverlays.length > 0 && (
+              <LiveHint key="refs" align="flex-start" interactive>
+                <TrackReferenceOverlayControl
+                  overlays={referenceOverlays}
+                  visible={showReferenceTracks}
+                  onVisibleChange={setShowReferenceTracks}
+                />
+              </LiveHint>
+            )}
+          </LiveHintStack>
 
           {phase === 'recording' && activeSegment && (
             <View style={{ bottom: mapOverlayLayout.contentBottom }} className="absolute left-[14px] right-[14px] rounded-[18px] p-3 bg-ft-glass border border-ft-glass-line">
@@ -1077,7 +1140,7 @@ export default function LegenScreen() {
 
           {/* Warmup-Overlay: GPS-Status + Bedingungen wählen + Start */}
           {phase === 'warmup' && (
-            <View className="absolute inset-0 bg-black/75">
+            <View className="absolute inset-0 bg-black/75" style={{ top: -chromeTop, paddingTop: chromeTop }}>
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 22 }}
@@ -1240,11 +1303,24 @@ export default function LegenScreen() {
             </View>
           )}
           {phase === 'recording' && layGuide.active && !activeSegment && !gsPicker && !winkelSheet && !pocketLock && !rainMode && (
-            <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: mapMetricsHeight + 12 }}>
+            <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
               <FirstTrackGuideCard guide={layGuide} steps={FIRST_LAY_GUIDE} counterKey="help.firstLayCounter" />
             </View>
           )}
         </View>
+
+        {phase === 'recording' && cornerMoment && !pocketLock && !rainMode && (
+          <MomentBanner
+            key={cornerMoment.n}
+            testID="lay-corner-moment"
+            top={chromeTop + 6}
+            icon="git-branch-outline"
+            durationMs={5000}
+            title={lt('cornerTitle', { n: cornerMoment.n })}
+            detail={cornerMoment.steps != null ? lt('cornerDetail', { n: cornerMoment.n, steps: cornerMoment.steps }) : null}
+            onDone={() => setCornerMoment(null)}
+          />
+        )}
 
         {/* Gegenstand-Schnellauswahl: Inline-Popover über der Steuerleiste (kein
             Sheet). Tap auf Typ setzt sofort + schliesst; Backdrop-Tap schliesst
@@ -1315,19 +1391,91 @@ export default function LegenScreen() {
           </>
         )}
 
-        {/* Steuerung */}
-        <View className="flex-row gap-3 px-[18px] pt-[14px] pb-[26px]">
+        {/* Glas-Panel (nur während der Aufnahme): Werte + Steuerung. Klein = nur Kurzwerte,
+            mittel = Werte, gross = zusätzlich Schenkel und Gegenstände. Die Knöpfe sind in
+            jeder Höhe da und rufen dieselben Funktionen auf wie bisher. */}
+        {phase === 'recording' && (
+        <GlassDetentSheet
+          testID="lay-live-sheet"
+          detent={sheetDetent}
+          onDetent={setSheetDetent}
+          moreLabel={lt('sheetMore')}
+          lessLabel={lt('sheetLess')}
+          bottomInset={insets.bottom}
+          onHeight={setSheetHeight}
+          style={{ paddingHorizontal: 12 }}
+        >
+          {sheetDetent === 'small' ? (
+            <View className="flex-row items-baseline justify-between px-1.5 mb-2.5">
+              <Text className="text-[20px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>
+                {`${Math.round(distanceMeters)} m`}
+                <Text className="text-[12px] font-bold text-ft-muted">{`  ≈ ${currentStep} ${t('track.stepsShort')}`}</Text>
+              </Text>
+              <Text className="text-[13px] font-extrabold text-ft-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                {`${gegenstaende} ${t('track.objectsShort')} · ${winkel} ${t('track.angle')}`}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View className="flex-row items-end justify-between px-1.5">
+                <View>
+                  <Text className="text-[9.5px] font-extrabold tracking-[1.1px] uppercase text-ft-muted">{lt('laid')}</Text>
+                  <Text className="text-[46px] leading-[50px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>
+                    {Math.round(distanceMeters)}<Text className="text-[18px] text-white/60">{' m'}</Text>
+                  </Text>
+                </View>
+                <View className="items-end pb-1.5">
+                  <Text className="text-[20px] font-black text-ft-text" style={{ fontVariant: ['tabular-nums'] }}>{`≈ ${currentStep}`}</Text>
+                  <Text className="text-[9.5px] font-extrabold tracking-[1.1px] uppercase text-ft-muted">{lt('steps')}</Text>
+                </View>
+              </View>
+              <View className="flex-row gap-1.5 mt-2 mb-2.5">
+                <LiveTile label={metrics[1].label} value={metrics[1].value} />
+                <LiveTile label={metrics[2].label} value={metrics[2].value} />
+                <LiveTile label={metrics[3].label} value={metrics[3].value} labelColor={metrics[3].labelColor} warn={metrics[3].warn} flex={1.4} />
+              </View>
+            </>
+          )}
+          {sheetDetent === 'large' && (
+            <ScrollView testID="lay-live-legs" style={{ maxHeight: Math.max(140, windowHeight * 0.3) }} className="mb-2.5 px-1.5">
+              <Text className="text-[9.5px] font-extrabold tracking-[1.1px] uppercase text-ft-muted mb-1">{lt('legs')}</Text>
+              {liveLegs.map(leg => (
+                <View key={leg.index} className="flex-row items-center gap-2.5 my-[3px]">
+                  <Text className={`w-5 text-[13px] font-bold ${leg.running ? 'text-ft-acc' : 'text-ft-muted'}`}>{leg.index}</Text>
+                  <View className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
+                    <View className="h-2 rounded-full" style={{ width: `${legBarFraction(leg.steps, liveLegs) * 100}%`, backgroundColor: leg.running ? FT.warn : layColor }} />
+                  </View>
+                  <Text className={`min-w-[56px] text-right text-[13px] font-extrabold ${leg.running ? 'text-ft-warn' : 'text-ft-text'}`} style={{ fontVariant: ['tabular-nums'] }}>
+                    {leg.running ? `${leg.steps} · ${lt('legRunning')}` : String(leg.steps)}
+                  </Text>
+                </View>
+              ))}
+              <Text className="text-[9.5px] font-extrabold tracking-[1.1px] uppercase text-ft-muted mt-2.5 mb-1">{lt('objects')}</Text>
+              {liveObjects.length === 0 ? (
+                <Text className="text-[12.5px] text-ft-muted">{lt('noObjects')}</Text>
+              ) : (
+                <View className="flex-row flex-wrap gap-1.5">
+                  {liveObjects.map((o, i) => (
+                    <View key={o.id} className="px-2.5 py-1.5 rounded-full bg-white/10">
+                      <Text className="text-[12px] font-bold text-ft-text">{`${i + 1}${o.label ? ` · ${o.label}` : ''} · ${lt('objectAtStep', { step: o.step })}`}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          )}
+        <View className="flex-row gap-2">
           <Pressable
             accessibilityLabel={activeSegment ? t('track.segmentStop') : t('track.segmentStart')}
             accessibilityHint={t('track.segmentStopHint')}
-            className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${activeSegment ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/5 border-ft-line-strong'}`}
+            className={`flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] border ${activeSegment ? 'bg-ft-acc-dim border-[rgba(0,255,204,0.55)]' : 'bg-white/10 border-ft-line-strong'}`}
             onPress={handleTsToggle} disabled={phase !== 'recording'}
           >
             <Ionicons name={activeSegment ? 'stop-circle-outline' : 'trail-sign-outline'} size={20} color={activeSegment ? FT.acc : FT.text} />
             <Text numberOfLines={1} className={`text-[10.5px] font-extrabold ${activeSegment ? 'text-ft-acc' : 'text-ft-text'}`}>TS</Text>
           </Pressable>
           <Pressable
-            className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${gsPicker ? 'bg-ft-acc border-ft-acc' : 'bg-white/5 border-ft-line-strong'}`}
+            className={`flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] border ${gsPicker ? 'bg-ft-acc border-ft-acc' : 'bg-white/10 border-ft-line-strong'}`}
             accessibilityLabel={t('track.setObjectButton')}
             style={layGuide.target === 'object' && !gsPicker ? GUIDE_TARGET_STYLE : undefined}
             onPress={() => { hapticTap(); setWinkelSheet(false); setGsPicker(v => !v); }} disabled={phase !== 'recording'}
@@ -1339,14 +1487,14 @@ export default function LegenScreen() {
             accessibilityLabel={t('track.setAngleButton')}
             accessibilityHint={t('track.setAngleHint')}
             style={layGuide.target === 'angle' && !winkelSheet ? GUIDE_TARGET_STYLE : undefined}
-            className={`flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] border ${winkelSheet ? 'bg-ft-acc border-ft-acc' : 'bg-white/5 border-ft-line-strong'}`}
+            className={`flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] border ${winkelSheet ? 'bg-ft-acc border-ft-acc' : 'bg-white/10 border-ft-line-strong'}`}
             onPress={() => { hapticTap(); setGsPicker(false); setWinkelSheet(v => !v); }} disabled={phase !== 'recording'}
           >
             <Ionicons name="git-branch-outline" size={20} color={winkelSheet ? FT.accText : FT.text} />
             <Text numberOfLines={1} className={`text-[10.5px] font-extrabold ${winkelSheet ? 'text-ft-acc-text' : 'text-ft-text'}`}>{t('track.angle')}</Text>
           </Pressable>
           <Pressable
-            className="flex-1 h-[60px] rounded-[18px] items-center justify-center gap-[3px] bg-white/5 border border-ft-line-strong"
+            className="flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] bg-white/10 border border-ft-line-strong"
             accessibilityLabel={isPaused ? t('track.resume') : t('track.pause')}
             accessibilityHint="Zum Ändern gedrückt halten"
             onPress={() => undefined} onLongPress={togglePause} onAccessibilityTap={togglePause} delayLongPress={1800} disabled={phase !== 'recording'}
@@ -1358,11 +1506,13 @@ export default function LegenScreen() {
             onStop={finishTrack}
             disabled={phase !== 'recording'}
             label={t('track.stopLaying')}
-            containerClassName="h-[60px] rounded-[18px]"
+            containerClassName="h-[60px] rounded-[20px]"
             containerStyle={{ flex: 1.3 }}
           />
         </View>
-      </SafeAreaView>
+        </GlassDetentSheet>
+        )}
+      </View>
 
       {/* Regenmodus: ruft dieselben Funktionen auf wie das Menü oben (keine eigene Speicherlogik). */}
       <RainModeOverlay

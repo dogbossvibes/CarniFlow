@@ -40,12 +40,12 @@
         "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA"
       ],
       "blockedPermissions": [
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.CAMERA",
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO"
@@ -80,7 +80,7 @@
         "expo-image-picker",
         {
           "photosPermission": "ANYVO benötigt Zugriff auf deine Fotos, um Trainingsfotos und Hundefotos hinzuzufügen.",
-          "cameraPermission": false
+          "cameraPermission": "ANYVO nutzt die Kamera nur, wenn du selbst ein Foto aufnimmst, zum Beispiel für dein Profilbild."
         }
       ],
       [

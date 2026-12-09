@@ -14,8 +14,9 @@ describe('tracking UX safety contract', () => {
     expect(run).toContain('<PocketLockOverlay');
     expect(legen).toContain('top-[64px] right-[14px] z-30');
     expect(run).toContain('top-[64px] right-[14px] z-30');
-    expect(legen).toContain('controlsTop={124}');
-    expect(run).toContain('controlsTop={124}');
+    // Karte im Vollbild: die Karten-Knöpfe bleiben 124 pt unter der Glas-Kopfzeile, unter der Sperre.
+    expect(legen).toContain('controlsTop={chromeTop + 124}');
+    expect(run).toContain('controlsTop={chromeTop + 124}');
     expect(overlay).toContain('pointerEvents="auto"');
     expect(overlay).toContain('useHoldAction(complete, POCKET_UNLOCK_HOLD_MS)');
     expect(overlay).toContain('onPressIn={onPressIn}');

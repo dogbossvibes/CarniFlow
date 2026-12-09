@@ -60,3 +60,25 @@ export async function groupChatNotifySetting(enabled?: boolean): Promise<boolean
   if (error || typeof data !== 'boolean') return null;
   return data;
 }
+
+/** Mitteilung beenden (nicht mehr oben anheften). */
+export async function unpinGroupChatMessage(messageId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('group_chat_unpin', { p_message: messageId });
+  return !error && data === true;
+}
+
+/** Mini-Umfrage: abstimmen (1..n) oder Stimme zurücknehmen (null). Ergebnis: aktualisierte Nachricht. */
+export async function voteGroupPoll(messageId: string, option: number | null): Promise<{ message: GroupChatMessage | null; error: 'closed' | 'failed' | null }> {
+  const { data, error } = await supabase.rpc('group_poll_vote', { p_message: messageId, p_option: option });
+  if (error || !data || typeof data !== 'object') return { message: null, error: 'failed' };
+  const r = data as { error?: unknown };
+  if (r.error) return { message: null, error: r.error === 'closed' ? 'closed' : 'failed' };
+  const message = parseGroupChatMessage(data);
+  return message ? { message, error: null } : { message: null, error: 'failed' };
+}
+
+/** Mini-Umfrage beenden (in allen Gruppen derselben Umfrage). */
+export async function closeGroupPoll(messageId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('group_poll_close', { p_message: messageId });
+  return !error && data === true;
+}

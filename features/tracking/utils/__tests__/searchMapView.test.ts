@@ -211,6 +211,19 @@ describe('B — Fährten-Zoom und freie Sicht', () => {
     expect(lookAheadFractionForInsets(200, 180, 180)).toBeGreaterThanOrEqual(0);
   });
 
+  it('Legen (Vollbild + Glas-Panel): Position bleibt über dem Panel, Spur dahinter sichtbar', () => {
+    // iPhone ~ 844 pt: Kopfzeile + Knopfreihe oben, Glas-Panel (mittel) unten.
+    const height = 844, top = 113 + 112, panel = 258;
+    const fraction = lookAheadFractionForInsets(height, top, panel, SEARCH_VIEW.layPositionFraction);
+    const positionY = (0.5 + fraction) * height;
+    expect(positionY).toBeLessThan(height - panel - 80);   // mind. 80 pt Spur zwischen Position und Panel
+    // Bisheriger Standard (0.22) lag am Panel-Rand — genau das ist behoben.
+    expect((0.5 + 0.22) * height).toBeGreaterThan(height - panel - 20);
+    // Panel gross: nie negativ (Kamera schiebt nicht rückwärts), Wert begrenzt.
+    expect(lookAheadFractionForInsets(height, top, 560, SEARCH_VIEW.layPositionFraction)).toBe(0);
+    expect(lookAheadFractionForInsets(height, 0, 0, 2)).toBeLessThanOrEqual(SEARCH_VIEW.maxLookAheadFraction);
+  });
+
   it('Linie: ca. 6 pt in der Fährtenfarbe mit dunkler Kontur', () => {
     const stroke = searchLaidStroke({ strokeColor: '#00FFCC', strokeWidth: 4 });
     expect(stroke.strokeWidth).toBe(6);

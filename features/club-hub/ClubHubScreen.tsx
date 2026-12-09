@@ -20,8 +20,8 @@ import { ClubPurchaseEntry } from './ClubPurchaseEntry';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-/** Adresse des Browser-Planers. Leer = Kachel «Am Computer» ausgeblendet, bis die Adresse feststeht. */
-export const CLUB_WEB_PLANNER_URL: string | null = null;
+/** Adresse des Browser-Planers (Vercel-Projekt anyvo-planer, seit 06.12.2026). null = Knopf «Am Computer» ausgeblendet. */
+export const CLUB_WEB_PLANNER_URL: string | null = 'https://planer.anyvo.app';
 
 
 interface Tile { key: string; icon: IconName; title: ClubHubKey; sub: string; onPress: () => void }
@@ -131,7 +131,7 @@ export default function ClubHubScreen() {
                   <Text style={[s.body, { marginTop: 6 }]}>{t(isLead(entry) ? 'notUnlockedLead' : 'notUnlockedMember')}</Text>
                   <View style={s.actions}>
                     <AnyvoButton style={s.flex} label={t('openGroup')} variant="secondary" disabled={offline} onPress={() => openGroup(entry.groupId)} />
-                    {isLead(entry) ? <ClubPurchaseEntry groupId={entry.groupId} compact /> : null}
+                    {isLead(entry) ? <ClubPurchaseEntry groupId={entry.groupId} groupTitle={entry.title} compact /> : null}
                   </View>
                 </View>
               )}

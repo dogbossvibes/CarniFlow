@@ -1,6 +1,6 @@
 -- Lokale Fälle für 20261209120000_dog_emergency_cards (Notfallkarte).
 -- Nur gegen eine lokale Wegwerf-Datenbank ausführen, nie gegen Staging/Production.
--- Erwartet: Migration 20261130120000 und 20261209120000 angewendet.
+-- Erwartet: Migration 20261130120000, 20261209120000 und 20261214120000 (Gewicht) angewendet.
 \set ON_ERROR_STOP 1
 begin;
 create or replace function pg_temp.assert(label text, ok boolean) returns void language plpgsql as $$
@@ -76,4 +76,29 @@ set local role anon;
 select pg_temp.assert('expired card returns null', (select public.get_emergency_card('tok-eeeeeeeeeeeeeeeeeeeeeeeeeeeeee-3') is null));
 reset role;
 select pg_temp.assert('no row deleted', (select count(*) = 2 from public.dog_emergency_cards));
+
+-- Gewicht (20261214120000): bestehende/Standard-Karten ohne Gewicht; eingeschaltet
+-- neuester Messwert (Datum, dann Erfassungszeit), sonst dogs.weight_kg, sonst nichts.
+insert into public.dogs (id, owner_id, name, weight_kg) values
+  ('d0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', 'Bo', 31.5),
+  ('d0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', 'Kim', null);
+update public.dogs set weight_kg = 40 where id = 'd0000000-0000-0000-0000-000000000001';
+insert into public.dog_health_entries (owner_id, dog_id, entry_date, weight_kg, created_at) values
+  ('a0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', '2026-11-01', 27.0, now() - interval '3 days'),
+  ('a0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', '2026-12-01', 28.1, now() - interval '2 days'),
+  ('a0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', '2026-12-01', 28.4, now() - interval '1 day'),
+  ('a0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', '2026-12-03', null, now());
+insert into public.dog_emergency_cards (dog_id, owner_id, token_hash) values
+  ('d0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-4', 'UTF8')), 'hex'));
+insert into public.dog_emergency_cards (dog_id, owner_id, token_hash, show_weight) values
+  ('d0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5', 'UTF8')), 'hex'), true),
+  ('d0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-6', 'UTF8')), 'hex'), true),
+  ('d0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-7', 'UTF8')), 'hex'), true);
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+select pg_temp.assert('weight off by default', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-4') ? 'weight')));
+select pg_temp.assert('weight is newest measurement, only value and unit', (select public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5') -> 'weight' = '{"value":28.4,"unit":"kg"}'::jsonb));
+select pg_temp.assert('weight falls back to dog profile', (select public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-6') -> 'weight' = '{"value":31.5,"unit":"kg"}'::jsonb));
+select pg_temp.assert('no weight recorded, no weight key', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-7') ? 'weight')));
+reset role;
 rollback;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import type MapView from 'react-native-maps';
@@ -8,6 +8,13 @@ import type { GeoPoint, GroundBarrier, GroundField } from '@/features/tracking-e
 import { useExamGroundT } from './groundI18n';
 
 const FIELD_COLORS = ['#00FFCC', '#FFB800', '#7AA2FF', '#FF7AC8', '#9BE15D', '#FF8A5B'];
+/** Browser (GroundMap.web.tsx). Die App nutzt davon activePoint, onPointSelect und onReady (flyTo). */
+export type GroundMapApi = { zoomIn: () => void; zoomOut: () => void; fit: () => void; locate: () => Promise<boolean>; flyTo: (p: GeoPoint, zoom?: number) => void };
+export type GroundMapWebOnly = {
+  fill?: boolean; overlay?: ReactNode; drawCursor?: boolean; baseLayer?: 'chImage' | 'chMap' | 'deMap';
+  activePoint?: number | null; onPointSelect?: (index: number | null) => void;
+  onRemove?: (index: number) => void; onInsert?: (after: number, p: GeoPoint) => void; onReady?: (api: GroundMapApi) => void;
+};
 export const fieldColor = (i: number) => FIELD_COLORS[i % FIELD_COLORS.length];
 const ll = (p: GeoPoint) => ({ latitude: p.lat, longitude: p.lng });
 
@@ -17,12 +24,12 @@ const BARRIER_COLOR = '#FF5A5A';
  * Karte des Fährtengeländes. onAdd = Tipp auf die Karte (Fläche, Sperrlinie oder Zufahrt, je nach Modus
  * der Leitung), onMove = Eckpunkt der Fläche verschoben. Skizzen sehen nur Leitung und Leger:in.
  */
-export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null, height }: {
+export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, barriers = [], pending = [], access = null, height, activePoint = null, onPointSelect, onReady }: {
   outline: GeoPoint[]; fields: GroundField[]; selected?: string | null;
   onAdd?: (p: GeoPoint) => void; onMove?: (index: number, p: GeoPoint) => void; onSelect?: (fieldId: string) => void;
   barriers?: GroundBarrier[]; pending?: GeoPoint[]; access?: GeoPoint | null;
   /** Kartenhöhe; ohne Angabe 340. */ height?: number;
-}) {
+} & GroundMapWebOnly) {
   const t = useExamGroundT();
   const map = useRef<MapView>(null), alive = useRef(true), busy = useRef(false);
   const [ready, setReady] = useState(false), [issue, setIssue] = useState(false);
@@ -47,6 +54,15 @@ export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, 
     } catch { if (alive.current) setIssue(true); }
     finally { busy.current = false; }
   };
+  // Ortssuche: Karte auf den gewählten Ort setzen.
+  useEffect(() => {
+    onReady?.({
+      zoomIn: () => {}, zoomOut: () => {}, fit, locate: async () => { await locate(); return true; },
+      flyTo: (p: GeoPoint) => map.current?.animateToRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }, 350),
+    });
+    // Einmal beim Anzeigen; die Funktionen lesen die Karte über die Ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!MAPS_AVAILABLE || !RNMaps) return <Text style={s.text}>{t('noMaps')}</Text>;
   const Map = RNMaps.default, { Marker, Polygon, Polyline } = RNMaps;
   return (
@@ -70,7 +86,8 @@ export function GroundMap({ outline, fields, selected, onAdd, onMove, onSelect, 
         {pending.map((p, i) => <Marker key={`p-${i}`} coordinate={ll(p)} pinColor={BARRIER_COLOR} />)}
         {access ? <Marker coordinate={ll(access)} pinColor="#7AA2FF" title={t('modeAccess')} /> : null}
         {onMove ? outline.map((p, i) => (
-          <Marker key={`o-${i}`} coordinate={ll(p)} draggable pinColor="#FFFFFF"
+          <Marker key={`o-${i}`} coordinate={ll(p)} draggable pinColor={activePoint === i ? C.trackPrimary : '#FFFFFF'}
+            onPress={onPointSelect ? () => onPointSelect(activePoint === i ? null : i) : undefined}
             onDragEnd={e => onMove(i, { lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })} />
         )) : null}
       </Map>

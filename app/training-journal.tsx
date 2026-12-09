@@ -102,6 +102,7 @@ export default function TrainingJournalScreen() {
   const openDetail = (it: FeedItem) => {
     if      (it.source === 'unit')  router.push({ pathname: '/unit/detail', params: { id: it.id } });
     else if (it.source === 'track') router.push(`/track/${it.id}` as never);
+    else if (it.sessionType === 'zughund') router.push(`/zughund/${it.id}` as never);
     else                            router.push(`/training/${it.id}` as never);
   };
 

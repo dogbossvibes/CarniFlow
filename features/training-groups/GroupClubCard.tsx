@@ -7,14 +7,21 @@ import { C } from '@/constants/colors';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import type { GroupClub } from '@/features/subscription/clubPlan';
 import type { ClubSeatOverview } from '@/features/subscription/clubSeats';
+import { useClubHubT } from '@/features/club-hub/i18n';
 
 // Vereins-Abo in der Gruppe (Spec 6, Mockup 06-vereins-anzeige-mockup.png).
 // Besitzer:in/Organisator:innen sehen Stufe, Plätze und Ablauf; Mitglieder nur
 // ihren eigenen Stand. Keine Preise und kein Kauf in der Gruppe.
 // Teil B4: Wer als Kandidat:in keinen Platz hat, wird genannt; «Plätze verwalten»
 // öffnet die Platzliste (nur wenn die Leitung die Platzdaten bekommt).
-export function GroupClubCard({ club, seats, onManage }: { club: GroupClub; seats?: ClubSeatOverview | null; onManage?: () => void }) {
+// Teil B3: Bei einem Store-Abo sieht nur die Besitzer:in «Abo verwalten» (Store-Seite: kündigen) und
+// «Stufe ändern» (Kaufblatt im Wechselmodus). Gekündigt: Hinweis mit Enddatum, keine Daten gehen verloren.
+export function GroupClubCard({ club, seats, onManage, onManageSubscription, onChangeTier }: {
+  club: GroupClub; seats?: ClubSeatOverview | null; onManage?: () => void;
+  onManageSubscription?: () => void; onChangeTier?: () => void;
+}) {
   const { t } = useT();
+  const ct = useClubHubT();
   const plus = club.tier === 'club_plus';
   const showNumbers = club.seatLimit !== undefined && club.seatsUsed !== undefined;
   const limit = club.seatLimit ?? 0;
@@ -62,6 +69,17 @@ export function GroupClubCard({ club, seats, onManage }: { club: GroupClub; seat
             </Text>
           ) : null}
           {seats && onManage ? <AnyvoButton label={t('groups.clubManageSeats')} variant="secondary" onPress={onManage} style={{ marginTop: 12 }} /> : null}
+        </View>
+      ) : null}
+      {club.cancelAtPeriodEnd && club.activeUntilMs !== undefined ? (
+        <Text style={[cs.hint, { color: C.trackWarning, marginTop: 8 }]}>
+          {ct('cancelledUntil', { date: formatDate(new Date(club.activeUntilMs), { day: 'numeric', month: 'long', year: 'numeric' }) })}
+        </Text>
+      ) : null}
+      {club.source === 'store' && (onManageSubscription || onChangeTier) ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+          {onChangeTier ? <AnyvoButton label={ct('changeTier')} variant="secondary" onPress={onChangeTier} style={{ flexGrow: 1 }} /> : null}
+          {onManageSubscription ? <AnyvoButton label={ct('manage')} variant="secondary" onPress={onManageSubscription} style={{ flexGrow: 1 }} /> : null}
         </View>
       ) : null}
       {title ? <Text style={[cs.rowTitle, { color: C.trackPrimary, marginBottom: 4 }]}>{title}</Text> : null}

@@ -11,11 +11,14 @@ import { haptic } from '@/lib/haptics';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { supabase } from '@/lib/supabase';
 import { queryClient } from '@/lib/queryClient';
-import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
+import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
 import {
   activatePlan, getFounderSlots, claimFounderSlot, getPlanSubscription, cancelTrial, type PlanSubscription,
 } from '@/services/subscriptionService';
-import { PLAN_META, FOUNDER_SLOT_LIMIT, canSwitchPlanInApp, type SubscriptionPlan } from '@/features/subscription/plans';
+import {
+  PLAN_META, PRODUCT_IDS, FOUNDER_SLOT_LIMIT, canSwitchPlanInApp, canSwitchActivePeriodInApp, activePeriodOfProduct,
+  activeProductForPeriod, yearlyFreeMonths, type ActivePeriod, type SubscriptionPlan,
+} from '@/features/subscription/plans';
 import { useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/de-CH';
 
@@ -44,13 +47,13 @@ const CARDS: CardDef[] = [
   // TRAINER (featureTrainerConnect) ist von BE A TRAINER (Trainer-Plan,
   // Trainerbereich/Kundenverwaltung/Trainer-Code) strikt getrennt; siehe
   // Customer Release Phase 8.
-  { plan: 'newbie', badgeKey: 'premium.badgeStart', features: ['premium.featureOneDog', 'premium.featureTwoTrainingsMonth', 'premium.featureOneTrackMonth', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpackNewbie', 'premium.featureFiveCommands', 'premium.featureCalendarTimer'] },
+  { plan: 'newbie', badgeKey: 'premium.badgeStart', features: ['premium.featureOneDog', 'premium.featureTwoTrainingsMonth', 'premium.featureOneTrackMonth', 'premium.featureOneTrailMonth', 'premium.featureTwoPullRunsMonth', 'premium.featureOneOfflineArea', 'premium.featureJoinGroups', 'premium.featureCommunityFree', 'premium.featureEmergencyCard', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpackNewbie', 'premium.featureFiveCommands', 'premium.featureCalendarTimer'] },
   // ACTIVE bekommt dieselbe Trainerverbindung wie NEWBIE (kein Trainer-Plan
   // nötig) — NIE mehr „Kein Trainerzugang". Der professionelle Trainerbereich
   // bleibt ausschliesslich dem Trainer-Plan vorbehalten (trainer-hub.tsx,
   // eigenes trainer_module-Gate).
-  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands', 'premium.featureSmartAnalysis'] },
-  { plan: 'trainer', badgeKey: 'premium.badgePro', features: ['premium.featureAllActive', 'premium.featureTrainerCode', 'premium.featureClientPlans', 'premium.featurePollsFeedback', 'premium.featureTrainerDashboard'] },
+  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureUnlimitedTrailsRuns', 'premium.featureUnlimitedOfflineAreas', 'premium.featureCreateGroups', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands', 'premium.featureSmartAnalysis'] },
+  { plan: 'trainer', badgeKey: 'premium.badgePro', features: ['premium.featureAllActive', 'premium.featureGroupTools', 'premium.featureTrainerCode', 'premium.featureClientPlans', 'premium.featurePollsFeedback', 'premium.featureTrainerDashboard'] },
 ];
 
 const MONTH_MS = 30 * 86400000;
@@ -62,6 +65,10 @@ export default function PremiumScreen() {
   const [slots, setSlots] = useState<{ used: number; remaining: number }>({ used: 0, remaining: FOUNDER_SLOT_LIMIT });
   const [storedSubscription, setStoredSubscription] = useState<PlanSubscription | null>(null);
   const [storeRead, setStoreRead] = useState<EntitlementResult | null>(null);
+  // Active monatlich/jährlich (08.12.2026): Wahl auf der Karte und aktuelles Store-Produkt
+  // (kanonisch), nur für Anzeige und Laufzeitwechsel, nie für Rechte.
+  const [activePeriod, setActivePeriod] = useState<ActivePeriod>('yearly');
+  const [currentStoreProduct, setCurrentStoreProduct] = useState<string | null>(null);
   const currentPlan = resolvePurchasePlan(storedSubscription, storeRead);
   const subStatus = storedSubscription?.status ?? null;
   const trialEndsAt = storedSubscription?.trial_ends_at ?? null;
@@ -83,6 +90,7 @@ export default function PremiumScreen() {
     setPackages([]);
     setStoreRead(null);
     setStoredSubscription(null);
+    setCurrentStoreProduct(null);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || user.id !== uid) return;
@@ -90,11 +98,14 @@ export default function PremiumScreen() {
       const [pkgs, founderSlots, sub, native] = await Promise.all([
         getPackages(), getFounderSlots(), getPlanSubscription(user.id), getCurrentStoreSubscription(user.id),
       ]);
+      // Laufzeit des eigenen Active nur lesen, wenn der Store wirklich Active meldet.
+      const storeProduct = native.ok && native.plan === 'active' ? await getActiveStoreProductId(user.id) : null;
       if (generation !== loadGeneration.current || !isPurchaseAccountCurrent(user.id)) return;
       setPackages(pkgs);
       setSlots(founderSlots);
       setStoredSubscription(sub);
       setStoreRead(native);
+      setCurrentStoreProduct(storeProduct ? canonicalStoreProduct(storeProduct) : null);
       setCancelAtPeriodEnd(sub?.cancel_at_period_end === true);
     } catch {
       // Preserve the existing error/retry view; never leave an unhandled load.
@@ -136,8 +147,21 @@ export default function PremiumScreen() {
   // Preis-Anker für die Founder-Ersparnis: echter Active-Preis aus dem Store
   // (gleiche Währung wie die angezeigten Preise), sonst Fallback auf die CHF-Angabe.
   const activePriceStr = packages.find(p => p.productId === PLAN_META.active.productId)?.priceString ?? PLAN_META.active.priceLabel.replace('/Mt.', '');
+  // Jahreswahl nur, wenn der Store beide Active-Pakete liefert. Fehlt das Jahrespaket
+  // (z. B. vor dem Anlegen im Store), bleibt die Abo-Seite genau wie bisher.
+  const monthlyActivePkg = packages.find(p => p.productId === PRODUCT_IDS.activeMonthly) ?? null;
+  const yearlyActivePkg = packages.find(p => p.productId === PRODUCT_IDS.activeYearly) ?? null;
+  const hasYearly = !!monthlyActivePkg && !!yearlyActivePkg;
+  const selectedActiveProduct = hasYearly ? activeProductForPeriod(activePeriod) : PLAN_META.active.productId;
+  const currentActivePeriod = currentPlan === 'active' ? activePeriodOfProduct(currentStoreProduct) : null;
+  const freeMonths = yearlyFreeMonths(
+    (monthlyActivePkg?.raw as any)?.product?.price, (yearlyActivePkg?.raw as any)?.product?.price,
+  );
+  // Laufzeitwechsel einer bestehenden Active-Zahler:in (Auswahl ≠ aktuelle Laufzeit).
+  const activePeriodSwitch = hasYearly && currentActivePeriod !== null && activePeriod !== currentActivePeriod;
+  const productIdForPlan = (plan: SubscriptionPlan) => plan === 'active' ? selectedActiveProduct : PLAN_META[plan].productId;
   const packageForPlan = (plan: SubscriptionPlan) => {
-    const productId = PLAN_META[plan].productId;
+    const productId = productIdForPlan(plan);
     return productId ? packages.find(p => p.productId === productId) ?? null : null;
   };
 
@@ -176,9 +200,15 @@ export default function PremiumScreen() {
       storeFrom = latest.plan;
       switchFrom = activeLifetime && freshPlan !== 'trainer' ? 'active' : freshPlan;
     }
+    // Active monatlich ↔ jährlich: eigener, store-sicherer Pfad (sonst gilt «gleicher Plan = kein Wechsel»).
+    const periodSwitch = plan === 'active' && switchFrom === 'active' && activePeriodSwitch;
+    if (periodSwitch && !canSwitchActivePeriodInApp(currentActivePeriod, activePeriod, Platform.OS)) {
+      Alert.alert(t('common.notice'), t('membership.switchViaStore'));
+      return;
+    }
     // In-App nur erlaubte Upgrades. Downgrades/gesperrte Wechsel (inkl. Founder für
     // bestehende Zahler) laufen ausschliesslich über die Store-Abo-Verwaltung.
-    if (plan !== 'newbie' && switchFrom && !canSwitchPlanInApp(switchFrom, plan, { founderAvailable, platform: Platform.OS })) {
+    if (!periodSwitch && plan !== 'newbie' && switchFrom && !canSwitchPlanInApp(switchFrom, plan, { founderAvailable, platform: Platform.OS })) {
       Alert.alert(t('common.notice'), t('membership.switchViaStore'));
       return;
     }
@@ -191,11 +221,12 @@ export default function PremiumScreen() {
         finish(plan); return;
       }
       const meta = PLAN_META[plan];
-      if (purchasesReady() && !hasStorePackageForProduct(packages, meta.productId)) {
+      const purchaseProductId = productIdForPlan(plan);
+      if (purchasesReady() && !hasStorePackageForProduct(packages, purchaseProductId)) {
         if (__DEV__) {
           console.warn('[RevenueCat] package missing for plan', {
             plan,
-            expectedProductId: meta.productId,
+            expectedProductId: purchaseProductId,
             loadedProductIds: packages.map(p => p.productId),
             loadedPackageIds: packages.map(p => p.id),
           });
@@ -219,7 +250,7 @@ export default function PremiumScreen() {
         // zweitem parallelem Abo. Fehlt er, würde Google doppelt abrechnen → dann
         // auf die Store-Abo-Verwaltung verweisen. iOS bleibt unverändert (Group).
         let oldProductIdentifier: string | null = null;
-        if (Platform.OS === 'android' && storeFrom && plan !== storeFrom) {
+        if (Platform.OS === 'android' && storeFrom && (plan !== storeFrom || periodSwitch)) {
           oldProductIdentifier = await getActiveStoreProductId(user.id);
           if (!oldProductIdentifier) {
             haptic.warning();
@@ -230,7 +261,7 @@ export default function PremiumScreen() {
         const res = await buyPackage(pkg, { oldProductIdentifier, userId: user.id });
         if (res.cancelled) return;
         if (!res.ok) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), res.error?.startsWith('IAP_ACCOUNT_') ? t('premium.accountChanged') : (res.error ?? t('premium.purchaseIncomplete'))); return; }
-        const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration, providerProductId: meta.productId });
+        const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration, providerProductId: purchaseProductId });
         if (activation.error) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
         if (!isPurchaseAccountCurrent(user.id)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
         finish(activation.plan ?? plan);
@@ -311,7 +342,7 @@ export default function PremiumScreen() {
               ? t('premium.chooseBeforeTrialEnds')
               : currentPlan === 'newbie'
                 ? t('premium.newbieFreeNotice')
-                : t('premium.monthlyCancelable')}
+                : t(hasYearly ? 'premium.monthlyOrYearlyCancelable' : 'premium.monthlyCancelable')}
           </Text>
         </View>
 
@@ -373,7 +404,11 @@ export default function PremiumScreen() {
         )}
         {visibleCards.map(card => {
           const meta = PLAN_META[card.plan];
-          const isCurrent = currentPlan === card.plan && (!activeLifetime || subStatus === 'active' || trialing);
+          const isCurrentPlan = currentPlan === card.plan && (!activeLifetime || subStatus === 'active' || trialing);
+          // Laufzeitwahl auf der Active-Karte; bei bestehendem Active nur mit bekannter Laufzeit.
+          const showPeriods = card.plan === 'active' && hasYearly && (!isCurrentPlan || currentActivePeriod !== null);
+          const periodSwitchCard = card.plan === 'active' && isCurrentPlan && activePeriodSwitch;
+          const isCurrent = isCurrentPlan && !periodSwitchCard;
           const soldOut = card.founder && !founderAvailable;
           const busy = laden === card.plan;
           const pkg = packageForPlan(card.plan);
@@ -382,8 +417,14 @@ export default function PremiumScreen() {
           const filled = card.founder || card.plan === 'trainer' || isRec;   // Gradient-CTA
           const missingStorePackage = card.plan !== 'newbie' && purchasesReady() && !pkg && !iapLoading;
           // Gesperrter Wechsel (Downgrade / nicht erlaubt) → nicht kaufbar, Hinweis auf Store.
-          const blockedSwitch = card.plan !== 'newbie' && !isCurrent && !soldOut
-            && !canSwitchPlanInApp(switchSourcePlan, card.plan, { founderAvailable, platform: Platform.OS });
+          const blockedSwitch = card.plan !== 'newbie' && !isCurrent && !soldOut && (periodSwitchCard
+            ? !canSwitchActivePeriodInApp(currentActivePeriod, activePeriod, Platform.OS)
+            : !canSwitchPlanInApp(switchSourcePlan, card.plan, { founderAvailable, platform: Platform.OS }));
+          const ctaLabel = card.plan === 'newbie' ? t('premium.startFree')
+            : periodSwitchCard ? t(activePeriod === 'yearly' ? 'premium.switchToYearly' : 'premium.switchToMonthly')
+            : trialing ? t('premium.switchToPlan', { plan: meta.name })
+            : showPeriods && activePeriod === 'yearly' ? t('premium.choosePlanYearly', { plan: meta.name })
+            : t('premium.choosePlan', { plan: meta.name });
           return (
             <View key={card.plan} style={[S.card, card.founder && S.cardFounder, isRec && !card.founder && S.cardRec, isCurrent && S.cardCurrent]}>
               {isRec && (
@@ -398,11 +439,36 @@ export default function PremiumScreen() {
                     <Text style={S.cardName}>{meta.name}</Text>
                     {card.badgeKey && <View style={[S.badge, card.founder && S.badgeFounder]}><Text style={[S.badgeTxt, card.founder && { color: '#04201b' }]}>{t(card.badgeKey, { limit: FOUNDER_SLOT_LIMIT })}</Text></View>}
                   </View>
-                  <View style={S.priceRow}>
+                  {!showPeriods && <View style={S.priceRow}>
                     <Text style={S.cardPrice}>{pkgPrice ?? (iapLoading ? '…' : meta.priceLabel)}</Text>
                     {/* Ersparnis ggü. Active hervorheben (Conversion-Anker für Trial-Nutzer). */}
                     {card.founder && founderAvailable && <Text style={S.savings}>{t('premium.instead', { price: activePriceStr })}</Text>}
-                  </View>
+                  </View>}
+                  {showPeriods && (['monthly', 'yearly'] as const).map(period => {
+                    const selected = activePeriod === period;
+                    const periodPkg = period === 'yearly' ? yearlyActivePkg : monthlyActivePkg;
+                    const isCurrentPeriod = isCurrentPlan && currentActivePeriod === period;
+                    return (
+                      <TouchableOpacity key={period} style={[S.periodOpt, selected && S.periodOptSel]} activeOpacity={0.8}
+                        accessibilityRole="radio" accessibilityState={{ selected }}
+                        onPress={() => { haptic.selection(); setActivePeriod(period); }}>
+                        <View style={[S.periodDot, selected && S.periodDotSel]} />
+                        <View style={{ flex: 1 }}>
+                          <View style={S.nameRow}>
+                            <Text style={S.periodName}>{t(period === 'yearly' ? 'premium.periodYearly' : 'premium.periodMonthly')}</Text>
+                            {period === 'yearly' && freeMonths != null && freeMonths >= 1 && (
+                              <View style={S.giftBadge}><Text style={S.giftTxt}>{freeMonths === 1 ? t('premium.oneMonthFree') : t('premium.monthsFree', { months: freeMonths })}</Text></View>
+                            )}
+                          </View>
+                          <Text style={S.periodHint}>{isCurrentPeriod ? t('premium.current') : t(period === 'yearly' ? 'premium.periodYearlyHint' : 'premium.periodMonthlyHint')}</Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={S.periodPrice}>{periodPkg?.priceString ?? '…'}</Text>
+                          <Text style={S.periodHint}>{t(period === 'yearly' ? 'premium.perYear' : 'premium.perMonth')}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
                   {card.founder && <Text style={S.founderSlots}>{founderAvailable ? t('premium.slotsLeft', { remaining: slots.remaining, limit: FOUNDER_SLOT_LIMIT }) : t('premium.soldOut')}</Text>}
                 </View>
               </View>
@@ -427,14 +493,17 @@ export default function PremiumScreen() {
                   <Text style={S.soldOutTxt}>{t('premium.notLoaded')}</Text>
                 </TouchableOpacity>
               ) : (
-                <AnimatedPressable accessibilityRole="button" accessibilityLabel={card.plan === 'newbie' ? t('premium.startFree') : t('premium.choosePlan', { plan: meta.name })} style={[S.cta, !filled && S.ctaAlt]} scale={0.97} onPress={() => choose(card.plan)} disabled={busy}>
+                <AnimatedPressable accessibilityRole="button" accessibilityLabel={ctaLabel} style={[S.cta, !filled && S.ctaAlt]} scale={0.97} onPress={() => choose(card.plan)} disabled={busy}>
                   {filled && <LinearGradient colors={['#00FFCC', '#00f0c8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
                   {busy ? <ActivityIndicator color={filled ? C.accentText : C.white} /> : (
                     <Text style={[S.ctaTxt, filled ? { color: C.accentText } : { color: C.white }]}>
-                      {card.plan === 'newbie' ? t('premium.startFree') : (trialing ? t('premium.switchToPlan', { plan: meta.name }) : t('premium.choosePlan', { plan: meta.name }))}
+                      {ctaLabel}
                     </Text>
                   )}
                 </AnimatedPressable>
+              )}
+              {showPeriods && activePeriod === 'yearly' && !isCurrent && yearlyActivePkg?.priceString && (
+                <Text style={S.periodLegal}>{t('premium.yearlyRenewNotice', { price: yearlyActivePkg.priceString })}</Text>
               )}
             </View>
           );
@@ -458,6 +527,16 @@ export default function PremiumScreen() {
 }
 
 const S = StyleSheet.create({
+  periodOpt:     { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#2a2a2a', borderRadius: 14, paddingVertical: 11, paddingHorizontal: 12, marginTop: 8 },
+  periodOptSel:  { borderColor: C.accent, backgroundColor: `${C.accent}12` },
+  periodDot:     { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#555' },
+  periodDotSel:  { borderWidth: 6, borderColor: C.accent },
+  periodName:    { color: C.white, fontSize: 15, fontWeight: '700' },
+  periodHint:    { color: C.muted, fontSize: 12, marginTop: 2 },
+  periodPrice:   { color: C.white, fontSize: 16, fontWeight: '800' },
+  giftBadge:     { backgroundColor: `${C.accent}22`, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  giftTxt:       { color: C.accent, fontSize: 11, fontWeight: '700' },
+  periodLegal:   { color: C.muted, fontSize: 11, lineHeight: 16, marginTop: 10 },
   safe:     { flex: 1, backgroundColor: C.bg },
   scroll:   { paddingHorizontal: 18, paddingBottom: 40 },
   closeBtn: { alignSelf: 'flex-end', padding: 16, marginRight: 4 },

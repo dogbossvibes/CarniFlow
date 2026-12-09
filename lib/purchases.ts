@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { createPurchaseAccountAdapter } from './purchaseAccountAdapter';
 import { PRODUCT_IDS, type SubscriptionPlan } from '@/features/subscription/plans';
 import type { StoreTrialOffer } from '@/features/subscription/activeTrial';
-import { CLUB_ENTITLEMENT, isClubStoreProduct } from '@/features/subscription/clubProducts';
+import { CLUB_ENTITLEMENT, CLUB_OFFERING, clubProductInfo, clubRank, isClubStoreProduct, type ClubPeriod, type ClubTier } from '@/features/subscription/clubProducts';
 
 // RevenueCat (Apple/Google In-App-Purchase). Nativ → defensiv laden, damit Expo
 // Go / ein Build ohne das Modul nicht crasht. Ohne API-Key bleibt IAP inaktiv
@@ -80,13 +80,15 @@ export function hasStorePackageForProduct(packages: PurchasePackage[], productId
 // Exact base plans observed in the same ANYVO catalog; never strip arbitrary SKUs.
 const STORE_PRODUCT_ALIASES: Record<string, string> = {
   'anyvo_active_monthly_10:anyvo-active-monthly-400': 'anyvo_active_monthly_10',
+  // Active-Jahresabo (08.12.2026): Google-Basisplan `yearly` im bestehenden Active-Abo.
+  'anyvo_active_monthly_10:yearly': 'anyvo_active_yearly',
   'anyvo_trainer_monthly_30.00:anyvo-trainer-monthly-3000': 'anyvo_trainer_monthly_30.00',
 };
-function canonicalStoreProduct(identifier: string): string { return STORE_PRODUCT_ALIASES[identifier] ?? identifier; }
+export function canonicalStoreProduct(identifier: string): string { return STORE_PRODUCT_ALIASES[identifier] ?? identifier; }
 
 const TRAINER_IDS = new Set(['trainer', 'anyvo_trainer_monthly_30.00']);
 const FOUNDER_IDS = new Set(['founder', 'founder_active', 'anyvo_founder_active_monthly_8.00']);
-const ACTIVE_IDS = new Set(['pro', 'active', 'anyvo_active_monthly_10']);
+const ACTIVE_IDS = new Set(['pro', 'active', 'anyvo_active_monthly_10', 'anyvo_active_yearly']);
 const NEWBIE_IDS = new Set(['newbie', 'anyvo_newbie_monthly_0']);
 
 function rankIdentifier(id: string | null | undefined): RestorablePlan | null {
@@ -402,5 +404,83 @@ export async function getManagementURL(): Promise<string | null> {
     return info?.managementURL ?? null;
   } catch {
     return null;
+  }
+}
+
+// ── Vereins-Abo (Spec 6, B3) ─────────────────────────────────────────────────
+// Eigenes Offering «verein» (nicht «Current»): Die Abo-Seite für Active/Trainer bleibt
+// unverändert. Die Gruppe geht nur als ID im Attribut `club_group_id` mit; der Server
+// prüft Besitz und bindet das Abo fest. Kein Client-Ergebnis schaltet etwas frei.
+export const CLUB_GROUP_ATTRIBUTE = 'club_group_id';
+
+export interface ClubPackage {
+  id: string; productId: string; tier: ClubTier; seats: number; period: ClubPeriod;
+  priceString: string; raw: unknown;
+}
+
+/** Rein, testbar: Vereinspakete aus den Offerings (nur bekannte Vereinsprodukte). */
+export function clubPackagesFromOfferings(offerings: any): ClubPackage[] {
+  const pkgs: any[] = offerings?.all?.[CLUB_OFFERING]?.availablePackages ?? [];
+  const out: ClubPackage[] = [];
+  for (const p of pkgs) {
+    const productId = p?.product?.identifier ?? '';
+    const info = clubProductInfo(productId);
+    if (!info) continue;
+    out.push({ id: p.identifier, productId, tier: info.tier, seats: info.seats, period: info.period,
+      priceString: p.product?.priceString ?? '', raw: p });
+  }
+  return out.sort((a, b) => clubRank(a) - clubRank(b) || (a.period === b.period ? 0 : a.period === 'monthly' ? -1 : 1));
+}
+
+export async function getClubPackages(): Promise<ClubPackage[]> {
+  if (!Purchases || !purchasesApiKey()) return [];
+  try {
+    return clubPackagesFromOfferings(await purchaseAccount().readCurrent(() => Purchases.getOfferings()));
+  } catch {
+    return [];
+  }
+}
+
+/** Rein: laufendes Vereinsprodukt aus activeSubscriptions (für den Android-Stufenwechsel). */
+export function activeClubProductId(activeSubscriptions: unknown): string | null {
+  const subs = Array.isArray(activeSubscriptions) ? activeSubscriptions : [];
+  return subs.find((id): id is string => typeof id === 'string' && isClubStoreProduct(id)) ?? null;
+}
+
+export async function getActiveClubProductId(userId: string): Promise<string | null> {
+  if (!Purchases || !purchasesApiKey()) return null;
+  try {
+    const info = await purchaseAccount().run(userId, () => Purchases.getCustomerInfo()) as any;
+    return activeClubProductId(info?.activeSubscriptions);
+  } catch {
+    return null;
+  }
+}
+
+/** Android: Wechsel nur zwischen Vereinsprodukten. Höher sofort (anteilig), tiefer ab nächster Periode. */
+export function buildClubAndroidChange(platform: string, oldProductId: string | null | undefined, target: Pick<ClubPackage, 'productId' | 'tier' | 'seats'>) {
+  if (platform !== 'android' || !oldProductId || oldProductId === target.productId) return null;
+  const old = clubProductInfo(oldProductId);
+  if (!old) return null;
+  return { oldProductIdentifier: oldProductId, replacementMode: clubRank(target) >= clubRank(old) ? 'WITH_TIME_PRORATION' : 'DEFERRED' } as const;
+}
+
+export interface ClubPurchaseResult { ok: boolean; cancelled?: boolean; error?: string }
+
+export async function buyClubPackage(pkg: ClubPackage, opts: { userId: string; groupId: string; oldProductId?: string | null }): Promise<ClubPurchaseResult> {
+  if (!Purchases) return { ok: false, error: 'IAP_UNAVAILABLE' };
+  try {
+    const change = buildClubAndroidChange(Platform.OS, opts.oldProductId, pkg);
+    await purchaseAccount().run(opts.userId, async () => {
+      await Purchases.setAttributes({ [CLUB_GROUP_ATTRIBUTE]: opts.groupId });
+      // Best effort: das SDK sendet offene Attribute ohnehin mit dem Kauf.
+      try { await Purchases.syncAttributesAndOfferingsIfNeeded?.(); } catch { /* Kauf sendet die Attribute */ }
+      return change ? Purchases.purchasePackage(pkg.raw, null, change) : Purchases.purchasePackage(pkg.raw);
+    });
+    return { ok: true };
+  } catch (e: any) {
+    if (e?.userCancelled) return { ok: false, cancelled: true };
+    if (__DEV__) console.warn('[RevenueCat] club purchase failed', { platform: Platform.OS, product: pkg.productId, code: e?.code ?? null });
+    return { ok: false, error: e?.message ?? 'PURCHASE_FAILED' };
   }
 }

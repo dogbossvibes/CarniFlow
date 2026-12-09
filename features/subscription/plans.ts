@@ -104,11 +104,14 @@ export const REGULAR_PRODUCT_CAPABILITIES: Capability[] = [
   ...TRAINER_CAPABILITIES,
 ];
 
-// App-Store / RevenueCat Product-IDs (nur Monatsabos).
+// App-Store / RevenueCat Product-IDs. Active gibt es monatlich und jährlich
+// (Entscheid 08.12.2026: Jahr = 11 Monatspreise); Founder und Trainer nur monatlich.
+// Google: Jahres-Basisplan `yearly` im bestehenden Abo anyvo_active_monthly_10.
 export const PRODUCT_IDS = {
   // ID-Suffix _8.00 ist historisch; tatsächlicher Preis = CHF 4.00 (im Store gesetzt).
   founderActiveMonthly: 'anyvo_founder_active_monthly_8.00',
   activeMonthly:        'anyvo_active_monthly_10',
+  activeYearly:         'anyvo_active_yearly',
   trainerMonthly:       'anyvo_trainer_monthly_30.00',
 } as const;
 
@@ -176,6 +179,45 @@ export function canSwitchPlanInApp(
   }
 }
 
+// ── Active monatlich / jährlich (Entscheid 08.12.2026) ─────────────────────
+// Beide Produkte schalten denselben Plan `active` frei. Die Laufzeit ist nur eine
+// Kaufwahl auf der Abo-Seite; Rechte, Kontingente und Server-Rang ändern sich nicht.
+export type ActivePeriod = 'monthly' | 'yearly';
+
+export function activeProductForPeriod(period: ActivePeriod): string {
+  return period === 'yearly' ? PRODUCT_IDS.activeYearly : PRODUCT_IDS.activeMonthly;
+}
+
+/** Kanonische Produkt-ID (Store-Aliase bereits aufgelöst) → Laufzeit, sonst null. */
+export function activePeriodOfProduct(productId: string | null | undefined): ActivePeriod | null {
+  if (productId === PRODUCT_IDS.activeYearly) return 'yearly';
+  if (productId === PRODUCT_IDS.activeMonthly) return 'monthly';
+  return null;
+}
+
+// Laufzeitwechsel innerhalb von Active, in der App nur, wenn er store-sicher ist:
+// iOS: beide Produkte liegen in derselben Abo-Gruppe, StoreKit stellt selbst um.
+// Android: nur monatlich → jährlich (Upgrade mit oldProductIdentifier und Anrechnung).
+// Jährlich → monatlich und jede unbekannte Ausgangslage laufen über die Store-Verwaltung.
+export function canSwitchActivePeriodInApp(
+  current: ActivePeriod | null,
+  target: ActivePeriod,
+  platform: string,
+): boolean {
+  if (!current || current === target) return false;
+  if (platform === 'ios') return true;
+  return current === 'monthly' && target === 'yearly';
+}
+
+/** Geschenkte Monate eines Jahresabos gegenüber 12 Monatszahlungen (abgerundet).
+ *  null, wenn Preise fehlen oder ungültig sind. 5 / 55 → 1. */
+export function yearlyFreeMonths(monthlyPrice: unknown, yearlyPrice: unknown): number | null {
+  const m = typeof monthlyPrice === 'number' ? monthlyPrice : NaN;
+  const y = typeof yearlyPrice === 'number' ? yearlyPrice : NaN;
+  if (!Number.isFinite(m) || !Number.isFinite(y) || m <= 0 || y <= 0) return null;
+  return Math.max(0, Math.floor((12 * m - y) / m + 0.05));
+}
+
 // Plan → Runtime-Capabilities (user_capabilities).
 // NEWBIE ist das kostenlose Standard-Tier → NICHT pro_member. ACTIVE/FOUNDER = pro,
 // TRAINER = pro + trainer_module. FOUNDER_ACTIVE ≡ ACTIVE (keine Sonder-Matrix).
@@ -186,7 +228,7 @@ export function planToCapabilities(plan: SubscriptionPlan): { pro_member: boolea
 // ── NEWBIE-Quotas (kostenloses Tier) ─────────────────────────
 // Serverautoritativ erzwungen (RPC claim_newbie_quota, siehe
 // SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql); der Client spiegelt die Limits nur für UX.
-export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail';
+export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail' | 'zughund';
 
 // Max. NEUE Objekte im Zählzeitraum: Hund = 1 (all-time), Training = 2 pro
 // Kalendermonat (UTC), Fährte = 1 pro Kalendermonat (UTC) — konsistent zur
@@ -194,7 +236,12 @@ export type QuotaKind = 'dog' | 'training' | 'track' | 'mantrail';
 // supabase/migrations/20260925090000_newbie_track_quota_one.sql). Premium
 // (ACTIVE/FOUNDER/TRAINER) = unbegrenzt (quotaLimit() gibt Infinity zurück).
 // Mantrailing (Spec 02, Entscheid 2026-11-24): eigenes Kontingent 1 Trail/Monat, zusätzlich zur Fährte.
-export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, track: 1, mantrail: 1 };
+// Zughundesport (Entscheid der Nutzerin 2026-12-08): eigenes Kontingent 2 Läufe/Monat.
+export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, track: 1, mantrail: 1, zughund: 2 };
+
+// Offline-Karten (Entscheid der Nutzerin 2026-12-08): NEWBIE speichert höchstens 1 Gebiet.
+// Nur auf dem Gerät (Kacheln liegen lokal, kein Server); bereits gespeicherte Gebiete bleiben.
+export const NEWBIE_OFFLINE_REGION_LIMIT = 1;
 
 export function quotaLimit(isPro: boolean, kind: QuotaKind): number {
   return isPro ? Infinity : NEWBIE_QUOTA[kind];
