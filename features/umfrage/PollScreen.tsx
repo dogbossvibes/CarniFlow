@@ -60,6 +60,11 @@ export function PollScreen({ umfrageId }: { umfrageId: string }) {
 
   const fixed = useMemo(() => data?.termine.find(x => x.id === data.festgelegtTerminId) ?? null, [data]);
   const best = useMemo(() => (data ? bestDate(data.termine) : null), [data]);
+  // Rangliste: für die Trainer:in stehen die Termine mit den meisten Zusagen oben (Reihenfolge der Tabelle bleibt).
+  const ranked = useMemo(() => {
+    if (!data) return [];
+    return data.isTrainer ? [...data.termine].sort((a, b) => b.ja - a.ja || b.evtl - a.evtl) : data.termine;
+  }, [data]);
   const people = useMemo(() => (data ? peopleInGroup(data.people, filter) : []), [data, filter]);
 
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/umfrage/meine'); };
@@ -184,10 +189,12 @@ export function PollScreen({ umfrageId }: { umfrageId: string }) {
           ) : null}
 
           {/* Termine mit Zahlen; Eingeladene stimmen ab, Trainer:in legt fest. */}
-          {!fixed ? data.termine.map(tm => {
-            const isBest = best?.id === tm.id;
+          {!fixed ? ranked.map(tm => {
+            const isBest = best?.id === tm.id && data.isTrainer;
+            const share = data.invited > 0 ? Math.min(100, Math.round((tm.ja / data.invited) * 100)) : 0;
             return (
-              <View key={tm.id} style={[s.date, isBest && data.isTrainer && s.dateBest]} testID={`poll-date-${tm.id}`}>
+              <View key={tm.id} style={[s.date, isBest && s.dateBest]} testID={`poll-date-${tm.id}`}>
+                {isBest ? <Text style={s.crown}>{`👑 ${t('bestCrown')}`}</Text> : null}
                 <View style={s.dateRow}>
                   <View style={s.flex}>
                     <Text style={s.dateTitle}>{dateLabel(tm)}</Text>
@@ -199,6 +206,7 @@ export function PollScreen({ umfrageId }: { umfrageId: string }) {
                     <Text style={{ color: C.danger }}>{`✕ ${tm.nein}`}</Text>
                   </Text>
                 </View>
+                {data.isTrainer ? <View style={s.share}><View style={[s.shareFill, { width: `${share}%` }]} /></View> : null}
                 {data.canAnswer ? (
                   <View style={s.answerRow}>
                     {ANSWERS.map(a => {
@@ -309,7 +317,10 @@ const s = StyleSheet.create({
   actions: { gap: 8 },
   hint: { fontSize: 12, color: C.textMuted, lineHeight: 18 },
   date: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 },
-  dateBest: { borderColor: `${C.accent}88` },
+  dateBest: { borderColor: `${C.accent}88`, backgroundColor: `${C.accent}0F` },
+  crown: { fontSize: 11, color: C.accent, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase' },
+  share: { height: 5, borderRadius: 3, backgroundColor: C.cardAlt, overflow: 'hidden' },
+  shareFill: { height: 5, borderRadius: 3, backgroundColor: C.accent },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dateTitle: { fontSize: 15, color: C.white, fontWeight: '800' },
   dateSub: { fontSize: 12, color: C.textMuted, marginTop: 2 },
