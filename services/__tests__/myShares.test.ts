@@ -27,3 +27,16 @@ describe('my shares overview', () => {
     expect(groupMyShares([row({ revoked_at: '2026-12-02T00:00:00Z' })], new Map(), now)).toEqual([]);
   });
 });
+
+describe('currentCare (Betreuung im Hundeprofil)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { currentCare } = require('@/services/myShares') as typeof import('@/services/myShares');
+  const grant = (over: Record<string, unknown>) => ({ id: 'g', personName: 'Lisa', role: 'caregiver', startsAt: '', expiresAt: null, status: 'active', ...over }) as never;
+  it('prefers a running care over a planned one and ignores other roles', () => {
+    const dog = { dogId: 'd', dogName: 'Malu', grants: [grant({ id: 'vet', role: 'vet' }), grant({ id: 'later', status: 'future' }), grant({ id: 'now' })] };
+    expect(currentCare(dog)?.id).toBe('now');
+    expect(currentCare({ ...dog, grants: [grant({ id: 'later', status: 'future' })] })?.id).toBe('later');
+    expect(currentCare({ ...dog, grants: [grant({ role: 'trainer' })] })).toBeNull();
+    expect(currentCare(undefined)).toBeNull();
+  });
+});

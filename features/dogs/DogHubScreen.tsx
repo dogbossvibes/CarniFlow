@@ -75,11 +75,11 @@ const TABS: { key: TabKey; labelKey: TranslationKey }[] = [
   { key: 'trainer',  labelKey: 'doghub.tab.trainer' },
 ];
 
-export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel }: { trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
+export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel, carePanel }: { carePanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
   const { t, locale } = useT();
   const intlLocale = locale === 'fr' ? 'fr-CH' : locale === 'it' ? 'it-CH' : locale === 'en' ? 'en-GB' : 'de-CH';
   const [tab, setTab] = useState<TabKey>('overview');
-  const [expandedSection, setExpandedSection] = useState<'tracking' | 'health' | 'commands' | 'goals' | 'backpack' | null>(null);
+  const [expandedSection, setExpandedSection] = useState<'care' | 'tracking' | 'health' | 'commands' | 'goals' | 'backpack' | null>(null);
   const [aiTipHidden, setAiTipHidden] = useState(false);   // „Später" blendet den KI-Hinweis für diese Sitzung aus
   const id = vm.identity;
   const meta = [id.breed, id.ageLabel, genderLabel(id.gender)].filter(Boolean).join(' · ');
@@ -99,7 +99,7 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
     backpackPacked: backpack?.packed ?? 0,
     lastTrainingLabel: vm.lastTrainingLabel,
   });
-  const toggleSection = (section: 'tracking' | 'health' | 'commands' | 'goals' | 'backpack') => {
+  const toggleSection = (section: 'care' | 'tracking' | 'health' | 'commands' | 'goals' | 'backpack') => {
     if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
       UIManager.setLayoutAnimationEnabledExperimental(true);
     }
@@ -137,6 +137,10 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
                 {badges.map(b => <View key={b} style={s.badge}><Text style={s.badgeTxt}>{b}</Text></View>)}
               </View>
             ) : null}
+
+            {/* Betreuung (09.12.2026): eigene Karte, damit sie ohne Umweg über die Gesundheitsakte erreichbar ist.
+                Klappt wie die übrigen Karten; immer nur eine Karte offen. */}
+            {typeof carePanel === 'function' ? carePanel({ expanded: expandedSection === 'care', onToggle: () => toggleSection('care') }) : carePanel}
 
             {/* Fährten-Karte klappt wie die übrigen Karten; immer nur eine Karte offen. */}
             {typeof trackingPanel === 'function' ? trackingPanel({ expanded: expandedSection === 'tracking', onToggle: () => toggleSection('tracking') }) : trackingPanel}

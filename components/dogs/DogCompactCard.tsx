@@ -12,8 +12,10 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 // (Training/Fährte/Statistik). Tap → Dog Hub.
 export function DogCompactCard({
   identity, lastTrainingLabel, openHintLabel, onOpen, onTraining, onTrainingPage, onFaehrte, onStats, trackColor, trackColorLabel,
-  onLongPress, extraAccessibilityActions, onExtraAccessibilityAction,
+  onLongPress, extraAccessibilityActions, onExtraAccessibilityAction, careLabel,
 }: {
+  /** Laufende/geplante Betreuung, z. B. „Bei Lisa bis 14.12.2026“ (09.12.2026). */
+  careLabel?: string | null;
   /** Langer Druck auf die Karte (Schnellmenü). Ohne Angabe wie bisher. */
   onLongPress?: () => void;
   /** Zusätzliche Bedienhilfen-Aktionen des oberen Bereichs (Schnellmenü-Punkte). */
@@ -40,7 +42,7 @@ export function DogCompactCard({
     // Zeile „Training von …“ und die Schnellknöpfe einzeln erreicht; das Profil
     // öffnet der obere Bereich per Bedienhilfen-Aktion.
     <Pressable onPress={onOpen} onLongPress={onLongPress} delayLongPress={350} accessible={false} style={({ pressed }) => [s.card, pressed && { opacity: 0.9 }]}>
-      <View style={s.top} accessible accessibilityRole="button" accessibilityLabel={[identity.name, meta, lastTrainingLabel, openHintLabel].filter(Boolean).join(', ')}
+      <View style={s.top} accessible accessibilityRole="button" accessibilityLabel={[identity.name, meta, careLabel, lastTrainingLabel, openHintLabel].filter(Boolean).join(', ')}
         accessibilityActions={[{ name: 'activate' }, ...(extraAccessibilityActions ?? [])]}
         onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'activate') onOpen(); else onExtraAccessibilityAction?.(e.nativeEvent.actionName); }}>
         <DogAvatar photoUrl={identity.photoUrl} size={58} />
@@ -52,6 +54,9 @@ export function DogCompactCard({
             ) : null}
           </View>
           {meta ? <Text style={s.meta} numberOfLines={1}>{meta}</Text> : null}
+          {careLabel ? (
+            <View style={s.care}><Ionicons name="hand-left-outline" size={12} color={C.trackPrimary} /><Text style={s.careTxt} numberOfLines={1}>{careLabel}</Text></View>
+          ) : null}
           {lastTrainingLabel ? <Text style={s.last} numberOfLines={1}>{lastTrainingLabel}</Text> : null}
           {openHintLabel ? <Text style={s.hint} numberOfLines={2}>{openHintLabel}</Text> : null}
         </View>
@@ -94,6 +99,8 @@ const s = StyleSheet.create({
   name:    { flexShrink: 1, fontSize: 17, color: C.trackText, fontWeight: '800', letterSpacing: -0.3 },
   badge:   { backgroundColor: C.accentDim, borderColor: C.accentMid, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   badgeTxt:{ fontSize: 10.5, color: C.trackPrimary, fontWeight: '800' },
+  care:    { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: C.accentDim, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, marginTop: 3, maxWidth: '100%' },
+  careTxt: { flexShrink: 1, fontSize: 11.5, color: C.trackPrimary, fontWeight: '800' },
   meta:    { fontSize: 12.5, color: C.trackTextSec, fontWeight: '500' },
   last:    { fontSize: 12.5, color: C.trackTextSec, fontWeight: '600', marginTop: 1 },
   hint:    { fontSize: 12.5, color: C.trackPrimary, fontWeight: '600' },
