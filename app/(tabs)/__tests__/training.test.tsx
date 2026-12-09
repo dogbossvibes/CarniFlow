@@ -30,6 +30,8 @@ jest.mock('react-native-safe-area-context', () => {
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
+// useTabContentBottomInset liest das laufende Training; ohne Mock lädt der Store Supabase.
+jest.mock('@/stores/activeTraining', () => ({ useActiveTraining: () => ({ unitId: null }) }));
 
 jest.mock('@/components/ui/AnimatedPressable', () => {
   const { Pressable: RNPressable } = jest.requireActual('react-native');
