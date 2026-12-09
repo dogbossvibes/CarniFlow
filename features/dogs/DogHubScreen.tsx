@@ -75,7 +75,7 @@ const TABS: { key: TabKey; labelKey: TranslationKey }[] = [
   { key: 'trainer',  labelKey: 'doghub.tab.trainer' },
 ];
 
-export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel }: { trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
+export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel, carePanel }: { carePanel?: React.ReactNode; trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
   const { t, locale } = useT();
   const intlLocale = locale === 'fr' ? 'fr-CH' : locale === 'it' ? 'it-CH' : locale === 'en' ? 'en-GB' : 'de-CH';
   const [tab, setTab] = useState<TabKey>('overview');
@@ -137,6 +137,9 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
                 {badges.map(b => <View key={b} style={s.badge}><Text style={s.badgeTxt}>{b}</Text></View>)}
               </View>
             ) : null}
+
+            {/* Betreuung (09.12.2026): eigene Karte, damit sie ohne Umweg über die Gesundheitsakte erreichbar ist. */}
+            {carePanel}
 
             {/* Fährten-Karte klappt wie die übrigen Karten; immer nur eine Karte offen. */}
             {typeof trackingPanel === 'function' ? trackingPanel({ expanded: expandedSection === 'tracking', onToggle: () => toggleSection('tracking') }) : trackingPanel}

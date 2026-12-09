@@ -15,6 +15,9 @@ jest.mock('@/components/dogs/DogCompactCard', () => ({ DogCompactCard: 'DogCard'
 // T-184 Etappe 2: Letztes Training wird hier nicht geladen (eigene Tests).
 jest.mock('@/hooks/useDogTrainingSummary', () => ({ useDogTrainingSummary: () => ({ data: undefined }) }));
 jest.mock('@/components/dogs/SharedDogsInbox', () => ({ SharedDogsInbox: 'SharedDogsInbox' }));
+// Betreuung (09.12.2026): eigene Tests in DogCareHubCard/caringDogs/myShares.
+jest.mock('@/components/dogs/CaringDogsCard', () => ({ CaringDogsCard: 'CaringDogsCard' }));
+jest.mock('@/services/myShares', () => ({ loadMyShares: jest.fn(() => Promise.resolve([])), currentCare: jest.fn(() => null) }));
 jest.mock('@/features/exam-book/ui/SharedExamBooksCard', () => ({ SharedExamBooksCard: 'SharedExamBooksCard' }));
 jest.mock('@/components/dogs/types', () => ({ dogToIdentity: (dog: unknown) => dog }));
 jest.mock('@/components/ui/AnimatedPressable', () => ({ AnimatedPressable: 'AnimatedPressable' }));
