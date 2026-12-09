@@ -19,3 +19,14 @@ it.each(SHARE_TEMPLATES.flatMap(t => (['story', 'post'] as const).map(f => [t, f
   expect(json).toContain('8,42');
   act(() => r.unmount());
 });
+
+it('Vorlage Route mit Karte zeichnet Kartenbild, Zudeckung und Quelle', () => {
+  const { width, height } = shareSize('route', 'story');
+  let r!: ReactTestRenderer;
+  act(() => { r = TestRenderer.create(<ShareCanvas template="route" width={width} height={height} previewWidth={300} content={content} route={route}
+    routeBox={routeBoxFor('route', 'story', width, height)} map={{ uri: 'data:image/jpeg;base64,AAAA', fog: [{ x: 500, y: 600, r: 200 }], credit: 'Apple Karten' }} />); });
+  const json = JSON.stringify(r.toJSON());
+  expect(json).toContain('Apple Karten');
+  expect(json).toContain('ANYVO');
+  act(() => r.unmount());
+});
