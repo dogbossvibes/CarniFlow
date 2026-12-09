@@ -317,9 +317,11 @@ export default function DogHubRoute() {
         onOpenCalendar: () => router.push('/training-hub' as never),
         onOpenAppointment: appointment => router.push({ pathname: '/training-hub', params: { eventId: appointment.id } } as never),
       }}
-      carePanel={isOwnerDog ? (
+      carePanel={isOwnerDog ? ({ expanded, onToggle }) => (
         <DogCareHubCard
           state={careState}
+          expanded={expanded}
+          onToggle={onToggle}
           onStart={() => router.push({ pathname: '/dog-health-sharing/[id]', params: { id, mode: 'care' } } as never)}
           onOpenSheet={() => router.push(`/dog-care/${id}` as never)}
           onOpenEmergency={() => router.push(`/dog-emergency-card/${id}` as never)}

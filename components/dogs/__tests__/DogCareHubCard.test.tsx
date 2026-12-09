@@ -43,4 +43,18 @@ describe('DogCareHubCard (Betreuung im Hundeprofil, 09.12.2026)', () => {
     press('emergency.open'); expect(h.onOpenEmergency).toHaveBeenCalledTimes(1);
     press('careHub.allShares'); expect(h.onOpenShares).toHaveBeenCalledTimes(1);
   });
+
+  test('vom Hundeprofil gesteuert: Tippen meldet nur onToggle, offen nur mit expanded', () => {
+    const onToggle = jest.fn();
+    const h = handlers();
+    const state = { loading: false, error: false, care: null, emergencyActive: false };
+    act(() => { view = TestRenderer.create(<DogCareHubCard state={state} {...h} expanded={false} onToggle={onToggle} />); });
+    press('careHub.title');
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual(['careHub.title', 'careHub.none']);
+    act(() => { view.update(<DogCareHubCard state={state} {...h} expanded onToggle={onToggle} />); });
+    expect(texts()).toContain('careHub.start');
+    act(() => { view.update(<DogCareHubCard state={state} {...h} expanded={false} onToggle={onToggle} />); });
+    expect(texts()).not.toContain('careHub.start');
+  });
 });
