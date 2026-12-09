@@ -19,15 +19,21 @@ export interface DogCareHubState {
 // Betreuung schneller finden (09.12.2026): eigene, aufklappbare Karte im Hundeprofil.
 // Führt nur zu den bestehenden Bildschirmen (Freigaben, Steckbrief, Notfallkarte);
 // keine eigene Datenhaltung. Nur für eigene Hunde eingeblendet.
-export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, onOpenShares }: {
+// Mit expanded/onToggle steuert das Hundeprofil das Aufklappen (immer nur eine Karte offen);
+// ohne diese Props klappt die Karte wie bisher selbst.
+export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, onOpenShares, expanded, onToggle }: {
   state: DogCareHubState;
+  expanded?: boolean;
+  onToggle?: () => void;
   onStart: () => void;
   onOpenSheet: () => void;
   onOpenEmergency: () => void;
   onOpenShares: () => void;
 }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const controlled = typeof expanded === 'boolean' && !!onToggle;
+  const open = controlled ? expanded : localOpen;
   const care = state.care;
   const name = care?.personName ?? t('careHub.personFallback');
   const date = (iso: string) => formatDate(new Date(iso));
@@ -38,9 +44,10 @@ export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, o
     : care.expiresAt ? t('careHub.activeUntil', { name, date: date(care.expiresAt) })
     : t('careHub.active', { name });
   const toggle = () => {
+    if (controlled) { onToggle(); return; }
     if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) UIManager.setLayoutAnimationEnabledExperimental(true);
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setOpen(value => !value);
+    setLocalOpen(value => !value);
   };
 
   return (
