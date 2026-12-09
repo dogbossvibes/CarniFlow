@@ -33,6 +33,7 @@ import { HomeTimelineCard } from "@/components/calendar/HomeTimelineCard";
 import { AiCoachCard } from "@/features/ai/components/AiCoachCard";
 import { HomeHeatCard } from "@/components/dogs/HomeHeatCard";
 import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
+import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -428,6 +429,9 @@ export default function HomeScreen() {
         </View>
 
         <OfflineBanner />
+
+        {/* Einmaliger Hinweis «Neu: Active jährlich» nur für Active monatlich (09.12.2026). */}
+        <YearlyOfferCard />
 
         {/* ── LÄUFIGKEIT IM BLICK (kontextueller Hinweis, immer sichtbar) ── */}
         <HomeHeatCard onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />

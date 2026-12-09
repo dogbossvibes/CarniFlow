@@ -52,3 +52,10 @@ export async function loadMyShares(): Promise<MyShareDog[]> {
   const names = new Map<string, string | null>((connections.data ?? []).map(c => [c.counterpartId, c.counterpartName || c.counterpartUsername || null]));
   return groupMyShares((grants.data ?? []) as unknown as Row[], names, new Date(), cards.error ? [] : (cards.data ?? []) as unknown as CardRow[]);
 }
+
+// Betreuung schneller finden (09.12.2026): laufende bzw. nächste Betreuung eines
+// eigenen Hundes für Hundeprofil und Hundeliste. Laufende vor geplanter Betreuung.
+export function currentCare(dog: MyShareDog | undefined): MyShareGrant | null {
+  const care = (dog?.grants ?? []).filter(grant => grant.role === 'caregiver');
+  return care.find(grant => grant.status === 'active') ?? care.find(grant => grant.status === 'future') ?? null;
+}

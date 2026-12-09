@@ -42,4 +42,19 @@ describe('Rechts- und Kontaktangaben', () => {
     expect(impressum).toContain('Art. 11 und 12');
     expect(impressum).toContain('/agb#melden');
   });
+  it('Vereins-Abo steht gleich in App und Website (AGB, Datenschutz, Konto löschen)', () => {
+    const pairs: [string, string][] = [
+      ['app/terms.tsx', 'legal-web/agb.html'],
+      ['app/privacy.tsx', 'legal-web/datenschutz.html'],
+      ['app/konto-loeschen.tsx', 'legal-web/konto-loeschen.html'],
+    ];
+    for (const [a, w] of pairs) {
+      const appText = readFileSync(a, 'utf8').replace(/\\n/g, '\n');
+      const webText = readFileSync(w, 'utf8').replace(/&amp;/g, '&');
+      expect(appText).toContain('Vereins-Abo');
+      const sentence = appText.match(/[^.'`\n]*Vereins-Abo[^.'`\n]*/)?.[0]?.trim();
+      expect(sentence).toBeTruthy();
+      expect(webText).toContain(sentence as string);
+    }
+  });
 });

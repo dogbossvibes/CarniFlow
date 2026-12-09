@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { tapHaptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
+import { formatIsoDay } from '@/i18n/format';
 import { LEARNING_LEVELS, LEVEL_VALUE, legacyStars, levelOf, trendOf, type RatingScale } from '@/features/training/documentation/learningLevel';
 
 // Karte für eine ausgewählte Übung in app/unit/document.tsx (Trainingsdoku neu,
@@ -83,7 +84,7 @@ export function SelectedExerciseCard({
       {historical && <TouchableOpacity onPress={historical.onOpen} style={s.last} accessibilityRole="button"
         accessibilityLabel={`${t('trainingDoc.openHistory')}: ${name}`}>
         <Text style={s.history}>
-          {t('trainingLevel.lastTime', { date: historical.date })}
+          {t('trainingLevel.lastTime', { date: formatIsoDay(historical.date) })}
           {pastLevel ? ` · ${t(`trainingLevel.${pastLevel}`)}` : pastLegacy != null ? ` · ${t('trainingLevel.legacy', { value: pastLegacy })}` : ''}
         </Text>
         {historical.notes?.trim() ? <Text style={s.history} numberOfLines={2}>{t('trainingDoc.historyExerciseNote')}: {historical.notes}</Text> : null}
@@ -125,8 +126,8 @@ export function SelectedExerciseCard({
         <Text style={s.history}>{t(historyChoices.length ? 'trainingDoc.selectPast' : 'trainingDoc.noIdentity')}</Text>
         {historyChoices.slice(0, historyCount).map(choice => <TouchableOpacity key={choice.id}
           testID={`exercise-history-${choice.id}`} style={s.past} accessibilityRole="button"
-          accessibilityLabel={`${t('trainingDoc.selectPast')}: ${name}, ${choice.date}`} onPress={choice.onSelect}>
-          <Text style={s.history}>{choice.date} · {name}</Text>
+          accessibilityLabel={`${t('trainingDoc.selectPast')}: ${name}, ${formatIsoDay(choice.date)}`} onPress={choice.onSelect}>
+          <Text style={s.history}>{formatIsoDay(choice.date)} · {name}</Text>
           {choice.notes?.trim() ? <Text style={s.history}>{t('trainingDoc.historyExerciseNote')}: {choice.notes}</Text> : null}
           {choice.trainingNotes?.trim() ? <Text style={s.history}>{t('trainingDoc.historySessionNote')}: {choice.trainingNotes}</Text> : null}
           <Text style={s.history}>{t('trainingDoc.buildOn')}</Text>

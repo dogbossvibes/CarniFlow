@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useRouter } from 'expo-router';
@@ -40,6 +40,9 @@ function Stars({ value, onChange }: { value: number | null; onChange: (n: number
 export default function LiveScreen() {
   const router = useRouter();
   const { t } = useT();
+  // Der Zurück-Knopf liegt absolut: ohne Inset rutscht er unter die Statusleiste
+  // und lässt sich dort nicht antippen.
+  const insets = useSafeAreaInsets();
   const active = useActiveTraining();
   const { session } = useSession();
   const owner = session?.user.id;
@@ -76,7 +79,7 @@ export default function LiveScreen() {
     <View style={s.root}>
       <SafeAreaView edges={['top']} style={s.flex}>
         {/* Zurück / Abbrechen */}
-        <TouchableOpacity style={s.cancelBtn} onPress={handleCancel} hitSlop={8} activeOpacity={0.8}>
+        <TouchableOpacity style={[s.cancelBtn, { top: insets.top + 8 }]} onPress={handleCancel} hitSlop={8} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
 
