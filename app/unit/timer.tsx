@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -44,6 +44,9 @@ export default function TimerScreen() {
 function TimerForm() {
   const router = useRouter();
   const { t } = useT();
+  // Der Zurück-Knopf liegt absolut: ohne Inset rutscht er unter die Statusleiste
+  // und lässt sich dort nicht antippen.
+  const insets = useSafeAreaInsets();
   const { dogs } = useDogs();
   const { session } = useSession();
   // Optionaler Kontext (z. B. aus dem KI-Hinweis / Schnellstart): Hund + Sparte
@@ -157,7 +160,7 @@ function TimerForm() {
   return (
     <View style={s.root}>
       <SafeAreaView edges={['top']} style={s.flex}>
-        <TouchableOpacity style={s.cancelBtn} onPress={cancel} hitSlop={8} activeOpacity={0.8}>
+        <TouchableOpacity style={[s.cancelBtn, { top: insets.top + 8 }]} onPress={cancel} hitSlop={8} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
 
