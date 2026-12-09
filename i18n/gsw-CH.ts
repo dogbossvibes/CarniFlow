@@ -2357,7 +2357,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'premium.featureTrainerDashboard': 'Trainer-Dashboard',
   'premium.featureHealthRecord': 'Gsundheitsakte',
   'premium.featureHealthSharing': 'Gsundheitsfreigabe',
-  'premium.featureBackpack': 'Rucksack',
+  'premium.featureBackpack': 'Backpack',
   'premium.featureBackpackNewbie': 'Backpack – bis 2 Sache pro Hund',
   'premium.featureFiveCommands': '5 Kommandos',
   'premium.featureUnlimitedCommands': 'Unbegrenzti Kommandos',
