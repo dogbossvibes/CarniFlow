@@ -114,7 +114,7 @@ export default function DogCareProfileRoute() {
     <View style={s.header}>
       <TouchableOpacity style={s.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
       <View style={s.headerText}><Text style={s.headerTitle}>{t('care.profileTitle')}</Text>{dogName ? <Text style={s.headerDog}>{dogName}</Text> : null}</View>
-      <View style={s.iconButton} />
+      <View style={s.headerSpacer} />
     </View>
     {state === 'loading' ? <View style={s.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
       : state === 'error' ? <View style={s.center}><Text style={s.muted}>{t('care.loadFailed')}</Text><AnyvoButton label={t('health.uxRetry')} onPress={() => setState('loading')} /></View>
@@ -156,7 +156,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.trackBg }, flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
-  iconButton: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
+  headerSpacer: { width: 48, height: 48 }, iconButton: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1, alignItems: 'center' }, headerTitle: { color: C.trackText, fontWeight: '900', fontSize: 16 }, headerDog: { color: C.trackTextSec, fontSize: 12, marginTop: 2 },
   scroll: { padding: 16, gap: 14, paddingBottom: 40 },
   muted: { color: C.trackTextSec, fontSize: 13, lineHeight: 19, textAlign: 'left' },

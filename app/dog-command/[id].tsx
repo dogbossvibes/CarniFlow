@@ -36,7 +36,7 @@ export default function DogCommandsHubRoute() {
             <Ionicons name="chevron-back" size={20} color={C.trackText} />
           </TouchableOpacity>
           <Text style={s.title}>Kommandos</Text>
-          <View style={s.iconButton} />
+          <View style={s.headerSpacer} />
         </View>
         <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
           {commands.length ? <DogCommandsCard
@@ -67,7 +67,7 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, backgroundColor: C.trackBg, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  iconButton: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
+  headerSpacer: { width: 38, height: 38 }, iconButton: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, color: C.trackText, fontSize: 17, fontWeight: '900', textAlign: 'center' },
   content: { padding: 16, gap: 14, paddingBottom: 48 },
   emptyHub: { gap: 14 },

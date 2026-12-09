@@ -25,6 +25,15 @@ export function formatDate(
   return new Intl.DateTimeFormat(intl(locale), opts).format(d);
 }
 
+// Kalendertag aus der DB (`YYYY-MM-DD`, z. B. session_date) lokal anzeigen.
+// Bewusst ohne `new Date(iso)`: das wäre UTC-Mitternacht und könnte je nach
+// Zeitzone auf den Vortag rutschen. Unbekannte Formate bleiben unverändert.
+export function formatIsoDay(iso: string | null | undefined, locale?: AppLocale): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  if (!m) return iso ?? '';
+  return formatDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), undefined, locale);
+}
+
 export function formatTime(
   d: Date,
   opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' },
