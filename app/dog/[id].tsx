@@ -327,7 +327,7 @@ export default function DogHubRoute() {
         />
       ) : undefined}
       coachPanel={dog && dog.owner_id === userId ? <DogCoachWeekPanel key={`coach:${userId}:${id}`} dog={dog} isPro={isPremium} onUpgrade={() => router.push('/premium' as never)} /> : undefined}
-      trackingPanel={dog?.owner_id === userId ? <DogTrackingPanel key={`${userId}:${id}`} userId={userId} dogId={id} dogName={dog?.name ?? ''} lastTrackId={lastFaehrteId} /> : undefined}
+      trackingPanel={dog?.owner_id === userId ? ({ expanded, onToggle }) => <DogTrackingPanel key={`${userId}:${id}`} userId={userId} dogId={id} dogName={dog?.name ?? ''} lastTrackId={lastFaehrteId} expanded={expanded} onToggle={onToggle} /> : undefined}
       activeFaehrte={activeFaehrte}
       onOpenFaehrte={activeFaehrte ? () => router.push(reopenTarget(activeFaehrte) as never) : undefined}
       lastFaehrteId={lastFaehrteId}

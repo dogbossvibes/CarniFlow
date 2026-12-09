@@ -1303,6 +1303,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "track.profile.details": "View track and recovery options",
   "track.profile.noOpen": "No open saved track on this device.",
   "track.profile.cancelledToggle": "Cancelled tracks",
+  "track.profile.cancelledCount": "{count} cancelled",
   "dog.trackColor.section": "TRACK COLOR",
   "dog.trackColor.title": "Track color",
   "dog.trackColor.hint": "This color marks your dog's tracks on the map.",
