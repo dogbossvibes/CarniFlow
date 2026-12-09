@@ -181,17 +181,17 @@ export default function UnitDetailScreen() {
           <View style={s.statsRow}>
             <View style={[s.statCard, isGlass && s.cardGlass]}>{isGlass && <Glass style={s.glassBg} />}
               <Text style={s.statVal}>{formatDur(unit.duration_sec)}</Text>
-              <Text style={s.statLabel}>{t('training.durationLabel')}</Text>
+              <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('training.durationLabel')}</Text>
             </View>
             <View style={[s.statCard, isGlass && s.cardGlass]}>{isGlass && <Glass style={s.glassBg} />}
               <Text style={s.statVal}>{exercises.length}</Text>
-              <Text style={s.statLabel}>{t('training.exercisesLabel')}</Text>
+              <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('training.exercisesLabel')}</Text>
             </View>
             <View style={[s.statCard, isGlass && s.cardGlass]}>{isGlass && <Glass style={s.glassBg} />}
               <Text style={s.statVal}>
                 {unit.score != null ? `${unit.score}/10` : unit.rating != null ? `${unit.rating}/5` : '—'}
               </Text>
-              <Text style={s.statLabel}>{t('training.ratingLabel')}</Text>
+              <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('training.ratingLabel')}</Text>
             </View>
           </View>
 
@@ -375,7 +375,7 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 20, marginTop: 4 },
 
   statsRow:  { flexDirection: 'row', gap: 10, marginTop: 8 },
-  statCard:  { flex: 1, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 18, alignItems: 'center', gap: 6 },
+  statCard:  { flex: 1, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 18, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
   cardGlass: { backgroundColor: 'transparent', overflow: 'hidden' },
   glassBg:   { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   statVal:   { fontSize: 20, color: C.white, fontWeight: '900', letterSpacing: -0.5 },
