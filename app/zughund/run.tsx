@@ -472,7 +472,7 @@ export default function ZughundRunScreen() {
     return (
       <View style={st.liveRoot}>
         <StatusBar style="light" />
-        <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} />
+        <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} paused={paused} />
         <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
           <View style={st.topPill}>
             <View style={[st.dot, paused && { backgroundColor: C.warning }]} />

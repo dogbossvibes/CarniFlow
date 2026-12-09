@@ -1,4 +1,4 @@
-import { bandFor, currentPaceSec, kmMarkers, kmMoment, liveLine, LINE_GAP_S, paceBandLines } from '../live';
+import { bandFor, currentPaceSec, headingCone, headingDeg, kmMarkers, kmMoment, liveLine, LINE_GAP_S, paceBandLines, PULSE_FROM_M, PULSE_TO_M, pulseRings } from '../live';
 import type { Fix } from '../model';
 
 // Gerade Strecke nach Norden: 1 m ≈ 1/111 195 Grad.
@@ -104,5 +104,30 @@ describe('liveLine', () => {
   it('baut den Einzeiler und lässt fehlendes Tempo weg', () => {
     expect(liveLine({ km: '2,37', clock: '12:19', rate: '5:12', rateUnit: '/km' })).toBe('2,37 km · 12:19 · 5:12 /km');
     expect(liveLine({ km: '0,00', clock: '0:04', rate: '–', rateUnit: '/km' })).toBe('0,00 km · 0:04');
+  });
+});
+
+describe('Positions-Ring', () => {
+  const at = (lat: number, lng: number, t: number) => ({ lat, lng, t, accuracy: 5, altitude: null });
+  it('zwei versetzte Ringe wachsen und blenden aus', () => {
+    const [a, b] = pulseRings(0);
+    expect(a).toEqual({ radiusM: PULSE_FROM_M, opacity: 0.75 });
+    expect(b.radiusM).toBeCloseTo((PULSE_FROM_M + PULSE_TO_M) / 2, 1);
+    expect(pulseRings(0.99)[0].opacity).toBeLessThan(0.02);
+    expect(pulseRings(1.25)).toEqual(pulseRings(0.25));
+  });
+  it('Laufrichtung aus den letzten Metern', () => {
+    const north = [at(47, 8, 0), at(47.0002, 8, 5000), at(47.0004, 8, 10000)];
+    expect(headingDeg(north)!).toBeCloseTo(0, 0);
+    const east = [at(47, 8, 0), at(47, 8.0004, 10000)];
+    expect(headingDeg(east)!).toBeCloseTo(90, 0);
+    expect(headingDeg([at(47, 8, 0), at(47.00001, 8, 1000)])).toBeNull();   // ~1 m: Stand
+    expect(headingDeg([])).toBeNull();
+  });
+  it('Lichtkegel beginnt an der Position und zeigt in Laufrichtung', () => {
+    const c = headingCone({ lat: 47, lng: 8 }, 0, 40);
+    expect(c[0]).toEqual({ latitude: 47, longitude: 8 });
+    expect(c.length).toBe(10);
+    for (const p of c.slice(1)) expect(p.latitude).toBeGreaterThan(47.0003);
   });
 });

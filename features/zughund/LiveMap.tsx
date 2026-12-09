@@ -1,12 +1,15 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MAPS_AVAILABLE, RNMaps } from '@/components/tracking/TrackMap';
 import { Glass } from '@/components/ui/Glass';
 import { OfflineAttribution, OfflineTileLayers, useIsOnline, useOfflineLayerSources } from '@/features/offline-maps/OfflineTileLayer';
 import { useSmartTrackCamera } from '@/features/tracking/hooks/useSmartTrackCamera';
 import { hapticTap } from '@/features/tracking/utils/haptics';
-import { kmMarkers, PACE_BAND_COLORS, paceBandLines } from './live';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
+import {
+  headingCone, headingDeg, kmMarkers, PACE_BAND_COLORS, paceBandLines, POSITION_RING_COLOR, POSITION_RING_PAUSED, PULSE_MS, pulseRings,
+} from './live';
 import type { Fix } from './model';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -19,14 +22,18 @@ import type { Fix } from './model';
 //   km-Steine an jedem vollen Kilometer.
 // • `bottomInset`: Höhe des Panels. Über mapPadding liegt die Position immer im
 //   sichtbaren Teil, auch die Karten-Quellenangabe bleibt sichtbar.
+// • Position: türkiser Ring flach auf der Karte (Kartenkreis in Metern, kippt in 3D
+//   mit), pulsiert nach aussen, Lichtkegel in Laufrichtung. In der Pause grau und
+//   ruhig; bei «Bewegung reduzieren» und im Hintergrund kein Puls.
 // Reine Darstellung: kein Einfluss auf Aufnahme oder Daten.
 // ──────────────────────────────────────────────────────────────────────────
 
 const FALLBACK = { latitude: 47.3769, longitude: 8.5417 };
 const OUTLINE = 'rgba(4,17,15,0.55)';
 
-export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels }: {
+export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels, paused = false }: {
   points: readonly Fix[];
+  paused?: boolean;
   topInset: number;
   bottomInset: number;
   labels: { unavailable: string; to3d: string; to2d: string; heading: string; north: string; recenter: string };
@@ -41,6 +48,25 @@ export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, b
   // Die Linien ändern sich nur mit neuen Punkten, nicht mit jeder Uhr-Sekunde.
   const lines = useMemo(() => paceBandLines(points), [points]);
   const kms = useMemo(() => kmMarkers(points), [points]);
+  const heading = useMemo(() => headingDeg(points), [points]);
+  const cone = useMemo(() => (position && heading != null && !paused ? headingCone(position, heading) : null), [position, heading, paused]);
+
+  // Puls etwa 10-mal pro Sekunde, nur im Vordergrund und ohne «Bewegung reduzieren».
+  const reduceMotion = useReduceMotion();
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => setActive(st === 'active'));
+    return () => sub.remove();
+  }, []);
+  const pulsing = !!position && !paused && !reduceMotion && active;
+  const [phase, setPhase] = useState(0);
+  useEffect(() => {
+    if (!pulsing) return;
+    const t0 = Date.now();
+    const id = setInterval(() => setPhase(((Date.now() - t0) % PULSE_MS) / PULSE_MS), 100);
+    return () => clearInterval(id);
+  }, [pulsing]);
+  const ringColor = paused ? POSITION_RING_PAUSED : POSITION_RING_COLOR;
 
   const camera = useSmartTrackCamera({ position, enabled: ready, initialPitched: true, initialMode: 'heading' });
   const attach = camera.attachMap;
@@ -65,7 +91,7 @@ export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, b
         provider={RNMaps.PROVIDER_DEFAULT}
         style={StyleSheet.absoluteFill}
         mapType="hybrid"
-        showsUserLocation
+        showsUserLocation={!position}
         showsCompass={false}
         showsMyLocationButton={false}
         showsScale={false}
@@ -86,6 +112,10 @@ export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, b
           <Polyline key={`l${i}`} testID={`zughund-band-${l.band}`} coordinates={l.coords} strokeColor={PACE_BAND_COLORS[l.band]} strokeWidth={5} lineCap="round" lineJoin="round" zIndex={2} />
         ))}
         {kms.map(k => <KmStone key={k.km} km={k.km} coordinate={{ latitude: k.latitude, longitude: k.longitude }} />)}
+        {position && (
+          <PositionRing center={{ latitude: position.lat, longitude: position.lng }} color={ringColor} cone={cone}
+            pulses={pulsing ? pulseRings(phase) : []} />
+        )}
       </MapView>
       <OfflineAttribution sources={offlineSources} online={isOnline} bottom={bottomInset + 4} />
 
@@ -113,6 +143,32 @@ function MapButton({ label, onPress, children }: { label: string; onPress: () =>
       <Glass style={StyleSheet.absoluteFill} interactive fallbackStyle={s.btnFallback} />
       {children}
     </TouchableOpacity>
+  );
+}
+
+function hexA(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;
+}
+
+// Ring, Puls und Lichtkegel als Kartenflächen: liegen am Boden und kippen mit der 3D-Ansicht.
+function PositionRing({ center, color, cone, pulses }: {
+  center: { latitude: number; longitude: number };
+  color: string;
+  cone: { latitude: number; longitude: number }[] | null;
+  pulses: { radiusM: number; opacity: number }[];
+}) {
+  if (!RNMaps) return null;
+  const Circle = RNMaps.Circle, Polygon = RNMaps.Polygon;
+  return (
+    <>
+      {cone && <Polygon coordinates={cone} fillColor={hexA(color, 0.2)} strokeColor="transparent" strokeWidth={0} zIndex={4} />}
+      {pulses.map((p, i) => (
+        <Circle key={`p${i}`} center={center} radius={p.radiusM} fillColor="transparent" strokeColor={hexA(color, p.opacity)} strokeWidth={3} zIndex={5} />
+      ))}
+      <Circle center={center} radius={9} fillColor={hexA(color, 0.18)} strokeColor={hexA(color, 0.9)} strokeWidth={3} zIndex={6} />
+      <Circle center={center} radius={2.6} fillColor="#FFFFFF" strokeColor={color} strokeWidth={3} zIndex={7} />
+    </>
   );
 }
 
