@@ -49,6 +49,7 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -87,6 +88,7 @@ function hatEinheitAnTag(
 }
 
 export default function HomeScreen() {
+  const bottomInset = useTabContentBottomInset();
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
   const { t } = useT();
@@ -433,7 +435,7 @@ export default function HomeScreen() {
         {/* ── KONFIGURIERBARE WIDGETS (Reihenfolge/Sichtbarkeit aus der Config) ── */}
         {visibleWidgets(config).map(renderWidget)}
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: bottomInset }} />
       </ScrollView>
       <AnyvoActionMenu visible={menuOpen} onClose={() => setMenuOpen(false)}
         title={menuItem ? feedItemTitle(menuItem) : undefined}

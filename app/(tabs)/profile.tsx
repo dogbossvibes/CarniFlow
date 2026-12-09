@@ -62,6 +62,7 @@ import { SparteBadge } from "@/components/training/SparteBadge";
 import { DISCIPLINES } from "@/constants/disciplines";
 import { SPARTEN_STIL } from "@/constants/spartenStil";
 import { isSpartenCollapsed, useSpartenCollapsed } from "@/stores/spartenCollapsed";
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -106,6 +107,7 @@ function EinstellungZeile({
 }
 
 export default function ProfilScreen() {
+  const bottomInset = useTabContentBottomInset();
   const router = useRouter();
   const tc = useCommunityT();
   const { overview: connectOverview } = useConnectOverview();
@@ -313,7 +315,7 @@ export default function ProfilScreen() {
       <ScrollView
         ref={scrollRef}
         style={s.scroll}
-        contentContainerStyle={s.inhalt}
+        contentContainerStyle={[s.inhalt, { paddingBottom: bottomInset }]}
         showsVerticalScrollIndicator={false}
         onScroll={(e) => reportScroll(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}

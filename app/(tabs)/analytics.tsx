@@ -26,6 +26,7 @@ import { RecommendationCard }  from '@/components/analytics/RecommendationCard';
 import { METRIC_LABELS }       from '@/types/analytics';
 import type { TrainingAnalysis } from '@/types/analytics';
 import type { TrainingUnit } from '@/types/trainingUnit';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 const PERIODS = [
   { label: '7T',  days: 7  },
@@ -34,6 +35,7 @@ const PERIODS = [
 ] as const;
 
 export default function AnalyticsScreen() {
+  const bottomInset = useTabContentBottomInset(100);
   const { t }                  = useT();
   const { session }            = useSession();
   const { dogs }               = useDogs();
@@ -417,7 +419,7 @@ export default function AnalyticsScreen() {
             </View>
           )}
 
-          <View style={{ height: 100 }} />
+          <View style={{ height: bottomInset }} />
         </ScrollView>
       )}
     </View>

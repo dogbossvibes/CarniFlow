@@ -9,6 +9,7 @@ import { useT } from '@/i18n';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ContinueTrainingSection } from '@/components/training/ContinueTrainingSection';
 import { SpartenList } from '@/components/training/SpartenList';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 
 // Training-Hub: fokussiert auf Timer + Fährten-Tool (+ nachträglich
@@ -17,6 +18,7 @@ import { SpartenList } from '@/components/training/SpartenList';
 export default function TrainingScreen() {
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
+  const bottomInset = useTabContentBottomInset();
   const { t } = useT();
   // Während eine Sparte am Griff gezogen wird, darf die Seite nicht scrollen.
   const [scrollEnabled, setScrollEnabled] = useState(true);
@@ -77,7 +79,7 @@ export default function TrainingScreen() {
             Griff zum Umsortieren – ersetzt die früheren Einzelkarten Fährten/Mantrailing. */}
         <SpartenList onDragChange={d => setScrollEnabled(!d)} />
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: bottomInset }} />
       </ScrollView>
     </SafeAreaView>
   );
