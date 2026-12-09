@@ -14,8 +14,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTabScrollToTop } from "@/hooks/useTabScrollToTop";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SharedDogsInbox } from "@/components/dogs/SharedDogsInbox";
+import { CaringDogsCard } from "@/components/dogs/CaringDogsCard";
+import { currentCare, loadMyShares } from "@/services/myShares";
+import { formatDate } from "@/i18n/format";
 import { SharedExamBooksCard } from "@/features/exam-book/ui/SharedExamBooksCard";
 import {
     ActivityIndicator,
@@ -55,6 +58,31 @@ export default function HundeScreen() {
     useCallback(() => {
       refresh();
     }, [refresh]),
+  );
+
+  // Betreuung (09.12.2026): Abzeichen «Bei Lisa bis …» an eigenen Hunden.
+  const [careLabels, setCareLabels] = useState<Record<string, string>>({});
+  const careRun = useRef(0);
+  useEffect(() => () => { careRun.current += 1; }, []);
+  useFocusEffect(
+    useCallback(() => {
+      const run = ++careRun.current;
+      loadMyShares()
+        .then(list => {
+          if (run !== careRun.current) return;
+          const next: Record<string, string> = {};
+          for (const entry of list) {
+            const care = currentCare(entry);
+            if (!care) continue;
+            const name = care.personName ?? t('careHub.personFallback');
+            next[entry.dogId] = care.status === 'future'
+              ? t('careHub.plannedAt', { name, date: formatDate(new Date(care.startsAt)) })
+              : care.expiresAt ? t('careHub.atUntil', { name, date: formatDate(new Date(care.expiresAt)) }) : t('careHub.at', { name });
+          }
+          setCareLabels(next);
+        })
+        .catch(() => { if (run === careRun.current) setCareLabels({}); });
+    }, [t]),
   );
 
   return (
@@ -109,12 +137,14 @@ export default function HundeScreen() {
             />
           }
         >
+          <CaringDogsCard />
           {dogs.length > 0 ? (
             <View style={s.liste}>
               {dogs.map((hund) => (
                 <DogCardWithLastTraining
                   key={hund.id}
                   dogId={hund.id}
+                  careLabel={careLabels[hund.id] ?? null}
                   identity={dogToIdentity(hund)}
                   trackColor={trackOverlayColor(resolveTrackOverlayColorKey(hund.id, hund.track_overlay_color_key))}
                   trackColorLabel={`${t('dog.trackColor.title')}: ${t(trackOverlayColorNameKey(resolveTrackOverlayColorKey(hund.id, hund.track_overlay_color_key)))}`}

@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import { LayoutAnimation, Platform, StyleSheet, Text, TouchableOpacity, UIManager, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { C } from '@/constants/colors';
+import { useT } from '@/i18n';
+import { formatDate } from '@/i18n/format';
+import type { MyShareGrant } from '@/services/myShares';
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+export interface DogCareHubState {
+  loading: boolean;
+  error: boolean;
+  /** Laufende, sonst nächste geplante Betreuung (Rolle «Betreuung»). */
+  care: MyShareGrant | null;
+  emergencyActive: boolean;
+}
+
+// Betreuung schneller finden (09.12.2026): eigene, aufklappbare Karte im Hundeprofil.
+// Führt nur zu den bestehenden Bildschirmen (Freigaben, Steckbrief, Notfallkarte);
+// keine eigene Datenhaltung. Nur für eigene Hunde eingeblendet.
+export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, onOpenShares }: {
+  state: DogCareHubState;
+  onStart: () => void;
+  onOpenSheet: () => void;
+  onOpenEmergency: () => void;
+  onOpenShares: () => void;
+}) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const care = state.care;
+  const name = care?.personName ?? t('careHub.personFallback');
+  const date = (iso: string) => formatDate(new Date(iso));
+  const summary = state.loading ? '…'
+    : state.error ? t('careHub.unavailable')
+    : !care ? t('careHub.none')
+    : care.status === 'future' ? t('careHub.planned', { name, date: date(care.startsAt) })
+    : care.expiresAt ? t('careHub.activeUntil', { name, date: date(care.expiresAt) })
+    : t('careHub.active', { name });
+  const toggle = () => {
+    if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) UIManager.setLayoutAnimationEnabledExperimental(true);
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpen(value => !value);
+  };
+
+  return (
+    <View style={[s.card, care?.status === 'active' && s.cardActive]}>
+      <TouchableOpacity style={s.header} onPress={toggle} activeOpacity={0.86} accessibilityRole="button"
+        accessibilityLabel={`${t('careHub.title')}, ${summary}`} accessibilityState={{ expanded: open }}>
+        <View style={s.icon}><Ionicons name="hand-left-outline" size={18} color={C.trackPrimary} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>{t('careHub.title')}</Text>
+          <Text style={s.summary} numberOfLines={1}>{summary}</Text>
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={17} color={C.trackTextMut} />
+      </TouchableOpacity>
+      {open ? (
+        <View style={s.body}>
+          {care ? (
+            <TouchableOpacity style={s.person} onPress={onOpenShares} activeOpacity={0.84} accessibilityRole="button"
+              accessibilityLabel={`${summary}, ${t('careHub.change')}`}>
+              <View style={s.avatar}><Text style={s.avatarText}>{name.slice(0, 1).toUpperCase()}</Text></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.personName} numberOfLines={1}>{name}</Text>
+                <Text style={s.summary} numberOfLines={1}>
+                  {care.status === 'future' ? t('careHub.plannedAt', { name, date: date(care.startsAt) })
+                    : care.expiresAt ? t('careHub.untilOnly', { date: date(care.expiresAt) }) : t('sharing.unlimited')}
+                </Text>
+              </View>
+              <Text style={s.change}>{t('careHub.change')}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <View style={s.tiles}>
+            <Tile icon="add-circle-outline" label={t('careHub.start')} hint={t('careHub.startHint')} onPress={onStart} />
+            <Tile icon="document-text-outline" label={t('careHub.sheet')} hint={t('careHub.sheetHint')} onPress={onOpenSheet} />
+            <Tile icon="qr-code-outline" label={t('emergency.open')} hint={state.emergencyActive ? t('careHub.emergencyActive') : t('careHub.emergencyHint')} onPress={onOpenEmergency} />
+          </View>
+          <TouchableOpacity style={s.link} onPress={onOpenShares} activeOpacity={0.84} accessibilityRole="button" accessibilityLabel={t('careHub.allShares')}>
+            <Text style={s.linkText}>{t('careHub.allShares')}</Text>
+            <Ionicons name="chevron-forward" size={16} color={C.trackPrimary} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Tile({ icon, label, hint, onPress }: { icon: IconName; label: string; hint: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={s.tile} onPress={onPress} activeOpacity={0.84} accessibilityRole="button" accessibilityLabel={`${label}, ${hint}`}>
+      <Ionicons name={icon} size={20} color={C.trackPrimary} />
+      <Text style={s.tileLabel} numberOfLines={2}>{label}</Text>
+      <Text style={s.tileHint} numberOfLines={1}>{hint}</Text>
+    </TouchableOpacity>
+  );
+}
+
+const s = StyleSheet.create({
+  card:       { backgroundColor: C.trackCard, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, padding: 13, gap: 10, marginBottom: 12 },
+  cardActive: { borderColor: C.accentMid },
+  header:     { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  icon:       { width: 38, height: 38, borderRadius: 12, backgroundColor: C.accentDim, alignItems: 'center', justifyContent: 'center' },
+  title:      { fontSize: 14.5, color: C.trackText, fontWeight: '800' },
+  summary:    { fontSize: 11.5, color: C.trackTextSec, fontWeight: '600', marginTop: 2 },
+  body:       { gap: 10 },
+  person:     { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderRadius: 13, borderWidth: 1, borderColor: C.accentMid, backgroundColor: C.accentDim, paddingHorizontal: 11, paddingVertical: 9 },
+  avatar:     { width: 32, height: 32, borderRadius: 16, backgroundColor: C.trackCardAlt, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: C.trackPrimary, fontWeight: '900', fontSize: 14 },
+  personName: { fontSize: 13.5, color: C.trackText, fontWeight: '800' },
+  change:     { fontSize: 12, color: C.trackPrimary, fontWeight: '800' },
+  tiles:      { flexDirection: 'row', gap: 8 },
+  tile:       { flex: 1, minHeight: 88, borderRadius: 13, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCardAlt, padding: 10, gap: 4, alignItems: 'center', justifyContent: 'center' },
+  tileLabel:  { fontSize: 12, color: C.trackText, fontWeight: '800', textAlign: 'center' },
+  tileHint:   { fontSize: 10.5, color: C.trackTextSec, fontWeight: '600', textAlign: 'center' },
+  link:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: C.trackBorder, paddingHorizontal: 11 },
+  linkText:   { flex: 1, fontSize: 12.5, color: C.trackPrimary, fontWeight: '800' },
+});

@@ -1,6 +1,6 @@
 import { DogTrackingPanel } from '@/features/tracking/components/DogTrackingPanel';
 import { DogCoachWeekPanel } from '@/features/ai/components/DogCoachWeekPanel';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,6 +21,8 @@ import type { CalendarEvent } from '@/types/calendar';
 import { useSession } from '@/lib/session-context';
 import { useDogHubDynamic } from '@/features/dogs/useDogHubDynamic';
 import { DogHubScreen, type DogHubActions } from '@/features/dogs/DogHubScreen';
+import { DogCareHubCard, type DogCareHubState } from '@/components/dogs/DogCareHubCard';
+import { currentCare, loadMyShares } from '@/services/myShares';
 import { useDogActiveFaehrte } from '@/features/tracking/hooks/useActiveFaehrte';
 import { reopenTarget } from '@/features/tracking/store/activeFaehrtenModel';
 import { useT } from '@/i18n';
@@ -120,6 +122,23 @@ export default function DogHubRoute() {
       );
     }
   }, [id, userId]));
+
+  // Betreuung (09.12.2026): Status für die Karte im Hundeprofil, nur eigene Hunde.
+  const isOwnerDog = !!dog && !!userId && dog.owner_id === userId;
+  const [careState, setCareState] = useState<DogCareHubState>({ loading: true, error: false, care: null, emergencyActive: false });
+  const careRun = useRef(0);
+  useEffect(() => () => { careRun.current += 1; }, []);
+  useFocusEffect(useCallback(() => {
+    if (!id || !isOwnerDog) return;
+    const run = ++careRun.current;
+    loadMyShares()
+      .then(list => {
+        if (run !== careRun.current) return;
+        const entry = list.find(d => d.dogId === id);
+        setCareState({ loading: false, error: false, care: currentCare(entry), emergencyActive: !!entry?.emergencyCard });
+      })
+      .catch(() => { if (run === careRun.current) setCareState({ loading: false, error: true, care: null, emergencyActive: false }); });
+  }, [id, isOwnerDog]));
 
   const vm = useMemo(() => (dog ? buildDogHubVM(dog, feed, extras ?? undefined, dynamic) : null), [dog, feed, extras, dynamic]);
   const heatPrediction = useMemo(() => predictHeat(heatCycles), [heatCycles]);
@@ -298,6 +317,15 @@ export default function DogHubRoute() {
         onOpenCalendar: () => router.push('/training-hub' as never),
         onOpenAppointment: appointment => router.push({ pathname: '/training-hub', params: { eventId: appointment.id } } as never),
       }}
+      carePanel={isOwnerDog ? (
+        <DogCareHubCard
+          state={careState}
+          onStart={() => router.push({ pathname: '/dog-health-sharing/[id]', params: { id, mode: 'care' } } as never)}
+          onOpenSheet={() => router.push(`/dog-care/${id}` as never)}
+          onOpenEmergency={() => router.push(`/dog-emergency-card/${id}` as never)}
+          onOpenShares={() => router.push({ pathname: '/dog-health-sharing/[id]', params: { id } } as never)}
+        />
+      ) : undefined}
       coachPanel={dog && dog.owner_id === userId ? <DogCoachWeekPanel key={`coach:${userId}:${id}`} dog={dog} isPro={isPremium} onUpgrade={() => router.push('/premium' as never)} /> : undefined}
       trackingPanel={dog?.owner_id === userId ? <DogTrackingPanel key={`${userId}:${id}`} userId={userId} dogId={id} dogName={dog?.name ?? ''} lastTrackId={lastFaehrteId} /> : undefined}
       activeFaehrte={activeFaehrte}
