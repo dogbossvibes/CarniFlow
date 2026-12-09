@@ -23,10 +23,11 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: { children: React.ReactNode }) => <MockView>{children}</MockView> }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('@/components/ui/KeyboardAwareScrollView', () => ({ KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => <MockView>{children}</MockView> }));
+jest.mock('@/features/umfrage/SlotSheet', () => ({ SlotSheet: (p: Record<string, unknown>) => <MockView testID="slot-sheet" {...p} /> }));
 jest.mock('@/components/ui/DateField', () => ({ DateField: (p: Record<string, unknown>) => <MockView testID={`date-${String(p.mode ?? 'date')}-${String(p.label ?? '')}`} {...p} /> }));
 const tr = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${Object.values(params).join(',')}` : key);
 jest.mock('@/features/umfrage/i18n', () => ({ useUmfrageT: () => tr }));
-jest.mock('@/i18n', () => ({ useT: () => ({ t: tr }) }));
+jest.mock('@/i18n', () => ({ useT: () => ({ t: tr }), getLocale: () => 'de' }));
 
 let node: ReactTestRenderer;
 afterEach(() => { if (node) act(() => node.unmount()); jest.clearAllMocks(); });
@@ -37,10 +38,9 @@ it('CLUB_PLAN_REQUIRED zeigt den Abo-Hinweis statt «nicht geklappt»; Eingaben 
   const titleInput = node.root.findAll(n => n.props.placeholder === 'titlePlaceholder' && typeof n.props.onChangeText === 'function')[0];
   await act(async () => { titleInput.props.onChangeText('Seminar Fährte'); });
   const day = new Date(); day.setDate(day.getDate() + 7);
-  const dateField = node.root.findAll(n => n.props.testID === 'date-date-' && typeof n.props.onChange === 'function')[0];
-  await act(async () => { dateField.props.onChange(day); });
-  const from = node.root.findAll(n => n.props.testID === 'date-time-poll.from' && typeof n.props.onChange === 'function')[0];
-  await act(async () => { from.props.onChange(new Date(2000, 0, 1, 9, 30)); });
+  const ch = `${String(day.getDate()).padStart(2, '0')}.${String(day.getMonth() + 1).padStart(2, '0')}.${day.getFullYear()}`;
+  const sheet = node.root.findAll(n => n.props.testID === 'slot-sheet' && typeof n.props.onSave === 'function')[0];
+  await act(async () => { sheet.props.onSave({ datum: ch, von: '09:30', bis: '09:30', ort: '' }, false); });
 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const send = node.root.findAll(n => typeof n.props.onPress === 'function' && n.props.label === 'poll.send')[0];
