@@ -12,6 +12,7 @@ import { formatDate, formatTime } from '@/i18n/format';
 import { reportScroll } from '@/stores/liveBarScroll';
 import { MySharesSection } from './MySharesSection';
 import { MySharedSuccesses } from '@/features/community/MySharedSuccesses';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 export function SharedDogAccess({ dog }: { dog: SharedDog }) {
   const { t } = useT();
@@ -23,13 +24,14 @@ export function SharedDogAccess({ dog }: { dog: SharedDog }) {
 }
 
 export function SharedDogsInbox() {
+  const bottomInset = useTabContentBottomInset(140);
   const { dogs, loading, error, reload } = useSharedHealthDogs();
   const { t } = useT();
   const router = useRouter();
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = () => { setRefreshKey(value => value + 1); void reload(); };
   // «Geteilt» (03.12.2026): oben was ich teile, darunter was mit mir geteilt ist.
-  return <ScrollView onScroll={event => reportScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.accent} />}>
+  return <ScrollView onScroll={event => reportScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16} contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.accent} />}>
     <MySharesSection refreshKey={refreshKey} />
     <MySharedSuccesses refreshKey={refreshKey} />
     <Text style={styles.sectionLabel}>{t('sharing.withMe')}{!loading && !error ? ` · ${dogs.length}` : ''}</Text>

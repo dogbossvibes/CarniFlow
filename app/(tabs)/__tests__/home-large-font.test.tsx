@@ -7,7 +7,9 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFoc
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'Gradient' }));
-jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeArea' }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeArea', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+// useTabContentBottomInset liest das laufende Training; ohne Mock lädt der Store Supabase.
+jest.mock('@/stores/activeTraining', () => ({ useActiveTraining: () => ({ unitId: null }) }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
 jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ user: { id: 'owner' } }) }));
 jest.mock('@/hooks/useProfile', () => ({ useProfile: () => ({ profile: { id: 'owner', full_name: 'Example' }, loading: false }) }));

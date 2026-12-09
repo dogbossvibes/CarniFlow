@@ -32,8 +32,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDogTrainingSummary } from '@/hooks/useDogTrainingSummary';
 import { lastTrainingText } from '@/features/training/continue/labels';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 export default function HundeScreen() {
+  const bottomInset = useTabContentBottomInset();
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
   const [section, setSection] = useState<"owned" | "shared">("owned");
@@ -125,7 +127,7 @@ export default function HundeScreen() {
         <ScrollView
           ref={scrollRef}
           style={s.scroll}
-          contentContainerStyle={[s.inhalt, dogs.length === 0 && s.inhaltLeer]}
+          contentContainerStyle={[s.inhalt, { paddingBottom: bottomInset }, dogs.length === 0 && s.inhaltLeer]}
           showsVerticalScrollIndicator={false}
           onScroll={(e) => reportScroll(e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={16}

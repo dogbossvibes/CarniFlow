@@ -23,12 +23,12 @@ jest.mock('@/components/dogs/types', () => ({ dogToIdentity: (dog: unknown) => d
 jest.mock('@/components/ui/AnimatedPressable', () => ({ AnimatedPressable: 'AnimatedPressable' }));
 jest.mock('@/components/ui/DogIcon', () => ({ DogIcon: 'DogIcon' }));
 jest.mock('@/stores/liveBarScroll', () => ({ reportScroll: jest.fn() }));
-jest.mock('@/stores/activeTraining', () => ({ startUnit: (...args: unknown[]) => mockStart(...args) }));
+jest.mock('@/stores/activeTraining', () => ({ startUnit: (...args: unknown[]) => mockStart(...args), useActiveTraining: () => ({ unitId: null }) }));
 jest.mock('@/services/trainingUnitService', () => ({ createTrainingUnit: (...args: unknown[]) => mockCreate(...args) }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'Gradient' }));
-jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 let node: ReactTestRenderer;

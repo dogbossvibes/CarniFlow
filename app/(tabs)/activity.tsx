@@ -9,8 +9,10 @@ import { useSession } from '@/hooks/useSession';
 import { getConnectedActivity } from '@/services/connectionService';
 import type { ActivityItem } from '@/types/trainer';
 import { useT } from '@/i18n';
+import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 export default function ActivityScreen() {
+  const bottomInset = useTabContentBottomInset();
   const router = useRouter();
   const { t } = useT();
   const { session } = useSession();
@@ -49,7 +51,7 @@ export default function ActivityScreen() {
             />
           ))
         )}
-        <View style={{ height: 120 }} />
+        <View style={{ height: bottomInset }} />
       </ScrollView>
     </SafeAreaView>
   );
