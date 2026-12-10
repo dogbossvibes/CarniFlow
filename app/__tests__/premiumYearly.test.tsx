@@ -13,7 +13,8 @@ jest.mock('@/hooks/useInternalTester',()=>({useInternalTester:()=>({isInternalTe
 jest.mock('@/lib/queryClient',()=>({queryClient:{invalidateQueries:jest.fn().mockResolvedValue(undefined)}}));
 jest.mock('@/lib/haptics',()=>({haptic:{success:jest.fn(),warning:jest.fn(),error:jest.fn(),selection:jest.fn()}}));
 jest.mock('@/i18n',()=>({useT:()=>({t:(key:string,vars?:{plan?:string})=>vars?.plan?key+':'+vars.plan:key})}));
-jest.mock('expo-router',()=>({useRouter:()=>({back:jest.fn()})}));
+const mockReplace=jest.fn();
+jest.mock('expo-router',()=>({useRouter:()=>({back:jest.fn(),replace:mockReplace})}));
 jest.mock('@expo/vector-icons',()=>({Ionicons:()=>null}));
 jest.mock('expo-linear-gradient',()=>({LinearGradient:({children}:{children:React.ReactNode})=>children}));
 function mockPurchaseButton({children,...props}:{children:React.ReactNode}){return React.createElement('purchase-button',props,children)}
@@ -22,7 +23,7 @@ jest.mock('@/lib/purchases',()=>({getPackages:async()=>[{productId:'anyvo_active
 jest.mock('@/services/subscriptionService',()=>({getPlanSubscription:async()=>mockSub,getFounderSlots:async()=>({used:11,remaining:0}),activatePlan:(...args:unknown[])=>mockActivate(...args),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
 let tree:ReturnType<typeof TestRenderer.create>,alertSpy:jest.SpyInstance;
 const none=()=>({ok:true,plan:null,tier:null,expiration:null});
-beforeEach(()=>{mockUid='A';mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
+beforeEach(()=>{mockUid='A';mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);mockReplace.mockReset();alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
 afterEach(()=>{act(()=>tree?.unmount());alertSpy.mockRestore()});
 async function mount(){await act(async()=>{tree=TestRenderer.create(<PremiumScreen/>)});}
 function button(plan:string){return tree.root.findAll(n=>n.props.accessibilityLabel==='premium.choosePlan:'+plan)[0]}
@@ -42,6 +43,8 @@ describe('Active monatlich / jährlich auf der Abo-Seite', () => {
     expect(mockBuy.mock.calls[0][0].productId).toBe('anyvo_active_yearly');
     expect(mockBuy.mock.calls[0][1]).toEqual({userId:'A',oldProductIdentifier:null});
     expect(mockActivate.mock.calls[0][0].providerProductId).toBe('anyvo_active_yearly');
+    // Danach die Seite «Was du jetzt tun kannst» mit Laufzeit «jährlich».
+    expect(mockReplace).toHaveBeenCalledWith({pathname:'/abo-freigeschaltet',params:expect.objectContaining({kind:'active',period:'yearly'})});
   });
   test('Monatlich gewählt → Monatsprodukt wie bisher',async()=>{
     setOS('ios');await mount();

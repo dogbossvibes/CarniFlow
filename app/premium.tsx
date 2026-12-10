@@ -26,6 +26,7 @@ import { useAccess } from '@/hooks/useAccess';
 import { resolvePurchasePlan } from '@/features/subscription/purchaseState';
 import { useSession } from '@/hooks/useSession';
 import { useInternalTester } from '@/hooks/useInternalTester';
+import { unlockedParamsForPurchase } from '@/features/subscription/unlocked/purchaseParams';
 
 // Apple 3.1.2 (Auto-Renewable Subscriptions): funktionierende Links zu den
 // Nutzungsbedingungen (Apple Standard-EULA) und zum Datenschutz direkt auf der
@@ -165,11 +166,18 @@ export default function PremiumScreen() {
     return productId ? packages.find(p => p.productId === productId) ?? null : null;
   };
 
-  const finish = (plan: SubscriptionPlan) => {
+  const finish = (plan: SubscriptionPlan, bought?: { productId: string | null; expiration?: string | null }) => {
     haptic.success();   // Kauf/Aktivierung erfolgreich
     queryClient.invalidateQueries({ queryKey: ['capabilities', uid] });
     queryClient.invalidateQueries({ queryKey: ['profile', uid] });
     queryClient.invalidateQueries({ queryKey: ['userAccess', uid] });
+    // Nach einem Kauf (Active/Trainer): Seite «Was du jetzt tun kannst» (Mockup 10.12.2026).
+    // Newbie und Dev-Aktivierung behalten den bisherigen kurzen Hinweis.
+    // Laufzeitwechsel einer bestehenden Active-Zahler:in: bisheriger Hinweis (Store stellt ggf. erst zur Verlängerung um).
+    if (bought && !activePeriodSwitch && (plan === 'active' || plan === 'founder_active' || plan === 'trainer')) {
+      router.replace({ pathname: '/abo-freigeschaltet', params: unlockedParamsForPurchase(plan, bought, packages) } as never);
+      return;
+    }
     Alert.alert(t('premium.activeTitle', { plan: PLAN_META[plan].name }), t('premium.unlocked'), [{ text: t('trainer.letsGo'), onPress: () => router.back() }]);
   };
 
@@ -264,7 +272,9 @@ export default function PremiumScreen() {
         const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration, providerProductId: purchaseProductId });
         if (activation.error) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
         if (!isPurchaseAccountCurrent(user.id)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
-        finish(activation.plan ?? plan);
+        // Verschiebt der Store den Wechsel (bestätigter Plan ≠ gewählter), bleibt der bisherige Hinweis.
+        const confirmedPlan = activation.plan ?? plan;
+        finish(confirmedPlan, confirmedPlan === plan ? { productId: purchaseProductId, expiration: res.expiration } : undefined);
       } else if (purchasesReady()) {
         Alert.alert(t('trainer.connectHintTitle'), plan === 'trainer' ? t('premium.trainerPackageUnavailable') : t('premium.packageUnavailable'));
       } else if (__DEV__) {
