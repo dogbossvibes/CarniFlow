@@ -8,7 +8,7 @@ import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { useSession } from '@/hooks/useSession';
 import { buyClubPackage, getActiveClubProductId, restorePurchases, type ClubPackage } from '@/lib/purchases';
-import { confirmClubPurchase, reserveClubGroup } from '@/features/subscription/clubPlan';
+import { confirmClubPurchaseStatus, reserveClubGroup, type GroupClub } from '@/features/subscription/clubPlan';
 import { clubProductInfo, type ClubPeriod, type ClubTier } from '@/features/subscription/clubProducts';
 import { useClubHubT } from './i18n';
 import { loadClubPackages } from './clubStore';
@@ -24,15 +24,47 @@ export function visiblePackages(packages: ClubPackage[], tier: ClubTier, period:
   return packages.filter(p => p.tier === tier && p.period === period).sort((a, b) => a.seats - b.seats);
 }
 
+/** Angaben für die Seite «Was du jetzt tun kannst»: Stufe und Plätze immer laut Server. */
+export interface ClubUnlockedInfo {
+  tier: ClubTier;
+  seats: number | null;
+  period: ClubPeriod | null;
+  priceString: string;
+  /** Nur wenn der Server eine andere Stufe als gekauft meldet: nächste Verlängerung laut Server. */
+  untilMs?: number;
+}
+
+type ClubCandidate = Pick<ClubPackage, 'tier' | 'seats' | 'period' | 'priceString'>;
+
+/** Rein, testbar: meldet der Server genau die gekaufte bzw. im Store aktive Stufe? */
+export function serverMatchesClub(server: Pick<GroupClub, 'tier' | 'seatLimit'>, candidate: Pick<ClubCandidate, 'tier' | 'seats'> | null): boolean {
+  return !!candidate && server.tier === candidate.tier && (server.seatLimit === undefined || server.seatLimit === candidate.seats);
+}
+
+/**
+ * Rein, testbar: Stufe für die Seite nach dem Vereinskauf. Massgeblich ist der Server. Verschiebt der
+ * Store einen Stufenwechsel (z. B. Herabstufung erst zur nächsten Verlängerung), meldet der Server
+ * weiter die bisherige Stufe: Dann zeigt die Seite diese, nicht die gekaufte.
+ */
+export function clubUnlockedInfo(candidate: ClubCandidate | null, server: Pick<GroupClub, 'tier' | 'seatLimit' | 'activeUntilMs' | 'cancelAtPeriodEnd'>): ClubUnlockedInfo {
+  if (candidate && serverMatchesClub(server, candidate)) {
+    return { tier: candidate.tier, seats: candidate.seats, period: candidate.period, priceString: candidate.priceString };
+  }
+  const info: ClubUnlockedInfo = { tier: server.tier, seats: server.seatLimit ?? null, period: null, priceString: '' };
+  if (server.activeUntilMs && !server.cancelAtPeriodEnd) info.untilMs = server.activeUntilMs;
+  return info;
+}
+
 /** Rein, testbar: Parameter der Seite «Was du jetzt tun kannst» nach dem Vereinskauf. */
-export function clubUnlockedParams(chosen: Pick<ClubPackage, 'tier' | 'seats' | 'period' | 'priceString'> | null, groupId: string, title: string): Record<string, string> {
+export function clubUnlockedParams(chosen: ClubUnlockedInfo | null, groupId: string, title: string, nowMs = Date.now()): Record<string, string> {
   const params: Record<string, string> = { kind: 'club', group: groupId };
   if (title.trim()) params.title = title.trim();
   if (chosen) {
     if (chosen.tier === 'club_plus') params.plus = '1';
-    params.seats = String(chosen.seats);
-    params.period = chosen.period;
+    if (chosen.seats) params.seats = String(chosen.seats);
+    if (chosen.period) params.period = chosen.period;
     if (chosen.priceString) params.price = chosen.priceString;
+    if (chosen.untilMs && chosen.untilMs > nowMs) params.until = String(chosen.untilMs);
   }
   return params;
 }
@@ -93,16 +125,21 @@ export default function ClubPurchaseScreen() {
 
   const check = async (groupId: string, bought: ClubPackage | null = null) => {
     setPhase('checking');
-    if (!await confirmClubPurchase(groupId)) { setPhase('pending'); return; }
+    // Nach einem Kauf auf den gekauften Plan warten; beim Stufenwechsel nur kurz, denn eine
+    // Herabstufung bucht der Store oft erst zur nächsten Verlängerung (Server meldet dann die bisherige Stufe).
+    const server = await confirmClubPurchaseStatus(groupId, bought
+      ? { matches: club => serverMatchesClub(club, bought), attempts: changeMode ? 3 : undefined }
+      : {});
+    if (!server) { setPhase('pending'); return; }
     setPhase('done');
-    // Ohne frischen Kauf (Wiederherstellen/erneut prüfen): Stufe aus dem aktiven Store-Produkt lesen.
-    let info: Pick<ClubPackage, 'tier' | 'seats' | 'period' | 'priceString'> | null = bought;
-    if (!info && user?.id) {
+    // Ohne frischen Kauf (Wiederherstellen/erneut prüfen): Laufzeit aus dem aktiven Store-Produkt, falls es zum Server passt.
+    let candidate: ClubCandidate | null = bought;
+    if (!candidate && user?.id) {
       const product = clubProductInfo(await getActiveClubProductId(user.id).catch(() => null));
-      if (product) info = { tier: product.tier, seats: product.seats, period: product.period, priceString: '' };
+      if (product) candidate = { tier: product.tier, seats: product.seats, period: product.period, priceString: '' };
     }
     // Seite «Was du jetzt tun kannst» (Mockup 10.12.2026): erklärt u. a., dass bei Verein Plus Active dabei ist.
-    router.replace({ pathname: '/abo-freigeschaltet', params: clubUnlockedParams(info, groupId, groupTitle) } as never);
+    router.replace({ pathname: '/abo-freigeschaltet', params: clubUnlockedParams(clubUnlockedInfo(candidate, server), groupId, groupTitle) } as never);
   };
 
   const buy = async () => {

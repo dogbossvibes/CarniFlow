@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { formatDate } from '@/i18n/format';
 import { useSession } from '@/hooks/useSession';
 import { getCurrentStoreSubscription } from '@/lib/purchases';
-import { headline, parseUnlockedParams, unlockedView, type ActionKey, type UnlockedView } from './model';
+import { headline, parseUnlockedParams, targetBelowInStack, unlockedView, type ActionKey, type StackRouteLike, type UnlockedView } from './model';
+import { markMemberWelcomeSeen } from './memberWelcome';
 import { useUnlockedT, type UnlockedKey } from './i18n';
 import { useClubGuideT } from '@/features/club-hub/guideI18n';
 
@@ -23,6 +24,7 @@ const ACTION_SUB: Partial<Record<ActionKey, UnlockedKey | 'url'>> = { actInvite:
 export default function UnlockedScreen() {
   const raw = useLocalSearchParams();
   const router = useRouter();
+  const navigation = useNavigation();
   const t = useUnlockedT();
   const tg = useClubGuideT();
   const { session } = useSession();
@@ -41,9 +43,23 @@ export default function UnlockedScreen() {
     return () => { alive = false; };
   }, [view.canWarnOwnActive, uid]);
 
+  // Mitglied-Willkommen: erst jetzt, wo die Seite wirklich angezeigt wird, als gesehen merken.
+  useEffect(() => {
+    if (view.kind === 'member' && uid && params.groupId) void markMemberWelcomeSeen(uid, params.groupId);
+  }, [view.kind, uid, params.groupId]);
+
+  // Liegt das Ziel schon unter dieser Seite (z. B. die Gruppe, aus der die Willkommensseite bzw. der
+  // Stufenwechsel kam), dorthin zurück statt es doppelt zu öffnen; sonst diese Seite ersetzen.
+  // So führt «Zurück» danach weder auf dieselbe Seite noch zur Kaufbestätigung.
+  const go = (route: { pathname: string; params?: Record<string, string> }) => {
+    const state = navigation.getState() as { index: number; routes: StackRouteLike[] } | undefined;
+    if (targetBelowInStack(state, route)) router.dismissTo(route as never);
+    else router.replace(route as never);
+  };
+
   const head = headline(params, t, ms => formatDate(new Date(ms)));
   const leave = () => {
-    if (view.done) router.replace(view.done as never);
+    if (view.done) go(view.done);
     else if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/home' as never);
   };
@@ -51,7 +67,7 @@ export default function UnlockedScreen() {
     const action = view.actions.find(a => a.key === key);
     if (!action) return;
     if (!action.route) { void Linking.openURL(COMPUTER_PLANNER_URL).catch(() => {}); return; }
-    router.replace(action.route as never);
+    go(action.route);
   };
   const doneLabel = view.kind === 'club' ? t('toHub') : view.kind === 'trainer' ? t('toDashboard') : view.kind === 'member' ? t('letsGo') : t('done');
   const footer = view.kind === 'club' ? t('manageClub') : view.kind === 'member' ? null : t('manageProfile');
