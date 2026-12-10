@@ -27,6 +27,8 @@ import { GroupClubCard } from './GroupClubCard';
 import { openStoreSubscriptions } from '@/features/club-hub/clubStore';
 import { useClubHubT } from '@/features/club-hub/i18n';
 import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
+import { shouldOfferMemberWelcome } from '@/features/subscription/unlocked/model';
+import { takeMemberWelcome } from '@/features/subscription/unlocked/memberWelcome';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
@@ -132,6 +134,17 @@ export default function GroupDetailScreen() {
   const me = group?.members.find(m => m.userId === userId) ?? null;
   const club = group?.status === 'active' ? data?.club ?? null : null;
   const seatIds = new Set(club?.seatUserIds ?? []);
+  // Verein Plus: einmal pro Gruppe die Seite «Dein Verein schenkt dir Active» (Mockup 10.12.2026).
+  const offerWelcome = shouldOfferMemberWelcome(club, manage);
+  const groupTitle = group?.title ?? '';
+  useEffect(() => {
+    if (!offerWelcome || !userId || !groupId) return;
+    let alive = true;
+    void takeMemberWelcome(userId, groupId).then(show => {
+      if (alive && show) router.push({ pathname: '/abo-freigeschaltet', params: { kind: 'member', group: groupId, title: groupTitle } } as never);
+    });
+    return () => { alive = false; };
+  }, [offerWelcome, userId, groupId, groupTitle, router]);
   const seats = group ? clubSeatOverview(club, group.members, group.ownerUserId) : null;
   const errorKey = groupErrorText(error);
   const runningSessions = (data?.sessions ?? []).filter(s => s.status === 'active' && s.expiresAtMs > (data?.serverNowMs ?? 0));

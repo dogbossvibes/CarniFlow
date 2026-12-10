@@ -9,7 +9,7 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { useSession } from '@/hooks/useSession';
 import { buyClubPackage, getActiveClubProductId, restorePurchases, type ClubPackage } from '@/lib/purchases';
 import { confirmClubPurchase, reserveClubGroup } from '@/features/subscription/clubPlan';
-import type { ClubPeriod, ClubTier } from '@/features/subscription/clubProducts';
+import { clubProductInfo, type ClubPeriod, type ClubTier } from '@/features/subscription/clubProducts';
 import { useClubHubT } from './i18n';
 import { loadClubPackages } from './clubStore';
 import { useRegisterByMail } from './ClubPurchaseEntry';
@@ -22,6 +22,19 @@ type Phase = 'loading' | 'choose' | 'buying' | 'checking' | 'pending' | 'done' |
 /** Rein, testbar: Pakete einer Stufe und Laufzeit, nach Plätzen sortiert. */
 export function visiblePackages(packages: ClubPackage[], tier: ClubTier, period: ClubPeriod): ClubPackage[] {
   return packages.filter(p => p.tier === tier && p.period === period).sort((a, b) => a.seats - b.seats);
+}
+
+/** Rein, testbar: Parameter der Seite «Was du jetzt tun kannst» nach dem Vereinskauf. */
+export function clubUnlockedParams(chosen: Pick<ClubPackage, 'tier' | 'seats' | 'period' | 'priceString'> | null, groupId: string, title: string): Record<string, string> {
+  const params: Record<string, string> = { kind: 'club', group: groupId };
+  if (title.trim()) params.title = title.trim();
+  if (chosen) {
+    if (chosen.tier === 'club_plus') params.plus = '1';
+    params.seats = String(chosen.seats);
+    params.period = chosen.period;
+    if (chosen.priceString) params.price = chosen.priceString;
+  }
+  return params;
 }
 
 /** Die Stufen-Wahl «Verein / Verein Plus» erscheint nur, wenn der Store beide anbietet (ab 09.12. nur Plus). */
@@ -78,9 +91,18 @@ export default function ClubPurchaseScreen() {
   const blocked = !!activeProduct && !changeMode;
   const groupTitle = existingGroup ? String(params.title ?? '') : clubName.trim();
 
-  const check = async (groupId: string) => {
+  const check = async (groupId: string, bought: ClubPackage | null = null) => {
     setPhase('checking');
-    setPhase(await confirmClubPurchase(groupId) ? 'done' : 'pending');
+    if (!await confirmClubPurchase(groupId)) { setPhase('pending'); return; }
+    setPhase('done');
+    // Ohne frischen Kauf (Wiederherstellen/erneut prüfen): Stufe aus dem aktiven Store-Produkt lesen.
+    let info: Pick<ClubPackage, 'tier' | 'seats' | 'period' | 'priceString'> | null = bought;
+    if (!info && user?.id) {
+      const product = clubProductInfo(await getActiveClubProductId(user.id).catch(() => null));
+      if (product) info = { tier: product.tier, seats: product.seats, period: product.period, priceString: '' };
+    }
+    // Seite «Was du jetzt tun kannst» (Mockup 10.12.2026): erklärt u. a., dass bei Verein Plus Active dabei ist.
+    router.replace({ pathname: '/abo-freigeschaltet', params: clubUnlockedParams(info, groupId, groupTitle) } as never);
   };
 
   const buy = async () => {
@@ -97,7 +119,7 @@ export default function ClubPurchaseScreen() {
     const result = await buyClubPackage(chosen, { userId: user.id, groupId, oldProductId: changeMode ? activeProduct : null });
     if (result.cancelled) { setPhase('choose'); return; }
     if (!result.ok) { setPhase('choose'); Alert.alert(t('buyTitle'), t('errorBuy')); return; }
-    await check(groupId);
+    await check(groupId, chosen);
   };
 
   const restore = async () => {
@@ -110,7 +132,7 @@ export default function ClubPurchaseScreen() {
 
   const legal = (
     <>
-      <Text style={s.legal}>{t(period === 'yearly' ? 'legalYearly' : 'legalMonthly')}</Text>
+      <Text style={s.legal}>{t(tier === 'club_plus' ? (period === 'yearly' ? 'legalPlusYearly' : 'legalPlusMonthly') : (period === 'yearly' ? 'legalYearly' : 'legalMonthly'))}</Text>
       <View style={s.links}>
         <Text style={s.link} accessibilityRole="link" onPress={() => { void Linking.openURL(TERMS_URL).catch(() => {}); }}>{t('terms')}</Text>
         <Text style={s.legal}>·</Text>
