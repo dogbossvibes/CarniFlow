@@ -107,12 +107,29 @@ export async function reserveClubGroup(title: string, displayName: string): Prom
  * warten, bis die Gruppe ihren Plan hat. false = noch nicht bestätigt («wird geprüft»).
  */
 export async function confirmClubPurchase(groupId: string, opts: { attempts?: number; delayMs?: number } = {}): Promise<boolean> {
+  return !!await confirmClubPurchaseStatus(groupId, opts);
+}
+
+/**
+ * Wie confirmClubPurchase, liefert aber den Plan laut Server. Mit `matches` wird weiter gewartet,
+ * solange der Server einen anderen Plan meldet (z. B. Stufenwechsel noch nicht verbucht); nach
+ * dem letzten Versuch gilt der zuletzt gemeldete Plan (z. B. Herabstufung erst zur Verlängerung).
+ * null = noch kein Plan bestätigt.
+ */
+export async function confirmClubPurchaseStatus(
+  groupId: string,
+  opts: { attempts?: number; delayMs?: number; matches?: (club: GroupClub) => boolean } = {},
+): Promise<GroupClub | null> {
   const attempts = opts.attempts ?? 6, delayMs = opts.delayMs ?? 1500;
+  let last: GroupClub | null = null;
   for (let i = 0; i < attempts; i++) {
     try { await supabase.functions.invoke('subscription-sync', { body: {} }); } catch { /* nächster Versuch */ }
     const club = await getGroupClub(groupId);
-    if (club) return true;
+    if (club) {
+      last = club;
+      if (!opts.matches || opts.matches(club)) return club;
+    }
     if (i < attempts - 1) await new Promise(resolve => setTimeout(resolve, delayMs * (i + 1)));
   }
-  return false;
+  return last;
 }

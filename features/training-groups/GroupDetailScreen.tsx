@@ -28,7 +28,7 @@ import { openStoreSubscriptions } from '@/features/club-hub/clubStore';
 import { useClubHubT } from '@/features/club-hub/i18n';
 import { GroupClubSeatsSheet } from './GroupClubSeatsSheet';
 import { shouldOfferMemberWelcome } from '@/features/subscription/unlocked/model';
-import { takeMemberWelcome } from '@/features/subscription/unlocked/memberWelcome';
+import { claimMemberWelcome, shouldShowMemberWelcome } from '@/features/subscription/unlocked/memberWelcome';
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
@@ -69,6 +69,8 @@ export default function GroupDetailScreen() {
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusDone = useRef(false);
   useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current); }, []);
+  // Neuer Abschnitt, wenn eine Seite per dismissTo mit anderem «focus» hierher zurückführt.
+  useEffect(() => { focusDone.current = false; }, [focusKey]);
   const onFocusLayout = (e: LayoutChangeEvent) => {
     if (focusDone.current) return;
     const y = e.nativeEvent.layout.y;
@@ -140,8 +142,10 @@ export default function GroupDetailScreen() {
   useEffect(() => {
     if (!offerWelcome || !userId || !groupId) return;
     let alive = true;
-    void takeMemberWelcome(userId, groupId).then(show => {
-      if (alive && show) router.push({ pathname: '/abo-freigeschaltet', params: { kind: 'member', group: groupId, title: groupTitle } } as never);
+    // Erst prüfen, dann nur öffnen, wenn die Gruppenseite noch da ist; als gesehen merkt sich
+    // erst die Willkommensseite selbst (sonst ginge sie verloren, wenn man genau jetzt zurückgeht).
+    void shouldShowMemberWelcome(userId, groupId).then(show => {
+      if (alive && show && claimMemberWelcome(userId, groupId)) router.push({ pathname: '/abo-freigeschaltet', params: { kind: 'member', group: groupId, title: groupTitle } } as never);
     });
     return () => { alive = false; };
   }, [offerWelcome, userId, groupId, groupTitle, router]);
