@@ -140,3 +140,33 @@ export function headline(p: UnlockedParams, t: (k: UnlockedKey, v?: Record<strin
   if (p.untilMs) parts.push(t('renews', { date: date(p.untilMs) }));
   return { title, sub: parts.join(' · ') };
 }
+
+/** Ausschnitt eines Stack-Zustands (React Navigation), nur was die Seite zum Zurückfinden braucht. */
+export interface StackRouteLike { name: string; params?: object }
+
+/**
+ * Rein, testbar: Liegt das Ziel schon unter dieser Seite im Stack? Dann führen die Knöpfe dorthin
+ * zurück (router.dismissTo), statt es ein zweites Mal zu öffnen; «Zurück» landet sonst auf derselben
+ * Seite. Verglichen wird wie router.dismissTo: die letzte Route gleichen Namens unter der aktuellen,
+ * bei dynamischen Routen ([id]) zusätzlich derselbe Parameter. Verschachtelte Navigatoren
+ * (z. B. /trainer/…, /(tabs)/…) zählen über ihr erstes Segment.
+ */
+export function targetBelowInStack(
+  state: { index: number; routes: StackRouteLike[] } | null | undefined,
+  target: { pathname: string; params?: Record<string, string> },
+): boolean {
+  if (!state || !Array.isArray(state.routes)) return false;
+  const full = target.pathname.replace(/^\//, '');
+  const first = full.split('/')[0];
+  const below = state.routes.slice(0, Math.max(0, state.index));
+  for (let i = below.length - 1; i >= 0; i--) {
+    const route = below[i];
+    if (route.name === full) {
+      const dynamic = [...full.matchAll(/\[([^\]]+)\]/g)].map(m => m[1]);
+      const params = (route.params ?? {}) as Record<string, unknown>;
+      return dynamic.every(key => params[key] === target.params?.[key]);
+    }
+    if (route.name === first && first !== full) return !full.includes('[');
+  }
+  return false;
+}
