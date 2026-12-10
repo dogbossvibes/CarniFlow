@@ -97,7 +97,7 @@ describe('Dein Plan → Deine Vorteile (NEWBIE)', () => {
   it('Planname: öffentlich „NEWBIE" (Hero + Vergleichskarte); „Kostenlos" nur Badge/Preis', () => {
     expect(src).toContain("newbie:         'membership.newbie'");
     expect(src).toContain("nameKey: 'membership.newbie', price: t('membership.free')");
-    expect(src).toContain("{isNewbie ? t('membership.free') : t('membership.statusActive')}");
+    expect(src).toContain("{isNewbie ? t('membership.free') : isLifetime ? t('membership.lifetimeBadge') : t('membership.statusActive')}");
     for (const d of Object.values(FULL)) expect(d['membership.newbie']).toBe('NEWBIE');
   });
 });
