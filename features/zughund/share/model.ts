@@ -5,10 +5,12 @@ import { liveMode, paceSecPerKm, speedKmh, type Fix, type PullDiscipline, type R
 // ──────────────────────────────────────────────────────────────────────────
 // Teilen eines Zughund-Laufs: reine Logik (getestet in __tests__/share.test.ts).
 //
-// Datenschutz: Das Bild zeigt nie eine Karte, einen Ort, eine Uhrzeit oder das
-// Wetter, nur die Form der Route. Punkte in einer Heimzone und Abschnitte, die
-// eine Heimzone schneiden, fallen immer weg. Solange die Heimzonen nicht
-// geladen sind, gibt es keine Route (zones === null → leer).
+// Datenschutz: Das Bild zeigt nie eine Uhrzeit oder das Wetter. Punkte in einer
+// Heimzone und Abschnitte, die eine Heimzone schneiden, fallen immer weg. Solange
+// die Heimzonen nicht geladen sind, gibt es keine Route (zones === null → leer).
+// Seit 09.12. kann die Vorlage «Route» ein Luftbild zeigen (Schalter «Karte zeigen»):
+// der Ausschnitt wird nur auf die sichtbaren Routenteile gelegt, und jede Heimzone im
+// Bild wird dunkel zugedeckt (homeZoneFog). Ohne Route gibt es auch keine Karte.
 // Die gespeicherten Laufdaten werden hier nie verändert.
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -54,21 +56,13 @@ export function outsideHomeZones(route: readonly RouteTuple[], zones: readonly H
  */
 export function shareRoute(
   route: readonly RouteTuple[], zones: readonly HomeZone[] | null, box: { x: number; y: number; w: number; h: number }, show = true,
+  project?: Projector,
 ): ShareRoute {
   if (!show || zones == null || route.length < 2) return EMPTY_ROUTE;
   const parts = outsideHomeZones(route, zones);
   if (!parts.length) return EMPTY_ROUTE;
   const all = parts.flat();
-  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
-  for (const p of all) { minLat = Math.min(minLat, p[0]); maxLat = Math.max(maxLat, p[0]); minLng = Math.min(minLng, p[1]); maxLng = Math.max(maxLng, p[1]); }
-  const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
-  const spanX = Math.max((maxLng - minLng) * kx, 1e-9), spanY = Math.max(maxLat - minLat, 1e-9);
-  const scale = Math.min(box.w / spanX, box.h / spanY);
-  const offX = box.x + (box.w - spanX * scale) / 2, offY = box.y + (box.h - spanY * scale) / 2;
-  const xy = (lat: number, lng: number) => ({
-    x: Math.round((offX + (lng - minLng) * kx * scale) * 10) / 10,
-    y: Math.round((offY + (maxLat - lat) * scale) * 10) / 10,
-  });
+  const xy = project ?? boxProjector(all, box);
   const lines: ShareLine[] = [];
   for (const part of parts) {
     for (const l of paceBandLines(part.map(p => toFix(p, 0)))) {
@@ -79,6 +73,78 @@ export function shareRoute(
   const first = route[0], last = route[route.length - 1];
   const keep = (p: RouteTuple) => !insideHomeZone({ lat: p[0], lng: p[1] }, zones);
   return { lines, start: keep(first) ? xy(first[0], first[1]) : null, end: keep(last) ? xy(last[0], last[1]) : null };
+}
+
+export type Projector = (lat: number, lng: number) => { x: number; y: number };
+
+/** Route so in das Rechteck legen, dass sie es ausfüllt (ohne Karte). */
+function boxProjector(all: readonly RouteTuple[], box: { x: number; y: number; w: number; h: number }): Projector {
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (const p of all) { minLat = Math.min(minLat, p[0]); maxLat = Math.max(maxLat, p[0]); minLng = Math.min(minLng, p[1]); maxLng = Math.max(maxLng, p[1]); }
+  const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
+  const spanX = Math.max((maxLng - minLng) * kx, 1e-9), spanY = Math.max(maxLat - minLat, 1e-9);
+  const scale = Math.min(box.w / spanX, box.h / spanY);
+  const offX = box.x + (box.w - spanX * scale) / 2, offY = box.y + (box.h - spanY * scale) / 2;
+  return (lat: number, lng: number) => ({
+    x: Math.round((offX + (lng - minLng) * kx * scale) * 10) / 10,
+    y: Math.round((offY + (maxLat - lat) * scale) * 10) / 10,
+  });
+}
+
+// ── Karte im Hintergrund ─────────────────────────────────────────────────────
+export interface GeoBounds { north: number; south: number; east: number; west: number }
+
+const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360));
+
+/**
+ * Projektion eines Kartenbilds (Web-Mercator, nicht geneigt, Norden oben) mit den
+ * Grenzen `b` auf ein Bild W × H. So liegt die gezeichnete Route genau auf der Karte.
+ */
+export function mercatorProjector(b: GeoBounds, W: number, H: number): Projector {
+  const top = mercY(b.north), span = top - mercY(b.south) || 1e-9;
+  const lngSpan = b.east - b.west || 1e-9;
+  return (lat: number, lng: number) => ({
+    x: Math.round(((lng - b.west) / lngSpan) * W * 10) / 10,
+    y: Math.round(((top - mercY(lat)) / span) * H * 10) / 10,
+  });
+}
+
+/** Grenzen aus react-native-maps getMapBoundaries(); null bei unbrauchbaren Werten. */
+export function boundsFromMap(v: unknown): GeoBounds | null {
+  const o = v as { northEast?: { latitude?: unknown; longitude?: unknown }; southWest?: { latitude?: unknown; longitude?: unknown } } | null;
+  const n = Number(o?.northEast?.latitude), e = Number(o?.northEast?.longitude);
+  const sLat = Number(o?.southWest?.latitude), w = Number(o?.southWest?.longitude);
+  if (![n, e, sLat, w].every(Number.isFinite) || n <= sLat || e <= w) return null;
+  return { north: n, south: sLat, east: e, west: w };
+}
+
+/** Zudeckung je Heimzone im Bild: Mittelpunkt und Radius in Bildpixeln (mit Sicherheitsrand). */
+export const FOG_MARGIN = 1.6;
+export function homeZoneFog(zones: readonly HomeZone[], project: Projector, W: number, H: number): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = [];
+  for (const z of zones) {
+    const c = project(z.lat, z.lng);
+    const edge = project(z.lat + z.radiusM / 111_195, z.lng);
+    const r = Math.abs(c.y - edge.y) * FOG_MARGIN;
+    if (!(r > 0) || c.x + r < 0 || c.y + r < 0 || c.x - r > W || c.y - r > H) continue;
+    out.push({ x: c.x, y: c.y, r: Math.round(r) });
+  }
+  return out;
+}
+
+/** Punkte, auf die der Kartenausschnitt gelegt wird: nur die gezeigten Routenteile. */
+export function mapFitCoords(route: readonly RouteTuple[], zones: readonly HomeZone[] | null): { latitude: number; longitude: number }[] {
+  if (zones == null || route.length < 2) return [];
+  return outsideHomeZones(route, zones).flat().map(p => ({ latitude: p[0], longitude: p[1] }));
+}
+
+/** Rand der Karte (in Anzeigepunkten), damit die Route im Feld der Vorlage liegt. */
+export function mapEdgePadding(box: { x: number; y: number; w: number; h: number }, W: number, H: number, viewW: number, viewH: number) {
+  const sx = viewW / W, sy = viewH / H;
+  return {
+    top: Math.round(box.y * sy), left: Math.round(box.x * sx),
+    right: Math.round((W - box.x - box.w) * sx), bottom: Math.round((H - box.y - box.h) * sy),
+  };
 }
 
 // ── Werte und Text ───────────────────────────────────────────────────────────

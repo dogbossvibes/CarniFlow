@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import Svg, { Circle, Defs, G, Image as SvgImage, LinearGradient, Polyline, RadialGradient, Rect, Stop, Text as SvgText, ClipPath } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Image as SvgImage, LinearGradient, Polyline, RadialGradient, Rect, Stop, Text as SvgText, TSpan, ClipPath } from 'react-native-svg';
 import type { ShareFormat, ShareRoute, ShareTemplate } from './model';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -7,6 +7,10 @@ import type { ShareFormat, ShareRoute, ShareTemplate } from './model';
 // (1080 breit); die Vorschau skaliert nur. Das PNG entsteht über
 // react-native-svg toDataURL (bereits in der App, kein neues natives Modul).
 // Reine Darstellung: alle Texte und die Route (ohne Heimzone) kommen fertig an.
+// Vorlage «Route» kann ein Kartenbild (Luftbild) als Hintergrund bekommen; die
+// Heimzonen darauf werden dunkel zugedeckt (fog), die Quelle steht klein unten.
+// Hervorgehobene Textteile sind TSpan: ein Text im Text wird auf dem Gerät nicht
+// gezeichnet («Aufgezeichnet mit» ohne «ANYVO», Feldbefund 09.12.).
 // ──────────────────────────────────────────────────────────────────────────
 
 export const SHARE_ACCENT = '#00FFCC';
@@ -33,6 +37,8 @@ export interface ShareCanvasProps {
   content: ShareContent;
   route: ShareRoute;
   routeBox: { x: number; y: number; w: number; h: number };
+  /** Kartenbild für die Vorlage «Route» (data:-URI), Zudeckungen und Quellenangabe. */
+  map?: { uri: string; fog: readonly { x: number; y: number; r: number }[]; credit: string } | null;
 }
 
 /** Rechteck, in das die Route je Vorlage gezeichnet wird (in Bildpixeln). */
@@ -65,7 +71,7 @@ function Brand({ x, y, label, center, width }: { x: number; y: number; label: st
       <SvgImage href={ICON} x={x0} y={y - 46} width={64} height={64} />
       <SvgText x={x0 + 80} y={y} fontSize={34} fill="#e6f2ef">
         {label ? `${label} ` : ''}
-        <SvgText fontSize={38} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={7}>ANYVO</SvgText>
+        <TSpan fontSize={38} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={7}>ANYVO</TSpan>
       </SvgText>
     </G>
   );
@@ -93,7 +99,7 @@ function BigKm({ x, y, km, size, anchor = 'start' }: { x: number; y: number; km:
   return (
     <SvgText x={x} y={y} fontSize={size} fontWeight="900" fill="#ffffff" letterSpacing={-size * 0.03} textAnchor={anchor}>
       {km}
-      <SvgText fontSize={size * 0.32} fontWeight="700" fill="#a9bbb6" letterSpacing={0}>{' km'}</SvgText>
+      <TSpan fontSize={size * 0.32} fontWeight="700" fill="#a9bbb6" letterSpacing={0}>{' km'}</TSpan>
     </SvgText>
   );
 }
@@ -109,7 +115,7 @@ function Pill({ x, y, label, anchor = 'start' }: { x: number; y: number; label: 
   );
 }
 
-export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanvas({ template, width: W, height: H, previewWidth, content: c, route, routeBox }, ref) {
+export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanvas({ template, width: W, height: H, previewWidth, content: c, route, routeBox, map }, ref) {
   const previewHeight = Math.round(previewWidth * (H / W));
   const story = H > W;
   let body: React.ReactNode;
@@ -136,6 +142,14 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
     body = (
       <G>
         <Rect x={0} y={0} width={W} height={H} fill="url(#glow)" />
+        {map ? (
+          <G>
+            <SvgImage href={{ uri: map.uri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+            <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
+            {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
+            <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
+          </G>
+        ) : null}
         <Brand x={60} y={110} label={c.recordedWith} width={W} />
         <RouteLines route={route} width={story ? 16 : 12} />
         <Pill x={60} y={base - (story ? 460 : 400)} label={`${c.discipline} · ${c.dogsLine}`} />
@@ -199,6 +213,15 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         </LinearGradient>
         <RadialGradient id="glow" cx="0.5" cy="0.3" r="0.9">
           <Stop offset="0" stopColor="#0f2a24" /><Stop offset="0.7" stopColor="#05090b" />
+        </RadialGradient>
+        <LinearGradient id="mapShade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#03080a" stopOpacity={0.6} /><Stop offset="0.16" stopColor="#03080a" stopOpacity={0} />
+          <Stop offset={story ? '0.55' : '0.5'} stopColor="#03080a" stopOpacity={0} /><Stop offset={story ? '0.74' : '0.72'} stopColor="#03080a" stopOpacity={0.88} />
+          <Stop offset="1" stopColor="#03080a" stopOpacity={0.96} />
+        </LinearGradient>
+        <RadialGradient id="fog" cx="0.5" cy="0.5" r="0.5">
+          <Stop offset="0" stopColor="#05100e" stopOpacity={0.97} /><Stop offset="0.72" stopColor="#05100e" stopOpacity={0.95} />
+          <Stop offset="1" stopColor="#05100e" stopOpacity={0} />
         </RadialGradient>
         <LinearGradient id="bgDog" x1="0" y1="0" x2="0.3" y2="1">
           <Stop offset="0" stopColor="#12302a" /><Stop offset="0.65" stopColor="#06100e" />

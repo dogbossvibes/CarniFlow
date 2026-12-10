@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -13,17 +13,21 @@ import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
 import { useHomeZones } from '@/features/home-zone/store';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
-import { dogLoad } from '@/features/zughund/model';
+import { displayElevationGain, dogLoad } from '@/features/zughund/model';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, formatPace, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 import {
-  joinNames, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats, type ShareFormat, type ShareTemplate,
+  homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
+  type ShareFormat, type ShareTemplate,
 } from '@/features/zughund/share/model';
+import { MapSnapshot, type MapShot } from '@/features/zughund/share/MapSnapshot';
 import { ShareCanvas, routeBoxFor, type ShareContent } from '@/features/zughund/share/ShareCanvas';
 
 // Teilen eines Zughund-Laufs: vier Vorlagen (Foto, Route, Hund, Sticker) als Bild
 // oder kurz als Text. Nur lesend; es wird nichts gespeichert oder hochgeladen.
-// Das Bild zeigt nie Karte, Ort, Uhrzeit oder Wetter, die Heimzone fehlt immer.
+// Das Bild zeigt nie Uhrzeit oder Wetter, die Heimzone fehlt immer. Die Vorlage
+// «Route» zeigt auf Wunsch ein Luftbild (Schalter «Karte zeigen»), Heimzonen darauf
+// sind zugedeckt; ohne Netz oder Karte bleibt der dunkle Grund wie bisher.
 const STAT_LABEL: Record<string, ZughundKey> = {
   time: 'statTime', pace: 'statPace', speed: 'statSpeed', maxSpeed: 'statMaxSpeed', climb: 'statClimb',
 };
@@ -48,6 +52,8 @@ export default function ZughundShareScreen() {
   const [template, setTemplate] = useState<ShareTemplate>('route');
   const [format, setFormat] = useState<ShareFormat>('story');
   const [showRoute, setShowRoute] = useState(true);
+  const [showMap, setShowMap] = useState(true);
+  const [shotFor, setShotFor] = useState<{ key: string; shot: MapShot | null } | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canvasRef = useRef<Svg>(null);
@@ -82,11 +88,25 @@ export default function ZughundShareScreen() {
   const usesPhoto = template === 'photo' || template === 'dog';
   const { width: W, height: H } = shareSize(template, format);
   const box = routeBoxFor(template, format, W, H);
+  const previewW = Math.min(screenW - 48, H > W ? 300 : 340);
+  const previewH = Math.round(previewW * (H / W));
+
+  // Karte nur für die Vorlage «Route», nur mit sichtbarer Route und geladenen Heimzonen.
+  const mapCoords = useMemo(() => (d && showRoute ? mapFitCoords(d.route, zones) : []), [d, zones, showRoute]);
+  const wantsMap = template === 'route' && showRoute && showMap && mapCoords.length >= 2;
+  const mapKey = `${format}-${previewW}-${mapCoords.length}`;
+  const shot = wantsMap && shotFor?.key === mapKey ? shotFor.shot : null;
+  const mapState = !wantsMap ? 'idle' : shotFor?.key !== mapKey ? 'loading' : shot ? 'ready' : 'failed';
+  const projector = useMemo(() => (wantsMap && shot ? mercatorProjector(shot.bounds, W, H) : undefined), [wantsMap, shot, W, H]);
+  const mapLayer = useMemo(() => (projector && shot && zones ? {
+    uri: shot.uri, fog: homeZoneFog(zones, projector, W, H), credit: t(Platform.OS === 'ios' ? 'mapCreditApple' : 'mapCreditGoogle'),
+  } : null), [projector, shot, zones, W, H, t]);
+
   const route = useMemo(() => {
     if (!d || template === 'dog') return null;
     const sz = shareSize(template, format);
-    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute);
-  }, [d, zones, template, format, showRoute]);
+    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' ? projector : undefined);
+  }, [d, zones, template, format, showRoute, projector]);
   const routeCut = useMemo(() => {
     if (!d || !zones || !showRoute || template === 'dog' || d.route.length < 2) return false;
     return outsideHomeZones(d.route, zones).reduce((n, p) => n + p.length, 0) < d.route.length;
@@ -96,7 +116,7 @@ export default function ZughundShareScreen() {
     if (!d) return null;
     const discipline = t(`disc.${d.discipline}` as ZughundKey);
     const names = joinNames(dogNames, t('andWord'));
-    const stats = shareStats(d, {
+    const stats = shareStats({ ...d, elevationGainM: displayElevationGain(d) }, {
       clock: formatClock, pace: x => formatPace(x), oneDecimal: x => formatOneDecimal(x, comma),
     }).map(st => ({ label: t(STAT_LABEL[st.key]), value: st.value }));
     return {
@@ -112,8 +132,6 @@ export default function ZughundShareScreen() {
       photoUri: usesPhoto ? (photoUri ?? profilePhoto) : null,
     };
   }, [d, dogNames, t, comma, startedAt, locale, weekKm, weekRatio, usesPhoto, photoUri, profilePhoto]);
-
-  const previewW = Math.min(screenW - 48, H > W ? 300 : 340);
 
   const pickPhoto = async () => {
     try {
@@ -179,9 +197,18 @@ export default function ZughundShareScreen() {
           </View>
 
           <View style={[s.preview, template === 'sticker' && s.previewSticker]}>
-            <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}
-              content={content} route={route ?? { lines: [], start: null, end: null }} routeBox={box} />
+            <View style={{ width: previewW, height: previewH }}>
+              {wantsMap && (
+                <MapSnapshot key={mapKey} coords={mapCoords} width={previewW} height={previewH}
+                  padding={mapEdgePadding(box, W, H, previewW, previewH)}
+                  onResult={r => setShotFor({ key: mapKey, shot: r })} />
+              )}
+              <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}
+                content={content} route={route ?? { lines: [], start: null, end: null }} routeBox={box} map={wantsMap ? mapLayer : null} />
+            </View>
           </View>
+          {wantsMap && mapState === 'loading' && <Text style={s.meta}>{t('shareMapLoading')}</Text>}
+          {wantsMap && mapState === 'failed' && <Text style={s.meta}>{t('shareMapFailed')}</Text>}
 
           {template === 'sticker' ? <Text style={s.meta}>{t('shareStickerInfo')}</Text> : (
             <View style={s.tabs}>
@@ -201,6 +228,16 @@ export default function ZughundShareScreen() {
                 <Text style={s.meta}>{t('shareRouteHint')}</Text>
               </View>
               <Switch testID="zughund-share-route" value={showRoute} onValueChange={setShowRoute} accessibilityLabel={t('shareRoute')}
+                trackColor={{ true: ACCENT, false: C.border }} />
+            </View>
+          )}
+          {template === 'route' && showRoute && (
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowTitle}>{t('shareMap')}</Text>
+                <Text style={s.meta}>{t('shareMapHint')}</Text>
+              </View>
+              <Switch testID="zughund-share-map-toggle" value={showMap} onValueChange={setShowMap} accessibilityLabel={t('shareMap')}
                 trackColor={{ true: ACCENT, false: C.border }} />
             </View>
           )}
