@@ -56,6 +56,8 @@ export interface DogHubActions {
   onOpenTraining?:    (item: DogTrainingItem) => void;
   onAddHealth:        () => void;
   onOpenHealthRecord?: () => void;
+  onOpenWeight?: () => void;        // Kachel «Gewicht» → Gewichtsverlauf
+  onOpenVetVisits?: () => void;     // Kachel «Tierarzt» → Gesundheitsakte, Verlauf Tierarzt
   onOpenCommands?: () => void;
   onOpenGoals?: () => void;
   onAddDoc:           () => void;
@@ -166,16 +168,28 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
                 {expandedSection === 'health' ? (
                   <View style={s.healthPreview}>
                     <View style={s.healthPreviewRow}>
-                      <View style={s.healthPreviewTile}>
+                      <TouchableOpacity
+                        style={s.healthPreviewTile}
+                        onPress={actions.onOpenWeight ?? actions.onOpenHealthRecord}
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Gewicht: ${vm.health.weightKg != null ? `${vm.health.weightKg} kg` : 'Noch nicht erfasst'}`}
+                      >
                         <Ionicons name="scale-outline" size={17} color={C.trackPrimary} />
                         <Text style={s.healthPreviewTitle}>Gewicht</Text>
                         <Text style={s.healthPreviewSub}>{vm.health.weightKg != null ? `${vm.health.weightKg} kg` : 'Noch nicht erfasst'}</Text>
-                      </View>
-                      <View style={s.healthPreviewTile}>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={s.healthPreviewTile}
+                        onPress={actions.onOpenVetVisits ?? actions.onOpenHealthRecord}
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Tierarzt: ${vm.health.nextVetLabel ?? 'Kein Termin'}`}
+                      >
                         <Ionicons name="calendar-outline" size={17} color={C.trackPrimary} />
                         <Text style={s.healthPreviewTitle}>Tierarzt</Text>
                         <Text style={s.healthPreviewSub}>{vm.health.nextVetLabel ?? 'Kein Termin'}</Text>
-                      </View>
+                      </TouchableOpacity>
                     </View>
                     <TouchableOpacity style={s.healthOpenButton} onPress={actions.onOpenHealthRecord} activeOpacity={0.84} accessibilityRole="button">
                       <Ionicons name="open-outline" size={17} color={C.trackPrimary} />
