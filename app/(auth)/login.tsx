@@ -188,6 +188,13 @@ export default function LoginScreen() {
           imageStyle={s.bgImageContent}
           resizeMode="cover"
         />
+        {/* Unterkante weich ins Schwarz auslaufen lassen, damit das Foto
+            neben dem Anmeldefeld nicht mit harter Kante endet. */}
+        <LinearGradient
+          colors={['transparent', 'transparent', '#050505']}
+          locations={[0, 0.6, 0.9]}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
       <LinearGradient
         colors={['rgba(5,5,5,0.30)', 'rgba(5,5,5,0.06)', 'rgba(5,5,5,0.62)', '#050505']}
