@@ -86,6 +86,7 @@ export type ClubTrace = {
   sandboxSkip: { noOwnerList: number; noCustomer: number; ownerUnknown: number; ownerNotAllowed: number };
   notSubscription: number; notClubProduct: number; appMismatch: number; readError: number;
   observed: { production: number; sandbox: number };
+  attribute: { v1: number; v2: number; missing: number; v2Error: number };
 };
 
 export function emptyClubTrace(sandboxOwners: number): ClubTrace {
@@ -95,7 +96,18 @@ export function emptyClubTrace(sandboxOwners: number): ClubTrace {
     sandboxSkip: { noOwnerList: 0, noCustomer: 0, ownerUnknown: 0, ownerNotAllowed: 0 },
     notSubscription: 0, notClubProduct: 0, appMismatch: 0, readError: 0,
     observed: { production: 0, sandbox: 0 },
+    attribute: { v1: 0, v2: 0, missing: 0, v2Error: 0 },
   };
+}
+
+/**
+ * Attribut `club_group_id` aus der V2-Liste `customers/{id}/attributes` (Einträge mit name/value).
+ * V1 liefert Attribute nur bei Abfrage mit geheimem Schlüssel; V2 hat dafür eine eigene Leseschnittstelle.
+ */
+export function clubAttributeFromV2(items: unknown[]): string | null {
+  const hit = items.map(obj).find(i => i.object === 'customer.attribute' && i.name === CLUB_GROUP_ATTRIBUTE);
+  const value = hit?.value;
+  return typeof value === 'string' && uuid.test(value.toLowerCase()) ? value.toLowerCase() : null;
 }
 
 /**

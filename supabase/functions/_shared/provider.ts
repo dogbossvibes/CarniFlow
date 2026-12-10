@@ -5,7 +5,7 @@ import type { State, Proof } from './reconcile.ts';
 import { normalizeAuthority, VERIFIED_PRODUCT_ALIASES } from './normalizer.ts';
 import { canonicalizeProviderTimes, sameProviderSecond } from './provider-time.ts';
 import { isClubProduct } from './club-products.ts';
-import { clubApplyInput, emptyClubTrace, type ClubObservation, type ClubApplyInput, type ClubTrace } from './club-store.ts';
+import { clubApplyInput, clubAttributeFromV2, emptyClubTrace, type ClubObservation, type ClubApplyInput, type ClubTrace } from './club-store.ts';
 const obj=(x:unknown):Json=>{if(!x||typeof x!=='object'||Array.isArray(x))throw new Error('PROVIDER_SHAPE');return x as Json;};
 const str=(x:unknown,max=1500):string=>{if(typeof x!=='string'||!x.length||x.length>max)throw new Error('PROVIDER_SHAPE');return x;};
 const ms=(x:unknown):number=>{if(typeof x!=='number'||!Number.isSafeInteger(x)||x<0)throw new Error('PROVIDER_TIME');return x;};
@@ -104,7 +104,16 @@ export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof
    const raw=obj(decoded),subscriber=obj(raw.subscriber),allSubs=obj(subscriber.subscriptions),allEnts=obj(subscriber.entitlements);
    // Explicitly sandbox-marked records cannot grant or shadow a different production product.
    // Same-product V1 shadowing stays pending through the independent V2 agreement check.
-   const clubInput=clubApplyInput(id,club,subscriber,now());if(clubInput)clubInputs.push(clubInput);
+   const clubInput=clubApplyInput(id,club,subscriber,now());
+   if(clubInput){
+    if(clubInput.attribute!==null)trace.attribute.v1++;
+    else{
+     // V1 liefert Attribute nur mit geheimem Schlüssel; dann aus V2 nachlesen. Fehler hier ändern nichts am Rest.
+     try{const a=clubAttributeFromV2(await api.list(route('customers',id,'/attributes')));if(a){clubInput.attribute=a;trace.attribute.v2++;}else trace.attribute.missing++;}
+     catch{trace.attribute.v2Error++;}
+    }
+    clubInputs.push(clubInput);
+   }
    const productionSubs=Object.fromEntries(Object.entries(allSubs).filter(([,v])=>obj(v).is_sandbox!==true));
    const productionEnts=Object.fromEntries(Object.entries(allEnts).filter(([,v])=>{const product=obj(v).product_identifier;return typeof product!=='string'||!allSubs[product]||obj(allSubs[product]).is_sandbox!==true;}));
    const s=canonicalizeProviderTimes(normalizeAuthority({...raw,subscriber:{...subscriber,subscriptions:productionSubs,entitlements:productionEnts}},now()),receipts,id);
