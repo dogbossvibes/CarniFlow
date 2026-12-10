@@ -42,9 +42,10 @@ jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string) => k }) }));
 const tr = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${Object.values(params).join(',')}` : key);
 jest.mock('../i18n', () => ({ useTrainingsT: () => tr }));
 jest.mock('@/features/trainer-hub/i18nWeb', () => ({ useTrainerWebT: () => tr }));
-jest.mock('@/components/ui/DateField', () => ({
-  DateField: ({ label, onChange, mode }: { label: string; onChange: (d: Date) => void; mode?: string }) =>
-    <MockTouchableOpacity testID={`field-${mode ?? 'date'}`} onPress={() => onChange(mode === 'time' ? new Date(2026, 11, 20, 9, 30) : new Date(2026, 11, 20))}><MockText>{label}</MockText></MockTouchableOpacity>,
+jest.mock('@/features/umfrage/SlotSheet', () => ({
+  SlotSheet: ({ visible, onSave, title, defaultMinutes }: { visible: boolean; onSave: (s: unknown, another: boolean) => void; title?: string; defaultMinutes?: number | null }) => (visible
+    ? <MockTouchableOpacity testID="sheet-save" onPress={() => onSave({ datum: '20.12.2026', von: '09:30', bis: '11:00', ort: '' }, false)}><MockText>{`${title}|${defaultMinutes}`}</MockText></MockTouchableOpacity>
+    : null),
 }));
 jest.mock('@/components/ui/AnyvoButton', () => ({
   AnyvoButton: ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) =>
@@ -85,12 +86,18 @@ describe('Neue Termine (Trainerin)', () => {
     expect(text()).toContain('problem.needGroup');
     act(() => press('dates-group-g1'));
     act(() => press('dates-group-g2'));
-    act(() => { press('field-date'); press('field-time'); });
+    // Ohne Termin gibt es noch nichts zu wiederholen.
+    expect(node.root.findAll(n => n.props.testID === 'dates-repeat-b4')).toHaveLength(0);
     act(() => press('dates-add'));
+    expect(text()).toContain('slotTitle:1|90');
+    act(() => press('sheet-save'));
+    expect(node.root.findAll(n => n.props.testID === 'sheet-save')).toHaveLength(0);
     act(() => press('dates-repeat-b4'));
     expect(node.root.findAll(n => typeof n.props.testID === 'string' && /^dates-item-\d$/.test(n.props.testID) && n.type === MockView).length).toBe(4);
     act(() => node.root.findAll(n => n.props.testID === 'dates-title')[0].props.onChangeText('Junghunde-Training'));
-    act(() => press('dates-seats-10'));
+    act(() => press('dates-seats-quick-10'));
+    act(() => press('dates-seats-plus'));
+    act(() => press('dates-seats-minus'));
     expect(text()).toContain('send:2,3');
     mockCreate.mockResolvedValue({ batchId: 'b9', plans: 8, notified: 3 });
     await act(async () => { press('btn-send'); });
@@ -117,11 +124,13 @@ describe('Neue Termine (Trainerin)', () => {
     act(() => { node = TestRenderer.create(<NewDatesScreen now={NOW} />); });
     await flush();
     act(() => press('dates-group-g1'));
-    act(() => { press('field-date'); press('field-time'); });
     act(() => press('dates-add'));
+    act(() => press('sheet-save'));
     act(() => node.root.findAll(n => n.props.testID === 'dates-title')[0].props.onChangeText('T'));
+    // Eine Gruppe: der Knopf nennt sie beim Namen.
+    expect(text()).toContain('sendOne:Junghunde');
     mockCreate.mockResolvedValue({ error: 'active' });
-    await act(async () => { press('btn-send'); });
+    await act(async () => { press('btn-sendOne'); });
     expect(text()).toContain('err.active');
   });
 });

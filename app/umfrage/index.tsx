@@ -12,9 +12,10 @@ import type { HubGroup } from '@/features/trainer-hub/model';
 import { useUmfrageT } from '@/features/umfrage/i18n';
 import { deadlineIso, isoFromCh, type CreateError } from '@/features/umfrage/model';
 import {
-  createHint, deadlineDay, knownPlaces, nextWeek, parseCh, SEAT_STEPS, slotExists, sortSlots, type DeadlineChoice,
+  createHint, deadlineDay, knownPlaces, nextWeek, parseCh, slotExists, sortSlots, type DeadlineChoice,
 } from '@/features/umfrage/createModel';
 import { SlotSheet } from '@/features/umfrage/SlotSheet';
+import { SeatStepper } from '@/features/trainings/SeatStepper';
 import { formatDate } from '@/i18n/format';
 import type { NeuerTermin } from '@/types/umfrage';
 import { DateField } from '@/components/ui/DateField';
@@ -244,17 +245,8 @@ export default function UmfrageErstellenScreen() {
             {fristArt !== 'none' && fristArt !== 'custom' && !frist ? <Text style={s.switchHint}>{u('deadlineNeedsSlot')}</Text> : null}
 
             <Text style={[s.optLbl, s.optGap]}>{u('seats')}</Text>
-            <View style={s.chipRow}>
-              {SEAT_STEPS.map(n => {
-                const on = plaetze === n;
-                return (
-                  <TouchableOpacity key={n ?? 'open'} style={[s.chipSm, on && s.chipOn]} onPress={() => setPlaetze(n)}
-                    accessibilityRole="radio" accessibilityState={{ selected: on }}>
-                    <Text style={[s.chipTxt, on && s.chipTxtOn]}>{n === null ? u('seatsPlaceholder') : String(n)}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <SeatStepper value={plaetze} onChange={setPlaetze} testID="poll-seats"
+              unitLabel={u('seatsUnit')} unlimitedLabel={u('seatsUnlimited')} minusLabel={u('seatsLess')} plusLabel={u('seatsMore')} />
 
             {frist ? (
               <View style={s.switchRow}>
