@@ -124,3 +124,20 @@ it('Startbildschirm-Widget: unsichtbar ohne Verein, sonst Verein mit nächstem T
   press('home-club-widget');
   expect(mockPush).toHaveBeenCalledWith('/club-hub');
 });
+
+it('Anleitung für Vereine: grosse Karte für die Leitung mit offenen Schritten, sonst kleiner Link', () => {
+  const lead = entry('owner');
+  mockHub = hub({ entries: [lead], selected: lead });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-guide')).toBe(true);
+  expect(has('club-hub-guide-link')).toBe(false);
+  press('club-hub-guide');
+  expect(mockPush).toHaveBeenLastCalledWith('/club-guide');
+  act(() => tree.unmount());
+  const member = entry('member');
+  mockHub = hub({ entries: [member], selected: member });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-guide')).toBe(false);
+  press('club-hub-guide-link');
+  expect(mockPush).toHaveBeenLastCalledWith('/club-guide');
+});

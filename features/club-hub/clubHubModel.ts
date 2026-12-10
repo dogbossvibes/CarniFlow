@@ -15,6 +15,8 @@ export interface HubEntry {
   title: string;
   role: HubRole;
   memberCount: number;
+  /** Organisator:innen ohne Besitzer:in. Fehlt in älteren Offline-Ständen. */
+  organizerCount?: number;
   /** null = Gruppe ohne laufendes Vereins-Abo («noch nicht freigeschaltet»). */
   club: GroupClub | null;
 }
@@ -30,7 +32,8 @@ const ROLE_ORDER: Record<HubRole, number> = { owner: 0, organizer: 1, member: 2 
 export function buildHubEntries(groups: readonly TrainingGroup[], clubs: ReadonlyMap<string, GroupClub | null>, userId: string): HubEntry[] {
   return groups
     .filter(g => g.status === 'active')
-    .map(g => ({ groupId: g.groupId, title: g.title, role: hubRole(g, userId), memberCount: g.members.length, club: clubs.get(g.groupId) ?? null }))
+    .map(g => ({ groupId: g.groupId, title: g.title, role: hubRole(g, userId), memberCount: g.members.length,
+      organizerCount: g.members.filter(m => m.isOrganizer && m.userId !== g.ownerUserId).length, club: clubs.get(g.groupId) ?? null }))
     .sort((a, b) => (a.club ? 0 : 1) - (b.club ? 0 : 1) || ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.title.localeCompare(b.title));
 }
 
