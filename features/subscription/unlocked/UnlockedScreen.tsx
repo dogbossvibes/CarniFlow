@@ -10,6 +10,7 @@ import { useSession } from '@/hooks/useSession';
 import { getCurrentStoreSubscription } from '@/lib/purchases';
 import { headline, parseUnlockedParams, unlockedView, type ActionKey, type UnlockedView } from './model';
 import { useUnlockedT, type UnlockedKey } from './i18n';
+import { useClubGuideT } from '@/features/club-hub/guideI18n';
 
 // Seite «Was du jetzt tun kannst» (Mockup 10.12.2026). Zeigt nur, was ein bereits
 // bestätigter Kauf bzw. Beitritt bedeutet, und führt zu den passenden Stellen.
@@ -23,6 +24,7 @@ export default function UnlockedScreen() {
   const raw = useLocalSearchParams();
   const router = useRouter();
   const t = useUnlockedT();
+  const tg = useClubGuideT();
   const { session } = useSession();
   const uid = session?.user.id ?? null;
   const params = useMemo(() => parseUnlockedParams(raw), [raw]);
@@ -119,6 +121,12 @@ export default function UnlockedScreen() {
               </TouchableOpacity>
             );
           })}
+          {view.kind === 'club' || view.kind === 'member' ? (
+            <TouchableOpacity style={s.guide} onPress={() => router.push('/club-guide' as never)} accessibilityRole="button" testID="abo-unlocked-guide">
+              <Ionicons name="help-circle-outline" size={18} color={C.trackPrimary} accessible={false} />
+              <Text style={s.guideText}>{tg('readAll')} ›</Text>
+            </TouchableOpacity>
+          ) : null}
         </ScrollView>
         <View style={s.bottom}>
           <AnyvoButton label={doneLabel} onPress={leave} />
@@ -148,6 +156,8 @@ const s = StyleSheet.create({
   numText: { color: C.trackPrimary, fontSize: 13, fontWeight: '800' },
   actText: { color: C.trackText, fontSize: 14.5, fontWeight: '700' },
   actSub: { color: C.trackTextSec, fontSize: 12 },
+  guide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
+  guideText: { color: C.trackPrimary, fontSize: 14, fontWeight: '800' },
   bottom: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, gap: 8 },
   footer: { color: C.trackTextSec, fontSize: 12, textAlign: 'center' },
 });
