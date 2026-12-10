@@ -64,9 +64,9 @@ export default function LoginScreen() {
   const bgFocusStyle = {
     width:  bgWidth,
     height: bgWidth / BG_ASPECT_RATIO,
-    // Bild links bündig: Der Hund steht rechts im Foto und rückt so weiter
-    // von der Überschrift weg (Kopf nicht hinter «Deine Daten.»).
-    left:   0,
+    // Bild halb so weit nach links versetzt wie zentriert: Der Hund steht
+    // rechts im Foto und hält so Abstand zu «Deine Daten.».
+    left:   (viewportWidth - bgWidth) / 4,
     top:    -viewportHeight * 0.025,
   };
   // Apple-Button nur zeigen, wenn nativ verfügbar (NICHT in Expo Go → sonst Crash).
