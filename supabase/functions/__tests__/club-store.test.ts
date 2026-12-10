@@ -2,7 +2,7 @@
  * Vereins-Abo Spec 6, Teil B2: Vereinsbelege → Eingabe für club_plan_store_apply_v1.
  * Persönlicher Pfad bleibt unverändert (siehe club-products-separation.test.ts).
  */
-import { clubApplyReceipt, clubApplyInput, clubGroupAttribute, clubSandboxOwners, type ClubObservation } from '../_shared/club-store.ts';
+import { clubApplyReceipt, clubApplyInput, clubGroupAttribute, clubSandboxOwners, clubTraceEvent, clubApplyStatuses, emptyClubTrace, type ClubObservation } from '../_shared/club-store.ts';
 import { ownershipProvider, catalog, type ClubProof } from '../_shared/provider.ts';
 import { reconcileOwned } from '../_shared/reconcile.ts';
 import { planOwnership } from '../_shared/ownership.ts';
@@ -124,9 +124,14 @@ describe('Provider sammelt Vereinsbelege getrennt', () => {
     const body = v1Body({ anyvo_club_12_monthly: v1sub({ is_sandbox: true }) }, { club: 'anyvo_club_12_monthly' });
     const off = (await ownershipProvider('v1', 'v2', fakeRevenueCat([sub], body), () => now).collect([uid], state, { [uid]: 'l' })).club as ClubProof;
     expect(off.inputs).toEqual([]);
+    expect(off.trace).toMatchObject({ sandboxOwners: 0, subscriptions: { sandbox: 1 }, sandboxSkip: { noOwnerList: 1 }, observed: { sandbox: 0 } });
+    const other = (await ownershipProvider('v1', 'v2', fakeRevenueCat([sub], body), () => now, { sandboxOwners: new Set([group]) })
+      .collect([uid], state, { [uid]: 'l' })).club as ClubProof;
+    expect(other.trace?.sandboxSkip.ownerNotAllowed).toBe(1);
     const on = (await ownershipProvider('v1', 'v2', fakeRevenueCat([sub], body), () => now, { sandboxOwners: new Set([uid]) })
       .collect([uid], state, { [uid]: 'l' })).club as ClubProof;
     expect(on.inputs[0].receipts[0].environment).toBe('sandbox');
+    expect(on.trace).toMatchObject({ sandboxOwners: 1, observed: { sandbox: 1, production: 0 } });
   });
   it('Lesefehler bei einem beendeten Beleg ändert nichts (weder persönlich noch Verein)', async () => {
     const old = { ...clubSub, id: 'sub_b2_old', product: 'prod_b2_broken', givesAccess: false };
@@ -135,7 +140,7 @@ describe('Provider sammelt Vereinsbelege getrennt', () => {
       String(input).includes('/products/prod_b2_broken') ? new Response('{}', { status: 500 }) : base(input)) as typeof fetch;
     const proof = await ownershipProvider('v1', 'v2', fetcher, () => now).collect([uid], state, { [uid]: 'l' });
     expect(proof.receipts).toEqual([]);
-    expect(proof.club).toEqual({ inputs: [], incomplete: false });
+    expect(proof.club).toMatchObject({ inputs: [], incomplete: false, trace: { readError: 1 } });
   });
 });
 
@@ -162,5 +167,25 @@ describe('Ablauf: persönliches Ergebnis zuerst, Verein danach getrennt', () => 
   });
   it('planOwnership bleibt für reinen Vereinskauf unverändert gültig', () => {
     expect(() => planOwnership([{ uid, version: 'v1', lease: 'l', fetchedAt: now, complete: true, aliases: [], v1Plan: 'newbie', v1Product: null, v1Store: null, v1PurchaseAt: null, v1ExpiresAt: null }], [], [], catalog, now)).not.toThrow();
+  });
+});
+
+describe('Diagnose club_store_trace (nur Zähler, keine IDs)', () => {
+  it('schweigt bei rein persönlichem Abgleich', () => {
+    expect(clubTraceEvent(emptyClubTrace(2), [], [], false)).toBeNull();
+    expect(clubTraceEvent(undefined, [], [], false)).toBeNull();
+  });
+  it('meldet Sandbox-Beleg mit Zählern und Status-Wörtern, ohne IDs', () => {
+    const t = emptyClubTrace(2); t.subscriptions.sandbox = 1; t.observed.sandbox = 1;
+    const input = { owner: uid, attribute: group, receipts: [] as never[] };
+    const e = clubTraceEvent(t, [input], ['bound'], false);
+    expect(e).toMatchObject({ event: 'club_store_trace', sandboxOwners: 2, inputs: 1, withAttribute: 1, results: ['bound'], incomplete: false });
+    const text = JSON.stringify(e);
+    expect(text).not.toContain(uid);
+    expect(text).not.toContain(group);
+  });
+  it('liest nur gültige Status-Wörter aus der Datenbankantwort', () => {
+    expect(clubApplyStatuses({ version: 1, results: [{ status: 'pending_assignment' }, { status: 'x y' }, {}] })).toEqual(['pending_assignment']);
+    expect(clubApplyStatuses(null)).toEqual([]);
   });
 });

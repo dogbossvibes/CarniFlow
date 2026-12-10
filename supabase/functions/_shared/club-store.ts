@@ -79,6 +79,51 @@ export function clubApplyInput(owner: string, observations: ClubObservation[], v
   return receipts.length ? { owner, attribute: clubGroupAttribute(v1Subscriber), receipts } : null;
 }
 
+/** Diagnose-Zähler je Abgleich: nur Anzahlen, keine IDs, keine Personendaten. */
+export type ClubTrace = {
+  sandboxOwners: number;
+  subscriptions: { production: number; sandbox: number; other: number };
+  sandboxSkip: { noOwnerList: number; noCustomer: number; ownerUnknown: number; ownerNotAllowed: number };
+  notSubscription: number; notClubProduct: number; appMismatch: number; readError: number;
+  observed: { production: number; sandbox: number };
+};
+
+export function emptyClubTrace(sandboxOwners: number): ClubTrace {
+  return {
+    sandboxOwners,
+    subscriptions: { production: 0, sandbox: 0, other: 0 },
+    sandboxSkip: { noOwnerList: 0, noCustomer: 0, ownerUnknown: 0, ownerNotAllowed: 0 },
+    notSubscription: 0, notClubProduct: 0, appMismatch: 0, readError: 0,
+    observed: { production: 0, sandbox: 0 },
+  };
+}
+
+/**
+ * Logzeile `club_store_trace` (nur Zähler und Status-Wörter). null, wenn weder ein Sandbox- noch ein
+ * Vereinsbeleg im Spiel war – so bleibt das Log bei gewöhnlichen persönlichen Abgleichen ruhig.
+ */
+export function clubTraceEvent(trace: ClubTrace | undefined, inputs: ClubApplyInput[], results: string[], incomplete: boolean) {
+  if (!trace) return null;
+  const relevant = trace.subscriptions.sandbox > 0 || trace.observed.production > 0 || trace.observed.sandbox > 0
+    || trace.appMismatch > 0 || inputs.length > 0;
+  if (!relevant) return null;
+  return {
+    event: 'club_store_trace', ...trace, incomplete,
+    inputs: inputs.length,
+    receipts: inputs.reduce((n, c) => n + c.receipts.length, 0),
+    withAttribute: inputs.filter(c => c.attribute !== null).length,
+    results: results.slice(0, 20),
+  };
+}
+
+/** Status-Wörter aus der Antwort von club_plan_store_apply_v1 (bound, pending_assignment, ignored …). */
+export function clubApplyStatuses(response: unknown): string[] {
+  const list = obj(response).results;
+  return Array.isArray(list)
+    ? list.map(r => obj(r).status).filter((s): s is string => typeof s === 'string' && /^[a-z_]{1,40}$/.test(s))
+    : [];
+}
+
 /** Sandbox-Käufe gelten nur für ausdrücklich freigegebene Testkonten (Secret CLUB_SANDBOX_OWNERS). */
 export function clubSandboxOwners(raw: string | undefined): Set<string> {
   return new Set((raw ?? '').split(',').map(s => s.trim().toLowerCase()).filter(s => uuid.test(s)));

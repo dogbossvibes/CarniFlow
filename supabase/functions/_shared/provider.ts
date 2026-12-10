@@ -5,7 +5,7 @@ import type { State, Proof } from './reconcile.ts';
 import { normalizeAuthority, VERIFIED_PRODUCT_ALIASES } from './normalizer.ts';
 import { canonicalizeProviderTimes, sameProviderSecond } from './provider-time.ts';
 import { isClubProduct } from './club-products.ts';
-import { clubApplyInput, type ClubObservation, type ClubApplyInput } from './club-store.ts';
+import { clubApplyInput, emptyClubTrace, type ClubObservation, type ClubApplyInput, type ClubTrace } from './club-store.ts';
 const obj=(x:unknown):Json=>{if(!x||typeof x!=='object'||Array.isArray(x))throw new Error('PROVIDER_SHAPE');return x as Json;};
 const str=(x:unknown,max=1500):string=>{if(typeof x!=='string'||!x.length||x.length>max)throw new Error('PROVIDER_SHAPE');return x;};
 const ms=(x:unknown):number=>{if(typeof x!=='number'||!Number.isSafeInteger(x)||x<0)throw new Error('PROVIDER_TIME');return x;};
@@ -16,7 +16,7 @@ const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const catalog:Catalog={project:'proj38d74453',apps:{app8ff9cf8027:'app_store',appb5d35dd723:'play_store'},products:{anyvo_active_monthly_10:{plan:'active',entitlement:'anyvo_active_monthly_10'},anyvo_active_yearly:{plan:'active',entitlement:'anyvo_active_monthly_10'},'anyvo_trainer_monthly_30.00':{plan:'trainer',entitlement:'anyvo_trainer_monthly_30.00'},'anyvo_founder_active_monthly_8.00':{plan:'founder_active',entitlement:'anyvo_founder_active_monthly_8.00'}}};
 /** Uses only authenticated GET requests; no synthetic customer probes or provider mutations. */
 export type ClubOptions={sandboxOwners?:Set<string>};
-export type ClubProof={inputs:ClubApplyInput[];incomplete:boolean};
+export type ClubProof={inputs:ClubApplyInput[];incomplete:boolean;trace?:ClubTrace};
 export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof fetch=fetch,now:()=>number=Date.now,clubOptions:ClubOptions={}){
  if(!v1Secret||!v2Secret)throw new Error('SERVER_NOT_CONFIGURED');
  const api=providerReader(catalog.project,v2Secret,fetcher),prefix=api.prefix;
@@ -31,31 +31,40 @@ export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof
   // Vereins-Abo (Spec 6, B2): eigene Sammlung neben den persönlichen Belegen. Fehler hier
   // lassen nie die persönliche Prüfung scheitern; sie machen nur den Vereinsteil unvollständig.
   const club:ClubObservation[]=[];let clubIncomplete=false;
+  // Diagnose (nur Zähler, keine IDs): warum ein Vereins-/Sandbox-Beleg übernommen oder übersprungen wird.
+  const trace=emptyClubTrace(clubOptions.sandboxOwners?.size??0);
   const productOf=async(productId:string)=>{let p=productCache.get(productId);if(!p){p=await api.read(route('products',productId));if(p.object!=='product'||p.id!==productId)throw new Error('PROVIDER_PRODUCT');if(productCache.size<200)productCache.set(productId,p);}return p;};
   const knownOwner=(raw:string)=>Object.keys(aliasSets).find(k=>aliasSets[k].includes(raw));
   // quiet: ein Lesefehler bei einem beendeten, fremden Beleg macht den Vereinsteil nicht unvollständig.
   const clubObservation=async(s:Json,owner:string,environment:'production'|'sandbox',quiet=false)=>{
    try{
-    const p=await productOf(str(s.product_id,255));if(p.object!=='product'||p.type!=='subscription')return;
+    const p=await productOf(str(s.product_id,255));if(p.object!=='product'||p.type!=='subscription'){trace.notSubscription++;return;}
     const product=str(p.store_identifier,255),app=str(p.app_id,255),store=str(s.store,255);
-    if(!isClubProduct(product))return;
-    if(catalog.apps[app]!==store||typeof s.gives_access!=='boolean'){clubIncomplete=true;return;}
+    if(!isClubProduct(product)){trace.notClubProduct++;return;}
+    if(catalog.apps[app]!==store||typeof s.gives_access!=='boolean'){trace.appMismatch++;clubIncomplete=true;return;}
     const id=str(s.id,255);
+    trace.observed[environment]++;
     club.push({key:receiptKey({project:catalog.project,app,store,environment,id} as Receipt),id,owner,store,environment,product,
      periodStart:ms(s.current_period_starts_at),periodEnd:ms(s.current_period_ends_at),endsAt:ms(s.ends_at),
      status:str(s.status,100),renewal:str(s.auto_renewal_status,100),givesAccess:s.gives_access});
-   }catch{if(!quiet)clubIncomplete=true;}
+   }catch{trace.readError++;if(!quiet)clubIncomplete=true;}
   };
   for(const id of uids)aliasSets[id]=[id,...await aliases(id)];
   for(const id of ids){
    const s=await api.read(route('subscriptions',id));if(s.object!=='subscription'||s.id!==id)throw new Error('PROVIDER_SHAPE');
+   trace.subscriptions[s.environment==='sandbox'?'sandbox':s.environment==='production'?'production':'other']++;
    if(s.environment==='sandbox'){
     // Sandbox history is outside this production authority. A bound production ID
     // changing environment is contradictory evidence and must remain pending.
     if(state.bindings.some(b=>JSON.parse(b.key)[4]===id))throw new Error('PROVIDER_ENVIRONMENT_PENDING');
     if(typeof s.gives_access!=='boolean')throw new Error('PROVIDER_SHAPE');
     // Nur freigegebene Testkonten (Secret CLUB_SANDBOX_OWNERS): Sandbox-Kauf eines Vereins-Abos.
-    if(clubOptions.sandboxOwners?.size&&typeof s.customer_id==='string'){const o=knownOwner(s.customer_id);if(o&&clubOptions.sandboxOwners.has(o))await clubObservation(s,o,'sandbox');}
+    if(!clubOptions.sandboxOwners?.size)trace.sandboxSkip.noOwnerList++;
+    else if(typeof s.customer_id!=='string')trace.sandboxSkip.noCustomer++;
+    else{const o=knownOwner(s.customer_id);
+     if(!o)trace.sandboxSkip.ownerUnknown++;
+     else if(!clubOptions.sandboxOwners.has(o))trace.sandboxSkip.ownerNotAllowed++;
+     else await clubObservation(s,o,'sandbox');}
     continue;
    }
    if(s.environment!=='production')throw new Error('PROVIDER_ENVIRONMENT_PENDING');
@@ -82,10 +91,10 @@ export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof
    const r:Receipt={project:catalog.project,app,store,environment:'production',id,owner,product,entitlement,periodStart:ms(s.current_period_starts_at),periodEnd:ms(s.current_period_ends_at),endsAt:ms(s.ends_at),status:str(s.status,100),renewal:str(s.auto_renewal_status,100),graceEnd:null,givesAccess:s.gives_access,fetchedAt:now(),expectedRevision:0};
    r.expectedRevision=state.bindings.find(b=>b.key===receiptKey(r))?.revision??0;receipts.push(r);
   }
-  return {receipts,aliasSets,club,clubIncomplete};
+  return {receipts,aliasSets,club,clubIncomplete,trace};
  }
  async function collect(uids:string[],state:State,leases:Record<string,string>):Promise<Proof>{
-  const {receipts,aliasSets,club,clubIncomplete}=await observe(uids,state);const accounts:Account[]=[],snapshots:Record<string,unknown>={};
+  const {receipts,aliasSets,club,clubIncomplete,trace}=await observe(uids,state);const accounts:Account[]=[],snapshots:Record<string,unknown>={};
   const clubInputs:ClubApplyInput[]=[];
   // The DB state reader has already confirmed these exact Supabase users.
   for(const id of uids){
@@ -111,7 +120,7 @@ export function ownershipProvider(v1Secret:string,v2Secret:string,fetcher:typeof
    const version=state.accounts.find(x=>x.uid===id)?.version;if(!version)throw new Error('STATE_MISSING');
    accounts.push({uid:id,version,lease:leases[id],fetchedAt:s.observedMs,complete:true,aliases:aliasSets[id]??[],v1Plan:s.plan,v1Product:s.productId,v1Store:s.store,v1PurchaseAt:s.purchaseAt===null?null:Date.parse(s.purchaseAt),v1ExpiresAt:s.expiresAt===null?null:Date.parse(s.expiresAt)});snapshots[id]=s;
   }
-  return {accounts,receipts,snapshots,club:{inputs:clubInputs,incomplete:clubIncomplete} satisfies ClubProof};
+  return {accounts,receipts,snapshots,club:{inputs:clubInputs,incomplete:clubIncomplete,trace} satisfies ClubProof};
  }
  return {observe,collect};
 }
