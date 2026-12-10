@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { MAPS_AVAILABLE, RNMaps } from '@/components/tracking/TrackMap';
 import { boundsFromMap, type GeoBounds } from './model';
 
@@ -61,11 +61,12 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
   const onReady = () => {
     const map = mapRef.current;
     if (!map) { finish(null); return; }
-    // Android rechnet den Rand in Pixeln, iOS in Punkten.
-    const k = Platform.OS === 'android' ? PixelRatio.get() : 1;
+    // Rand in Punkten, auf iOS und Android gleich: react-native-maps rechnet auf Android
+    // selbst in Pixel um (MapView.appendMapPadding). Hier nicht nochmals skalieren, sonst
+    // wird der Rand grösser als die Karte.
     try {
       map.fitToCoordinates(coords, {
-        edgePadding: { top: padding.top * k, right: padding.right * k, bottom: padding.bottom * k, left: padding.left * k },
+        edgePadding: { top: padding.top, right: padding.right, bottom: padding.bottom, left: padding.left },
         animated: false,
       });
     } catch { finish(null); return; }
