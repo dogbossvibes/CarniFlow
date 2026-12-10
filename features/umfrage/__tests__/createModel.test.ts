@@ -1,6 +1,7 @@
 import {
   addMinutes, createHint, dayStrip, deadlineDay, durationOf, knownPlaces, listState, nextWeek, slotExists, sortSlots,
 } from '../createModel';
+import { stepSeats } from '@/features/trainings/SeatStepper';
 
 const slot = (datum: string, von: string, bis = von, ort = '') => ({ datum, von, bis, ort });
 const NOW = new Date(2026, 11, 9, 21, 0).getTime();
@@ -12,6 +13,7 @@ it('Ende aus Beginn und Dauer, bleibt am selben Tag', () => {
   expect(addMinutes('', 60)).toBe('');
   expect(durationOf('10:00', '11:30')).toBe(90);
   expect(durationOf('10:02', '19:03')).toBeNull();
+  expect(durationOf('10:00', '10:00')).toBeNull();
 });
 
 it('Tagesleiste beginnt heute und läuft über den Monatswechsel', () => {
@@ -58,4 +60,10 @@ it('Stand in «Meine Umfragen»', () => {
   expect(listState({ status: 'offen', festgelegt: false, antwortBis: new Date(NOW - 1000).toISOString() }, NOW)).toBe('overdue');
   expect(listState({ status: 'abgeschlossen', festgelegt: true, antwortBis: null }, NOW)).toBe('fixed');
   expect(listState({ status: 'abgeschlossen', festgelegt: false, antwortBis: null }, NOW)).toBe('closed');
+});
+
+it('Plätze: Minus und Plus bleiben zwischen 1 und dem Höchstwert', () => {
+  expect(stepSeats(10, 1, 200)).toBe(11);
+  expect(stepSeats(1, -1, 200)).toBe(1);
+  expect(stepSeats(200, 1, 200)).toBe(200);
 });
