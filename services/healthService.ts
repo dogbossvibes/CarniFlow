@@ -256,17 +256,31 @@ async function withReminder<T extends HealthRowResult>(result: { data: T | null;
   catch { return { data: result.data, error: null, reminderSync: 'failed' as const }; }
 }
 
+// Fälligkeiten (Impfung, Parasiten, Medikamentenstart) sind reine Kalendertage
+// (JJJJ-MM-TT, Spalte `date`). `new Date('2027-10-10')` liest das als UTC-Mitternacht,
+// was im Kalender in der Schweiz als 01:00/02:00 Uhr erschien. Ein reiner Tag wird
+// deshalb als lokaler Tag um 09:00 Uhr eingetragen. Echte Zeitpunkte (Tierarzttermin)
+// bleiben unverändert.
+export const HEALTH_DUE_REMINDER_HOUR = 9;
+export function healthReminderStart(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const day = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), HEALTH_DUE_REMINDER_HOUR) : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 async function syncHealthReminder(owner_id: string | undefined, dog_id: string | undefined, source_type: ReminderSource, source_id: string | undefined, start_at: string | null | undefined, title: string): Promise<ReminderSyncStatus> {
   if (!owner_id || !dog_id || !source_id) return 'failed';
   const existing = await supabase.from('calendar_events').select('id').eq('owner_id', owner_id).eq('source_type', source_type).eq('source_id', source_id).maybeSingle();
   if (existing.error) return 'failed';
-  const applicable = !!start_at && Number.isFinite(new Date(start_at).getTime()) && new Date(start_at).getTime() > Date.now();
+  const startAt = healthReminderStart(start_at);
+  const applicable = !!startAt && startAt.getTime() > Date.now();
   if (!applicable) {
     if (!existing.data) return 'not_required';
     const removed = await deleteCalendarEvent(existing.data.id);
     return removed.error ? 'failed' : 'not_required';
   }
-  const payload = { dog_id, dog_ids: [dog_id], title, start_at: new Date(start_at!).toISOString(), source_type, source_id };
+  const payload = { dog_id, dog_ids: [dog_id], title, start_at: startAt!.toISOString(), source_type, source_id };
   if (existing.data) {
     const updated = await updateCalendarEvent(existing.data.id, payload);
     return updated.error ? 'failed' : 'synced';

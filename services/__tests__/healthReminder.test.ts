@@ -7,7 +7,7 @@ const mockDeleteEvent = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: { from: (...args: unknown[]) => mockFrom(...args), auth: { getUser: () => mockGetUser() } } }));
 jest.mock('@/services/calendarService', () => ({ createOwnEvent: (...args: unknown[]) => mockCreateEvent(...args), updateCalendarEvent: (...args: unknown[]) => mockUpdateEvent(...args), deleteCalendarEvent: (...args: unknown[]) => mockDeleteEvent(...args) }));
 jest.mock('@/services/connectionService', () => ({ listConnections: jest.fn() }));
-import { createMedication, retryHealthReminder, updateVetVisit } from '../healthService';
+import { createMedication, healthReminderStart, retryHealthReminder, updateVetVisit } from '../healthService';
 const row = { id: 'm', dog_id: 'd', owner_id: 'o', name: 'Medication', starts_on: '2099-01-01', is_active: true };
 function query(result: unknown) {
   const chain = { select: jest.fn(), eq: jest.fn(), insert: jest.fn(), update: jest.fn(), maybeSingle: jest.fn().mockResolvedValue(result), single: jest.fn().mockResolvedValue(result) };
@@ -27,7 +27,7 @@ describe('safe health calendar retry', () => {
     expect(await retryHealthReminder({ kind: 'medication', dogId: 'd', id: 'm' })).toBe('synced');
     expect(health.eq.mock.calls).toEqual([['id', 'm'], ['dog_id', 'd'], ['owner_id', 'o']]);
     expect(health.insert).not.toHaveBeenCalled(); expect(mockCreateEvent).not.toHaveBeenCalled();
-    expect(mockUpdateEvent).toHaveBeenCalledWith('event', expect.objectContaining({ source_id: 'm', dog_id: 'd', start_at: '2099-01-01T00:00:00.000Z' }));
+    expect(mockUpdateEvent).toHaveBeenCalledWith('event', expect.objectContaining({ source_id: 'm', dog_id: 'd', start_at: new Date(2099, 0, 1, 9).toISOString() }));
   });
   it('removes obsolete calendar reminders for inactive medication', async () => {
     mockFrom.mockImplementation((table: string) => query({ data: table === 'calendar_events' ? { id: 'event' } : { ...row, is_active: false }, error: null }));
@@ -63,4 +63,18 @@ describe('safe health calendar retry', () => {
     expect(mockCreateEvent).not.toHaveBeenCalled(); expect(mockUpdateEvent).not.toHaveBeenCalled();
   });
 
+  it('puts a date-only vaccination due day on that local day at 09:00, not UTC midnight', async () => {
+    const health = query({ data: { id: 'v', vaccine_type: 'Tollwut', vaccine_name: null, next_due_on: '2099-10-10' }, error: null });
+    mockFrom.mockImplementation((table: string) => table === 'calendar_events' ? query({ data: null, error: null }) : health);
+    expect(await retryHealthReminder({ kind: 'vaccination', dogId: 'd', id: 'v' })).toBe('synced');
+    const event = mockCreateEvent.mock.calls[0][1];
+    const start = new Date(event.start_at);
+    expect([start.getFullYear(), start.getMonth(), start.getDate(), start.getHours(), start.getMinutes()]).toEqual([2099, 9, 10, 9, 0]);
+    expect(event).toEqual(expect.objectContaining({ title: 'Impfung · Tollwut', trainer_id: null }));
+  });
+  it('keeps real timestamps unchanged and rejects invalid values', () => {
+    expect(healthReminderStart('2099-01-01T14:30:00.000Z')?.toISOString()).toBe('2099-01-01T14:30:00.000Z');
+    expect(healthReminderStart('kein Datum')).toBeNull();
+    expect(healthReminderStart(null)).toBeNull();
+  });
 });
