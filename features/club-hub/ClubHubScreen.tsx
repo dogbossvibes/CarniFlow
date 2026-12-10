@@ -17,6 +17,8 @@ import { ROLE_KEY, tierLabel } from './clubHubLabels';
 import { useClubHubT, type ClubHubKey } from './i18n';
 import { useClubHub } from './useClubHub';
 import { ClubPurchaseEntry } from './ClubPurchaseEntry';
+import { leadProgress, showGuideCard, type GuideFacts } from './clubGuideModel';
+import { useClubGuideT } from './guideI18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -32,6 +34,7 @@ interface Tile { key: string; icon: IconName; title: ClubHubKey; sub: string; on
 export default function ClubHubScreen() {
   const router = useRouter();
   const t = useClubHubT();
+  const tg = useClubGuideT();
   const hub = useClubHub();
   const { dogs } = useDogs();
   const [choosing, setChoosing] = useState(false);
@@ -61,6 +64,10 @@ export default function ClubHubScreen() {
   };
 
   const subtitle = entry ? t(ROLE_KEY[entry.role]) : undefined;
+  const guideFacts: GuideFacts = { entry, hasPlan: !!hub.plan, hasExam: !!hub.exam };
+  const bigGuide = showGuideCard(guideFacts);
+  const guideProgress = leadProgress(guideFacts);
+  const openGuide = () => router.push('/club-guide' as never);
 
   return (
     <View style={s.root}>
@@ -118,6 +125,19 @@ export default function ClubHubScreen() {
                 </View>
               ) : null}
 
+              {bigGuide ? (
+                <TouchableOpacity style={s.guide} activeOpacity={0.85} onPress={openGuide} accessibilityRole="button"
+                  accessibilityLabel={`${tg('cardTitle')}. ${tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}`}
+                  testID="club-hub-guide">
+                  <View style={s.guideIcon}><Ionicons name="help" size={20} color="#04110F" accessible={false} /></View>
+                  <View style={s.flex}>
+                    <Text style={s.rowTitle}>{tg('cardTitle')}</Text>
+                    <Text style={s.rowSub}>{tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={C.trackPrimary} accessible={false} />
+                </TouchableOpacity>
+              ) : null}
+
               {entry.club ? (
                 <ClubContent entry={entry} hub={hub} t={t} offline={offline} openGroup={openGroup}
                   onExamBook={openExamBook} onComputer={CLUB_WEB_PLANNER_URL ? openComputer : null}
@@ -136,6 +156,13 @@ export default function ClubHubScreen() {
                 </View>
               )}
             </>
+          ) : null}
+
+          {!bigGuide && hub.status !== 'loading' && hub.status !== 'error' ? (
+            <TouchableOpacity style={s.guideLink} onPress={openGuide} accessibilityRole="button" testID="club-hub-guide-link">
+              <Ionicons name="help-circle-outline" size={18} color={C.trackPrimary} accessible={false} />
+              <Text style={s.guideLinkText}>{tg('linkSmall')} ›</Text>
+            </TouchableOpacity>
           ) : null}
         </ScrollView>
       </SafeAreaView>
@@ -349,6 +376,10 @@ const s = StyleSheet.create({
   tileOff: { opacity: 0.45 },
   tileTitle: { color: C.trackText, fontSize: 14, fontWeight: '800' },
   tileSub: { color: C.trackTextSec, fontSize: 12, lineHeight: 16 },
+  guide: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 16, borderWidth: 2, borderColor: C.trackPrimary, backgroundColor: C.accentDim, padding: 12 },
+  guideIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center' },
+  guideLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 4 },
+  guideLinkText: { color: C.trackPrimary, fontSize: 14, fontWeight: '800' },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 24, paddingHorizontal: 8 },
   emptyTitle: { color: C.trackText, fontSize: 19, fontWeight: '900', textAlign: 'center' },
 });

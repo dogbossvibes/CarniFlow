@@ -10,6 +10,7 @@ import {
   type HelpTopic,
 } from '@/features/help/helpRegistry';
 import { useT } from '@/i18n';
+import { useClubGuideT } from '@/features/club-hub/guideI18n';
 import { resetHelpSeenDeferred } from '@/stores/helpSeen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function HelpCenterScreen() {
   const router = useRouter();
   const { t } = useT();
+  const tg = useClubGuideT();
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [firstTrackOpen, setFirstTrackOpen] = useState(false);
@@ -91,6 +93,26 @@ export default function HelpCenterScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.guideTitle}>{t('help.firstGuideTitle')}</Text>
             <Text style={s.guideSub}>{t('help.firstGuideSub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={C.subtle} />
+        </TouchableOpacity>
+
+        {/* ── VEREIN (Anleitung für Vereine, auch ohne eigenen Verein) ── */}
+        <TouchableOpacity
+          testID="help-club-guide"
+          style={s.guideCard}
+          onPress={() => router.push('/club-guide' as never)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={tg('cardTitle')}
+          accessibilityHint={tg('helpSub')}
+        >
+          <View style={s.guideIcon}>
+            <Ionicons name="business-outline" size={22} color={C.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.guideTitle}>{tg('cardTitle')}</Text>
+            <Text style={s.guideSub}>{tg('helpSub')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.subtle} />
         </TouchableOpacity>
