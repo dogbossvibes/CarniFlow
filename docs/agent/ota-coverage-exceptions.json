@@ -817,5 +817,239 @@
     "reason": "Inhalt weiter enthalten: PR 479 erweitert dieselbe Newbie-Zeile in app/premium.tsx, premium.featureBackpackNewbie aus der OTA vom 30.09. (iOS 1.0.3, feat(backpack): limit NEWBIE to two items per dog) bleibt drin; Zeilenvergleich meldet nur deshalb fehlend",
     "decidedBy": "Nutzerin via MASTER-Chat",
     "date": "2026-12-08"
+  },
+  {
+    "group": "d5b9f181-5e8b-4c33-88e2-3dcb41340be1",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-11-27 «Sprachsteuerung, Faehrtenwetter, MET-Wetter, App bewerten, Startdiagnose» (Runtime 1.0.8-sdk58-v1, Commit 809155fb2310). Gemeldete Dateien: app/track/run.tsx, i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 33 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "6be6363b-00f9-4588-b7ed-c02389aa4452",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-11-28 «Laufauswertung, Abzeichen, Offline-Karten, Wissen; Sync: Faehrten Hund zuordnen» (Runtime 1.0.8-sdk58-v1, Commit 730c83ecfc3a). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "a655a11b-33c7-4cf0-b679-92525cc9909b",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-11-28 «Datenschutztext lokal, Suchdauer nach Neustart, FR/IT-Winkelansage» (Runtime 1.0.8-sdk58-v1, Commit 584e80317c13). Gemeldete Dateien: app/privacy.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 6 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "8efa574b-7262-40e4-8ef8-8b2f223c89ad",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-11-29 «Mantrailing, Vereinsmodus, Trainingswetter, Statistik pro Hund» (Runtime 1.0.8-sdk58-v1, Commit ba96287be1e8). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "42e57386-5a72-4a27-8d57-93a0a0870209",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-01 «Betreuung: Hund mit Steckbrief und Notfallinfos teilen» (Runtime 1.0.8-sdk58-v1, Commit ddd8277a21bc). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 1 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "470f085c-a7bd-4f9c-b9e7-dd0fad5fb8b2",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-02 «Training: Sparten als farbige Liste; Freigabe-Knoepfe brechen um» (Runtime 1.0.8-sdk58-v1, Commit 533842a4ae8f). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "1adff325-61e2-467e-8d52-035dbf11d976",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-02 «Pruefungsplaner live, Planer im Browser, Spartenfarben und Buchstaben-Icons» (Runtime 1.0.8-sdk58-v1, Commit 71dcc74737a7). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "92134d05-9619-42d1-9f22-6bac75e6aca3",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-04 «Anyvis: Kontakte, Trainer und Chats an einem Ort» (Runtime 1.0.8-sdk58-v1, Commit 9d9822c5cbe7). Gemeldete Dateien: app/(tabs)/home.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "2dacd080-ea20-43da-a95b-4bc7de87a6e2",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-04 «Sparten-Bild-Icons, Bereich Geteilt» (Runtime 1.0.8-sdk58-v1, Commit d591db250c93). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 5 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "dff110a1-da09-4b9f-abf1-0e08f426c60b",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-04 «Notfallkarte per Link/QR ohne Konto» (Runtime 1.0.8-sdk58-v1, Commit 5e1369b16593). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 5 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "7df98822-5b33-4704-bf55-c2d74acb52f4",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-05 «Zughundesport: GPS-Lauf mit Hitzeampel und Hundecheck (PR 418)» (Runtime 1.0.8-sdk58-v1, Commit 04a231d3a65e). Gemeldete Dateien: features/zughund/recordingLock.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt; 2 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "deb1d4b1-e570-41b6-bd2e-be3337923e7d",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-06 «Faehrte live: Vollbild-Karte und Glas-Panel (PR 445)» (Runtime 1.0.8-sdk58-v1, Commit 04592aa3de0c). Gemeldete Dateien: app/track/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 8 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "5a800130-0355-480f-9ebb-171d04670607",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-07 «Trainer Hub Stufe 4: Ruhezeiten, wiederkehrende Trainingstage, Kurs mit Anwesenh» (Runtime 1.0.8-sdk58-v1, Commit aa22b5576a1b). Gemeldete Dateien: app/privacy.tsx, legal-web/datenschutz.html. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 14 Zeile(n) hat main seither weiterentwickelt; 3 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "f27d13db-23b0-4265-a49a-b28d84c77692",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-08 «Abo-Umfang: Zughund 2 Laeufe, 1 Offline-Gebiet, Vereinswerkzeuge mit Verein oder» (Runtime 1.0.8-sdk58-v1, Commit 4a4058cf563a). Gemeldete Dateien: app/zughund/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 6 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "129cab56-a560-4fe9-b01f-b79fe9c61439",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): ios-OTA 2026-12-09 «Hundeprofil: Faehrten-Karte einklappbar, Betreuung schneller finden, immer nur e» (Runtime 1.0.8-sdk58-v1, Commit 27e043be5b97). Gemeldete Dateien: app/dog/[id].tsx, features/dogs/DogHubScreen.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt; 1 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "44aa5717-7708-455b-84d8-781b8e20b3b1",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-01 «Gewichtsjournal: Verlauf und Messungen übersichtlich bearbeiten» (Runtime 1.0.5-greeting-v1, Commit 32510f7a03ca). Gemeldete Dateien: app/dog-health-record/[id].tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 3 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "a32df3fd-23a2-4415-b3c1-f8091e24b5d5",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-01 «Gewichtsjournal: Verlauf und Messungen übersichtlich bearbeiten» (Runtime 1.0.5-gnss-v1, Commit b27f76192a9d). Gemeldete Dateien: app/dog-health-record/[id].tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 3 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "3ff4fc77-e454-4000-86a2-d372bba2cbf1",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-16 «Android 53: Gruppentraining Stufe 3 und Folgekorrekturen, main 0c6ed8a3» (Runtime 1.0.8-sdk58-android-v1, Commit 0818effa35ae). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "b308a14e-5420-484e-bf60-1ea1c58b25dd",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-16 «Android 53: Gruppentraining Stufe 4a, Auswertung teilen mit Heimzonen-Abfrage, m» (Runtime 1.0.8-sdk58-android-v1, Commit 56c34b86bce5). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "baf968e5-cfde-4f4e-a830-d52c1229dec5",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-17 «Android 53: Gruppentraining eigene Faehrte legen, main f15bc94c» (Runtime 1.0.8-sdk58-android-v1, Commit 14a93bc6fd95). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "78a7a39d-db9d-46e6-8508-b873b628f3be",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-18 «Faehrten: Spitzwinkel-Hochstufung (PR 175, T-212) und Taste Faehrtenverlust (PR» (Runtime 1.0.8-sdk58-android-v1, Commit 7b8681a8cb51). Gemeldete Dateien: app/track/run.tsx, i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 4 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "9a4c1724-77d3-4f8e-8248-f38626a235cc",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-18 «PR 188 Faehrten gemeinsam ins Gruppentraining plus PR 179 und 182» (Runtime 1.0.8-sdk58-android-v1, Commit ba6fe4d9e9b4). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "0331d385-8852-4f5e-b93e-60dedd280a3d",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-24 «T-222 Absuche: Taste Abgekuerzt und Kennzeichnung innerhalb der Messgenauigkeit» (Runtime 1.0.8-sdk58-android-v1, Commit e0ee6f3d47a3). Gemeldete Dateien: app/track/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 8 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "d1724798-0cf4-4755-b998-b963a28697e1",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-25 «Android-Nachzug Rueckgaengig, Schnellmenue, Tab-Tipp, Mint, Faehrten-Darstellung» (Runtime 1.0.8-sdk58-android-v1, Commit cafc8b3a28e3). Gemeldete Dateien: app/track/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 11 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "39df7063-49df-4f87-8778-ec93f1f0817a",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-27 «Sprachsteuerung, Faehrtenwetter, MET-Wetter, App bewerten, Startdiagnose» (Runtime 1.0.8-sdk58-android-v1, Commit 524407c67f06). Gemeldete Dateien: app/track/run.tsx, i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 33 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "94cc46f2-800b-4c12-a798-5e45f5d2b225",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-28 «Laufauswertung, Abzeichen, Offline-Karten, Wissen; Sync: Faehrten Hund zuordnen» (Runtime 1.0.8-sdk58-android-v1, Commit b4b834437820). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "643a2e1a-10a4-4062-90c0-1a0818558534",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-28 «Datenschutztext lokal, Suchdauer nach Neustart, FR/IT-Winkelansage» (Runtime 1.0.8-sdk58-android-v1, Commit 3b362068a7ac). Gemeldete Dateien: app/privacy.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 6 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "0314a19a-1897-42a4-98a6-703b30a79e3a",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-11-29 «Mantrailing, Vereinsmodus, Trainingswetter, Statistik pro Hund» (Runtime 1.0.8-sdk58-android-v1, Commit 0525fa0b6509). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "943bed63-a016-4514-919f-997e5cd55621",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-01 «Betreuung: Hund mit Steckbrief und Notfallinfos teilen» (Runtime 1.0.8-sdk58-android-v1, Commit 1d4913121c74). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 1 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "bd515825-08b0-40e8-8290-71336ab54227",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-02 «Training: Sparten als farbige Liste; Freigabe-Knoepfe brechen um» (Runtime 1.0.8-sdk58-android-v1, Commit 46873c3b8d99). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "fff3632f-aa8e-4f07-a354-e72285dc535f",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-02 «Pruefungsplaner live, Planer im Browser, Spartenfarben und Buchstaben-Icons» (Runtime 1.0.8-sdk58-android-v1, Commit bc7165657934). Gemeldete Dateien: app/_layout.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "1cd66574-d2e6-48bd-a781-16acf71ee188",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-04 «Anyvis: Kontakte, Trainer und Chats an einem Ort» (Runtime 1.0.8-sdk58-android-v1, Commit 546b78f7c6aa). Gemeldete Dateien: app/(tabs)/home.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "253799c1-7ee2-49aa-ab84-0d0987a9485b",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-04 «Sparten-Bild-Icons, Bereich Geteilt» (Runtime 1.0.8-sdk58-android-v1, Commit 50a084bc6e06). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 5 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "206834d2-32c7-4b4f-9700-e8e70884ef1e",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-04 «Notfallkarte per Link/QR ohne Konto» (Runtime 1.0.8-sdk58-android-v1, Commit baf4657adacd). Gemeldete Dateien: i18n/de-CH.ts, i18n/gsw-CH.ts, i18n/locales/en.ts, i18n/locales/fr.ts, i18n/locales/it.ts. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 5 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "50d0347f-266d-4ba5-843e-66ae7371ed30",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-06 «Faehrte live: Vollbild-Karte und Glas-Panel (PR 445)» (Runtime 1.0.8-sdk58-android-v1, Commit 2592f1878fa8). Gemeldete Dateien: app/track/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 8 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "15c6d6c5-1bec-4af5-be15-ca754ecf238c",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-07 «Trainer Hub Stufe 4: Ruhezeiten, wiederkehrende Trainingstage, Kurs mit Anwesenh» (Runtime 1.0.8-sdk58-android-v1, Commit bd476475c8b2). Gemeldete Dateien: app/privacy.tsx, legal-web/datenschutz.html. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 14 Zeile(n) hat main seither weiterentwickelt; 3 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "c9c5d90c-fc89-4075-a27b-fe0114c880d8",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-08 «Zughund je Sportart, Laeufe loeschen und teilen, Browser-Planer (PR 449 456 450» (Runtime 1.0.8-sdk58-android-v1, Commit 725200f3f0cb). Gemeldete Dateien: app/privacy.tsx, legal-web/datenschutz.html. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 14 Zeile(n) hat main seither weiterentwickelt; 3 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "06b88514-fed1-4594-ac87-ff8b2b2f6b4b",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-08 «Abo-Umfang: Zughund 2 Laeufe, 1 Offline-Gebiet, Vereinswerkzeuge mit Verein oder» (Runtime 1.0.8-sdk58-android-v1, Commit daf1f7e42508). Gemeldete Dateien: app/zughund/run.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 6 Zeile(n) hat main seither weiterentwickelt. Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
+  },
+  {
+    "group": "c6505fd9-db1c-4e0a-aec8-72e23aebee64",
+    "reason": "Nutzerentscheid 09.12.2026 (Build-61-Abgleich, Kandidat main 5f44f0c9): android-OTA 2026-12-09 «Hundeprofil: Faehrten-Karte einklappbar, Betreuung schneller finden, immer nur e» (Runtime 1.0.8-sdk58-android-v1, Commit 96709245c5b2). Gemeldete Dateien: app/dog/[id].tsx, features/dogs/DogHubScreen.tsx. Zeilenweise nachgerechnet: Inhalt auf main enthalten; 0 Zeile(n) hat main seither weiterentwickelt; 1 Zeile(n) existieren nur auf der Release-Linie als bewusste Anpassung für die alten Builds (Datenschutz-Absätze mit neuerer Fassung auf main aus PR 437, Zughund-Aufnahmesperre ohne Android-Wachhalter, Hundeprofil ohne Coach-Wochenvorschlag). Kein fehlender App-Inhalt; die Dateien waren auf main nie byte-gleich mit der Release-Linie, weil diese per Cherry-Pick mit Anpassungen gepflegt wird.",
+    "decidedBy": "Nutzerin via Claude-MASTER (Build-Vorbereitung 2026-12-09, «die 39 Ausnahmen in PR 499 eintragen»)",
+    "date": "2026-12-09"
   }
 ]

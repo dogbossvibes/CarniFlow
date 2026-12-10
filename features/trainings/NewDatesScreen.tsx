@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
-import { DateField } from '@/components/ui/DateField';
 import { useToast } from '@/components/ui/Toast';
 import { haptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
@@ -17,14 +16,17 @@ import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { REMINDER_OPTIONS, reminderKey, type ReminderMinutes } from '@/features/training-groups/plans/reminder';
 import { repeatStarts } from '@/features/training-groups/plans/repeat';
 import { useTrainingsT } from './i18n';
+import { SlotSheet } from '@/features/umfrage/SlotSheet';
+import { addMinutes, chDate, fmtHM, minutesOf, parseCh } from '@/features/umfrage/createModel';
+import type { NeuerTermin } from '@/types/umfrage';
 import {
-  addDates, CLOSE_OPTIONS, DURATION_OPTIONS, validateBatch,
+  addDates, CLOSE_OPTIONS, SEAT_MAX, validateBatch,
   type BatchForm, type CloseMinutes, type DurationMinutes,
 } from './model';
+import { SeatStepper } from './SeatStepper';
 import { ts } from './styles';
 
 type Mode = 'fixed' | 'find';
-const SEAT_STEPS = [null, 5, 8, 10, 12, 15, 20] as const;
 
 /**
  * Termine ausgeben (Mockup trainerhub/mockup-termine-ausgeben.png, Bild 1): oben die Art
@@ -42,8 +44,8 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
   const [mode, setMode] = useState<Mode>('fixed');
   const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState('');
-  const [day, setDay] = useState<Date | null>(null);
-  const [time, setTime] = useState<Date | null>(null);
+  // Blatt für einen Termin: null = zu, 'new' = neuer, Zahl = bestehender (Startzeit in ms) wird geändert.
+  const [sheet, setSheet] = useState<'new' | number | null>(null);
   const [dates, setDates] = useState<number[]>([]);
   const [duration, setDuration] = useState<DurationMinutes>(90);
   const [meetingPoint, setMeetingPoint] = useState('');
@@ -73,20 +75,28 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
 
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/trainer-hub'); };
 
-  const pendingStart = (() => {
-    if (!day) return null;
-    const d = new Date(day);
-    d.setHours(time ? time.getHours() : 18, time ? time.getMinutes() : 0, 0, 0);
-    return d.getTime();
-  })();
-
-  const addPending = () => {
-    if (pendingStart === null) return;
-    setDates(list => addDates(list, [pendingStart]));
+  // Ein Termin als Von/Bis für das Blatt; die Länge gilt für alle Termine dieser Sendung.
+  const slotOf = (at: number): NeuerTermin => {
+    const d = new Date(at);
+    const von = fmtHM(d);
+    return { datum: chDate(d), von, bis: duration === null ? von : addMinutes(von, duration), ort: '' };
+  };
+  const saveSlot = (slot: NeuerTermin, another: boolean) => {
+    const d = parseCh(slot.datum);
+    const from = minutesOf(slot.von);
+    if (!d || from === null) return;
+    const to = minutesOf(slot.bis);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(from / 60), from % 60).getTime();
+    const edited = typeof sheet === 'number' ? sheet : null;
+    setDates(list => addDates(list.filter(x => x !== edited), [start]));
+    // Server erlaubt 15 bis 720 Minuten; kürzer gilt als «kein Ende».
+    setDuration(to !== null && to - from >= 15 ? Math.min(to - from, 720) : null);
+    setProblem(null);
     haptic.light();
+    setSheet(another ? 'new' : null);
   };
   const repeat = (option: 'w4' | 'b4') => {
-    const base = dates.length ? dates[dates.length - 1] : pendingStart;
+    const base = dates.length ? dates[dates.length - 1] : null;
     if (base === null) return;
     setDates(list => addDates(list, repeatStarts(base, option)));
   };
@@ -178,40 +188,36 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
         ) : (
           <>
             <Text style={ts.label}>{t('dates')}</Text>
-            {dates.length === 0 ? <Text style={ts.hint}>{t('noDates')}</Text> : (
-              <View style={ts.list}>
-                {dates.map((at, i) => {
-                  const d = new Date(at);
-                  return (
-                    <View key={at} style={[ts.row, i > 0 && ts.rowBorder]} testID={`dates-item-${i}`}>
-                      <Text style={[ts.rowTitle, ts.flex]}>
-                        {`${formatDate(d, { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${formatTime(d)}`}
-                      </Text>
-                      <TouchableOpacity onPress={() => setDates(list => list.filter(x => x !== at))} hitSlop={10}
-                        accessibilityRole="button" accessibilityLabel={t('removeDate')}>
-                        <Ionicons name="close" size={18} color={C.subtle} />
-                      </TouchableOpacity>
+            {dates.length === 0 ? <Text style={ts.hint}>{t('noDates')}</Text> : dates.map((at, i) => {
+              const d = new Date(at);
+              const from = formatTime(d);
+              const to = duration === null ? null : formatTime(new Date(at + duration * 60000));
+              return (
+                <View key={at} style={st.slot} testID={`dates-item-${i}`}>
+                  <TouchableOpacity style={st.slotBody} onPress={() => setSheet(at)} accessibilityRole="button" testID={`dates-edit-${i}`}
+                    accessibilityLabel={`${t('editDate')}: ${formatDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${from}`}>
+                    <View style={st.dayBox}>
+                      <Text style={st.dayWd}>{formatDate(d, { weekday: 'short' }).replace('.', '').toUpperCase()}</Text>
+                      <Text style={st.dayNr}>{d.getDate()}</Text>
                     </View>
-                  );
-                })}
-              </View>
-            )}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <DateField style={ts.flex} label={t('dateLabel')} value={day} onChange={setDay} minimumDate={new Date(now)} />
-              <DateField style={ts.flex} label={t('timeLabel')} value={time} onChange={setTime} mode="time" />
-            </View>
+                    <View style={ts.flex}>
+                      <Text style={ts.rowTitle}>{to ? `${from} – ${to}` : from}</Text>
+                      <Text style={ts.rowSub} numberOfLines={1}>{formatDate(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}</Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={st.slotX} onPress={() => setDates(list => list.filter(x => x !== at))} hitSlop={6}
+                    accessibilityRole="button" accessibilityLabel={t('removeDate')}>
+                    <Ionicons name="close" size={18} color={C.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
             <View style={[ts.chips, { marginTop: 8 }]}>
-              <TouchableOpacity style={[ts.chip, pendingStart !== null && ts.chipOn]} onPress={addPending} disabled={pendingStart === null}
-                accessibilityRole="button" testID="dates-add">
-                <Text style={[ts.chipTxt, pendingStart !== null && ts.chipTxtOn]}>{t('addDate')}</Text>
+              <TouchableOpacity style={[ts.chip, ts.chipOn]} onPress={() => setSheet('new')} accessibilityRole="button" testID="dates-add">
+                <Text style={[ts.chipTxt, ts.chipTxtOn]}>{t('addDate')}</Text>
               </TouchableOpacity>
-              {chip('w4', false, t('repeatWeekly'), () => repeat('w4'), 'dates-repeat-w4')}
-              {chip('b4', false, t('repeatBiweekly'), () => repeat('b4'), 'dates-repeat-b4')}
-            </View>
-
-            <Text style={ts.label}>{t('duration')}</Text>
-            <View style={ts.chips}>
-              {DURATION_OPTIONS.map(o => chip(String(o), duration === o, t(`dur.${o ?? 'none'}`), () => setDuration(o)))}
+              {dates.length > 0 ? chip('w4', false, t('repeatWeekly'), () => repeat('w4'), 'dates-repeat-w4') : null}
+              {dates.length > 0 ? chip('b4', false, t('repeatBiweekly'), () => repeat('b4'), 'dates-repeat-b4') : null}
             </View>
 
             <Text style={ts.label}>{t('meetingPoint')}</Text>
@@ -226,9 +232,8 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
             {!signup ? <Text style={ts.hint}>{t('signupToggleHint')}</Text> : (
               <>
                 <Text style={[ts.hint, { marginTop: 6, marginBottom: 6 }]}>{t('seats')}</Text>
-                <View style={ts.chips}>
-                  {SEAT_STEPS.map(o => chip(String(o), seats === o, o === null ? t('seatsNone') : String(o), () => setSeats(o), `dates-seats-${o ?? 'none'}`))}
-                </View>
+                <SeatStepper value={seats} onChange={setSeats} max={SEAT_MAX} testID="dates-seats"
+                  unitLabel={t('seatsUnit')} unlimitedLabel={t('seatsUnlimited')} minusLabel={t('seatsLess')} plusLabel={t('seatsMore')} />
                 <Text style={[ts.hint, { marginTop: 10, marginBottom: 6 }]}>{t('close')}</Text>
                 <View style={ts.chips}>
                   {CLOSE_OPTIONS.map(o => chip(String(o), close === o, t(`close.${o ?? 'none'}`), () => setClose(o)))}
@@ -249,10 +254,35 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
         <View style={ts.footer}>
           {problem ? <Text style={[ts.hint, { color: C.danger }]} accessibilityRole="alert">{problem}</Text> : null}
           <AnyvoButton loading={busy} disabled={busy} onPress={() => void send()}
-            label={picked.length ? t('send', { groups: picked.length, people }) : t('sendNoGroup')} />
+            label={picked.length === 0 ? t('sendNoGroup')
+              : picked.length === 1 ? t('sendOne', { group: (groups ?? []).find(g => g.groupId === picked[0])?.title ?? '', people })
+              : t('send', { groups: picked.length, people })} />
         </View>
       ) : null}
+      <SlotSheet
+        visible={sheet !== null}
+        initial={typeof sheet === 'number' ? slotOf(sheet) : null}
+        nr={typeof sheet === 'number' ? dates.indexOf(sheet) + 1 : dates.length + 1}
+        title={t('slotTitle', { nr: typeof sheet === 'number' ? dates.indexOf(sheet) + 1 : dates.length + 1 })}
+        taken={dates.map(at => chDate(new Date(at)))}
+        places={[]}
+        showPlace={false}
+        defaultMinutes={duration}
+        note={dates.length > (typeof sheet === 'number' ? 1 : 0) ? t('slotNote') : undefined}
+        now={now}
+        onClose={() => setSheet(null)}
+        onSave={saveSlot}
+      />
       {toast}
     </SafeAreaView>
   );
 }
+
+const st = StyleSheet.create({
+  slot: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 8 },
+  slotBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+  dayBox: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.accentDim, alignItems: 'center', justifyContent: 'center' },
+  dayWd: { fontSize: 10, color: C.accent, fontWeight: '800', opacity: 0.8 },
+  dayNr: { fontSize: 17, color: C.accent, fontWeight: '800' },
+  slotX: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});

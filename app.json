@@ -2,7 +2,7 @@
   "expo": {
     "name": "ANYVO",
     "slug": "anyvo",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "anyvo",
@@ -15,9 +15,9 @@
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.anyvo.app",
-      "buildNumber": "60",
-      "version": "1.0.8",
-      "runtimeVersion": "1.0.8-sdk58-v1",
+      "buildNumber": "61",
+      "version": "1.0.9",
+      "runtimeVersion": "1.0.9-sdk58-v1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationTemporaryUsageDescriptionDictionary": {
@@ -52,8 +52,8 @@
       ],
       "package": "com.anyvo.app",
     "googleServicesFile": "./google-services.json",
-      "versionCode": 51,
-      "runtimeVersion": "1.0.8-sdk58-android-v1",
+      "versionCode": 55,
+      "runtimeVersion": "1.0.9-sdk58-android-v1",
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyCriuMb0ZKmtn52yNH7AjmfGWsaUEuNDdg"

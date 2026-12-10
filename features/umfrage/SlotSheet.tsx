@@ -8,16 +8,16 @@ import { formatDate, formatNumber } from '@/i18n/format';
 import type { NeuerTermin } from '@/types/umfrage';
 import { useUmfrageT } from './i18n';
 import {
-  addMinutes, chDate, dayStrip, durationOf, DURATIONS, fmtHM, minutesOf, parseCh, START_TIMES, timeDate, type Duration,
+  addMinutes, chDate, dayStrip, durationOf, END_STEPS, fmtHM, minutesOf, parseCh, START_TIMES, timeDate,
 } from './createModel';
 
 /**
- * Ein Terminvorschlag in einem Blatt von unten: Tag, Beginn, Dauer und Ort antippen
- * (Mockup terminumfrage/mockup-terminumfrage.png, Bild 2). Ersetzt die halb breiten
+ * Ein Termin in einem Blatt von unten: Tag, Von, Bis und (in der Umfrage) Ort antippen
+ * (Mockups terminumfrage/mockup-terminumfrage.png und mockup-neue-termine.png, je Bild 2). Ersetzt die halb breiten
  * Drehräder, bei denen die Minuten abgeschnitten wurden.
  */
 export function SlotSheet({
-  visible, initial, nr, taken, places, now, onClose, onSave,
+  visible, initial, nr, taken, places, now, onClose, onSave, title, showPlace = true, defaultMinutes = 120, note,
 }: {
   visible: boolean;
   /** Bestehender Vorschlag beim Bearbeiten, sonst null. */
@@ -29,24 +29,42 @@ export function SlotSheet({
   now: number;
   onClose: () => void;
   onSave: (slot: NeuerTermin, another: boolean) => void;
+  /** Eigener Titel (z. B. «Termin 4» bei festen Terminen), sonst «Vorschlag {nr}». */
+  title?: string;
+  /** Ort im Blatt wählen (Umfrage). Feste Termine haben einen Treffpunkt für alle. */
+  showPlace?: boolean;
+  /** Vorgeschlagene Länge für einen neuen Termin in Minuten, null = kein Ende. */
+  defaultMinutes?: number | null;
+  /** Kurzer Hinweis unter «Bis». */
+  note?: string;
 }) {
+  const t = useUmfrageT();
   return (
-    <AnyvoBottomSheet visible={visible} onClose={onClose} title={useUmfrageT()('slotTitle', { nr })} keyboardAware closeButton>
-      {visible ? <Body key={`${nr}-${initial?.datum ?? ''}-${initial?.von ?? ''}`} initial={initial} taken={taken} places={places} now={now} onSave={onSave} /> : null}
+    <AnyvoBottomSheet visible={visible} onClose={onClose} title={title ?? t('slotTitle', { nr })} keyboardAware closeButton>
+      {visible ? <Body key={`${nr}-${initial?.datum ?? ''}-${initial?.von ?? ''}`} initial={initial} taken={taken} places={places} now={now} onSave={onSave}
+        showPlace={showPlace} defaultMinutes={defaultMinutes} note={note} /> : null}
     </AnyvoBottomSheet>
   );
 }
 
-function Body({ initial, taken, places, now, onSave }: {
+/** Ende: Länge in Minuten (eine der Auswahlen), kein Ende, oder eigene Uhrzeit. */
+type End = number | 'none' | 'custom';
+
+function Body({ initial, taken, places, now, onSave, showPlace, defaultMinutes, note }: {
   initial: NeuerTermin | null; taken: readonly string[]; places: readonly string[]; now: number;
   onSave: (slot: NeuerTermin, another: boolean) => void;
+  showPlace: boolean; defaultMinutes: number | null; note?: string;
 }) {
   const t = useUmfrageT();
   const [datum, setDatum] = useState(initial?.datum ?? '');
   const [von, setVon] = useState(initial?.von ?? '');
-  const [dauer, setDauer] = useState<Duration>(() => (initial ? durationOf(initial.von, initial.bis) : 120));
-  // Eigenes Ende eines älteren Vorschlags (keine der Auswahlen) bleibt erhalten, bis die Dauer neu gewählt wird.
-  const [keepBis, setKeepBis] = useState(() => !!initial && initial.bis !== initial.von && durationOf(initial.von, initial.bis) === null);
+  // Bestehendes Ende bleibt erhalten: passt es zu keiner Auswahl, gilt es als eigene Uhrzeit.
+  const [end, setEnd] = useState<End>(() => {
+    if (!initial) return defaultMinutes === null ? 'none' : (END_STEPS as readonly number[]).includes(defaultMinutes) ? defaultMinutes : 'custom';
+    if (!initial.bis || initial.bis === initial.von) return 'none';
+    return durationOf(initial.von, initial.bis) ?? 'custom';
+  });
+  const [customBis, setCustomBis] = useState(() => (initial ? initial.bis : defaultMinutes !== null ? `+${defaultMinutes}` : ''));
   const [ort, setOrt] = useState(initial?.ort ?? '');
   const [otherTime, setOtherTime] = useState(() => !!initial?.von && !(START_TIMES as readonly string[]).includes(initial.von));
 
@@ -57,12 +75,18 @@ function Body({ initial, taken, places, now, onSave }: {
     return picked && !strip.some(d => chDate(d) === datum) ? [picked, ...strip] : strip;
   }, [now, datum]);
 
-  const bis = keepBis && initial ? initial.bis : dauer === null ? von : addMinutes(von, dauer);
-  const ready = !!parseCh(datum) && minutesOf(von) !== null;
+  // Eigene Länge aus dem letzten Termin («+75») folgt dem Beginn, eine eigene Uhrzeit bleibt fest.
+  const customEnd = customBis.startsWith('+') ? addMinutes(von, Number(customBis.slice(1))) : customBis;
+  const bis = end === 'none' ? von : end === 'custom' ? customEnd : addMinutes(von, end);
+  const startMin = minutesOf(von);
+  const endMin = minutesOf(bis);
+  const endOk = end === 'none' || (startMin !== null && endMin !== null && endMin > startMin);
+  const ready = !!parseCh(datum) && startMin !== null && endOk;
+  const length = startMin !== null && endMin !== null && endMin > startMin ? endMin - startMin : null;
   const picked = parseCh(datum);
   const summary = ready && picked
     ? `${formatDate(picked, { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${von}${bis && bis !== von ? ` – ${bis}` : ''}`
-    : t('slotIncomplete');
+    : startMin !== null && !endOk ? t('slotEndAfter') : t('slotIncomplete');
   const save = (another: boolean) => { if (ready) onSave({ datum, von, bis, ort: ort.trim() }, another); };
 
   return (
@@ -104,38 +128,56 @@ function Body({ initial, taken, places, now, onSave }: {
       {/* Eigene Uhrzeit: Feld über die ganze Breite, damit das Drehrad vollständig sichtbar ist. */}
       {otherTime ? <DateField mode="time" value={timeDate(von)} onChange={d => setVon(fmtHM(d))} style={s.otherField} /> : null}
 
-      <Text style={s.label}>{t('slotDuration')}</Text>
-      <View style={s.chips}>
-        {DURATIONS.map(d => {
-          const on = !keepBis && dauer === d;
+      <Text style={s.label}>{t('slotEnd')}</Text>
+      <View style={s.grid}>
+        {END_STEPS.map(min => {
+          const on = end === min;
           return (
-            <TouchableOpacity key={d ?? 'open'} style={[s.chip, on && s.chipOn]} onPress={() => { setDauer(d); setKeepBis(false); }}
-              accessibilityRole="radio" accessibilityState={{ selected: on }} testID={`slot-dur-${d ?? 'open'}`}>
-              <Text style={[s.chipTxt, on && s.chipOnTxt]}>{d === null ? t('slotDurOpen') : t('slotHours', { h: formatNumber(d / 60) })}</Text>
+            <TouchableOpacity key={min} style={[s.time, on && s.chipOn]} onPress={() => setEnd(min)} testID={`slot-end-${min}`}
+              accessibilityRole="radio" accessibilityState={{ selected: on }}>
+              <Text style={[s.timeTxt, on && s.chipOnTxt]} numberOfLines={1}>{startMin !== null ? addMinutes(von, min) : t('slotHours', { h: formatNumber(min / 60) })}</Text>
             </TouchableOpacity>
           );
         })}
+        <TouchableOpacity style={[s.time, end === 'custom' && s.chipOn]} onPress={() => setEnd('custom')} testID="slot-end-custom"
+          accessibilityRole="radio" accessibilityState={{ selected: end === 'custom' }}>
+          <Text style={[s.timeTxt, end === 'custom' && s.chipOnTxt]} numberOfLines={1}>{end === 'custom' && customEnd ? customEnd : t('slotOtherTime')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[s.time, s.timeWide, end === 'none' && s.chipOn]} onPress={() => setEnd('none')} testID="slot-end-none"
+          accessibilityRole="radio" accessibilityState={{ selected: end === 'none' }}>
+          <Text style={[s.timeTxt, end === 'none' && s.chipOnTxt]} numberOfLines={1}>{t('slotNoEnd')}</Text>
+        </TouchableOpacity>
       </View>
+      {end === 'custom' ? <DateField mode="time" value={timeDate(customEnd)} onChange={d => setCustomBis(fmtHM(d))} style={s.otherField} /> : null}
+      {note ? <Text style={s.legend}>{note}</Text> : null}
 
-      <Text style={s.label}>{t('slotPlace')}</Text>
-      {places.length > 0 ? (
-        <View style={[s.chips, { marginBottom: 8 }]}>
-          {places.map(p => {
-            const on = ort.trim() === p;
-            return (
-              <TouchableOpacity key={p} style={[s.chip, on && s.chipOn]} onPress={() => setOrt(on ? '' : p)} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                <Text style={[s.chipTxt, on && s.chipOnTxt]} numberOfLines={1}>{p}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+      {showPlace ? (
+        <>
+          <Text style={s.label}>{t('slotPlace')}</Text>
+          {places.length > 0 ? (
+            <View style={[s.chips, { marginBottom: 8 }]}>
+              {places.map(p => {
+                const on = ort.trim() === p;
+                return (
+                  <TouchableOpacity key={p} style={[s.chip, on && s.chipOn]} onPress={() => setOrt(on ? '' : p)} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    <Text style={[s.chipTxt, on && s.chipOnTxt]} numberOfLines={1}>{p}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+          <TextInput style={s.input} value={ort} onChangeText={v => setOrt(v.slice(0, 80))} placeholder={t('slotPlacePlaceholder')}
+            placeholderTextColor={C.textPlaceholder} selectionColor={C.accent} autoCapitalize="sentences" accessibilityLabel={t('slotPlace')} />
+        </>
       ) : null}
-      <TextInput style={s.input} value={ort} onChangeText={v => setOrt(v.slice(0, 80))} placeholder={t('slotPlacePlaceholder')}
-        placeholderTextColor={C.textPlaceholder} selectionColor={C.accent} autoCapitalize="sentences" accessibilityLabel={t('slotPlace')} />
 
       <View style={[s.summary, ready && s.summaryOn]}>
         <Text style={[s.summaryTxt, !ready && s.summaryMuted]}>{summary}</Text>
-        {ready && ort.trim() ? <Text style={s.summarySub} numberOfLines={1}>{ort.trim()}</Text> : null}
+        {ready && (length !== null || ort.trim()) ? (
+          <Text style={s.summarySub} numberOfLines={1}>
+            {[length !== null ? t('slotHours', { h: formatNumber(length / 60) }) : null, ort.trim() || null].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
       </View>
       <View style={s.actions}>
         <AnyvoButton label={t('slotAnother')} variant="secondary" onPress={() => save(true)} disabled={!ready} style={s.flex} />
@@ -162,6 +204,7 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   time: { width: '23.5%', minHeight: 44, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   timeTxt: { fontSize: 14, color: C.white, fontWeight: '700' },
+  timeWide: { width: '49%' },
   otherField: { marginTop: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, justifyContent: 'center', maxWidth: '100%' },

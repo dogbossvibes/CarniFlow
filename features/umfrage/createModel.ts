@@ -40,16 +40,15 @@ export function addMinutes(hm: string, minutes: number): string {
 }
 
 export const START_TIMES = ['08:00', '09:00', '10:00', '13:00', '14:00', '17:30', '18:30'] as const;
-/** Dauer in Minuten; null = offenes Ende (bis = von, wie bisher bei leerem «Bis»). */
-export const DURATIONS = [60, 90, 120, 180, null] as const;
-export type Duration = (typeof DURATIONS)[number];
+/** Längen, aus denen die Endzeiten zum Antippen entstehen (Beginn + Minuten). */
+export const END_STEPS = [60, 90, 120, 180] as const;
 
-/** Dauer eines bestehenden Vorschlags, falls sie einer der Auswahlen entspricht. */
-export function durationOf(von: string, bis: string): Duration {
+/** Länge eines bestehenden Termins, falls sie einer der Auswahlen entspricht, sonst null. */
+export function durationOf(von: string, bis: string): number | null {
   const a = minutesOf(von); const b = minutesOf(bis);
   if (a === null || b === null) return null;
   const d = b - a;
-  return d === 60 || d === 90 || d === 120 || d === 180 ? d : null;
+  return (END_STEPS as readonly number[]).includes(d) ? d : null;
 }
 
 /** Die nächsten Tage ab heute für die Tagesleiste. */
@@ -110,8 +109,6 @@ export function deadlineDay(choice: DeadlineChoice, slots: readonly NeuerTermin[
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate() - choice);
   return day < today ? today : day;
 }
-
-export const SEAT_STEPS = [null, 5, 8, 10, 12, 15, 20] as const;
 
 export type CreateHint = 'needTitle' | 'needDates' | 'needRecipients' | 'needName';
 /** Was fehlt noch, in der Reihenfolge der Seite; null = bereit zum Senden. */

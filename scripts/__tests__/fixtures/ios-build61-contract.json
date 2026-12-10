@@ -1,0 +1,13 @@
+{
+  "provenance": {
+    "buildId": null,
+    "sourceCommit": null,
+    "ipaSha256": null,
+    "checkedAt": null,
+    "method": "PLANNED values for the next native build (decided 2026-12-09). Not yet read from an IPA; replace with the inspected Info.plist/Expo.plist values once Build 61 exists."
+  },
+  "bundleIdentifier": "com.anyvo.app",
+  "version": "1.0.9",
+  "buildNumber": "61",
+  "runtimeVersion": "1.0.9-sdk58-v1"
+}

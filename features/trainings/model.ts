@@ -215,8 +215,8 @@ export function joinableCount(plans: readonly MyPlan[]): number {
 
 // ── Termine ausgeben (Trainerin) ────────────────────────────────────────────
 
-export const DURATION_OPTIONS = [null, 60, 90, 120] as const;
-export type DurationMinutes = typeof DURATION_OPTIONS[number];
+/** Länge in Minuten (Server: 15 bis 720), null = kein Ende. Ergibt sich aus Von und Bis im Termin-Blatt. */
+export type DurationMinutes = number | null;
 export const CLOSE_OPTIONS = [null, 60, 720, 1440, 2880] as const;
 export type CloseMinutes = typeof CLOSE_OPTIONS[number];
 export const SEAT_MAX = 200;
