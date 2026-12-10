@@ -64,7 +64,9 @@ export default function LoginScreen() {
   const bgFocusStyle = {
     width:  bgWidth,
     height: bgWidth / BG_ASPECT_RATIO,
-    left:   (viewportWidth - bgWidth) / 2,
+    // Bild links bündig: Der Hund steht rechts im Foto und rückt so weiter
+    // von der Überschrift weg (Kopf nicht hinter «Deine Daten.»).
+    left:   0,
     top:    -viewportHeight * 0.025,
   };
   // Apple-Button nur zeigen, wenn nativ verfügbar (NICHT in Expo Go → sonst Crash).
@@ -188,15 +190,8 @@ export default function LoginScreen() {
         />
       </Animated.View>
       <LinearGradient
-        colors={['rgba(5,5,5,0.48)', 'rgba(5,5,5,0.16)', 'rgba(5,5,5,0.62)', '#050505']}
+        colors={['rgba(5,5,5,0.30)', 'rgba(5,5,5,0.06)', 'rgba(5,5,5,0.62)', '#050505']}
         locations={[0, 0.32, 0.62, 1]}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
-      <LinearGradient
-        colors={['rgba(0,255,204,0.08)', 'transparent', 'rgba(5,5,5,0.34)']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0.9 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
