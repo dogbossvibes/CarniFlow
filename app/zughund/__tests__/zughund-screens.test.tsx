@@ -39,6 +39,7 @@ jest.mock('@/hooks/useSession', () => { const v = { session: { user: { id: 'u1' 
 // Absichtlich jedes Mal ein neues Array (wie useDogs beim Laden): darf keine Render-Schleife auslösen.
 jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: [{ id: 'dog-1', name: 'Malu' }] }) }));
 jest.mock('@/features/tracking/components/TrackingMap', () => ({ TrackingMap: () => null }));
+jest.mock('@/features/zughund/share/usePhotoData', () => ({ usePhotoData: () => null }));
 jest.mock('@/features/tracking/components/HoldToStopButton', () => ({ HoldToStopButton: () => null }));
 jest.mock('@/features/tracking/hooks/useTrackVoiceGuidance', () => ({ speechLanguage: () => 'de-CH' }));
 jest.mock('@/features/tracking/utils/haptics', () => ({ hapticSuccess: jest.fn(), hapticTap: jest.fn(), hapticMarker: jest.fn() }));
@@ -133,6 +134,7 @@ jest.mock('@/features/zughund/share/ShareCanvas', () => {
   const { View } = jest.requireActual('react-native');
   return {
     routeBoxFor: () => ({ x: 0, y: 0, w: 100, h: 100 }),
+    mapBoxFor: () => ({ x: 0, y: 0, w: 100, h: 100 }),
     ShareCanvas: forwardRef((p: any, _ref: unknown) => <View testID={`canvas-${p.template}`} {...{ content: p.content, route: p.route, size: `${p.width}x${p.height}` }} />),
   };
 });

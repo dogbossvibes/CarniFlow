@@ -1,5 +1,5 @@
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
+import { bigKmWidth, ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
 import { SHARE_TEMPLATES, shareSize } from '../share/model';
 
 // Rendert jede Vorlage mit dem echten react-native-svg (Rauchtest, kein Pixelvergleich).
@@ -29,4 +29,23 @@ it('Vorlage Route mit Karte zeichnet Kartenbild, Zudeckung und Quelle', () => {
   expect(json).toContain('Apple Karten');
   expect(json).toContain('ANYVO');
   act(() => r.unmount());
+});
+
+it('Vorlage Hund mit Karte zeichnet Kartenbild und Route im Hintergrund', () => {
+  const { width, height } = shareSize('dog', 'story');
+  let r!: ReactTestRenderer;
+  act(() => { r = TestRenderer.create(<ShareCanvas template="dog" width={width} height={height} previewWidth={300} content={{ ...content, photoUri: 'data:image/jpeg;base64,AAAA' }} route={route}
+    routeBox={routeBoxFor('dog', 'story', width, height)} map={{ uri: 'data:image/jpeg;base64,BBBB', fog: [], credit: 'Google' }} />); });
+  const json = JSON.stringify(r.toJSON());
+  expect(json).toContain('Google');
+  expect(json).toContain('BBBB');
+  expect(json).toContain('AAAA');
+  act(() => r.unmount());
+});
+
+it('mittige Distanz wird links angesetzt, damit «km» direkt an der Zahl steht', () => {
+  const w = bigKmWidth('2,14', 200);
+  expect(w).toBeGreaterThan(400);
+  expect(w).toBeLessThan(560);
+  expect(bigKmWidth('12,40', 200)).toBeGreaterThan(w);
 });
