@@ -4,7 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.106.2';
 import { reconcileOwned, type State } from './reconcile.ts';
 import { ownershipProvider, catalog } from './provider.ts';
 import { receiptKey } from './ownership.ts';
-import { clubSandboxOwners } from './club-store.ts';
+import { clubSandboxOwners, clubApplyStatuses, clubTraceEvent } from './club-store.ts';
 import type { ClubProof } from './provider.ts';
 export function ownedRuntime(){
  const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -26,8 +26,13 @@ export function ownedRuntime(){
     release:async(uid,lease)=>{await rpc('subscription_reconcile_lease_v1',{p_user_id:uid,p_lease:lease,p_release:true});},
     collect:provider.collect,
     apply:async(accounts,receipts)=>rpc('subscription_apply_owned_v1',{p_accounts:accounts,p_receipts:receipts}),
-    applyClub:async(raw)=>{const club=raw as ClubProof;
-     for(const c of club.inputs)await rpc('club_plan_store_apply_v1',{p_owner:c.owner,p_attribute:c.attribute,p_receipts:c.receipts});
+    applyClub:async(raw)=>{const club=raw as ClubProof;const results:string[]=[];
+     try{
+      for(const c of club.inputs)results.push(...clubApplyStatuses(await rpc('club_plan_store_apply_v1',{p_owner:c.owner,p_attribute:c.attribute,p_receipts:c.receipts})));
+     }finally{
+      // Diagnose ohne Personendaten: nur Zähler und Status-Wörter (siehe clubTraceEvent).
+      const event=clubTraceEvent(club.trace,club.inputs,results,club.incomplete);if(event)console.log(JSON.stringify(event));
+     }
      if(club.incomplete)throw new Error('CLUB_OBSERVATION_INCOMPLETE');}
    });
   }
