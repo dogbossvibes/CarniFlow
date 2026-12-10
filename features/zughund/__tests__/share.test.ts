@@ -1,4 +1,6 @@
-import { joinNames, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE } from '../share/model';
+import {
+  boundsFromMap, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE,
+} from '../share/model';
 import { mergeRuns, type ZughundSummary } from '../history';
 import type { RouteTuple } from '../model';
 
@@ -73,5 +75,47 @@ describe('Verlauf: gelöschte Läufe', () => {
   it('blendet die Serverkopie eines hier gelöschten Laufs bis zum Sync aus', () => {
     const list = mergeRuns([run('a', 'local', '2026-12-05')], [run('a', 'remote', '2026-12-05'), run('b', 'remote', '2026-12-04'), run('c', 'remote', '2026-12-06')], ['b']);
     expect(list.map(r => `${r.id}:${r.source}`)).toEqual(['c:remote', 'a:local']);
+  });
+});
+
+describe('Teilen: Karte im Hintergrund', () => {
+  const b = { north: 47.001, south: 46.999, east: 8.004, west: 7.999 };
+  it('legt Punkte nach Web-Mercator genau auf das Kartenbild', () => {
+    const p = mercatorProjector(b, 1080, 1920);
+    expect(p(47.001, 7.999)).toEqual({ x: 0, y: 0 });
+    expect(p(46.999, 8.004)).toEqual({ x: 1080, y: 1920 });
+    const mid = p(47, 8.0015);
+    expect(mid.x).toBeCloseTo(540, 0);
+    expect(Math.abs(mid.y - 960)).toBeLessThan(2);
+  });
+  it('liest die Grenzen von react-native-maps und verwirft Unsinn', () => {
+    expect(boundsFromMap({ northEast: { latitude: 47.001, longitude: 8.004 }, southWest: { latitude: 46.999, longitude: 7.999 } })).toEqual(b);
+    expect(boundsFromMap({ northEast: { latitude: 46, longitude: 8 }, southWest: { latitude: 47, longitude: 7 } })).toBeNull();
+    expect(boundsFromMap(null)).toBeNull();
+  });
+  it('mit Projektion liegt die Route auf der Karte statt im Rechteck, Heimzone bleibt weg', () => {
+    const wide = { north: 47.002, south: 46.998, east: 8.004, west: 7.996 };
+    const r = shareRoute(route, [zone], box, true, mercatorProjector(wide, 1080, 1080));
+    expect(r.lines.length).toBeGreaterThan(0);
+    expect(r.start).toBeNull();
+    const xs = r.lines.flatMap(l => l.points.split(' ').map(q => Number(q.split(',')[0])));
+    expect(Math.min(...xs)).toBeGreaterThan(540);   // Heimzone (Osten ab 8.0) fehlt, Rest rechts der Mitte
+  });
+  it('deckt jede Heimzone im Bild mit Sicherheitsrand zu, Zonen ausserhalb nicht', () => {
+    const p = mercatorProjector(b, 1080, 1920);
+    const fog = homeZoneFog([zone, { id: 'far', lat: 48, lng: 9, radiusM: 200 }], p, 1080, 1920);
+    expect(fog).toHaveLength(1);
+    // 50 m sind hier ~427 px Höhe je 100 m → Radius ≈ 213 px × 1,6.
+    expect(fog[0].r).toBeGreaterThan(300);
+    expect(fog[0].x).toBeCloseTo(p(47, 8).x, 0);
+  });
+  it('legt den Kartenausschnitt nur auf die gezeigten Routenteile', () => {
+    const c = mapFitCoords(route, [zone]);
+    expect(c.length).toBeLessThan(route.length);
+    expect(c.every(q => Math.abs(q.longitude - 8) * 76_000 > 50)).toBe(true);
+    expect(mapFitCoords(route, null)).toEqual([]);
+  });
+  it('rechnet den Kartenrand aus dem Feld der Vorlage', () => {
+    expect(mapEdgePadding({ x: 90, y: 240, w: 900, h: 900 }, 1080, 1920, 300, 533)).toEqual({ top: 67, left: 25, right: 25, bottom: 217 });
   });
 });

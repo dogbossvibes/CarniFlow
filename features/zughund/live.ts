@@ -152,3 +152,56 @@ export function kmMoment(splitsS: readonly number[], km: number): KmMoment | nul
 export function liveLine(parts: { km: string; clock: string; rate: string | null; rateUnit: string }): string {
   return [`${parts.km} km`, parts.clock, parts.rate && parts.rate !== '–' ? `${parts.rate} ${parts.rateUnit}` : null].filter(Boolean).join(' · ');
 }
+
+// ── Positions-Ring (Puls) ────────────────────────────────────────────────────
+/** Farbe des Rings um die Position: ANYVO-Türkis, in der Pause grau. */
+export const POSITION_RING_COLOR = '#00FFCC';
+export const POSITION_RING_PAUSED = '#9AA6A3';
+/** Puls: Ring wächst in PULSE_MS von PULSE_FROM_M auf PULSE_TO_M und blendet aus. */
+export const PULSE_MS = 1500;
+export const PULSE_FROM_M = 10;
+export const PULSE_TO_M = 38;
+
+/** Zwei versetzte Puls-Ringe für eine Phase 0–1: Radius (m) und Deckkraft. */
+export function pulseRings(phase: number): { radiusM: number; opacity: number }[] {
+  const p = ((phase % 1) + 1) % 1;
+  return [p, (p + 0.5) % 1].map(f => ({
+    radiusM: Math.round((PULSE_FROM_M + (PULSE_TO_M - PULSE_FROM_M) * f) * 10) / 10,
+    opacity: Math.round((1 - f) * 0.75 * 100) / 100,
+  }));
+}
+
+/**
+ * Laufrichtung (Grad, 0 = Norden) aus den letzten Punkten: vom letzten Punkt so weit
+ * zurück, bis mindestens `minM` Meter zusammenkommen. null im Stand oder ohne Punkte.
+ */
+export function headingDeg(points: readonly Fix[], minM = 15): number | null {
+  if (points.length < 2) return null;
+  const last = points[points.length - 1];
+  for (let i = points.length - 2; i >= 0; i--) {
+    const a = points[i];
+    if (distanceM(a, last) >= minM) {
+      const φ1 = (a.lat * Math.PI) / 180, φ2 = (last.lat * Math.PI) / 180, Δλ = ((last.lng - a.lng) * Math.PI) / 180;
+      const y = Math.sin(Δλ) * Math.cos(φ2);
+      const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+    }
+    if ((last.t - a.t) / 1000 > LINE_GAP_S) break;
+  }
+  return null;
+}
+
+/** Punkt `m` Meter von `from` in Richtung `deg` (für kurze Strecken genau genug). */
+function offset(from: { lat: number; lng: number }, deg: number, m: number): MapCoord {
+  const r = (deg * Math.PI) / 180;
+  const dLat = (m * Math.cos(r)) / 111_195;
+  const dLng = (m * Math.sin(r)) / (111_195 * Math.cos((from.lat * Math.PI) / 180));
+  return { latitude: from.lat + dLat, longitude: from.lng + dLng };
+}
+
+/** Lichtkegel in Laufrichtung als Fläche auf der Karte (liegt in 3D flach am Boden). */
+export function headingCone(at: { lat: number; lng: number }, deg: number, lengthM = 42, halfAngle = 24): MapCoord[] {
+  const pts: MapCoord[] = [{ latitude: at.lat, longitude: at.lng }];
+  for (let a = -halfAngle; a <= halfAngle; a += halfAngle / 4) pts.push(offset(at, deg + a, lengthM));
+  return pts;
+}
