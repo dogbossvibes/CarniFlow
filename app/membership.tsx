@@ -12,12 +12,13 @@ import { queryClient } from '@/lib/queryClient';
 import { getPackages, restorePurchases, restorePlanFromResult, getManagementURL, isPurchaseAccountCurrent, type PurchasePackage } from '@/lib/purchases';
 import { getPlanSubscription, getFounderSlots, activatePlan } from '@/services/subscriptionService';
 import { newbieQuotaStatus } from '@/services/quotaService';
-import { PLAN_META, FOUNDER_SLOT_LIMIT, canSwitchPlanInApp, type SubscriptionPlan } from '@/features/subscription/plans';
+import { PLAN_META, FOUNDER_SLOT_LIMIT, canSwitchPlanInApp, isPremiumPlan, type SubscriptionPlan } from '@/features/subscription/plans';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-// Sichtbarer Plan im UI. 'permanent' = intern dauerhaft freigeschaltet
-// (Sonderrecht/Entitlement) — der Begriff „Lifetime" wird bewusst NIE angezeigt.
+// Sichtbarer Plan im UI. 'permanent' = Lifetime-Entitlement (dauerhaft freigeschaltet,
+// Active + Trainer). Entscheid 10.12.2026: wird als „Lifetime" angezeigt und hat Vorrang
+// vor einem (alten) Store-Abo aus der DB, z. B. einem früheren Founder-Active-Abo.
 type VisiblePlan = 'newbie' | 'active' | 'founder_active' | 'trainer' | 'permanent';
 
 const PLAN_NAME_KEY: Record<VisiblePlan, TranslationKey> = {
@@ -25,7 +26,7 @@ const PLAN_NAME_KEY: Record<VisiblePlan, TranslationKey> = {
   active:         'membership.active',
   founder_active: 'membership.founder',
   trainer:        'membership.trainer',
-  permanent:      'membership.permanentAccess',
+  permanent:      'membership.lifetime',
 };
 
 // Vorteils-Listen = echte Capabilities des bestehenden Modells (keine erfundenen Features).
@@ -81,6 +82,7 @@ export default function MembershipScreen() {
   const { hasLifetimeAccess, hasActiveLifetimeAccess, isTrainerModule } = useCapabilities();
 
   const [dbPlan, setDbPlan] = useState<SubscriptionPlan | null>(null);
+  const [dbStatus, setDbStatus] = useState<string | null>(null);
   const [packages, setPackages] = useState<PurchasePackage[]>([]);
   const [slots, setSlots] = useState<{ used: number; remaining: number }>({ used: 0, remaining: FOUNDER_SLOT_LIMIT });
   const [trainingUsage, setTrainingUsage] = useState<{ used: number; limit: number } | null>(null);
@@ -94,13 +96,19 @@ export default function MembershipScreen() {
     else router.replace('/(tabs)/profile');
   }, [router]);
 
-  // Sichtbarer Plan: Store-Plan aus der DB hat Vorrang; sonst intern dauerhaft
-  // freigeschaltet (Sonderrecht) → neutral 'permanent'; sonst Newbie/Kostenlos.
+  // Sichtbarer Plan: Lifetime (Entitlement) hat IMMER Vorrang — auch vor einem alten
+  // Store-Abo in der DB (z. B. früheres Founder Active). Danach Active-Lifetime, dann der
+  // Store-Plan aus der DB, sonst Newbie/Kostenlos. NUR hasLifetimeAccess, NICHT allein isPro.
+  // Läuft im Store ein bezahltes Abo? Gleiche Status-Regel wie getUserAccess
+  // (active/trialing). Ein abgelaufenes altes Abo (z. B. Founder) zählt nicht mehr.
+  // Bei Lifetime erscheint „Abo verwalten" nur dann, damit es gekündigt werden kann.
+  const hasRunningStoreSub = isPremiumPlan(dbPlan) && (dbStatus === 'active' || dbStatus === 'trialing');
   const visiblePlan: VisiblePlan =
-    hasActiveLifetimeAccess && !hasLifetimeAccess ? (isTrainerModule ? 'trainer' : 'active')
-    : dbPlan === 'active' || dbPlan === 'founder_active' || dbPlan === 'trainer' ? dbPlan
-    : hasLifetimeAccess ? 'permanent'   // NUR internes Sonderrecht/Lifetime, NICHT allein isPro
+    hasLifetimeAccess ? 'permanent'
+    : hasActiveLifetimeAccess ? (isTrainerModule ? 'trainer' : 'active')
+    : hasRunningStoreSub && (dbPlan === 'active' || dbPlan === 'founder_active' || dbPlan === 'trainer') ? dbPlan
     : 'newbie';
+  const isLifetime = visiblePlan === 'permanent';
   const isNewbie = visiblePlan === 'newbie';
   const isPermanentActive = hasActiveLifetimeAccess && !hasLifetimeAccess && !isTrainerModule;
 
@@ -111,6 +119,7 @@ export default function MembershipScreen() {
     if (uid) {
       const sub = await getPlanSubscription(uid);
       setDbPlan(sub?.plan ?? null);
+      setDbStatus(sub?.status ?? null);
     }
   }, [uid]);
 
@@ -206,11 +215,11 @@ export default function MembershipScreen() {
             <Text style={s.heroCap}>{t('membership.currentPlan')}</Text>
             <View style={s.heroBadge}>
               <Ionicons name="checkmark-circle" size={13} color={C.accent} />
-              <Text style={s.heroBadgeTxt}>{isNewbie ? t('membership.free') : t('membership.statusActive')}</Text>
+              <Text style={s.heroBadgeTxt}>{isNewbie ? t('membership.free') : isLifetime ? t('membership.lifetimeBadge') : t('membership.statusActive')}</Text>
             </View>
           </View>
           <Text style={s.heroPlan}>{t(PLAN_NAME_KEY[visiblePlan])}</Text>
-          <Text style={s.heroStatus}>{isPermanentActive ? t('membership.permanentAccess') : isNewbie ? t('membership.freeHint') : t('membership.activeHint')}</Text>
+          <Text style={s.heroStatus}>{isLifetime ? t('membership.lifetimeHint') : isPermanentActive ? t('membership.permanentAccess') : isNewbie ? t('membership.freeHint') : t('membership.activeHint')}</Text>
         </View>
 
         {/* NEWBIE: Nutzung diesen Monat (bestehende Quota-Status-RPC) */}
@@ -275,6 +284,13 @@ export default function MembershipScreen() {
               <Ionicons name="star" size={16} color={C.accentText} />
               <Text style={s.ctaPrimaryTxt}>{t('membership.upgradeActive')}</Text>
             </TouchableOpacity>
+          ) : isLifetime ? (
+            hasRunningStoreSub ? (
+              <TouchableOpacity style={s.ctaSecondary} onPress={handleManage} activeOpacity={0.85}>
+                <Ionicons name="settings-outline" size={16} color={C.white} />
+                <Text style={s.ctaSecondaryTxt}>{t('membership.manage')}</Text>
+              </TouchableOpacity>
+            ) : null
           ) : isPermanentActive ? (
             <TouchableOpacity style={s.ctaSecondary} onPress={goUpgrade} activeOpacity={0.85}>
               <Ionicons name="star" size={16} color={C.white} />
@@ -295,13 +311,17 @@ export default function MembershipScreen() {
 
         {/* Pläne vergleichen (kompakte Cards, keine Tabelle) */}
         <Text style={[s.sectionTitle, { paddingHorizontal: 4, marginTop: 8 }]}>{t('membership.compare')}</Text>
+        {isLifetime ? (
+          <View style={[s.card, { marginTop: 12 }]}>
+            <Text style={s.benefitTxt}>{t('membership.lifetimeNote')}</Text>
+          </View>
+        ) : (
         <View style={s.compareWrap}>
           {compareCards.filter(c => c.show).map(c => {
             const current = c.plan === visiblePlan;
-            // Wechselquelle: 'permanent' (Lifetime) hat bereits alles → keine Wechsel.
-            const src: SubscriptionPlan | null = visiblePlan === 'permanent' ? null : visiblePlan;
-            const canSwitch = !current && visiblePlan !== 'permanent'
-              && canSwitchPlanInApp(src, c.plan, { founderAvailable, platform: Platform.OS });
+            // Lifetime ('permanent') sieht keine Vergleichskarten (oben ausgeblendet).
+            const canSwitch = !current
+              && canSwitchPlanInApp(visiblePlan, c.plan, { founderAvailable, platform: Platform.OS });
             // Nur bei bezahlten Plänen auf einen nicht-erlaubten Wechsel hinweisen
             // (Downgrade/Kündigung → Store). Newbie/permanent brauchen keinen Hinweis.
             const storeHint = !current && !canSwitch
@@ -329,8 +349,9 @@ export default function MembershipScreen() {
             );
           })}
         </View>
+        )}
 
-        <Text style={s.legal}>{t('premium.legal')}</Text>
+        {!isLifetime && <Text style={s.legal}>{t('premium.legal')}</Text>}
         <View style={{ height: 40 }} />
       </ScrollView>
     </View>

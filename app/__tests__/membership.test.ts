@@ -19,14 +19,31 @@ describe('Membership-Seite — Reuse & Guardrails', () => {
     expect(membership).toMatch(/router\.canGoBack\(\)/);
     expect(membership).toMatch(/\/\(tabs\)\/profile/);
   });
-  it('erwähnt „Lifetime" nirgends als sichtbaren Text', () => {
+  it('Lifetime nutzt eigene membership-Keys (Entscheid 10.12.2026), keine premium.lifetime-Texte', () => {
     expect(membership).not.toMatch(/["']Lifetime["']/);
     expect(membership).not.toMatch(/premium\.lifetime|lifetimeActive|lifetimeTrainerActive/);
+    expect(membership).toMatch(/permanent:\s+'membership\.lifetime'/);
+  });
+  it('Lifetime hat Vorrang vor einem (alten) Store-Abo aus der DB, z. B. Founder Active', () => {
+    const idxLifetime = membership.indexOf("hasLifetimeAccess ? 'permanent'");
+    const idxDb = membership.indexOf("dbPlan === 'founder_active' || dbPlan === 'trainer') ? dbPlan");
+    expect(idxLifetime).toBeGreaterThan(-1);
+    expect(idxDb).toBeGreaterThan(idxLifetime);
+  });
+  it('DB-Plan zählt nur bei laufendem Store-Abo (active/trialing), wie getUserAccess', () => {
+    expect(membership).toMatch(/hasRunningStoreSub = isPremiumPlan\(dbPlan\) && \(dbStatus === 'active' \|\| dbStatus === 'trialing'\)/);
+    expect(membership).toMatch(/hasRunningStoreSub && \(dbPlan === 'active'/);
+  });
+  it('Lifetime: keine Vergleichskarten/Wechsel, „Abo verwalten" nur bei laufendem Store-Abo', () => {
+    expect(membership).toMatch(/isLifetime \? \(\s*<View/);
+    expect(membership).toMatch(/membership\.lifetimeNote/);
+    expect(membership).toMatch(/isLifetime \? \(\s*hasRunningStoreSub \?/);
+    expect(membership).toMatch(/!isLifetime && <Text style=\{s\.legal\}>/);
   });
   it('behandelt Newbie nicht als Kaufprodukt (kein anyvo_newbie_monthly_0)', () => {
     expect(membership).not.toMatch(/anyvo_newbie_monthly_0/);
   });
-  it('„Dauerhaft freigeschaltet" nur bei hasLifetimeAccess, NICHT allein bei isPro', () => {
+  it('Lifetime-Anzeige nur bei hasLifetimeAccess, NICHT allein bei isPro', () => {
     expect(membership).toMatch(/hasLifetimeAccess \? 'permanent'/);
     expect(membership).not.toMatch(/isPro \|\| hasLifetimeAccess/);
     expect(membership).not.toMatch(/isPro \? 'permanent'/);
@@ -69,9 +86,12 @@ describe('Membership i18n (de-CH)', () => {
       expect(keys).toContain(k);
     }
   });
-  it('kein membership-Wert enthält das Wort „Lifetime"', () => {
-    for (const k of keys) {
+  it('„Lifetime" nur in den membership.lifetime*-Keys (Entscheid 10.12.2026)', () => {
+    for (const k of keys.filter(key => !key.startsWith('membership.lifetime'))) {
       expect(String((deCH as Record<string, string>)[k]).toLowerCase()).not.toContain('lifetime');
+    }
+    for (const k of ['membership.lifetime', 'membership.lifetimeBadge', 'membership.lifetimeHint', 'membership.lifetimeNote']) {
+      expect(keys).toContain(k);
     }
   });
   it('NEWBIE-Definition: allgemeine Gesundheit erlaubt, Läufigkeit als eigenes (Premium-)Feature', () => {
