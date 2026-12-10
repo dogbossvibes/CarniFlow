@@ -1,6 +1,7 @@
-/** Native-Vertrag für den nächsten nativen Build 61 / Android 55 (main = Linie 1.0.9).
- * Die Werte in ios-build61-contract.json sind GEPLANT (Entscheid 2026-12-09) und werden nach dem
- * Build durch die aus der IPA gelesenen Werte ersetzt. main ist damit KEINE OTA-Quelle mehr für
+/** Native-Vertrag für den nächsten nativen iOS-Build 62 / Android 55 (main = Linie 1.0.9).
+ * Die Werte in ios-build62-contract.json sind GEPLANT (Entscheid 2026-12-10) und werden nach dem
+ * Build durch die Werte aus den EAS-Build-Daten ersetzt. Build 62 behält Version und Runtime von
+ * Build 61 (gleiche JS-Linie) und bringt zusätzlich das native URL-Schema für den Google-Login. main ist damit KEINE OTA-Quelle mehr für
  * iOS 60 / Android 53/54 (Runtime 1.0.8-sdk58-*): deren OTAs kommen aus Release-Branches auf
  * ihrem Production-Stand, die ihre eigene app.json behalten.
  * Die Build-57- und Build-60-Werte bleiben als Fixtures für die eigenen Release-Linien erhalten.
@@ -13,18 +14,23 @@ import { getBuildNumber, getVersion } from '@expo/config-plugins/build/ios/Versi
 
 const app = JSON.parse(readFileSync('app.json', 'utf8')).expo;
 const eas = JSON.parse(readFileSync('eas.json', 'utf8'));
-const binary = JSON.parse(readFileSync('scripts/__tests__/fixtures/ios-build61-contract.json', 'utf8'));
+const binary = JSON.parse(readFileSync('scripts/__tests__/fixtures/ios-build62-contract.json', 'utf8'));
+const build61 = JSON.parse(readFileSync('scripts/__tests__/fixtures/ios-build61-contract.json', 'utf8'));
 const build60 = JSON.parse(readFileSync('scripts/__tests__/fixtures/ios-build60-contract.json', 'utf8'));
 
 describe('Production-Native-Vertrag', () => {
-  it('aufgelöste iOS-Version, Runtime und Build passen zum geplanten Build 61', async () => {
+  it('aufgelöste iOS-Version, Runtime und Build passen zum geplanten Build 62', async () => {
     expect(getVersion(app)).toBe(binary.version);
     expect(getAppVersion(app, 'ios')).toBe(binary.version);
     expect(await getRuntimeVersionAsync(process.cwd(), app, 'ios')).toBe(binary.runtimeVersion);
     expect(getBuildNumber(app)).toBe(binary.buildNumber);
-    // Neuer Build mit neuen nativen Modulen: eigene Runtime, höhere Build-Nummer als Build 60.
+    // Linie 1.0.9: eigene Runtime gegenüber Build 60 (Kunden), gleiche Runtime wie Build 61
+    // (OTAs auf 1.0.9 erreichen beide), Build-Nummer höher als alle vergebenen.
     expect(binary.runtimeVersion).not.toBe(build60.runtimeVersion);
-    expect(Number(binary.buildNumber)).toBeGreaterThan(Number(build60.buildNumber));
+    expect(binary.runtimeVersion).toBe(build61.runtimeVersion);
+    expect(binary.version).toBe(build61.version);
+    expect(Number(binary.buildNumber)).toBeGreaterThan(Number(build61.buildNumber));
+    expect(Number(build61.buildNumber)).toBeGreaterThan(Number(build60.buildNumber));
     expect(app.ios.bundleIdentifier).toBe(binary.bundleIdentifier);
     expect(eas.cli.appVersionSource).toBe('local');
     expect(eas.build.production.autoIncrement).toBe(false);

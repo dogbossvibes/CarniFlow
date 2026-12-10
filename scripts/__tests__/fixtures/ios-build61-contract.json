@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "buildId": null,
-    "sourceCommit": null,
+    "buildId": "cf29d813-a744-4ec2-b7d2-a47452873712",
+    "sourceCommit": "89cd71e52f46ac7a82ef738c31580b761eb26aa5",
     "ipaSha256": null,
-    "checkedAt": null,
-    "method": "PLANNED values for the next native build (decided 2026-12-09). Not yet read from an IPA; replace with the inspected Info.plist/Expo.plist values once Build 61 exists."
+    "checkedAt": "2026-12-10",
+    "method": "Build ID, source commit and values from EAS build metadata (TestFlight build 61). IPA not inspected."
   },
   "bundleIdentifier": "com.anyvo.app",
   "version": "1.0.9",
