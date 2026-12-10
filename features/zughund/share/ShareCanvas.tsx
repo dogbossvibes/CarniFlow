@@ -37,8 +37,14 @@ export interface ShareCanvasProps {
   content: ShareContent;
   route: ShareRoute;
   routeBox: { x: number; y: number; w: number; h: number };
-  /** Kartenbild für die Vorlage «Route» (data:-URI), Zudeckungen und Quellenangabe. */
+  /** Kartenbild für die Vorlagen «Route» und «Hund» (data:-URI), Zudeckungen und Quellenangabe. */
   map?: { uri: string; fog: readonly { x: number; y: number; r: number }[]; credit: string } | null;
+}
+
+/** Feld, auf das die Karte die Route legt (Hund: ganze Fläche mit Rand, die Route liegt im Hintergrund). */
+export function mapBoxFor(template: ShareTemplate, format: ShareFormat, width: number, height: number) {
+  if (template === 'dog') return { x: 90, y: 160, w: width - 180, h: height - 320 };
+  return routeBoxFor(template, format, width, height);
 }
 
 /** Rechteck, in das die Route je Vorlage gezeichnet wird (in Bildpixeln). */
@@ -95,9 +101,18 @@ function Stats({ x, y, stats, gap, valueSize, align = 'start', width }: {
   );
 }
 
+/** Geschätzte Breite von «8,42 km» (für mittiges Setzen; textAnchor «middle» mit TSpan rückt «km» auf iOS weit ab, Feldbefund 10.12.). */
+export function bigKmWidth(km: string, size: number): number {
+  let em = 0;
+  for (const ch of km) em += ch === ',' || ch === '.' ? 0.3 : 0.62;
+  em -= 0.03 * km.length;
+  return Math.round(size * em + size * 0.32 * 1.75);
+}
+
 function BigKm({ x, y, km, size, anchor = 'start' }: { x: number; y: number; km: string; size: number; anchor?: 'start' | 'middle' }) {
+  const x0 = anchor === 'middle' ? x - bigKmWidth(km, size) / 2 : x;
   return (
-    <SvgText x={x} y={y} fontSize={size} fontWeight="900" fill="#ffffff" letterSpacing={-size * 0.03} textAnchor={anchor}>
+    <SvgText x={x0} y={y} fontSize={size} fontWeight="900" fill="#ffffff" letterSpacing={-size * 0.03}>
       {km}
       <TSpan fontSize={size * 0.32} fontWeight="700" fill="#a9bbb6" letterSpacing={0}>{' km'}</TSpan>
     </SvgText>
@@ -167,6 +182,16 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
           <ClipPath id="dogClip"><Circle cx={cx} cy={cy} r={r} /></ClipPath>
         </Defs>
         <Rect x={0} y={0} width={W} height={H} fill="url(#bgDog)" />
+        {map ? (
+          <G>
+            <SvgImage href={{ uri: map.uri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+            <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.45} />
+            <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
+            {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
+            <G opacity={0.85}><RouteLines route={route} width={story ? 12 : 10} /></G>
+            <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
+          </G>
+        ) : null}
         <Circle cx={cx} cy={cy} r={r + 34} stroke="#1d3530" strokeWidth={26} fill="none" />
         <Circle cx={cx} cy={cy} r={r + 34} stroke={SHARE_ACCENT} strokeWidth={26} fill="none" strokeLinecap="round"
           strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - Math.max(0.04, Math.min(1, c.weekRatio)))} transform={`rotate(-90 ${cx} ${cy})`} />
