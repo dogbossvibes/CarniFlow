@@ -1,0 +1,13 @@
+{
+  "provenance": {
+    "buildId": null,
+    "sourceCommit": null,
+    "ipaSha256": null,
+    "checkedAt": null,
+    "method": "PLANNED values for iOS build 62 (decided 2026-12-10): same version and runtime as build 61, adds the native Google sign-in URL scheme. Replace with EAS build metadata after the build."
+  },
+  "bundleIdentifier": "com.anyvo.app",
+  "version": "1.0.9",
+  "buildNumber": "62",
+  "runtimeVersion": "1.0.9-sdk58-v1"
+}

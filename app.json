@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.anyvo.app",
-      "buildNumber": "61",
+      "buildNumber": "62",
       "version": "1.0.9",
       "runtimeVersion": "1.0.9-sdk58-v1",
       "infoPlist": {
