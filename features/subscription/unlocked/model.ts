@@ -140,4 +140,3 @@ export function headline(p: UnlockedParams, t: (k: UnlockedKey, v?: Record<strin
   if (p.untilMs) parts.push(t('renews', { date: date(p.untilMs) }));
   return { title, sub: parts.join(' · ') };
 }
-
