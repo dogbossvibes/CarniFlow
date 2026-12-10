@@ -106,9 +106,9 @@ export default function ZughundShareScreen() {
   } : null), [projector, shot, zones, W, H, t]);
 
   const route = useMemo(() => {
-    if (!d || (template === 'dog' && !projector)) return null;
+    if (!d || template === 'dog') return null;   // «Hund»: Karte ja, Route nein
     const sz = shareSize(template, format);
-    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' || template === 'dog' ? projector : undefined);
+    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' ? projector : undefined);
   }, [d, zones, template, format, showRoute, projector]);
   const routeCut = useMemo(() => {
     if (!d || !zones || !showRoute || (template === 'dog' && !wantsMap) || d.route.length < 2) return false;

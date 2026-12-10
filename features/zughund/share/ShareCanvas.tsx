@@ -7,7 +7,8 @@ import type { ShareFormat, ShareRoute, ShareTemplate } from './model';
 // (1080 breit); die Vorschau skaliert nur. Das PNG entsteht über
 // react-native-svg toDataURL (bereits in der App, kein neues natives Modul).
 // Reine Darstellung: alle Texte und die Route (ohne Heimzone) kommen fertig an.
-// Vorlage «Route» kann ein Kartenbild (Luftbild) als Hintergrund bekommen; die
+// Vorlagen «Route» und «Hund» können ein Kartenbild als Hintergrund bekommen (bei «Hund»
+// ohne Route: sie lief quer über Ring und Werte, Feldbefund 11.12.); die
 // Heimzonen darauf werden dunkel zugedeckt (fog), die Quelle steht klein unten.
 // Hervorgehobene Textteile sind TSpan: ein Text im Text wird auf dem Gerät nicht
 // gezeichnet («Aufgezeichnet mit» ohne «ANYVO», Feldbefund 09.12.).
@@ -160,6 +161,7 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         {map ? (
           <G>
             <SvgImage href={{ uri: map.uri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+            <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.2} />
             <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
             {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
             <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
@@ -188,7 +190,6 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
             <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.45} />
             <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
             {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
-            <G opacity={0.85}><RouteLines route={route} width={story ? 12 : 10} /></G>
             <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
           </G>
         ) : null}

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { MAPS_AVAILABLE, RNMaps } from '@/components/tracking/TrackMap';
 import { boundsFromMap, type GeoBounds } from './model';
 
@@ -82,7 +82,10 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
         testID="zughund-share-map"
         provider={RNMaps.PROVIDER_DEFAULT}
         style={StyleSheet.absoluteFill}
-        mapType="satellite"
+        // iOS: Apples Luftbild-Snapshots kommen seit 2026 oft leer (dunkelblau mit Logo) zurück
+        // (Feldbefund 11.12., Apple-Forum 817840); die Standardkarte ist zuverlässig.
+        mapType={Platform.OS === 'ios' ? 'standard' : 'satellite'}
+        userInterfaceStyle="dark"
         showsUserLocation={false}
         showsCompass={false}
         showsScale={false}
