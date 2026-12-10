@@ -49,3 +49,20 @@ it('mittige Distanz wird links angesetzt, damit «km» direkt an der Zahl steht'
   expect(w).toBeLessThan(560);
   expect(bigKmWidth('12,40', 200)).toBeGreaterThan(w);
 });
+
+it('Vorlage Foto zeichnet das Foto im gewählten Ausschnitt', () => {
+  const { width, height } = shareSize('photo', 'story');
+  let r!: ReactTestRenderer;
+  const photoOf = (crop?: { zoom: number; x: number; y: number }) => {
+    act(() => { r = TestRenderer.create(<ShareCanvas template="photo" width={width} height={height} previewWidth={300}
+      content={{ ...content, photoUri: 'data:image/jpeg;base64,CCCC', photoSize: { w: 1080, h: 720 }, photoCrop: crop }} route={route}
+      routeBox={routeBoxFor('photo', 'story', width, height)} />); });
+    const img = r.root.findAll(n => (n.props as { href?: { uri?: string } }).href?.uri === 'data:image/jpeg;base64,CCCC')[0];
+    const p = img.props as { x: number; width: number };
+    act(() => r.unmount());
+    return p;
+  };
+  expect(photoOf().x).toBeCloseTo(-900);
+  expect(photoOf({ zoom: 1, x: 1, y: 0 }).x).toBeCloseTo(0);
+  expect(photoOf({ zoom: 2, x: 0, y: 0 }).width).toBeCloseTo(5760);
+});
