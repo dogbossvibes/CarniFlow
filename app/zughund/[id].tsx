@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,13 +7,19 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
-import { TrackingMap } from '@/features/tracking/components/TrackingMap';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { localDayKey } from '@/features/dogs/dateInput';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
 import {
-  checkIssues, dogLoad, fastestSplit, gearLabelKey, liveMode, needsHealthEntry, paceSecPerKm, showsSpeed, speedKmh, type DogCheck, type DogLoad,
+  checkIssues, displayElevationGain, distanceM, dogLoad, fastestSplit, gearLabelKey, liveMode, needsHealthEntry, paceSecPerKm, restSplit, showsSpeed, speedKmh,
+  type DogCheck, type DogLoad,
 } from '@/features/zughund/model';
+import { kmMarkers, paceBandLines, PACE_BAND_COLORS } from '@/features/zughund/live';
+import { positionAt, revealLines, routeFixes, sampleAt, speedProfile } from '@/features/zughund/replay';
+import { RunMap } from '@/features/zughund/RunMap';
+import { SpeedProfile } from '@/features/zughund/SpeedProfile';
+import { Glass } from '@/components/ui/Glass';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
 import { setLocalZughundChecks } from '@/features/zughund/localRepository';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
@@ -58,12 +64,71 @@ export default function ZughundDetailScreen() {
   }, [uid, detail]);
 
   const d = detail?.data ?? null;
-  const route = useMemo(() => (d ? d.route.map(p => ({ lat: p[0], lng: p[1] })) : []), [d]);
+  // Alles Folgende liest nur die gespeicherte Route (Anzeige, keine Datenänderung).
+  const fixes = useMemo(() => (d ? routeFixes(d.route) : []), [d]);
+  const lines = useMemo(() => paceBandLines(fixes), [fixes]);
+  const kms = useMemo(() => kmMarkers(fixes), [fixes]);
+  const profile = useMemo(() => speedProfile(fixes), [fixes]);
+  const fitCoords = useMemo(() => fixes.map(p => ({ latitude: p.lat, longitude: p.lng })), [fixes]);
+  const cumM = useMemo(() => {
+    const out: number[] = [];
+    let m = 0;
+    fixes.forEach((p, i) => { if (i > 0) m += distanceM(fixes[i - 1], p); out.push(m); });
+    return out;
+  }, [fixes]);
+  const climb = d ? displayElevationGain(d) : null;
+  const rest = d ? restSplit(d) : null;
+
+  // Beim Öffnen zeichnet sich die Route ein (aus bei «Bewegung reduzieren»).
+  const reduceMotion = useReduceMotion();
+  const [reveal, setReveal] = useState(0);
+  useEffect(() => {
+    if (!lines.length || reduceMotion) return;
+    const t0 = Date.now();
+    let raf = 0;
+    const step = () => {
+      const f = Math.min(1, (Date.now() - t0) / 1200);
+      setReveal(f);
+      if (f < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [lines, reduceMotion]);
+  const shown = reduceMotion ? 1 : reveal;
+  const shownLines = useMemo(() => revealLines(lines, shown), [lines, shown]);
+
+  // «Lauf abspielen»: ein Punkt fährt die Strecke in ~10 s ab. Ziehen im Tempo-Verlauf zeigt eine Stelle.
+  const [playM, setPlayM] = useState<number | null>(null);
+  const [scrubM, setScrubM] = useState<number | null>(null);
+  const rafRef = useRef(0);
+  const stopPlay = useCallback(() => { cancelAnimationFrame(rafRef.current); setPlayM(null); }, []);
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+  const startPlay = useCallback(() => {
+    if (fixes.length < 2) return;
+    setScrubM(null);
+    const tStart = fixes[0].t, span = fixes[fixes.length - 1].t - tStart;
+    const t0 = Date.now(), dur = 10_000;
+    const step = () => {
+      const f = Math.min(1, (Date.now() - t0) / dur);
+      const pos = positionAt(fixes, tStart + f * span);
+      setPlayM(pos ? cumM[pos.index] ?? 0 : 0);
+      if (f < 1) rafRef.current = requestAnimationFrame(step);
+      else setTimeout(() => setPlayM(null), 1200);
+    };
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(step);
+  }, [fixes, cumM]);
+  const cursorM = scrubM ?? playM;
+  const marker = useMemo(() => {
+    if (cursorM == null || fixes.length < 2) return null;
+    let i = cumM.findIndex(m => m >= cursorM);
+    if (i < 0) i = fixes.length - 1;
+    return { latitude: fixes[i].lat, longitude: fixes[i].lng };
+  }, [cursorM, cumM, fixes]);
+  const cursorSample = cursorM != null ? sampleAt(profile, cursorM) : null;
   const dogName = useCallback((dogId: string) => dogs.find(x => x.id === dogId)?.name ?? '—', [dogs]);
   const speedMode = d ? showsSpeed(d.discipline) : false;
   const fastest = d ? fastestSplit(d.splitsS) : null;
-  const maxSplit = d?.splitsS.length ? Math.max(...d.splitsS) : 0;
-  const minSplit = d?.splitsS.length ? Math.min(...d.splitsS) : 0;
 
   const retryHealth = useCallback(async (check: DogCheck) => {
     if (!detail || !d || detail.source !== 'local') return;
@@ -103,9 +168,36 @@ export default function ZughundDetailScreen() {
       ) : (
         <ScrollView contentContainerStyle={s.content}>
           <View style={s.map}>
-            {route.length > 1
-              ? <TrackingMap layPoints={[]} runPoints={route} currentPosition={null} follow={false} hideControls fitToPoints={route} />
-              : <Text style={[s.meta, { margin: 16 }]}>{t('noRoute')}</Text>}
+            {fixes.length > 1 ? (
+              <>
+                <RunMap lines={shownLines} fitCoords={fitCoords} kms={shown >= 1 ? kms : []} start={fitCoords[0] ?? null} marker={marker} unavailable={t('mapUnavailable')} />
+                {lines.length > 1 && (
+                  <View style={s.legend} pointerEvents="none">
+                    <Glass style={StyleSheet.absoluteFill} fallbackStyle={s.glassFallback} />
+                    {(['easy', 'steady', 'fast'] as const).map(b => (
+                      <View key={b} style={s.legendItem}>
+                        <View style={[s.legendDot, { backgroundColor: PACE_BAND_COLORS[b] }]} />
+                        <Text style={s.legendText}>{t(b === 'easy' ? 'bandEasy' : b === 'steady' ? 'bandSteady' : 'bandFast')}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <TouchableOpacity testID="zughund-detail-play" accessibilityRole="button" accessibilityLabel={playM != null ? t('stopRun') : t('playRun')}
+                  onPress={() => (playM != null ? stopPlay() : startPlay())} style={s.playBtn} activeOpacity={0.8}>
+                  <Glass style={StyleSheet.absoluteFill} interactive fallbackStyle={s.glassFallback} />
+                  <Ionicons name={playM != null ? 'pause' : 'play'} size={15} color="#fff" />
+                  <Text style={s.playText}>{playM != null ? t('stopRun') : t('playRun')}</Text>
+                </TouchableOpacity>
+                {cursorSample && (
+                  <View style={s.speedChip} pointerEvents="none">
+                    <Glass style={StyleSheet.absoluteFill} fallbackStyle={s.glassFallback} />
+                    <Text style={[s.speedChipText, { color: PACE_BAND_COLORS[cursorSample.band] }]}>
+                      {speedMode ? `${formatOneDecimal(cursorSample.kmh, comma)} km/h` : `${formatPace(cursorSample.kmh > 0 ? Math.round(3600 / cursorSample.kmh) : null)} /km`}
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : <Text style={[s.meta, { margin: 16 }]}>{t('noRoute')}</Text>}
           </View>
 
           <View style={s.row3} testID="zughund-detail-stats">
@@ -120,27 +212,55 @@ export default function ZughundDetailScreen() {
             {liveMode(d.discipline) === 'trek' && d.pauseCount != null
               ? <Metric label={t('pauses')} value={t('pausesValue', { n: d.pauseCount, min: Math.round((d.pauseS ?? 0) / 60) })} />
               : <Metric label={t('moving')} value={formatClock(d.movingS)} />}
-            <Metric label={t('elevation')} value={d.elevationGainM != null ? `+${d.elevationGainM}` : '–'} />
+            <Metric label={t('elevation')} value={climb != null ? `+${climb}` : '–'} />
             <Metric label={t('weather')} value={d.heat?.tempC != null ? `${Math.round(d.heat.tempC)} °C` : '–'} />
           </View>
 
-          {d.splitsS.length > 0 && (
+          {profile.length > 3 && (
             <View style={s.card}>
-              <Text style={s.cardLabel}>{t('splits')}</Text>
-              <View style={s.bars} accessible accessibilityLabel={d.splitsS.map((x, i) => `km ${i + 1}: ${formatPace(x)}`).join(', ')}>
-                {d.splitsS.map((x, i) => {
-                  // Schneller = höher. Spanne auf 35–100 % abbilden, damit Unterschiede sichtbar bleiben.
-                  const h = maxSplit === minSplit ? 70 : 35 + 65 * ((maxSplit - x) / (maxSplit - minSplit));
-                  return (
-                    <View key={i} style={s.barCol}>
-                      <View style={[s.bar, { height: `${h}%` }, i === fastest && { backgroundColor: C.accent }]} />
-                      <Text style={[s.barLabel, i === fastest && { color: C.accent }]}>{formatPace(x)}</Text>
-                    </View>
-                  );
-                })}
+              <View style={s.cardHead}>
+                <Text style={[s.cardLabel, { marginBottom: 0 }]}>{t('speedProfile')}</Text>
+                {cursorSample && cursorM != null && (
+                  <Text style={s.cardValue}>{t('speedProfileAt', {
+                    km: formatOneDecimal(cursorM / 1000, comma),
+                    value: speedMode ? `${formatOneDecimal(cursorSample.kmh, comma)} km/h` : `${formatPace(cursorSample.kmh > 0 ? Math.round(3600 / cursorSample.kmh) : null)} /km`,
+                  })}</Text>
+                )}
               </View>
+              <SpeedProfile profile={profile} cursorM={cursorM} label={t('speedProfile')}
+                onScrub={m => { if (playM != null) stopPlay(); setScrubM(m); }} />
+              <Text style={s.hint}>{t('speedProfileHint')}</Text>
             </View>
           )}
+
+          {(d.splitsS.length > 0 || rest) && (() => {
+            const rows = [
+              ...d.splitsS.map((x, i) => ({ key: `k${i}`, label: t('splitKm', { n: i + 1 }), secs: x, m: 1000, best: i === fastest && d.splitsS.length > 1 })),
+              ...(rest ? [{ key: 'rest', label: t('splitRest', { km: formatKm(rest.m, comma) }), secs: rest.s, m: rest.m, best: false }] : []),
+            ];
+            const kmhOf = (r: { secs: number; m: number }) => (r.secs > 0 ? (r.m / r.secs) * 3.6 : 0);
+            const top = Math.max(...rows.map(kmhOf), 1);
+            return (
+              <View style={s.card}>
+                <Text style={s.cardLabel}>{t('splits')}</Text>
+                <View accessible accessibilityLabel={rows.map(r => `${r.label}: ${formatClock(r.secs)}`).join(', ')}>
+                  {rows.map(r => {
+                    const v = kmhOf(r);
+                    return (
+                      <View key={r.key} style={s.splitRow}>
+                        <Text style={s.splitLabel}>{r.label}</Text>
+                        <View style={s.splitTrack}>
+                          <View style={[s.splitBar, { width: `${Math.max(8, (v / top) * 100)}%` }, r.key === 'rest' && { backgroundColor: '#3B8CFF' }, r.best && { backgroundColor: C.accent }]} />
+                        </View>
+                        <Text style={s.splitValue}>{`${formatClock(r.secs)} · ${speedMode ? formatOneDecimal(v, comma) : formatPace(r.m > 0 ? Math.round(r.secs / (r.m / 1000)) : null)}`}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <Text style={s.hint}>{t('splitsHint')}</Text>
+              </View>
+            );
+          })()}
 
           {d.dogIds.map(dogId => {
             const l = loads[dogId];
@@ -224,14 +344,27 @@ const s = StyleSheet.create({
   sub: { color: C.textMuted, fontSize: 12 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: 18, paddingBottom: 40 },
-  map: { height: 260, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: C.border, backgroundColor: C.card, marginBottom: 8 },
+  map: { height: 300, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: C.border, backgroundColor: C.card, marginBottom: 8 },
   row3: { flexDirection: 'row', gap: 8, marginTop: 8 },
   card: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 14, marginTop: 12 },
   cardLabel: { color: C.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 8 },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 120 },
-  barCol: { flex: 1, height: '100%', justifyContent: 'flex-end', alignItems: 'center' },
-  bar: { width: '100%', borderTopLeftRadius: 6, borderTopRightRadius: 6, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: '#3d5a48' },
-  barLabel: { color: C.textMuted, fontSize: 10, marginTop: 4 },
+  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  cardValue: { color: C.white, fontSize: 12, fontWeight: '700' },
+  hint: { color: C.textMuted, fontSize: 11, marginTop: 6 },
+  splitRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 },
+  splitLabel: { color: C.textMuted, fontSize: 13, width: 60 },
+  splitTrack: { flex: 1, height: 14, justifyContent: 'center' },
+  splitBar: { height: 14, borderRadius: 6, backgroundColor: '#00FFCC' },
+  splitValue: { color: C.white, fontSize: 13, fontWeight: '700', minWidth: 92, textAlign: 'right' },
+  legend: { position: 'absolute', left: 10, top: 10, flexDirection: 'row', gap: 10, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, overflow: 'hidden' },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  glassFallback: { backgroundColor: 'rgba(12,18,17,0.78)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  playBtn: { position: 'absolute', left: 10, bottom: 10, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, overflow: 'hidden' },
+  playText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  speedChip: { position: 'absolute', right: 10, bottom: 14, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, overflow: 'hidden' },
+  speedChipText: { fontSize: 13, fontWeight: '800' },
   loadHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   loadValue: { color: C.white, fontSize: 18, fontWeight: '800' },
   loadTrack: { height: 10, borderRadius: 5, backgroundColor: '#1d1d1d', marginTop: 10, marginBottom: 4, overflow: 'visible' },

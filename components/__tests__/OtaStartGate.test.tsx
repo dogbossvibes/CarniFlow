@@ -22,12 +22,14 @@ const mockUpdates = jest.requireMock('expo-updates') as Record<string, jest.Mock
 const mockHasStarted = jest.fn();
 jest.mock('expo-location', () => ({ hasStartedLocationUpdatesAsync: (...a: unknown[]) => mockHasStarted(...a) }));
 jest.mock('@/features/tracking/native/backgroundLocationTask', () => ({ TRACK_LOCATION_TASK: 'anyvo-faehrte-bg' }));
+jest.mock('@/features/tracking/native/searchKeepalive', () => ({ SEARCH_KEEPALIVE_TASK: 'anyvo-absuche-bg' }));
+jest.mock('@/features/zughund/recorder', () => ({ ZUGHUND_LOCATION_TASK: 'anyvo-zughund-bg' }));
 const mockPending = jest.fn();
 const mockPeek = jest.fn();
 jest.mock('@/features/tracking/store/trackPersist', () => ({ listPendingDogIds: () => mockPending(), peekPending: (id: string) => mockPeek(id) }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-let mockByDog: Record<string, { status: string }> = {};
+let mockByDog: Record<string, { status: string; updatedAt?: number }> = {};
 let mockHydrated = true;
 jest.mock('@/features/tracking/store/activeFaehrten', () => ({
   useActiveFaehrten: { getState: () => ({ hydrated: mockHydrated, hydrate: async () => { mockHydrated = true; }, byDog: mockByDog }) },
@@ -72,7 +74,7 @@ describe('isRecordingProtected', () => {
     mockByDog = { d1: { status: 'searching' } }; expect(await isRecordingProtected()).toBe(true);
   });
   it('frei bei gelegter, wartender Fährte (nichts wird aufgenommen)', async () => { mockByDog = { d1: { status: 'laid' } }; expect(await isRecordingProtected()).toBe(false); });
-  it('gesperrt bei unterbrochener Aufnahme im Puffer', async () => { mockPending.mockResolvedValue(['d1']); expect(await isRecordingProtected()).toBe(true); });
+  it('gesperrt bei frisch unterbrochener Aufnahme im Puffer', async () => { mockPending.mockResolvedValue(['d1']); mockPeek.mockResolvedValue({ status: 'laying', savedAt: Date.now() }); expect(await isRecordingProtected()).toBe(true); });
   it('gesperrt bei Start im Hintergrund', async () => { mockAppState = 'background'; expect(await isRecordingProtected()).toBe(true); });
   it('iOS-Kaltstart: wartet kurz, bis die App aktiv ist', async () => {
     mockAppState = 'inactive';
@@ -179,15 +181,46 @@ describe('recordingProtection: welche Bedingung greift (Diagnose)', () => {
     mockByDog = { d1: { status: 'searching' }, d2: { status: 'laid' } };
     expect(await recordingProtection()).toEqual({ reason: 'laying_searching', detail: 'searching' });
   });
-  it('pending_buffer: Anzahl, Status und Alter, ohne IDs', async () => {
+  it('pending_buffer: nur frisch unterbrochene Aufnahmen, Code ohne IDs', async () => {
     const now = Date.now();
-    mockPending.mockResolvedValue(['dog-a', 'dog-b']);
+    mockPending.mockResolvedValue(['dog-a', 'dog-b', 'dog-c']);
     mockPeek.mockImplementation(async (id: string) => id === 'dog-a'
-      ? { status: 'cancelled', savedAt: now - 12 * 86_400_000 }
-      : { savedAt: now - 3 * 86_400_000 });
+      ? { status: 'laying', savedAt: now - 60_000 }
+      : id === 'dog-b' ? { status: 'searching', savedAt: now - 2 * 3_600_000 }
+      : { status: 'laid', savedAt: now - 60_000 });
     const p = await recordingProtection();
-    expect(p).toEqual({ reason: 'pending_buffer', detail: '2×cancelled,legacy·3-12d' });
+    expect(p).toEqual({ reason: 'pending_buffer', detail: '2×laying,searching·0d' });
     expect(p?.detail).not.toContain('dog-');
+  });
+  it('liegengebliebene Puffer (gelegt, ruhend, fertig, abgebrochen, alt) sperren nicht mehr', async () => {
+    const now = Date.now();
+    mockPending.mockResolvedValue(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    const buffers: Record<string, unknown> = {
+      a: { status: 'laid', savedAt: now - 60_000 },
+      b: { status: 'resting', savedAt: now - 60_000 },
+      c: { status: 'completed', savedAt: now - 60_000 },
+      d: { status: 'cancelled', savedAt: now - 12 * 86_400_000 },
+      e: { status: 'laying', savedAt: now - 13 * 3_600_000 },
+      f: { savedAt: now - 3 * 86_400_000 },   // Altformat ohne Status, alt
+      g: null,                                // Slot inzwischen leer
+    };
+    mockPeek.mockImplementation(async (id: string) => buffers[id]);
+    expect(await recordingProtection()).toBeNull();
+  });
+  it('frischer Altformat-Puffer ohne Status bleibt geschützt', async () => {
+    mockPending.mockResolvedValue(['d1']);
+    mockPeek.mockResolvedValue({ savedAt: Date.now() - 60_000 });
+    expect(await recordingProtection()).toEqual({ reason: 'pending_buffer', detail: '1×legacy·0d' });
+  });
+  it('Zughund-Lauf oder Android-Absuche im Hintergrund schützt ebenfalls', async () => {
+    mockHasStarted.mockImplementation(async (task: string) => task === 'anyvo-zughund-bg');
+    expect(await recordingProtection()).toEqual({ reason: 'location_task', detail: 'reg:none' });
+    mockHasStarted.mockImplementation(async (task: string) => task === 'anyvo-absuche-bg');
+    expect(await recordingProtection()).toEqual({ reason: 'location_task', detail: 'reg:none' });
+  });
+  it('hängender «wird gelegt»-Eintrag älter als 12 h sperrt nicht', async () => {
+    mockByDog = { d1: { status: 'laying', updatedAt: Date.now() - 3 * 86_400_000 } };
+    expect(await recordingProtection()).toBeNull();
   });
   it('pending_buffer bleibt geschützt, auch wenn das Detail nicht lesbar ist', async () => {
     mockPending.mockResolvedValue(['d1']);
@@ -214,11 +247,11 @@ describe('OtaStartGate: speichert den letzten Grund lokal', () => {
 
   it('protected mit Puffer-Code, ohne IDs im Speicher', async () => {
     mockPending.mockResolvedValue(['secret-dog-id']);
-    mockPeek.mockResolvedValue({ status: 'cancelled', savedAt: Date.now() });
+    mockPeek.mockResolvedValue({ status: 'searching', savedAt: Date.now() });
     mockCtx = { ...mockBase, isUpdatePending: true };
     await mount();
     await flush();
-    expect(await loadStartDiagnosis()).toMatchObject({ reason: 'protected', protect: 'pending_buffer', detail: '1×cancelled·0d' });
+    expect(await loadStartDiagnosis()).toMatchObject({ reason: 'protected', protect: 'pending_buffer', detail: '1×searching·0d' });
     expect(await AsyncStorage.getItem(OTA_START_DIAGNOSIS_KEY)).not.toContain('secret-dog-id');
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
     act(() => { r.unmount(); });

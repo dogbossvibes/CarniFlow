@@ -16,6 +16,8 @@ import { addLateInfo, diagnosisFromResult, saveStartDiagnosis } from '@/lib/otaS
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { listPendingDogIds, peekPending } from '@/features/tracking/store/trackPersist';
 import { TRACK_LOCATION_TASK } from '@/features/tracking/native/backgroundLocationTask';
+import { SEARCH_KEEPALIVE_TASK } from '@/features/tracking/native/searchKeepalive';
+import { ZUGHUND_LOCATION_TASK } from '@/features/zughund/recorder';
 import { useT } from '@/i18n';
 
 const SPLASH_BG = '#0F1115';   // = expo-splash-screen backgroundColor in app.json
@@ -55,6 +57,7 @@ function capped<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 }
 
 const DETAIL_MS = 300;
+const BUFFER_READ_MS = 800;   // Puffer lesen für die Schutzentscheidung (Zeitgrenze → geschützt)
 const DAY_MS = 86_400_000;
 
 /** Kurzer Code für die offenen Registry-Einträge, z. B. «reg:laid» oder «reg:none». Ohne IDs. */
@@ -80,26 +83,69 @@ async function pendingDetail(ids: readonly string[]): Promise<string> {
   return `${ids.length}×${statuses}·${age}`;
 }
 
+/** Standort-Aufnahmen, die beim Start noch laufen können (Fährte, Android-Absuche, Zughund-Lauf). */
+const RECORDING_TASKS = [TRACK_LOCATION_TASK, SEARCH_KEEPALIVE_TASK, ZUGHUND_LOCATION_TASK] as const;
+
+/** Läuft einer der Standort-Tasks? Scheitert eine Abfrage, gilt das als «läuft» (im Zweifel geschützt). */
+async function anyLocationTaskStarted(): Promise<{ started: boolean; queryFailed: boolean }> {
+  let queryFailed = false;
+  for (const task of RECORDING_TASKS) {
+    const on = await Location.hasStartedLocationUpdatesAsync(task).catch(() => { queryFailed = true; return true; });
+    if (on) return { started: true, queryFailed };
+  }
+  return { started: false, queryFailed };
+}
+
+/** Ein Puffer gilt nur so lange als unterbrochene Aufnahme (danach ist es ein liegengebliebener Rest). */
+export const ACTIVE_BUFFER_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const ACTIVE_BUFFER_STATUSES: readonly (string | undefined)[] = ['laying', 'searching', undefined];
+
 /**
- * Welche Schutzbedingung greift (null = frei). Gesperrt, solange eine Fährte aufgenommen wird
- * oder eine unterbrochene Aufnahme wartet. Reihenfolge und Ergebnis wie bisher; neu ist nur der
- * Grund (Diagnose im Profil).
+ * Sperrt nur ein Puffer, der nach einer unterbrochenen Aufnahme aussieht: Status «laying»/«searching»
+ * (oder ohne Status) und jünger als ACTIVE_BUFFER_MAX_AGE_MS. Gelegte, ruhende, fertige oder
+ * abgebrochene Fährten sperren nicht: Sie blieben sonst tagelang liegen und verhinderten jede
+ * Startaktualisierung. Rein lesend; Puffer werden nie verändert. Unlesbar → im Zweifel geschützt.
+ */
+async function activeBufferIds(ids: readonly string[]): Promise<readonly string[]> {
+  const read = Promise.all(ids.map(id => peekPending(id).then(p => ({ ok: true as const, p }), () => ({ ok: false as const, p: null }))));
+  const entries = await capped(read, BUFFER_READ_MS, null);
+  if (!entries) return ids;
+  const now = Date.now();
+  return ids.filter((_, i) => {
+    const e = entries[i];
+    if (!e.ok || !e.p) return !e.ok;   // Lesefehler → geschützt; Slot inzwischen leer → frei
+    if (!ACTIVE_BUFFER_STATUSES.includes(e.p.status)) return false;
+    const savedAt = e.p.savedAt;
+    if (!Number.isFinite(savedAt)) return true;
+    return now - savedAt < ACTIVE_BUFFER_MAX_AGE_MS;
+  });
+}
+
+/**
+ * Welche Schutzbedingung greift (null = frei). Gesperrt, solange eine Fährte, Absuche oder ein
+ * Zughund-Lauf aufgenommen wird oder eine frisch unterbrochene Aufnahme wartet (siehe activeBufferIds).
+ * Liegengebliebene Puffer (gelegt, ruhend, abgebrochen, alt) sperren nicht mehr (Befund 2026-12-10:
+ * sie unterdrückten den Hinweis «ANYVO wird aktualisiert …» dauerhaft).
  */
 export async function recordingProtection(): Promise<Protection | null> {
   try {
     if (!(await waitUntilActive())) return { reason: 'background', detail: String(AppState.currentState) };   // Hintergrundstart (z. B. iOS-Standort)
-    let taskQueryFailed = false;
-    if (await Location.hasStartedLocationUpdatesAsync(TRACK_LOCATION_TASK).catch(() => { taskQueryFailed = true; return true; })) {
+    const task = await anyLocationTaskStarted();
+    if (task.started) {
       const regDetail = await registryDetail().catch(() => 'reg:?');
-      return { reason: 'location_task', detail: taskQueryFailed ? `query_failed·${regDetail}` : regDetail };
+      return { reason: 'location_task', detail: task.queryFailed ? `query_failed·${regDetail}` : regDetail };
     }
     const reg = useActiveFaehrten.getState();
     if (!reg.hydrated) await reg.hydrate();
     const open = Object.values(useActiveFaehrten.getState().byDog);
-    const recording = open.filter(e => e.status === 'laying' || e.status === 'searching');
+    // Nur frische Einträge: ein seit Tagen hängender «wird gelegt»-Eintrag ist keine laufende Aufnahme.
+    const now = Date.now();
+    const recording = open.filter(e => (e.status === 'laying' || e.status === 'searching')
+      && !(Number.isFinite(e.updatedAt) && now - e.updatedAt >= ACTIVE_BUFFER_MAX_AGE_MS));
     if (recording.length > 0) return { reason: 'laying_searching', detail: [...new Set(recording.map(e => e.status))].sort().join(',') };
     const pendingIds = await listPendingDogIds();
-    if (pendingIds.length > 0) return { reason: 'pending_buffer', detail: await pendingDetail(pendingIds).catch(() => `${pendingIds.length}×?`) };   // unterbrochene Aufnahme (Puffer)
+    const activeIds = pendingIds.length > 0 ? await activeBufferIds(pendingIds) : [];
+    if (activeIds.length > 0) return { reason: 'pending_buffer', detail: await pendingDetail(activeIds).catch(() => `${activeIds.length}×?`) };   // unterbrochene Aufnahme (Puffer)
     return null;
   } catch {
     return { reason: 'error' };   // im Zweifel nie neu laden

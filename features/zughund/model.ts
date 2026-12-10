@@ -279,8 +279,63 @@ export interface RouteStats {
 const MOVING_KMH = 2.5;
 /** Längere Lücken zählen nicht als Bewegung (z. B. ohne GPS), Sekunden. */
 const MAX_GAP_S = 30;
-/** Höhenänderungen unter dieser Schwelle sind Rauschen (m). */
-const ELEVATION_HYSTERESIS_M = 3;
+/** Höhenänderungen unter dieser Schwelle sind Rauschen (m), gemessen an der geglätteten Höhe. */
+export const ELEVATION_HYSTERESIS_M = 4;
+/** Halbe Fensterbreite der Glättung (s): die GPS-Höhe schwankt sonst um 5–15 m von Punkt zu Punkt. */
+export const ELEVATION_SMOOTH_S = 20;
+
+/**
+ * Höhenmeter (Anstieg) aus GPS-Höhen. Die rohe GPS-Höhe springt von Punkt zu Punkt;
+ * jede Schwankung zu zählen ergibt auf flacher Strecke Hunderte Meter. Darum zuerst
+ * über ±ELEVATION_SMOOTH_S Sekunden mitteln, dann erst Anstiege ab
+ * ELEVATION_HYSTERESIS_M zählen. null, wenn kein Punkt eine Höhe hat. Rein.
+ */
+export function elevationGain(points: readonly { t: number; altitude: number | null }[]): number | null {
+  const alt: { t: number; a: number }[] = [];
+  for (const p of points) if (p.altitude != null && Number.isFinite(p.altitude) && Number.isFinite(p.t)) alt.push({ t: p.t, a: p.altitude });
+  if (!alt.length) return null;
+  if (alt.length < 2) return 0;
+  const win = ELEVATION_SMOOTH_S * 1000;
+  // Gleitendes Mittel über ein Zeitfenster (zwei Zeiger, O(n)).
+  const smooth: number[] = [];
+  let lo = 0, hi = 0, sum = 0;
+  for (let i = 0; i < alt.length; i++) {
+    while (hi < alt.length && alt[hi].t <= alt[i].t + win) { sum += alt[hi].a; hi++; }
+    while (alt[lo].t < alt[i].t - win) { sum -= alt[lo].a; lo++; }
+    smooth.push(sum / (hi - lo));
+  }
+  let gain = 0, ref = smooth[0];
+  for (let i = 1; i < smooth.length; i++) {
+    const h = smooth[i];
+    if (h - ref >= ELEVATION_HYSTERESIS_M) { gain += h - ref; ref = h; }
+    else if (ref - h >= ELEVATION_HYSTERESIS_M) ref = h;
+  }
+  return Math.round(gain);
+}
+
+/**
+ * Höhenmeter zur Anzeige eines gespeicherten Laufs: aus der gespeicherten Route neu
+ * gerechnet (ältere Läufe haben noch den ungeglätteten Wert). Ohne Höhen in der
+ * Route bleibt der gespeicherte Wert. Liest nur, ändert keine Daten.
+ */
+export function displayElevationGain(d: Pick<ZughundData, 'route' | 'elevationGainM'>): number | null {
+  if (d.route.length >= 2 && d.route.some(p => p[3] != null)) {
+    return elevationGain(d.route.map(p => ({ t: p[2] * 1000, altitude: p[3] })));
+  }
+  return d.elevationGainM;
+}
+
+/**
+ * Reststück nach dem letzten vollen Kilometer: Meter und Sekunden (Uhrzeit wie die
+ * Splits). null, wenn es kürzer als 50 m ist oder die Route fehlt.
+ */
+export function restSplit(d: Pick<ZughundData, 'route' | 'distanceM' | 'splitsS'>): { m: number; s: number } | null {
+  const m = Math.round(d.distanceM - d.splitsS.length * 1000);
+  if (m < 50 || d.route.length < 2) return null;
+  const total = d.route[d.route.length - 1][2] - d.route[0][2];
+  const s = Math.round(total - d.splitsS.reduce((a, b) => a + b, 0));
+  return s > 0 ? { m, s } : null;
+}
 
 /**
  * Kennzahlen aus angenommenen Punkten. `pausedS`: von Hand pausierte Zeit, wird von der
@@ -288,8 +343,7 @@ const ELEVATION_HYSTERESIS_M = 3;
  */
 export function routeStats(points: readonly Fix[], pausedS = 0): RouteStats {
   if (points.length < 2) return { distanceM: 0, durationS: 0, movingS: 0, elevationGainM: null, splitsS: [] };
-  let dist = 0, moving = 0, gain = 0, hasAlt = false;
-  let ref: number | null = points[0].altitude;
+  let dist = 0, moving = 0;
   const splits: number[] = [];
   let lastSplitT = points[0].t;
   let nextKm = 1000;
@@ -306,19 +360,13 @@ export function routeStats(points: readonly Fix[], pausedS = 0): RouteStats {
       nextKm += 1000;
     }
     dist += d;
-    if (b.altitude != null && Number.isFinite(b.altitude)) {
-      hasAlt = true;
-      if (ref == null) ref = b.altitude;
-      else if (b.altitude - ref >= ELEVATION_HYSTERESIS_M) { gain += b.altitude - ref; ref = b.altitude; }
-      else if (ref - b.altitude >= ELEVATION_HYSTERESIS_M) ref = b.altitude;
-    }
   }
   const total = Math.max(0, (points[points.length - 1].t - points[0].t) / 1000 - Math.max(0, pausedS));
   return {
     distanceM: Math.round(dist),
     durationS: Math.round(total),
     movingS: Math.round(Math.min(moving, total || moving)),
-    elevationGainM: hasAlt ? Math.round(gain) : null,
+    elevationGainM: elevationGain(points),
     splitsS: splits,
   };
 }

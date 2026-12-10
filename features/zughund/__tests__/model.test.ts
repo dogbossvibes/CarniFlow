@@ -4,6 +4,7 @@ import {
   checkIssues, compactRoute, distanceM, dogLoad, emptyCheck, fastestSplit, heatLevel, isZughundSession, judgeFix,
   needsHealthEntry, paceSecPerKm, parseZughundData, routeStats, showsSpeed, speedKmh, ZUGHUND_CATEGORY,
   announceStepKm, asksPads, asksTechnique, GEAR_BY_DISCIPLINE, gearLabelKey, keepAllowed, liveMode, maxSpeedKmh, pauseStats,
+  displayElevationGain, elevationGain, restSplit,
   PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SURFACES_BY_DISCIPLINE,
   type Fix, type ZughundData,
 } from '../model';
@@ -116,8 +117,40 @@ describe('routeStats', () => {
     const alt = (i: number) => 400 + i * 0.5 + (i % 2 ? 1 : 0);   // steigt 0.5 m je Punkt, Rauschen 1 m
     const s = routeStats(line(1000, 10, 3, alt), 60);
     expect(s.durationS).toBe(300 - 60);
-    expect(s.elevationGainM).toBeGreaterThanOrEqual(45);
+    // Geglättet: an den Enden geht je ein halbes Fenster verloren, Rauschen zählt nicht.
+    expect(s.elevationGainM).toBeGreaterThanOrEqual(40);
     expect(s.elevationGainM).toBeLessThanOrEqual(51);
+  });
+  it('zählt springende GPS-Höhe auf flacher Strecke nicht als Anstieg (Lauf 09.12.: +682 auf 1,78 km)', () => {
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const noisy = line(1780, 4, 1, () => 450 + (rnd() - 0.5) * 24);   // ±12 m Rauschen, jede Sekunde
+    const s = routeStats(noisy);
+    expect(s.elevationGainM).toBeLessThanOrEqual(10);
+  });
+  it('erkennt einen echten Anstieg trotz Rauschen', () => {
+    let seed = 3;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const climb = line(3000, 5, 1, i => 400 + i * 0.1 + (rnd() - 0.5) * 16);   // 60 m hoch über 600 s
+    const g = elevationGain(climb)!;
+    expect(g).toBeGreaterThanOrEqual(50);
+    expect(g).toBeLessThanOrEqual(66);
+  });
+  it('elevationGain: ohne Höhen null, ein Punkt 0', () => {
+    expect(elevationGain([{ t: 0, altitude: null }])).toBeNull();
+    expect(elevationGain([{ t: 0, altitude: 400 }])).toBe(0);
+  });
+  it('Anzeige rechnet Höhenmeter aus der gespeicherten Route neu, ohne Höhen bleibt der gespeicherte Wert', () => {
+    const flat = Array.from({ length: 400 }, (_, i) => [47 + i * 1e-5, 8, i, 450 + (i % 2 ? 9 : -9)] as [number, number, number, number]);
+    expect(displayElevationGain({ route: flat, elevationGainM: 682 })).toBeLessThanOrEqual(5);
+    expect(displayElevationGain({ route: [[47, 8, 0, null], [47.001, 8, 20, null]], elevationGainM: 12 })).toBe(12);
+    expect(displayElevationGain({ route: [], elevationGainM: null })).toBeNull();
+  });
+  it('restSplit: Reststück nach dem letzten vollen km', () => {
+    const route: [number, number, number, number | null][] = [[47, 8, 0, null], [47.01, 8, 487, null]];
+    expect(restSplit({ route, distanceM: 1780, splitsS: [196] })).toEqual({ m: 780, s: 291 });
+    expect(restSplit({ route, distanceM: 1030, splitsS: [196] })).toBeNull();
+    expect(restSplit({ route: [], distanceM: 1780, splitsS: [196] })).toBeNull();
   });
   it('ohne Punkte nichts', () => {
     expect(routeStats([])).toEqual({ distanceM: 0, durationS: 0, movingS: 0, elevationGainM: null, splitsS: [] });
