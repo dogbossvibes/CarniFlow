@@ -2,7 +2,7 @@
  * Vereins-Abo Spec 6, Teil B2: Vereinsbelege → Eingabe für club_plan_store_apply_v1.
  * Persönlicher Pfad bleibt unverändert (siehe club-products-separation.test.ts).
  */
-import { clubApplyReceipt, clubApplyInput, clubGroupAttribute, clubSandboxOwners, clubTraceEvent, clubApplyStatuses, emptyClubTrace, type ClubObservation } from '../_shared/club-store.ts';
+import { clubApplyReceipt, clubApplyInput, clubGroupAttribute, clubAttributeFromV2, clubSandboxOwners, clubTraceEvent, clubApplyStatuses, emptyClubTrace, type ClubObservation } from '../_shared/club-store.ts';
 import { ownershipProvider, catalog, type ClubProof } from '../_shared/provider.ts';
 import { reconcileOwned } from '../_shared/reconcile.ts';
 import { planOwnership } from '../_shared/ownership.ts';
@@ -51,6 +51,12 @@ describe('Vereinsbeleg → Datenbank-Eingabe', () => {
     expect(clubApplyReceipt(obs(), { anyvo_club_12_monthly: v1sub({ refunded_at: iso(refunded), store: 'play_store' }) }, now)?.refundedAtMs).toBeNull();
     expect(clubApplyReceipt(obs(), { anyvo_club_12_monthly: v1sub({ refunded_at: iso(refunded), is_sandbox: true }) }, now)?.refundedAtMs).toBeNull();
   });
+  it('V2-Attribut nur als UUID und nur club_group_id', () => {
+    expect(clubAttributeFromV2([{ object: 'customer.attribute', name: 'club_group_id', value: group }])).toBe(group);
+    expect(clubAttributeFromV2([{ object: 'customer.attribute', name: 'club_group_id', value: 'HSV Musterdorf' }])).toBeNull();
+    expect(clubAttributeFromV2([{ object: 'customer.attribute', name: '$email', value: group }])).toBeNull();
+    expect(clubAttributeFromV2([null, 'x', 3])).toBeNull();
+  });
   it('Attribut nur als UUID', () => {
     expect(clubGroupAttribute({ subscriber_attributes: { club_group_id: { value: group.toUpperCase() } } })).toBe(group);
     expect(clubGroupAttribute({ subscriber_attributes: { club_group_id: { value: 'HSV Musterdorf' } } })).toBeNull();
@@ -70,12 +76,13 @@ describe('Vereinsbeleg → Datenbank-Eingabe', () => {
 
 // ── V2/V1 gestellt: Kauf Verein 12 mit Gruppen-Attribut ───────────────────────
 type Sub = { id: string; product: string; storeProduct: string; environment?: string; givesAccess?: boolean; entitlement: string };
-function fakeRevenueCat(subs: Sub[], v1Body: unknown) {
+function fakeRevenueCat(subs: Sub[], v1Body: unknown, v2Attributes?: unknown[]) {
   const p = `/v2/projects/${catalog.project}/`;
   const routes = new Map<string, unknown>();
   const list = (items: unknown[]) => ({ object: 'list', items, next_page: null });
   routes.set(`${p}customers/${uid}/subscriptions`, list(subs.map(s => ({ object: 'subscription', id: s.id }))));
   routes.set(`${p}customers/${uid}/aliases`, list([]));
+  if (v2Attributes) routes.set(`${p}customers/${uid}/attributes`, list(v2Attributes));
   for (const s of subs) {
     routes.set(`${p}subscriptions/${s.id}`, { object: 'subscription', id: s.id, environment: s.environment ?? 'production', gives_access: s.givesAccess ?? true,
       customer_id: uid, product_id: s.product, store: 'app_store', current_period_starts_at: start, current_period_ends_at: end, ends_at: end,
@@ -111,6 +118,26 @@ describe('Provider sammelt Vereinsbelege getrennt', () => {
     expect(club.inputs[0]).toMatchObject({ owner: uid, attribute: group });
     expect(club.inputs[0].receipts[0]).toMatchObject({ tier: 'club', seatLimit: 12, environment: 'production', givesAccess: true, activeUntilMs: end });
     expect(club.inputs[0].receipts[0].storeKey).toBe(`["${catalog.project}", "app8ff9cf8027", "app_store", "production", "sub_b2_club"]`);
+  });
+  it('V1 ohne Attribut: Gruppe aus V2 nachgelesen', async () => {
+    const attrs = [{ object: 'customer.attribute', name: 'club_group_id', value: group.toUpperCase(), updated_at: now }];
+    const fetcher = fakeRevenueCat([clubSub], v1Body({ anyvo_club_12_monthly: v1sub() }, { club: 'anyvo_club_12_monthly' }, null), attrs);
+    const club = (await ownershipProvider('v1', 'v2', fetcher, () => now).collect([uid], state, { [uid]: 'l' })).club as ClubProof;
+    expect(club.inputs[0]).toMatchObject({ owner: uid, attribute: group });
+    expect(club.trace?.attribute).toEqual({ v1: 0, v2: 1, missing: 0, v2Error: 0 });
+  });
+  it('V1 ohne Attribut, V2 nicht lesbar: Beleg bleibt (wartet auf Zuordnung), kein Abbruch', async () => {
+    const fetcher = fakeRevenueCat([clubSub], v1Body({ anyvo_club_12_monthly: v1sub() }, { club: 'anyvo_club_12_monthly' }, null));
+    const proof = await ownershipProvider('v1', 'v2', fetcher, () => now).collect([uid], state, { [uid]: 'l' });
+    const club = proof.club as ClubProof;
+    expect(club.inputs[0]).toMatchObject({ owner: uid, attribute: null });
+    expect(club.incomplete).toBe(false);
+    expect(club.trace?.attribute).toEqual({ v1: 0, v2: 0, missing: 0, v2Error: 1 });
+  });
+  it('V1 mit Attribut: kein V2-Aufruf nötig', async () => {
+    const fetcher = fakeRevenueCat([clubSub], v1Body({ anyvo_club_12_monthly: v1sub() }, { club: 'anyvo_club_12_monthly' }));
+    const club = (await ownershipProvider('v1', 'v2', fetcher, () => now).collect([uid], state, { [uid]: 'l' })).club as ClubProof;
+    expect(club.trace?.attribute).toEqual({ v1: 1, v2: 0, missing: 0, v2Error: 0 });
   });
   it('erstattetes Vereins-Abo (kein Zugang mehr) wird trotzdem gemeldet', async () => {
     const refunded = now - 60_000;
