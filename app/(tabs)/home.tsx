@@ -51,6 +51,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
+import { splitIntoColumns, useWideLayout } from '@/hooks/useWideLayout';
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -90,6 +91,7 @@ function hatEinheitAnTag(
 
 export default function HomeScreen() {
   const bottomInset = useTabContentBottomInset();
+  const { wide } = useWideLayout();
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
   const { t } = useT();
@@ -437,7 +439,17 @@ export default function HomeScreen() {
         <HomeHeatCard onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />
 
         {/* ── KONFIGURIERBARE WIDGETS (Reihenfolge/Sichtbarkeit aus der Config) ── */}
-        {visibleWidgets(config).map(renderWidget)}
+        {/* Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): zwei
+            Spalten in derselben Reihenfolge; Handy: eine Spalte wie bisher. */}
+        {wide ? (
+          <View style={s.spalten}>
+            {splitIntoColumns(visibleWidgets(config)).map((ids, i) => (
+              <View key={i} style={s.spalte}>{ids.map(renderWidget)}</View>
+            ))}
+          </View>
+        ) : (
+          visibleWidgets(config).map(renderWidget)
+        )}
 
         <View style={{ height: bottomInset }} />
       </ScrollView>
@@ -455,6 +467,10 @@ const s = StyleSheet.create({
   safe:   { flex: 1, backgroundColor: C.bg },
   scroll: { flex: 1 },
   inhalt: { paddingBottom: 0 },
+  // Zwei Spalten auf breitem Bildschirm: jedes Widget bringt seine 20 pt
+  // Seitenabstand selbst mit, die Spalten liegen deshalb ohne Zusatzabstand nebeneinander.
+  spalten: { flexDirection: 'row', alignItems: 'flex-start' },
+  spalte:  { flex: 1, minWidth: 0 },
 
   header: {
     flexDirection:     'row',

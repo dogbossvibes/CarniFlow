@@ -20,6 +20,7 @@ import { useT, type TranslationKey } from '@/i18n';
 import { getGpsQuality } from '@/features/tracking/utils/gpsFilter';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
+import { liveSidePanel } from '@/hooks/useWideLayout';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { TrackingMap, type MapMarker } from '@/features/tracking/components/TrackingMap';
 import { TrackSketch } from '@/features/tracking/components/TrackSketch';
@@ -187,7 +188,7 @@ export default function LegenScreen() {
   const router = useRouter();
   const { t } = useT();
   const insets = useSafeAreaInsets();   // sichere Abstände (Dynamic Island / Statusbar)
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   useKeepAwake();   // Display während des Legens anlassen (Bildschirm nicht sperren)
   const params = useLocalSearchParams<{ dogId?: string; id?: string; groupTrackId?: string; groupId?: string; groupSessionId?: string; groupOwn?: string }>();
   // Gruppentraining (Stufe 2b): Fährte für den Hund einer anderen Person. Aufzeichnung unverändert;
@@ -256,7 +257,12 @@ export default function LegenScreen() {
   const [sheetDetent, setSheetDetent] = useState<SheetDetent>('medium');
   const [sheetHeight, setSheetHeight] = useState(230);
   const chromeTop = insets.top + LIVE_TOP_BAR_H;
-  const frameBottom = phase === 'recording' ? sheetHeight + 8 : 0;
+  // Breiter Bildschirm im Querformat (Falthandy offen, Tablet): Werte-Spalte rechts,
+  // Karte links daneben. Nur Anordnung — Aufnahme, Marker und Knöpfe unverändert.
+  // Auf dem Handy null → Glas-Panel unten wie bisher.
+  const sidePanel = liveSidePanel(windowWidth, windowHeight);
+  const frameBottom = phase === 'recording' && !sidePanel ? sheetHeight + 8 : 0;
+  const frameRight = phase === 'recording' && sidePanel ? windowWidth - sidePanel.left : 0;
   const mapMetricsHeight = 0;   // Werte stehen im Glas-Panel, nicht mehr als Leiste auf der Karte
   const mapOverlayLayout = mapBottomOverlayLayout(mapMetricsHeight, 0, false);
   const [pendingExit, setPendingExit] = useState<{ href: string } | { back: true } | null>(null);
@@ -917,8 +923,9 @@ export default function LegenScreen() {
   return (
     <View className="flex-1 bg-ft-bg">
       <View className="flex-1">
-        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert. */}
-        <View className="absolute inset-0 bg-[#08100e]">
+        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert.
+            Mit Werte-Spalte rechts (breiter Bildschirm) endet die Karte links davon. */}
+        <View className="absolute inset-0 bg-[#08100e]" style={frameRight ? { right: frameRight } : undefined}>
           {view === 'map' && (
             <TrackingMap
                   layColor={layColor}
@@ -992,7 +999,7 @@ export default function LegenScreen() {
         </View>
 
         {/* Rahmen zwischen Kopfzeile und Glas-Panel: Overlays wie bisher in der Kartenkachel. */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, bottom: frameBottom }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: frameRight, top: chromeTop, bottom: frameBottom }}>
           {phase === 'recording' && (
             <Pressable
               accessibilityLabel={pocketLock ? 'Aufnahme entsperren' : 'Aufnahme sperren'}
@@ -1332,7 +1339,7 @@ export default function LegenScreen() {
               style={{
                 ...QUICK_PICKER_PANEL_STYLE,
                 position: 'absolute',
-                left: 14,
+                left: sidePanel ? sidePanel.left + 6 : 14,
                 right: 14,
                 bottom: quickPickerLayout.bottomOffset,
                 maxHeight: quickPickerLayout.maxHeight,
@@ -1380,7 +1387,7 @@ export default function LegenScreen() {
               style={{
                 ...QUICK_PICKER_PANEL_STYLE,
                 position: 'absolute',
-                left: 14,
+                left: sidePanel ? sidePanel.left + 6 : 14,
                 right: 14,
                 bottom: quickPickerLayout.bottomOffset,
                 maxHeight: quickPickerLayout.maxHeight,
@@ -1403,7 +1410,7 @@ export default function LegenScreen() {
           lessLabel={lt('sheetLess')}
           bottomInset={insets.bottom}
           onHeight={setSheetHeight}
-          style={{ paddingHorizontal: 12 }}
+          style={[{ paddingHorizontal: 12 }, sidePanel && { left: sidePanel.left, right: 8 }]}
         >
           {sheetDetent === 'small' ? (
             <View className="flex-row items-baseline justify-between px-1.5 mb-2.5">
