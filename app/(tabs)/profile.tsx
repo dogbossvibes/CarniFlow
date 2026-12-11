@@ -158,6 +158,7 @@ export default function ProfilScreen() {
   const showShortcutHelp = () => Alert.alert(t('profile.shortcutObject'), t('profile.shortcutHelp'));
 
   const [einladungen, setEinladungen] = useState<TrainerUmfrage[]>([]);
+  const [trackOpen, setTrackOpen] = useState(false);
   useEffect(() => { if (user?.id) getMyInvitations(user.id).then(setEinladungen); }, [user?.id]);
 
   const [aktiveSparten, setAktiveSparten] = useState<string[]>(DEFAULT_SPARTEN);
@@ -504,6 +505,46 @@ export default function ProfilScreen() {
           </View>
         )}
 
+        {/* Mit anderen (11.12.2026, Mockup betreuung-trainer-ablauf/ordnung.png): alle Rollen an einem Ort.
+            Nur umsortiert: dieselben Ziele wie bisher (Anyvis, Trainer, Pläne, Betreuung, Vereinshub, Trainer-Hub). */}
+        <Text style={s.abschnitt}>{t('profile.secTogether')}</Text>
+        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+          <EinstellungZeile icon="chatbubbles-outline" label={tc('cxTitle')} sub={t('profile.anyvisSub')}
+            wert={connectBadge ?? undefined} onPress={() => router.push('/anyvo-connect' as never)} />
+          <View style={s.trenner} />
+          <EinstellungZeile icon="school-outline" label={t('profile.myTrainers')} sub={t('profile.myTrainersSub')}
+            onPress={() => router.push('/trainer' as never)} />
+          <View style={s.trenner} />
+          <EinstellungZeile icon="clipboard-outline" label={t('profile.myPlans')} sub={t('profile.myPlansSub')}
+            onPress={() => router.push('/plaene')} />
+          <View style={s.trenner} />
+          <EinstellungZeile icon="hand-left-outline" label={t('profile.careShared')} sub={t('profile.careSharedSub')}
+            onPress={() => router.push('/shared-dogs' as never)} />
+          <View style={s.trenner} />
+          {/* Vereinshub: für alle sichtbar; ohne Verein erklärt der Hub, wie es geht. */}
+          <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} sub={tClub('profileEntrySub')} onPress={() => router.push('/club-hub' as never)} />
+          <View style={s.trenner} />
+          {/* Trainer-Hub mit Trainer-Modul oder Vereinsplatz; sonst führt «Trainer werden» zum Trainer-Plan. */}
+          {isTrainerModule || hasClubRights ? (
+            <EinstellungZeile icon="grid-outline" label={t('profile.trainerHub')} sub={t('profile.trainerHubSub')} onPress={() => router.push('/trainer-hub')} />
+          ) : (
+            <EinstellungZeile icon="ribbon-outline" label={t('profile.becomeTrainer')} sub={t('profile.trainerHubSub')} onPress={() => router.push('/premium')} />
+          )}
+          <View style={s.trenner} />
+          <View style={s.zeile}>
+            <View style={s.zeileIcon}>
+              <Ionicons name="share-social-outline" size={17} color={C.muted} />
+            </View>
+            <Text style={[s.zeileLabel, { flex: 1 }]}>{t('profile.shareUnits')}</Text>
+            <Switch
+              value={profile?.share_trainings_default ?? false}
+              onValueChange={toggleShare}
+              trackColor={{ false: C.cardAlt, true: C.accent }}
+              thumbColor={C.white}
+            />
+          </View>
+        </View>
+
         {/* Konto-Einstellungen */}
         <Text style={s.abschnitt}>{t('profile.secAccount')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
@@ -541,14 +582,6 @@ export default function ProfilScreen() {
             onPress={() => router.push('/account-security' as never)}
           />
           <View style={s.trenner} />
-          {/* Anyvis bündelt Kontakte, Mein Profil, Meine Trainer und Nachrichten. */}
-          <EinstellungZeile
-            icon="chatbubbles-outline"
-            label={tc('cxTitle')}
-            wert={connectBadge ?? undefined}
-            onPress={() => router.push('/anyvo-connect' as never)}
-          />
-          <View style={s.trenner} />
           <EinstellungZeile
             icon="language-outline"
             label={t('profile.language')}
@@ -568,6 +601,18 @@ export default function ProfilScreen() {
             onPress={() => router.push('/sync')}
           />
           <View style={s.trenner} />
+          <EinstellungZeile
+            icon="navigate-circle-outline"
+            label={homeZoneText('profileRow')}
+            onPress={() => router.push('/home-zone' as never)}
+          />
+          <View style={s.trenner} />
+          <EinstellungZeile
+            icon="map-outline"
+            label={offlineMapsText('profileRow')}
+            onPress={() => router.push('/offline-maps' as never)}
+          />
+          <View style={s.trenner} />
           <View style={s.zeile}>
             <View style={s.zeileIcon}>
               <Ionicons name="bug-outline" size={17} color={C.muted} />
@@ -582,9 +627,19 @@ export default function ProfilScreen() {
           </View>
         </View>
 
-        {/* Fährten-Einstellungen */}
+        {/* Fährten-Einstellungen: aufklappbar (11.12.2026), damit das Profil kürzer wird. Inhalt unverändert. */}
         <Text style={s.abschnitt}>{t('profile.secTrack')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+          <TouchableOpacity style={s.zeile} onPress={() => setTrackOpen(v => !v)} activeOpacity={0.7}
+            accessibilityRole="button" accessibilityState={{ expanded: trackOpen }} testID="profile-track-settings">
+            <View style={s.zeileIcon}>
+              <Ionicons name="options-outline" size={17} color={C.muted} />
+            </View>
+            <Text style={[s.zeileLabel, { flex: 1 }]}>{t('profile.trackSettings')}</Text>
+            <Ionicons name={trackOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
+          </TouchableOpacity>
+          {trackOpen ? (<>
+          <View style={s.trenner} />
           <View style={s.zeile}>
             <View style={s.zeileIcon}>
               <Ionicons name="git-branch-outline" size={17} color={C.muted} />
@@ -667,6 +722,7 @@ export default function ProfilScreen() {
             wert={stepLength.stepLengthM != null ? t('profile.stepLengthPersonal', { cm: Math.round(stepLength.stepLengthM * 100) }) : t('profile.stepLengthDefault')}
             onPress={() => router.push('/track/kalibrierung' as never)}
           />
+          </>) : null}
         </View>
 
         {__DEV__ && (
@@ -682,55 +738,7 @@ export default function ProfilScreen() {
           </>
         )}
 
-        <Text style={s.abschnitt}>{t('profile.secTrainer')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-          <EinstellungZeile
-            icon="clipboard-outline"
-            label={t('profile.myPlans')}
-            onPress={() => router.push('/plaene')}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="ribbon-outline"
-            label={isTrainerModule ? t('profile.myTrainerProfile') : t('profile.becomeTrainer')}
-            onPress={() => router.push('/trainer/edit')}
-          />
-          <View style={s.trenner} />
-          <View style={s.zeile}>
-            <View style={s.zeileIcon}>
-              <Ionicons name="share-social-outline" size={17} color={C.muted} />
-            </View>
-            <Text style={[s.zeileLabel, { flex: 1 }]}>{t('profile.shareUnits')}</Text>
-            <Switch
-              value={profile?.share_trainings_default ?? false}
-              onValueChange={toggleShare}
-              trackColor={{ false: C.cardAlt, true: C.accent }}
-              thumbColor={C.white}
-            />
-          </View>
-        </View>
 
-        {/* Vereinshub: für alle sichtbar; ohne Verein erklärt der Hub, wie es geht. */}
-        <Text style={s.abschnitt}>{tClub('profileSection')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-          <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} sub={tClub('profileEntrySub')} onPress={() => router.push('/club-hub' as never)} />
-        </View>
-
-        {/* Trainer-Tools — mit Trainer-Modul oder Vereinsplatz (Gruppen-Werkzeuge) */}
-        <Text style={s.abschnitt}>{t('profile.secTrainerTools')}</Text>
-        {isTrainerModule || hasClubRights ? (
-          <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-            <EinstellungZeile icon="grid-outline" label={t('profile.trainerHub')} onPress={() => router.push('/trainer-hub')} />
-          </View>
-        ) : (
-          <View style={s.gateCard}>
-            <Text style={s.gateTitle}>{t('profile.unlockTrainerModule')}</Text>
-            <Text style={s.gateSub}>{t('profile.trainerModuleSub')}</Text>
-            <TouchableOpacity style={s.upgradeBtn} onPress={() => router.push('/premium')} activeOpacity={0.85}>
-              <Text style={s.upgradeBtnTxt}>{isPro ? t('profile.unlockTrainer') : t('profile.viewTrainerPlan')}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
 
         {einladungen.length > 0 && (
           <>
@@ -852,18 +860,12 @@ export default function ProfilScreen() {
           </>
         )}
 
-        <Text style={s.abschnitt}>{t('profile.secSupport')}</Text>
+        <Text style={s.abschnitt}>{t('profile.secHelpLegal')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
           <EinstellungZeile
             icon="compass-outline"
             label={t('help.centerTitle')}
             onPress={() => router.push('/help-center' as never)}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="help-circle-outline"
-            label={t('profile.helpCenter')}
-            onPress={() => router.push('/help')}
           />
           <View style={s.trenner} />
           <EinstellungZeile
@@ -889,18 +891,6 @@ export default function ProfilScreen() {
             icon="document-text-outline"
             label={t('profile.terms')}
             onPress={() => router.push('/terms')}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="home-outline"
-            label={homeZoneText('profileRow')}
-            onPress={() => router.push('/home-zone' as never)}
-          />
-          <View style={s.trenner} />
-          <EinstellungZeile
-            icon="map-outline"
-            label={offlineMapsText('profileRow')}
-            onPress={() => router.push('/offline-maps' as never)}
           />
           <View style={s.trenner} />
           <EinstellungZeile

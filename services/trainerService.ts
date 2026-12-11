@@ -29,6 +29,13 @@ export function normalizeCode(raw: string): string {
   return v ? `CANIS-${v}` : '';
 }
 
+/** Geteilter Trainer-Link: Webseite anyvo.app/beitreten, Code im Fragment. Von dort öffnet die App /trainer?code=. */
+export const TRAINER_WEB_LINK_PREFIX = 'https://anyvo.app/beitreten#trainer=';
+
+export function trainerInviteLink(code: string): string {
+  return `${TRAINER_WEB_LINK_PREFIX}${encodeURIComponent(normalizeCode(code))}`;
+}
+
 // PostgREST-or-Filter vor Injection schützen.
 function sanitize(q: string): string {
   return q.replace(/[^a-zA-Z0-9äöüÄÖÜß -]/g, '').trim();

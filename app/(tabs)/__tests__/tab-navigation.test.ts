@@ -69,9 +69,9 @@ describe('Aus dem Hub erreichbare Seiten ohne Tab-Knopf (expo-router 58)', () =>
 });
 
 describe('Trainer-Hub-Einstieg im Profil (additiv, echte Capability)', () => {
-  it('zeigt den Trainer-Hub-Eintrag nur bei isTrainerModule und öffnet die Modal-Route', () => {
+  it('zeigt den Trainer-Hub-Eintrag nur bei isTrainerModule/Vereinsrechten und öffnet die Modal-Route', () => {
     expect(profileSrc).toContain('isTrainerModule');
-    expect(profileSrc).toMatch(/isTrainerModule\s*\?/);
+    expect(profileSrc).toMatch(/isTrainerModule\s*\|\|\s*hasClubRights\s*\?/);
     expect(profileSrc).toMatch(/router\.push\('\/trainer-hub'\)/);
     expect(profileSrc).toContain("t('profile.trainerHub')");
   });
