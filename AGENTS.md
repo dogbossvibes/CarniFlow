@@ -21,6 +21,16 @@ ausnehmen (z. B. alte Fährtenlogik, durch Build-58-Basis ersetzt). Verzeichnis
 aller OTAs: `docs/agent/ota-ledger.json` (`npm run release:refresh:ota-ledger`).
 Normale OTAs derselben Runtime sichert weiterhin der Ancestry-Guard des Wrappers.
 
+## Cherry-Pick auf Kunden-Linien vorher prüfen (direkter Nutzerauftrag 2026-12-11)
+
+Bevor eine Übergabe oder ein PR «OTA reicht: ja» bzw. «als Cherry-Pick auf iOS …/Android …» schreibt,
+prüft die Sitzung, ob der Commit auf jede betroffene Kunden-Linie passt:
+`npm run release:check:line-compat -- --commit <sha> --tests` (liest die Live-Stände frisch aus EAS;
+ohne EAS-Zugang `--line <ios|android>:<runtime>:<live-sha>` angeben). Ergebnis (passt / KONFLIKT /
+TYPFEHLER / TESTS ROT je Linie) in die Übergabe schreiben. Bei Rot nicht «einzelner Cherry-Pick»
+versprechen, sondern die nötige Anpassung je Linie nennen. Anlass: #506 importierte ein Modul, das es
+auf der iOS-60-Linie nicht gibt. Die Pflichtprüfungen vor der OTA bleiben unverändert Pflicht.
+
 ## Ordner und Rollen
 
 - **Einziger Arbeitsordner:** `/Users/moyo/canisflow/canisflow` (Branch `main`).
