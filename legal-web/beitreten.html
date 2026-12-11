@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050505">
+<meta name="robots" content="noindex,nofollow">
+<title>Einladung in deinen Verein – ANYVO</title>
+<style>
+  :root{
+    --bg:#050505; --card:#111111; --line:rgba(255,255,255,.10);
+    --mint:#15e6c3; --mint-2:#00FFCC; --mint-text:#060606;
+    --text:#fff; --muted:rgba(255,255,255,.66);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ min-height:100%; }
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(21,230,195,.10), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .card{
+    width:100%; max-width:440px; background:var(--card);
+    border:1px solid var(--line); border-radius:24px; padding:28px 22px;
+    box-shadow:0 30px 80px rgba(0,0,0,.5);
+  }
+  .logo{ width:56px; height:56px; margin:0 auto 14px; display:block; }
+  h1{ font-size:24px; font-weight:900; letter-spacing:-.3px; margin:0 0 6px; text-align:center; }
+  .lead{ margin:0 0 18px; color:var(--muted); text-align:center; }
+  ol{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:18px; }
+  .step{ display:flex; gap:12px; }
+  .n{ flex:none; width:26px; height:26px; border-radius:13px; background:var(--mint); color:var(--mint-text);
+      font-weight:900; font-size:14px; display:flex; align-items:center; justify-content:center; margin-top:2px; }
+  .step h2{ font-size:16px; margin:0; }
+  .step p{ margin:2px 0 10px; color:var(--muted); font-size:14px; }
+  .stores{ display:flex; gap:8px; flex-wrap:wrap; }
+  .store{ flex:1; min-width:140px; text-align:center; border:1px solid rgba(255,255,255,.28); border-radius:12px;
+          padding:10px; color:var(--text); text-decoration:none; font-weight:800; }
+  .btn{ display:block; text-align:center; padding:15px 20px; border-radius:16px; font-weight:800; font-size:15px;
+        text-decoration:none; background:var(--mint); color:var(--mint-text); }
+  .btn:active{ background:var(--mint-2); }
+  .code{ font-size:20px; font-weight:900; letter-spacing:.05em; white-space:nowrap; text-align:center; color:var(--mint);
+         background:rgba(21,230,195,.08); border:1px solid rgba(21,230,195,.25); border-radius:12px; padding:12px;
+         user-select:all; -webkit-user-select:all; }
+  .hint{ margin:18px 0 0; font-size:13px; color:var(--muted); text-align:center; }
+  .en{ margin-top:14px; font-size:12.5px; color:var(--muted); text-align:center; }
+  a{ color:var(--mint); }
+  [hidden]{ display:none !important; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <img class="logo" src="/assets/images/anyvologo.png" alt="ANYVO" width="56" height="56">
+    <h1>Du bist eingeladen</h1>
+    <p class="lead">Dein Verein oder deine Trainingsgruppe nutzt ANYVO für Trainingstage, Prüfungen und den Gruppenchat.</p>
+
+    <ol>
+      <li class="step">
+        <span class="n" aria-hidden="true">1</span>
+        <div>
+          <h2>ANYVO laden</h2>
+          <p>Die App ist gratis. Hast du sie schon, mach direkt bei Schritt 2 weiter.</p>
+          <div class="stores">
+            <a class="store" href="https://apps.apple.com/app/id6776362904">App Store</a>
+            <a class="store" href="https://play.google.com/store/apps/details?id=com.anyvo.app">Google Play</a>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <span class="n" aria-hidden="true">2</span>
+        <div>
+          <h2>Einladung öffnen</h2>
+          <p>Melde dich in ANYVO an und tippe dann hier:</p>
+          <a class="btn" data-open-app href="anyvo://">In ANYVO öffnen</a>
+        </div>
+      </li>
+      <li class="step" data-code-step>
+        <span class="n" aria-hidden="true">3</span>
+        <div>
+          <h2>Oder Code eingeben</h2>
+          <p>Klappt der Knopf nicht? In ANYVO: Profil › Vereinshub › «Mit Code oder Link beitreten».</p>
+          <div class="code" data-code aria-label="Einladungscode"></div>
+        </div>
+      </li>
+    </ol>
+
+    <p class="hint" data-no-code hidden>Diesem Link fehlt der Einladungscode. Bitte die Person, die dich eingeladen hat, um einen neuen Link.</p>
+    <p class="hint">Die Leitung bestätigt deine Anfrage, danach bist du dabei. Diese Seite speichert nichts und setzt keine Cookies.</p>
+    <p class="en" lang="en">Invited to ANYVO? Install the app, sign in, then tap «In ANYVO öffnen» or enter the code.</p>
+  </main>
+
+  <script src="/assets/join-invite.js" defer></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.AnyvoJoinInvite) window.AnyvoJoinInvite.init(window, document);
+    });
+  </script>
+</body>
+</html>

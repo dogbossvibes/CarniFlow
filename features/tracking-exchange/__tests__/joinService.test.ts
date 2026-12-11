@@ -1,6 +1,6 @@
 import { GroupApiError } from '../groups/groupRpc';
 import { canManageGroup, parseGroup } from '../groups/groupModels';
-import { createGroupJoinService, formatGroupCode, groupJoinLink, parseGroupCode } from '../groups/joinService';
+import { codeFromInviteUrl, createGroupJoinService, formatGroupCode, groupJoinLink, parseGroupCode } from '../groups/joinService';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 let mockUuid = 0;
@@ -33,7 +33,8 @@ describe('Codes', () => {
   });
   it('formatiert und verlinkt', () => {
     expect(formatGroupCode('ABCDEF012345')).toBe('ABCD-EF01-2345');
-    expect(groupJoinLink('ABCDEF012345')).toBe('anyvo://groups/join?code=ABCDEF012345');
+    expect(groupJoinLink('ABCDEF012345')).toBe('https://anyvo.app/beitreten#code=ABCDEF012345');
+    expect(parseGroupCode('https://anyvo.app/beitreten#code=abcd-ef01-2345')).toBe('ABCDEF012345');
   });
 });
 
@@ -141,5 +142,17 @@ describe('Rollen im Gruppenmodell', () => {
     expect(canManageGroup(group, plain.userId)).toBe(false);
     expect(canManageGroup(group, null)).toBe(false);
     expect(canManageGroup(parseGroup(raw([owner, orga], 'ended')), USER)).toBe(false);
+  });
+});
+
+describe('codeFromInviteUrl (Universal Links vorbereitet)', () => {
+  it('liest den Code aus dem geteilten Web-Link und aus dem App-Link', () => {
+    expect(codeFromInviteUrl('https://anyvo.app/beitreten#code=abcd-ef01-2345')).toBe('ABCDEF012345');
+    expect(codeFromInviteUrl('anyvo://groups/join?code=ABCDEF012345')).toBe('ABCDEF012345');
+  });
+  it('ohne gültigen Code: leer, damit die Eingabe von Hand bleibt', () => {
+    expect(codeFromInviteUrl(null)).toBe('');
+    expect(codeFromInviteUrl('https://anyvo.app/beitreten')).toBe('');
+    expect(codeFromInviteUrl('https://anyvo.app/beitreten#code=ABC')).toBe('');
   });
 });
