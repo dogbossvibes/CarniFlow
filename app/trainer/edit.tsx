@@ -18,6 +18,7 @@ import { queryClient } from '@/lib/queryClient';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { TrainerProfile } from '@/types/trainer';
 import { useT } from '@/i18n';
+import { TrainerSearchSwitch } from '@/features/trainer-hub/TrainerSearchSwitch';
 
 export default function TrainerEditScreen() {
   const router = useRouter();
@@ -132,6 +133,8 @@ export default function TrainerEditScreen() {
 
           <Text style={s.label}>{t('trainer.website')}</Text>
           <TextInput style={s.input} placeholder="https://…" placeholderTextColor={C.placeholder} value={website} onChangeText={setWebsite} autoCapitalize="none" keyboardType="url" />
+
+          {existing && session?.user.id ? <TrainerSearchSwitch userId={session.user.id} /> : null}
 
           <AnimatedPressable style={[s.saveBtn, saving && { opacity: 0.5 }]} scale={0.97} disabled={saving} onPress={speichern}>
             <LinearGradient colors={['#00FFCC', '#00FFCC']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
