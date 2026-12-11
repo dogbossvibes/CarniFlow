@@ -216,3 +216,16 @@ export function joinNames(names: readonly string[], and: string): string {
 }
 
 export type { PullDiscipline };
+
+/**
+ * Export in voller Grösse (Feldbefund 11.12.: geteiltes Bild hatte den Inhalt nur klein
+ * oben links, der Rest leer). react-native-svg zeichnet bei toDataURL immer in der
+ * Grösse der Ansicht; die Grössenangabe bestimmt nur die Leinwand (iOS in Punkten × Bild-
+ * schirmfaktor, Android in Pixeln). Darum eine eigene Leinwand, deren Ansicht genau
+ * W × H Pixel gross ist, und dieselbe Grösse an toDataURL.
+ */
+export function exportPlan(W: number, H: number, os: string, ratio: number): { viewWidth: number; dataUrlSize: { width: number; height: number } } {
+  const r = ratio > 0 ? ratio : 1;
+  const viewWidth = W / r;
+  return { viewWidth, dataUrlSize: os === 'ios' ? { width: Math.round(W / r), height: Math.round(H / r) } : { width: W, height: H } };
+}

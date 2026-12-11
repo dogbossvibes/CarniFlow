@@ -131,13 +131,17 @@ jest.mock('@/services/quotaService', () => ({
   quotaBlock: (st: string) => (st === 'ok' ? null : { code: st === 'exceeded' ? 'quota_exceeded' : 'quota_error', message: st }),
 }));
 jest.mock('@/features/home-zone/store', () => { const z: unknown[] = []; return { useHomeZones: () => z }; });
+const mockToDataUrl = jest.fn();
 jest.mock('@/features/zughund/share/ShareCanvas', () => {
-  const { forwardRef } = jest.requireActual('react');
+  const { forwardRef, useImperativeHandle } = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
   return {
     routeBoxFor: () => ({ x: 0, y: 0, w: 100, h: 100 }),
     mapBoxFor: () => ({ x: 0, y: 0, w: 100, h: 100 }),
-    ShareCanvas: forwardRef((p: any, _ref: unknown) => <View testID={`canvas-${p.template}`} {...{ content: p.content, route: p.route, size: `${p.width}x${p.height}` }} />),
+    ShareCanvas: forwardRef((p: any, ref: unknown) => {
+      useImperativeHandle(ref, () => ({ toDataURL: (cb: (b: string) => void, o: unknown) => { mockToDataUrl(p.previewWidth, o); cb('AAAA'); } }));
+      return <View testID={`canvas-${p.template}`} {...{ content: p.content, route: p.route, size: `${p.width}x${p.height}`, previewWidth: p.previewWidth }} />;
+    }),
   };
 });
 jest.mock('expo-file-system/legacy', () => ({ cacheDirectory: 'file:///cache/', makeDirectoryAsync: jest.fn(), writeAsStringAsync: jest.fn(), EncodingType: { Base64: 'base64' } }));
@@ -606,6 +610,17 @@ describe('Verlauf löschen und teilen', () => {
     expect(share.mock.calls[0][0].message).toContain('shareMessage');
     expect(share.mock.calls[0][0].message).toContain('Malu');
     share.mockRestore();
+
+    // Bild teilen: exportiert wird die volle Leinwand (1080 px breit), nicht die kleine Vorschau.
+    mockToDataUrl.mockClear();
+    const ratio = jest.requireActual('react-native').PixelRatio.get();
+    await act(async () => { await byId(r, 'zughund-share-image').props.onPress(); });
+    await flush();
+    expect(mockToDataUrl).toHaveBeenCalledTimes(1);
+    const [viewW, size] = mockToDataUrl.mock.calls[0] as [number, { width: number; height: number }];
+    expect(viewW * ratio).toBeCloseTo(1080, 0);
+    expect(size).toEqual(jest.requireActual('react-native').Platform.OS === 'ios'
+      ? { width: Math.round(1080 / ratio), height: Math.round(1080 / ratio) } : { width: 1080, height: 1080 });
   });
 });
 
