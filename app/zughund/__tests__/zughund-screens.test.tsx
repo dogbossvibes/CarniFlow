@@ -49,6 +49,8 @@ jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () =
 const mockUuid = jest.fn(() => 'run-new');
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockUuid() }));
 jest.mock('expo-speech', () => ({ speak: jest.fn() }));
+jest.mock('expo-audio', () => ({ setIsAudioActiveAsync: jest.fn(async () => undefined), setAudioModeAsync: jest.fn(async () => undefined) }));
+jest.mock('@/lib/greetingAudioSafety', () => ({ setAppAudioModeAsync: jest.fn(async () => undefined) }));
 let mockBg = 'denied';
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
@@ -385,7 +387,7 @@ it('Auswertung: Splits, Belastung und Nachholen in die Gesundheitsakte', async (
     version: 1, discipline: 'canicross', dogIds: ['dog-1'], gear: ['xback'], surfaces: ['forest'], heat: { tempC: 4, humidity: 82, level: 'good' },
     distanceM: 5000, durationS: 1591, movingS: 1500, elevationGainM: 46, splitsS: [331, 315, 291, 320, 334], route: [[47, 8, 0, null], [47.01, 8, 60, null]],
     checks: [{ ...emptyCheck('dog-1'), paws: 'red' }],
-  technique: null, maxSpeedKmh: null, pauseCount: null, pauseS: null,
+  technique: null, maxSpeedKmh: null, dogMode: 'pull', pauseCount: null, pauseS: null,
   };
   mockParams = { id: 'run-1' };
   mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
@@ -524,7 +526,7 @@ describe('je Sportart', () => {
     const data: ZughundData = {
       version: 1, discipline: 'skijoring', dogIds: ['dog-1'], gear: ['skijorBelt'], surfaces: ['loipe'], heat: null,
       distanceM: 8000, durationS: 1800, movingS: 1700, elevationGainM: 20, splitsS: [220, 230], route: [[47, 8, 0, null], [47.01, 8, 60, null]],
-      checks: [{ ...emptyCheck('dog-1'), pads: 'ok' }], technique: 'skating', maxSpeedKmh: 27.4, pauseCount: 1, pauseS: 150,
+      checks: [{ ...emptyCheck('dog-1'), pads: 'ok' }], technique: 'skating', maxSpeedKmh: 27.4, dogMode: 'pull', pauseCount: 1, pauseS: 150,
     };
     mockParams = { id: 'run-1' };
     mockDetail.mockResolvedValue({ id: 'run-1', startedAt: '2026-12-04T15:42:00Z', data, source: 'local' });
@@ -604,5 +606,83 @@ describe('Verlauf löschen und teilen', () => {
     expect(share.mock.calls[0][0].message).toContain('shareMessage');
     expect(share.mock.calls[0][0].message).toContain('Malu');
     share.mockRestore();
+  });
+});
+
+describe('Hund läuft frei mit, Geschirre, Musik', () => {
+  const ids = (r: ReactTestRenderer, prefix: string) =>
+    [...new Set(r.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith(prefix)).map(n => n.props.testID as string))];
+  const has = (r: ReactTestRenderer, id: string) => r.root.findAll(n => n.props.testID === id).length > 0;
+
+  it('Canicross: «Läuft frei mit» zeigt Mitlauf-Art und Leinenhinweis, Zuggeschirre verschwinden; gespeichert als free', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    expect(has(r, 'zughund-dog-mode')).toBe(true);
+    expect(texts(r)).toEqual(expect.arrayContaining(['gear.xback', 'gear.hback', 'gear.vback', 'gear.shortHarness']));
+    await press(r, 'gear.xback');
+    await press(r, 'gear.booties');
+    await press(r, 'dogModeFree');
+    expect(has(r, 'zughund-leash-note')).toBe(true);
+    expect(ids(r, 'zughund-gear-')).not.toContain('zughund-gear-xback');
+    expect(texts(r)).toEqual(expect.arrayContaining(['gear.offLeash', 'gear.handLeash', 'gear.beltLeash']));
+    expect(texts(r)).not.toContain('gear.bikeSpacer');
+    await press(r, 'gear.handLeash');
+    await press(r, 'startRun');
+    await press(r, 'continue');
+    await flush();
+    // X-Back fiel beim Wechsel weg, Booties blieben.
+    expect(mockRec.beginRun).toHaveBeenCalledWith(expect.objectContaining({ discipline: 'canicross', dogMode: 'free', gear: ['booties', 'handLeash'] }));
+  });
+
+  it('Bikejöring frei: Velo-Abstandhalter statt Bauchgurt; Scooter hat keine Wahl', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await press(r, 'disc.bikejoring');
+    await press(r, 'dogModeFree');
+    expect(texts(r)).toEqual(expect.arrayContaining(['gear.bikeSpacer', 'gear.helmet']));
+    expect(texts(r)).not.toContain('gear.beltLeash');
+    await press(r, 'disc.scooter');
+    expect(has(r, 'zughund-dog-mode')).toBe(false);
+    expect(has(r, 'zughund-leash-note')).toBe(false);
+  });
+
+  it('ⓘ neben «Geschirr» öffnet die Erklärung der vier Geschirre', async () => {
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    const sheetVisible = () => r.root.findAll(n => n.props.testID === 'zughund-harness-info').length > 0
+      && r.root.findAll(n => n.props.visible === true && n.findAll(x => x.props.testID === 'zughund-harness-info').length > 0).length > 0;
+    expect(sheetVisible()).toBe(false);
+    await act(async () => { byId(r, 'zughund-harness-info-open').props.onPress(); });
+    expect(sheetVisible()).toBe(true);
+    expect(texts(r)).toEqual(expect.arrayContaining(['harnessXTitle', 'harnessHTitle', 'harnessVTitle', 'harnessYTitle', 'harnessYExample']));
+    await act(async () => { byId(r, 'zughund-harness-info-close').props.onPress(); });
+    expect(sheetVisible()).toBe(false);
+  });
+
+  it('Hundecheck: freier Lauf wird mit dogMode free gespeichert und so betitelt', async () => {
+    mockParams = { resume: 'finish' };
+    const freeRun = { ...stored, dogMode: 'free' };
+    mockRec.loadStoredRun.mockResolvedValue(freeRun);
+    mockRec.finishRun.mockResolvedValue(freeRun);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Run />); });
+    await flush();
+    await press(r, 'save');
+    await flush();
+    const saved = mockSave.mock.calls[0][0] as { title: string; data: ZughundData };
+    expect(saved.data.dogMode).toBe('free');
+    expect(saved.title).toBe('disc.free.canicross');
+  });
+
+  it('Übersicht: freier Lauf heisst «Joggen mit Hund»', async () => {
+    mockRec.loadStoredRun.mockResolvedValue(null);
+    mockList.mockResolvedValue([{ id: 'b', startedAt: new Date().toISOString(), discipline: 'canicross', dogMode: 'free', dogIds: ['dog-1'], distanceM: 3000, durationS: 1200, checks: [], source: 'local' }]);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = mount(<Overview />); });
+    await flush();
+    expect(texts(r)).toContain('disc.free.canicross · Malu');
   });
 });

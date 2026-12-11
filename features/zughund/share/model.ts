@@ -138,6 +138,48 @@ export function mapFitCoords(route: readonly RouteTuple[], zones: readonly HomeZ
   return outsideHomeZones(route, zones).flat().map(p => ({ latitude: p[0], longitude: p[1] }));
 }
 
+/**
+ * Kartenausschnitt selbst berechnen (Web-Mercator): Die Routenpunkte liegen genau im
+ * Feld `box` eines Bildes W × H. Ergibt die Grenzen des ganzen Bildes und die passende
+ * Region für den iOS-Schnappschuss. So hängt der Ausschnitt nicht davon ab, ob die
+ * unsichtbare Karte schon fertig ausgerichtet ist. Sehr kurze Routen: mindestens
+ * `minSpanM` Meter im Feld, damit die Karte nicht übertrieben nah ist.
+ */
+export function fitBounds(
+  coords: readonly { latitude: number; longitude: number }[],
+  box: { x: number; y: number; w: number; h: number }, W: number, H: number, minSpanM = 250,
+): { bounds: GeoBounds; region: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number } } | null {
+  if (coords.length < 1 || !(box.w > 0 && box.h > 0 && W > 0 && H > 0)) return null;
+  const toX = (lng: number) => (lng + 180) / 360;
+  const toY = (lat: number) => (Math.PI - mercY(lat)) / (2 * Math.PI);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const c of coords) {
+    if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) continue;
+    const x = toX(c.longitude), y = toY(c.latitude);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  if (!Number.isFinite(x0)) return null;
+  const midLat = coords.reduce((a, c) => a + c.latitude, 0) / coords.length;
+  // Meter je Mercator-Einheit an dieser Breite (Erdumfang × cos φ).
+  const mPerUnit = 40_075_016.7 * Math.cos((midLat * Math.PI) / 180);
+  const minSpan = mPerUnit > 0 ? minSpanM / mPerUnit : 1e-6;
+  const dx = Math.max(x1 - x0, minSpan), dy = Math.max(y1 - y0, minSpan);
+  const scale = Math.min(box.w / dx, box.h / dy);          // Bildpixel je Mercator-Einheit
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const left = cx - (box.x + box.w / 2) / scale, top = cy - (box.y + box.h / 2) / scale;
+  const right = left + W / scale, bottom = top + H / scale;
+  const toLng = (x: number) => x * 360 - 180;
+  const toLat = (y: number) => (Math.atan(Math.sinh(Math.PI - y * 2 * Math.PI)) * 180) / Math.PI;
+  const bounds = { north: toLat(top), south: toLat(bottom), west: toLng(left), east: toLng(right) };
+  return {
+    bounds,
+    region: {
+      latitude: (bounds.north + bounds.south) / 2, longitude: (bounds.east + bounds.west) / 2,
+      latitudeDelta: bounds.north - bounds.south, longitudeDelta: bounds.east - bounds.west,
+    },
+  };
+}
+
 /** Rand der Karte (in Anzeigepunkten), damit die Route im Feld der Vorlage liegt. */
 export function mapEdgePadding(box: { x: number; y: number; w: number; h: number }, W: number, H: number, viewW: number, viewH: number) {
   const sx = viewW / W, sy = viewH / H;

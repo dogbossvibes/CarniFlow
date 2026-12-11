@@ -18,6 +18,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { openLink } from '@/lib/openLink';
+import { HARNESS_TYPES } from '@/features/zughund/HarnessInfo';
+import { useZughundT } from '@/features/zughund/i18n';
 
 
 // Alte Architektur braucht ein Opt-in für LayoutAnimation auf Android.
@@ -29,9 +31,16 @@ export default function HelpScreen() {
   const router = useRouter();
   const { t } = useT();
   const [offen, setOffen] = useState<number | null>(null);
+  const zt = useZughundT();
+  // Geschirr-Erklärung: dieselben Texte wie im ⓘ-Blatt beim Lauf-Start.
+  const harnessAnswer = [
+    zt('harnessFaqIntro'),
+    ...HARNESS_TYPES.map(h => `${zt(h.title)}${h.example ? ` (${zt(h.example)})` : ''}: ${zt(h.body)}`),
+  ].join('\n\n');
   const faqs = [
     { frage: t('help.faqDogQuestion'), antwort: t('help.faqDogAnswer') },
     { frage: t('help.faqTrainingQuestion'), antwort: t('help.faqTrainingAnswer') },
+    { frage: zt('harnessFaqQ'), antwort: harnessAnswer },
     { frage: t('help.faqRatingQuestion'), antwort: t('help.faqRatingAnswer') },
     { frage: t('help.faqTrainerQuestion'), antwort: t('help.faqTrainerAnswer') },
     { frage: t('help.faqNotificationsQuestion'), antwort: t('help.faqNotificationsAnswer') },
