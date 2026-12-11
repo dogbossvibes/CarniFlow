@@ -1,12 +1,12 @@
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { bigKmWidth, ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
+import { bigKmWidth, stampSpot, ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
 import { SHARE_TEMPLATES, shareSize } from '../share/model';
 
 // Rendert jede Vorlage mit dem echten react-native-svg (Rauchtest, kein Pixelvergleich).
 const content: ShareContent = {
   discipline: 'Canicross', dogsLine: 'mit Yam und Malu', dogName: 'Yam', date: '6. Dez. 2026', km: '8,42',
   stats: [{ label: 'Zeit', value: '42:10' }, { label: 'Ø Tempo', value: '5:01' }, { label: 'Ø km/h', value: '12,0' }],
-  weekLine: 'Diese Woche 21,6 km', weekRatio: 0.7, recordedWith: 'Aufgezeichnet mit', photoUri: null,
+  weekLine: 'Diese Woche 21,6 km', weekRatio: 0.7, recordedWith: 'Getrackt mit', photoUri: null,
 };
 const route = { lines: [{ color: '#0fc', band: 'fast' as const, points: '100,100 200,150 300,120' }], start: { x: 100, y: 100 }, end: { x: 300, y: 120 } };
 
@@ -77,5 +77,20 @@ it('Sticker mit Karte legt die Karte auf eine Kachel, ohne Karte bleibt er durch
   act(() => { r = TestRenderer.create(<ShareCanvas template="sticker" width={width} height={height} previewWidth={300} content={content} route={route}
     routeBox={routeBoxFor('sticker', 'post', width, height)} />); });
   expect(JSON.stringify(r.toJSON())).not.toContain('Apple Karten');
+  act(() => r.unmount());
+});
+
+it.each(SHARE_TEMPLATES.flatMap(t => (['story', 'post'] as const).map(f => [t, f] as const)))('Stempel «Getrackt mit ANYVO» liegt ganz im Bild (%s, %s)', (template, format) => {
+  const { width, height } = shareSize(template, format);
+  const st = stampSpot(template, width, height);
+  expect(st.cx - st.r).toBeGreaterThanOrEqual(0);
+  expect(st.cx + st.r).toBeLessThanOrEqual(width);
+  expect(st.cy - st.r).toBeGreaterThanOrEqual(0);
+  expect(st.cy + st.r).toBeLessThanOrEqual(height);
+  let r!: ReactTestRenderer;
+  act(() => { r = TestRenderer.create(<ShareCanvas template={template} width={width} height={height} previewWidth={300} content={content} route={route} routeBox={routeBoxFor(template, format, width, height)} />); });
+  const json = JSON.stringify(r.toJSON());
+  expect(json).toContain('GETRACKT MIT');
+  expect(json).toContain('8,42 KM');
   act(() => r.unmount());
 });
