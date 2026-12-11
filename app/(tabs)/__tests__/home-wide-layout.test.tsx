@@ -30,6 +30,7 @@ jest.mock('@/components/help/HelpButton', () => ({ HelpButton: 'HelpButton' }));
 jest.mock('@/components/calendar/HomeTimelineCard', () => ({ HomeTimelineCard: 'HomeTimelineCard' }));
 jest.mock('@/features/ai/components/AiCoachCard', () => ({ AiCoachCard: 'AiCoachCard' }));
 jest.mock('@/components/dogs/HomeHeatCard', () => ({ HomeHeatCard: 'HomeHeatCard' }));
+jest.mock('@/components/dogs/CaringDogsCard', () => ({ CaringDogsCard: 'CaringDogsCard' }));
 jest.mock('@/features/sync/components/OfflineBanner', () => ({ OfflineBanner: 'OfflineBanner' }));
 jest.mock('@/features/subscription/components/YearlyOfferCard', () => ({ YearlyOfferCard: 'YearlyOfferCard' }));
 jest.mock('@/components/ui/Glass', () => ({ Glass: 'Glass', isGlass: false }));
