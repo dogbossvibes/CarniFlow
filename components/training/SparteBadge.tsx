@@ -1,10 +1,12 @@
 import { Image, type ImageSourcePropType, StyleSheet, View } from 'react-native';
 import { DISCIPLINES } from '@/constants/disciplines';
 
-// Sparten-Icon als Bild: matte, erhabene Kachel in der Sparten-Farbe mit
-// hellem Buchstaben-Kürzel (F, MT, U, …). Entscheid Nutzerin 2026-12-04:
-// Buchstaben-Variante statt der Symbol-Variante vom 2026-12-03, überall. Die Bilder sind 200 × 200 px; die Kachel
-// selbst nimmt 80 % ein (Rand = weicher Schatten). Darum wird das Bild um
+// Sparten-Icon als Bild: dunkle, glänzende Glaskachel mit leuchtendem
+// Mint-Buchstaben-Kürzel (F, U, SD, MT, O, RO, A, MD, Z, E). Entscheid
+// Nutzerin 2026-12-11 (Variante «B Dunkles Glas», alle Sparten in Mint;
+// die Spartenfarbe bleibt im Streifen der Karte). Quelle der Bilder:
+// Projektordner icons/quelle/gen-app-pngs.js. Die Bilder sind 300 × 300 px;
+// die Kachel selbst nimmt 80 % ein (Rand = Schatten und Glow). Darum wird das Bild um
 // den Faktor 1.25 grösser gezeichnet, damit die Kachel genau `size` misst.
 // Unbekannte Schlüssel fallen auf «Eigene» (Stern) zurück.
 
