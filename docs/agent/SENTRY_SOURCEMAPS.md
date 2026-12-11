@@ -63,12 +63,25 @@ setzen. Der lokale Wert hat Vorrang.
 
 ## Prüfen, ob es klappt
 
+Die Zeile des Wrappers (`✅ Sentry-Sourcemaps hochgeladen.` oder die Warnung) gehört in die
+Release-Karte unter «Prüfungen». So ist bei jeder OTA sichtbar, ob der Upload geklappt hat.
+
 1. Vor der OTA: `--dry-run` zeigt
    `Sentry-Sourcemaps nach dem Publish: bereit (Token aus EAS production)`.
 2. Nach der OTA: `✅ Sentry-Sourcemaps hochgeladen.`
 3. In Sentry: **Settings → Projects → react-native → Source Maps → Artifact Bundles**
    zeigt einen neuen Eintrag mit Debug-IDs.
 4. Beim nächsten Fehler aus diesem Update zeigt der Stacktrace echte Dateinamen.
+
+## Stand 2026-12-12
+
+- Ein frischer `expo export` von `main` enthält die Debug-ID im Bundle **und** in der Sourcemap
+  (lokal geprüft, Android).
+- Lesbare Fehler gibt es nur für Linien, deren Bundle mit `getSentryExpoConfig` gebaut wurde
+  (`main` ab #410, z. B. iOS 62 / Android 55). Ältere Kunden-Linien (iOS 60, Android 53/54) melden
+  weiterhin «no debug ID» (z. B. REACT-NATIVE-F vom 06.12.).
+- Ob der Upload bei den OTAs vom 11.12. lief, ist nicht belegt: die Release-Karten #546/#547
+  nennen das Ergebnis nicht. Nächste OTA: Wrapper-Zeile in die Karte übernehmen.
 
 ## Grenzen
 
