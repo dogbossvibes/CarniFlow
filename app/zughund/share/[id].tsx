@@ -13,7 +13,7 @@ import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
 import { useHomeZones } from '@/features/home-zone/store';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
-import { displayElevationGain, dogLoad } from '@/features/zughund/model';
+import { discLabelKey, displayElevationGain, dogLoad } from '@/features/zughund/model';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, formatPace, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 import {
@@ -129,7 +129,7 @@ export default function ZughundShareScreen() {
 
   const content: ShareContent | null = useMemo(() => {
     if (!d) return null;
-    const discipline = t(`disc.${d.discipline}` as ZughundKey);
+    const discipline = t(discLabelKey(d.discipline, d.dogMode) as ZughundKey);
     const names = joinNames(dogNames, t('andWord'));
     const stats = shareStats({ ...d, elevationGainM: displayElevationGain(d) }, {
       clock: formatClock, pace: x => formatPace(x), oneDecimal: x => formatOneDecimal(x, comma),
@@ -185,7 +185,7 @@ export default function ZughundShareScreen() {
     if (!d) return;
     try {
       await Share.share({ message: t('shareMessage', {
-        disc: t(`disc.${d.discipline}` as ZughundKey), dogs: joinNames(dogNames, t('andWord')) || '—',
+        disc: t(discLabelKey(d.discipline, d.dogMode) as ZughundKey), dogs: joinNames(dogNames, t('andWord')) || '—',
         km: formatKm(d.distanceM, comma), time: formatClock(d.durationS),
       }) });
     } catch { Alert.alert(t('shareFailed')); }

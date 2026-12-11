@@ -71,7 +71,7 @@ describe('Teilen: Werte', () => {
 
 describe('Verlauf: gelöschte Läufe', () => {
   const run = (id: string, source: 'local' | 'remote', startedAt: string): ZughundSummary =>
-    ({ id, source, startedAt, discipline: 'canicross', dogIds: [], distanceM: 0, durationS: 0, checks: [] });
+    ({ id, source, startedAt, discipline: 'canicross', dogMode: 'pull', dogIds: [], distanceM: 0, durationS: 0, checks: [] });
   it('blendet die Serverkopie eines hier gelöschten Laufs bis zum Sync aus', () => {
     const list = mergeRuns([run('a', 'local', '2026-12-05')], [run('a', 'remote', '2026-12-05'), run('b', 'remote', '2026-12-04'), run('c', 'remote', '2026-12-06')], ['b']);
     expect(list.map(r => `${r.id}:${r.source}`)).toEqual(['c:remote', 'a:local']);
