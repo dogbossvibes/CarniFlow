@@ -12,8 +12,8 @@ import { PHOTO_CROP_CENTER, photoFrameFor, photoRect, type PhotoCrop, type Size 
 // ohne Route: sie lief quer über Ring und Werte, Feldbefund 11.12.); die
 // Heimzonen darauf werden dunkel zugedeckt (fog), die Quelle steht klein unten.
 // Hervorgehobene Textteile sind TSpan: ein Text im Text wird auf dem Gerät nicht
-// gezeichnet (Feldbefund 09.12.). Die Marke ist ein runder Stempel «Getrackt mit
-// ANYVO» (Auswahl 11.12.), je Vorlage an einer freien Stelle (stampSpot).
+// gezeichnet (Feldbefund 09.12.). Die Marke ist eine waagrechte Zeile «GETRACKT MIT
+// ANYVO · ANYVO.APP» direkt unter der km-Zahl (Auswahl H1, 11.12.; ersetzt den Stempel).
 // ──────────────────────────────────────────────────────────────────────────
 
 export const SHARE_ACCENT = '#00FFCC';
@@ -27,7 +27,7 @@ export interface ShareContent {
   stats: readonly { label: string; value: string }[];
   weekLine: string | null;      // «Diese Woche 21,6 km»
   weekRatio: number;            // 0–1 für den Ring
-  recordedWith: string;         // «Getrackt mit» (Stempel)
+  recordedWith: string;         // «Getrackt mit» (Markenzeile unter der km-Zahl)
   photoUri: string | null;      // eigenes Foto oder Profilbild
   photoSize?: Size | null;      // Fotomasse für den Ausschnitt (unbekannt: wie Rahmen)
   photoCrop?: PhotoCrop;        // Ausschnitt (verschoben/gezoomt), sonst mittig
@@ -76,27 +76,41 @@ function RouteLines({ route, width }: { route: ShareRoute; width: number }) {
   );
 }
 
-/** Mitte des Stempels je Vorlage und Format (in Bildpixeln), frei von Route, Zahlen und Ring. */
-export function stampSpot(template: ShareTemplate, W: number, H: number): { cx: number; cy: number; r: number } {
-  const story = H > W;
-  if (template === 'photo') return { cx: 160, cy: 160, r: 100 };
-  if (template === 'dog') return { cx: W - 140, cy: 140, r: story ? 100 : 88 };
-  if (template === 'sticker') return { cx: W / 2, cy: 965, r: 92 };
-  // Route: Story rechts neben dem Sportart-Band; Post oben rechts (unten liegt die Route zu nah).
-  if (!story) return { cx: W - 130, cy: 125, r: 88 };
-  return { cx: W - 150, cy: H - 120 - 430, r: 105 };
+/** Schriftgrösse und Zeichenabstand der Markenzeile (in Bildpixeln). */
+export const BRAND_SIZE = 28;
+export const BRAND_SPACING = 7;
+export const BRAND_SITE = 'ANYVO.APP';
+
+/** Geschätzte Breite der Markenzeile (für mittiges Setzen ohne textAnchor, siehe bigKmWidth). */
+export function brandWidth(label: string, size = BRAND_SIZE, spacing = BRAND_SPACING): number {
+  const text = `${label} ANYVO · ${BRAND_SITE}`;
+  let em = 0;
+  for (const ch of text) em += ch === ' ' ? 0.28 : ch === '·' || ch === '.' ? 0.3 : 0.68;
+  return Math.round(size * em + spacing * text.length);
 }
 
-/** Runder Stempel «GETRACKT MIT · ANYVO · 4,78 KM», leicht gedreht, fast schwarz (gewählt 11.12.). */
-function Stamp({ cx, cy, r, label, km }: { cx: number; cy: number; r: number; label: string; km: string }) {
+/** Linke Kante (bzw. Mitte) und Grundlinie der Markenzeile je Vorlage und Format, direkt unter der km-Zahl. */
+export function brandSpot(template: ShareTemplate, W: number, H: number): { x: number; y: number; anchor: 'start' | 'middle' } {
+  const story = H > W;
+  if (template === 'photo') return { x: 98, y: H - 48 - 560 + 320, anchor: 'start' };
+  if (template === 'route') { const base = H - (story ? 120 : 70); return { x: 60, y: base - (story ? 200 : 170) + 76, anchor: 'start' }; }
+  if (template === 'dog') {
+    const r = story ? 300 : 210, top = (story ? 520 : 300) + r + 110;
+    return { x: W / 2, y: story ? top + 472 : top + 300, anchor: 'middle' };
+  }
+  return { x: W / 2, y: 778, anchor: 'middle' };
+}
+
+/** «GETRACKT MIT ANYVO · ANYVO.APP», ANYVO in Türkis. */
+function BrandLine({ x, y, anchor, label }: { x: number; y: number; anchor: 'start' | 'middle'; label: string }) {
+  const caps = label.toUpperCase();
+  const x0 = anchor === 'middle' ? x - brandWidth(caps) / 2 : x;
   return (
-    <G transform={`rotate(-12 ${cx} ${cy})`}>
-      <Circle cx={cx} cy={cy} r={r} fill="#030505" fillOpacity={0.9} stroke={SHARE_ACCENT} strokeWidth={r * 0.06} />
-      <Circle cx={cx} cy={cy} r={r * 0.84} fill="none" stroke={SHARE_ACCENT} strokeOpacity={0.35} strokeWidth={r * 0.02} />
-      <SvgText x={cx} y={cy - r * 0.28} fontSize={r * 0.18} fontWeight="800" fill="#d9ece7" letterSpacing={r * 0.02} textAnchor="middle">{label.toUpperCase()}</SvgText>
-      <SvgText x={cx} y={cy + r * 0.12} fontSize={r * 0.34} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={r * 0.035} textAnchor="middle">ANYVO</SvgText>
-      <SvgText x={cx} y={cy + r * 0.48} fontSize={r * 0.17} fontWeight="800" fill="#d9ece7" letterSpacing={r * 0.02} textAnchor="middle">{`${km} KM`}</SvgText>
-    </G>
+    <SvgText testID="zughund-share-brand" x={x0} y={y} fontSize={BRAND_SIZE} fontWeight="800" fill="#ffffff" fillOpacity={0.78} letterSpacing={BRAND_SPACING}>
+      {`${caps} `}
+      <TSpan fill={SHARE_ACCENT} fillOpacity={1}>ANYVO</TSpan>
+      {` · ${BRAND_SITE}`}
+    </SvgText>
   );
 }
 
@@ -162,13 +176,13 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
           return <SvgImage href={{ uri: c.photoUri }} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="xMidYMid slice" />;
         })() : null}
         <Rect x={0} y={0} width={W} height={H} fill="url(#shade)" />
-        <Stamp {...stampSpot('photo', W, H)} label={c.recordedWith} km={c.km} />
         <Pill x={W - 48} y={62} label={c.discipline} anchor="end" />
         <Rect x={48} y={cardY} width={W - 96} height={cardH} rx={56} fill="rgba(10,14,15,0.62)" stroke="rgba(255,255,255,0.18)" strokeWidth={2} />
         <SvgText x={96} y={cardY + 84} fontSize={28} fontWeight="800" fill="#a9bbb6" letterSpacing={3}>{`${c.dogsLine} · ${c.date}`.toUpperCase()}</SvgText>
-        <BigKm x={90} y={cardY + 270} km={c.km} size={190} />
+        <BigKm x={90} y={cardY + 250} km={c.km} size={190} />
+        <BrandLine {...brandSpot('photo', W, H)} label={c.recordedWith} />
         <RouteLines route={route} width={9} />
-        <Stats x={96} y={cardY + 360} stats={c.stats} gap={300} valueSize={58} />
+        <Stats x={96} y={cardY + 390} stats={c.stats} gap={300} valueSize={58} />
       </G>
     );
   } else if (template === 'route') {
@@ -187,9 +201,9 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         ) : null}
         <RouteLines route={route} width={story ? 16 : 12} />
         <Pill x={60} y={base - (story ? 460 : 400)} label={`${c.discipline} · ${c.dogsLine}`} />
-        <BigKm x={52} y={base - (story ? 170 : 140)} km={c.km} size={story ? 250 : 210} />
-        <Stats x={60} y={base - 70} stats={c.stats} gap={310} valueSize={64} />
-        <Stamp {...stampSpot('route', W, H)} label={c.recordedWith} km={c.km} />
+        <BigKm x={52} y={base - (story ? 200 : 170)} km={c.km} size={story ? 250 : 210} />
+        <BrandLine {...brandSpot('route', W, H)} label={c.recordedWith} />
+        <Stats x={60} y={base - 50} stats={c.stats} gap={310} valueSize={64} />
       </G>
     );
   } else if (template === 'dog') {
@@ -226,13 +240,16 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         <SvgText x={cx} y={top + (story ? 170 : 140)} fontSize={38} fill="#a9bbb6" textAnchor="middle">{`${c.discipline} · ${c.date}`}</SvgText>
         {story ? (
           <G>
-            <BigKm x={cx} y={top + 420} km={c.km} size={200} anchor="middle" />
-            <Stats x={0} y={top + 500} stats={c.stats} gap={0} valueSize={60} align="middle" width={W} />
+            <BigKm x={cx} y={top + 400} km={c.km} size={200} anchor="middle" />
+            <BrandLine {...brandSpot('dog', W, H)} label={c.recordedWith} />
+            <Stats x={0} y={top + 540} stats={c.stats} gap={0} valueSize={60} align="middle" width={W} />
           </G>
         ) : (
-          <Stats x={0} y={top + 200} stats={[{ label: 'km', value: c.km }, ...c.stats.slice(0, 2)]} gap={0} valueSize={60} align="middle" width={W} />
+          <G>
+            <Stats x={0} y={top + 200} stats={[{ label: 'km', value: c.km }, ...c.stats.slice(0, 2)]} gap={0} valueSize={60} align="middle" width={W} />
+            <BrandLine {...brandSpot('dog', W, H)} label={c.recordedWith} />
+          </G>
         )}
-        <Stamp {...stampSpot('dog', W, H)} label={c.recordedWith} km={c.km} />
       </G>
     );
   } else {
@@ -258,8 +275,8 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         <RouteLines route={route} width={12} />
         <SvgText x={W / 2} y={490} fontSize={32} fontWeight="900" fill="#ffffff" letterSpacing={4} textAnchor="middle">{`${c.discipline} · ${c.dogName}`.toUpperCase()}</SvgText>
         <BigKm x={W / 2} y={700} km={c.km} size={210} anchor="middle" />
-        <SvgText x={W / 2} y={800} fontSize={60} fontWeight="800" fill="#ffffff" textAnchor="middle">{c.stats.slice(0, 2).map(s => s.value).join('   ')}</SvgText>
-        <Stamp {...stampSpot('sticker', W, H)} label={c.recordedWith} km={c.km} />
+        <BrandLine {...brandSpot('sticker', W, H)} label={c.recordedWith} />
+        <SvgText x={W / 2} y={856} fontSize={60} fontWeight="800" fill="#ffffff" textAnchor="middle">{c.stats.slice(0, 2).map(s => s.value).join('   ')}</SvgText>
       </G>
     );
   }

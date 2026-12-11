@@ -55,7 +55,9 @@
   <main class="card">
     <img class="logo" src="/assets/images/anyvologo.png" alt="ANYVO" width="56" height="56">
     <h1>Du bist eingeladen</h1>
-    <p class="lead">Dein Verein oder deine Trainingsgruppe nutzt ANYVO für Trainingstage, Prüfungen und den Gruppenchat.</p>
+    <p class="lead" data-for="group">Dein Verein oder deine Trainingsgruppe nutzt ANYVO für Trainingstage, Prüfungen und den Gruppenchat.</p>
+    <p class="lead" data-for="contact" hidden>Jemand möchte dich in ANYVO als Kontakt hinzufügen, zum Beispiel um dir einen Hund zur Betreuung anzuvertrauen.</p>
+    <p class="lead" data-for="trainer" hidden>Deine Trainer:in nutzt ANYVO für Trainingspläne, Termine und Rückmeldungen.</p>
 
     <ol>
       <li class="step">
@@ -81,14 +83,16 @@
         <span class="n" aria-hidden="true">3</span>
         <div>
           <h2>Oder Code eingeben</h2>
-          <p>Klappt der Knopf nicht? In ANYVO: Profil › Vereinshub › «Mit Code oder Link beitreten».</p>
+          <p data-for="group">Klappt der Knopf nicht? In ANYVO: Profil › Vereinshub › «Mit Code oder Link beitreten».</p>
+          <p data-for="contact" hidden>Klappt der Knopf nicht? In ANYVO: Profil › Anyvis › Kontakt hinzufügen › «Code eingeben».</p>
+          <p data-for="trainer" hidden>Klappt der Knopf nicht? In ANYVO: Profil › Meine Trainer › «Trainer-Code eingeben».</p>
           <div class="code" data-code aria-label="Einladungscode"></div>
         </div>
       </li>
     </ol>
 
     <p class="hint" data-no-code hidden>Diesem Link fehlt der Einladungscode. Bitte die Person, die dich eingeladen hat, um einen neuen Link.</p>
-    <p class="hint">Die Leitung bestätigt deine Anfrage, danach bist du dabei. Diese Seite speichert nichts und setzt keine Cookies.</p>
+    <p class="hint"><span data-for="group">Die Leitung bestätigt deine Anfrage, danach bist du dabei.</span><span data-for="contact" hidden>Die Person sieht deine Annahme, danach seid ihr verbunden. Was du teilst, entscheidest du selbst.</span><span data-for="trainer" hidden>Du entscheidest in ANYVO, was deine Trainer:in sieht, und kannst es jederzeit ändern.</span> Diese Seite speichert nichts und setzt keine Cookies.</p>
     <p class="en" lang="en">Invited to ANYVO? Install the app, sign in, then tap «In ANYVO öffnen» or enter the code.</p>
   </main>
 

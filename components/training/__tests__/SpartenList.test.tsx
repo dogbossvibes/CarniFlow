@@ -75,7 +75,7 @@ describe('SpartenList', () => {
     for (const d of DISCIPLINES) expect(SPARTEN_STIL[d.key]).toBeDefined();
     expect(SPARTEN_STIL.eigene.buchstabe).toBeUndefined();
     expect(['faehrte', 'mantrailing', 'unterordnung', 'mondioring', 'agility', 'schutzdienst', 'obedience', 'rally']
-      .map(k => SPARTEN_STIL[k].buchstabe)).toEqual(['F', 'M', 'U', 'MR', 'A', 'S', 'O', 'RO']);
+      .map(k => SPARTEN_STIL[k].buchstabe)).toEqual(['F', 'MT', 'U', 'MD', 'A', 'SD', 'O', 'RO']);
   });
 
   it('zeigt Fährte immer, Profil-Sparten, Mantrailing nur wenn eingeschaltet, Eigene zuletzt', async () => {

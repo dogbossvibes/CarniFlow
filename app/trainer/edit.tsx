@@ -13,7 +13,7 @@ import { C } from '@/constants/colors';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { useSession } from '@/hooks/useSession';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { getMyTrainerProfile, createTrainerProfile, updateTrainerProfile } from '@/services/trainerService';
+import { getMyTrainerProfile, createTrainerProfile, trainerInviteLink, updateTrainerProfile } from '@/services/trainerService';
 import { queryClient } from '@/lib/queryClient';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { TrainerProfile } from '@/types/trainer';
@@ -113,7 +113,7 @@ export default function TrainerEditScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.iconBtn}
-                  onPress={() => Share.share({ message: t('trainer.shareCodeMessage', { code: existing.code }) })}
+                  onPress={() => Share.share({ message: t('trainer.shareInviteMessage', { link: trainerInviteLink(existing.code), code: existing.code }) })}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="share-outline" size={19} color={C.accent} />
