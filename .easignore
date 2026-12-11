@@ -93,6 +93,7 @@ modules/*/android/build/
 /supabase/staging_p0_smoke_verify.sql
 /STAGING_DEPLOY_RUN.sql
 /FOUNDER_SLOT_LIFECYCLE_SETUP.sql
+/supabase/setup/
 /SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql
 /SUBSCRIPTION_P0_DB_DEPLOYMENT.md
 *dump*.sql
