@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { useT } from '@/i18n';
-import { formatTime } from '@/i18n/format';
+import { formatDate, formatTime } from '@/i18n/format';
+import { codeTimerDelay, forgetInviteCode, loadInviteCode, saveInviteCode } from '@/stores/groupInviteCode';
 import { C } from '@/constants/colors';
 import { ContactQrCode } from '@/features/contacts/ContactQrCode';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
@@ -37,6 +38,12 @@ import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/feat
 const IS_WEB = Platform.OS === 'web';
 
 type State = { group: TrainingGroup | null; sessions: GroupSessionSummary[]; requests: PendingJoinRequest[]; evaluations: EvaluationSummary[]; serverNowMs: number; club: GroupClub | null };
+
+/** Gültig bis: heute nur Uhrzeit, später mit Datum (Vereinscodes gelten 30 Tage). */
+function codeValidUntil(expiresAtMs: number): string {
+  const d = new Date(expiresAtMs);
+  return expiresAtMs - Date.now() > 20 * 3600_000 ? `${formatDate(d, { day: 'numeric', month: 'numeric' })} ${formatTime(d)}` : formatTime(d);
+}
 
 export default function GroupDetailScreen() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
@@ -113,12 +120,20 @@ export default function GroupDetailScreen() {
   }, [groupId, services]);
   useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; }; }, [load]));
 
-  // Abgelaufener Code wird nicht weiter angezeigt.
+  // Abgelaufener Code wird nicht weiter angezeigt (Verzögerung begrenzt: Vereinscodes gelten 30 Tage).
   useEffect(() => {
     if (!code) return;
-    const timer = setTimeout(() => setCode(null), Math.max(0, code.expiresAtMs - Date.now()));
+    const timer = setTimeout(() => setCode(c => (c && c.expiresAtMs <= Date.now() ? null : c)), codeTimerDelay(code.expiresAtMs, Date.now()));
     return () => clearTimeout(timer);
   }, [code]);
+
+  // Zuletzt erstellten Code wieder zeigen, statt einen neuen zu erzeugen (der würde den geteilten Link entwerten).
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void loadInviteCode(userId, groupId).then(saved => { if (alive && saved) setCode(c => c ?? saved); });
+    return () => { alive = false; };
+  }, [userId, groupId]);
 
   /** Gruppenname in Bearbeitung (null = nicht am Umbenennen). */
   const [renameText, setRenameText] = useState<string | null>(null);
@@ -174,7 +189,11 @@ export default function GroupDetailScreen() {
   };
   const createCode = () => {
     const join = services.join;
-    if (join) void run('code', async () => { setCode(await join.createCode(groupId)); });
+    if (join) void run('code', async () => {
+      const created = await join.createCode(groupId);
+      setCode(created);
+      if (services.userId) void saveInviteCode(services.userId, created);
+    });
   };
   const shareCode = async () => {
     if (!group || !code) return;
@@ -350,14 +369,14 @@ export default function GroupDetailScreen() {
                 <View style={{ alignItems: 'center', gap: 10 }}>
                   <ContactQrCode value={groupJoinLink(code.code)} size={220} accessibilityLabel={t('groups.qrLabel')} />
                   <Text style={[cs.rowTitle, { fontSize: 22, letterSpacing: 2 }]} selectable>{formatGroupCode(code.code)}</Text>
-                  <Text style={cs.hint}>{t('groups.codeValid', { time: formatTime(new Date(code.expiresAtMs)), uses: code.maxUses })}</Text>
+                  <Text style={cs.hint}>{t('groups.codeValid', { time: codeValidUntil(code.expiresAtMs), uses: code.maxUses })}</Text>
                   <Text style={[cs.hint, { textAlign: 'center' }]}>{t('groups.codeHint')}</Text>
                   <View style={cs.actions}>
                     <AnyvoButton style={cs.flex} label={t('groups.shareLink')} icon="share-outline" variant="secondary" onPress={() => { void shareCode(); }} />
                     <AnyvoButton style={cs.flex} label={t('groups.newCode')} variant="secondary" loading={busy === 'code'} onPress={createCode} />
                   </View>
                   <TouchableOpacity style={cs.textButton} accessibilityRole="button" disabled={!!busy}
-                    onPress={() => { const join = services.join; if (join) void run('revoke', () => join.revokeCodes(groupId), () => setCode(null)); }}>
+                    onPress={() => { const join = services.join; if (join) void run('revoke', () => join.revokeCodes(groupId), () => { setCode(null); if (services.userId) void forgetInviteCode(services.userId, groupId); }); }}>
                     <Text style={cs.dangerLabel}>{t('groups.revokeCode')}</Text>
                   </TouchableOpacity>
                 </View>
