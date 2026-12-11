@@ -13,7 +13,7 @@ describe('Trainer Connect: "Trainer verbinden" now offers Code AND Search', () =
     expect(content).toMatch(/setSearchSheet\(true\)/);
   });
   it('search reuses the existing, already-ungated searchTrainers() — no parallel search backend', () => {
-    expect(content).toMatch(/import \{ redeemTrainerCode, redeemTrainerCodeMessage, searchTrainers \} from '@\/services\/trainerService'/);
+    expect(content).toMatch(/import \{ (normalizeCode, )?redeemTrainerCode, redeemTrainerCodeMessage, searchTrainers \} from '@\/services\/trainerService'/);
     expect(content).toMatch(/searchTrainers\(q\)/);
   });
   it('connecting from a search result reuses the atomic redeemTrainerCode RPC, not a direct connections insert', () => {

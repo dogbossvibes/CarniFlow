@@ -1,5 +1,5 @@
 import { KeyboardAwareScrollView as ScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet,
   Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View,
@@ -7,12 +7,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { useSession } from '@/hooks/useSession';
 import { isTrainerConnectionForClient, listConnections, removeConnection } from '@/services/connectionService';
-import { redeemTrainerCode, redeemTrainerCodeMessage, searchTrainers } from '@/services/trainerService';
+import { normalizeCode, redeemTrainerCode, redeemTrainerCodeMessage, searchTrainers } from '@/services/trainerService';
+import { useTrainerStartT } from '@/features/trainer-hub/i18nStart';
 import { queryClient } from '@/lib/queryClient';
 import { tapHaptic, successHaptic, haptic } from '@/lib/haptics';
 import type { ConnectionStatus, ConnectionView } from '@/types/connection';
@@ -46,6 +47,19 @@ export default function MyTrainersScreen() {
   const [results, setResults]   = useState<TrainerSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+
+  // Einladungslink (11.12.2026): anyvo://trainer?code=CANIS-1234 öffnet die Code-Eingabe
+  // schon ausgefüllt. Verbunden wird erst mit dem Tipp auf «Verbinden» (kein Automatismus).
+  const tStart = useTrainerStartT();
+  const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
+  const [fromLink, setFromLink] = useState(false);
+  const handledLink = useRef<string | null>(null);
+  useEffect(() => {
+    const clean = typeof linkCode === 'string' ? normalizeCode(linkCode) : '';
+    if (!clean || handledLink.current === clean) return;
+    handledLink.current = clean;
+    setCode(clean); setFromLink(true); setSheet(true);
+  }, [linkCode]);
 
   const load = useCallback(() => {
     if (!meId) return;
@@ -147,7 +161,7 @@ export default function MyTrainersScreen() {
             const meta = STATUS_META[trainer.status];
             return (
               <TouchableOpacity key={trainer.id} style={s.card} activeOpacity={0.85}
-                onPress={() => router.push(`/connection/${trainer.id}?name=${encodeURIComponent(trainer.counterpartName ?? '')}`)}>
+                onPress={() => router.push({ pathname: '/my-trainer/[id]', params: { id: trainer.id, trainerId: trainer.counterpartId, name: trainer.counterpartName ?? '', status: trainer.status } } as never)}>
                 <View style={s.avatar}><Text style={s.avatarTxt}>{(trainer.counterpartName?.[0] ?? '?').toUpperCase()}</Text></View>
                 <View style={s.flex}>
                   <Text style={s.name}>{trainer.counterpartName ?? t('trainer.eyebrow')}</Text>
@@ -156,7 +170,7 @@ export default function MyTrainersScreen() {
                     <View style={[s.statusDot, { backgroundColor: meta.color }]} />
                     <Text style={[s.statusTxt, { color: meta.color }]}>{t(meta.labelKey)}</Text>
                   </View>
-                  <Text style={s.permHint}>{t('trainer.managePermissions')}</Text>
+                  <Text style={s.permHint}>{tStart('openTrainer')}</Text>
                 </View>
                 <AnimatedPressable style={s.unlinkBtn} scale={0.9} onPress={() => disconnect(trainer.id)}>
                   <Ionicons name="trash-outline" size={16} color={C.danger} />
@@ -215,7 +229,7 @@ export default function MyTrainersScreen() {
             <SafeAreaView edges={['bottom']}>
               <View style={s.griff} />
               <Text style={s.sheetTitle}>{t('trainer.codeTitle')}</Text>
-              <Text style={s.sheetSub}>{t('trainer.codeSub')}</Text>
+              <Text style={s.sheetSub}>{fromLink ? tStart('codeFromLink') : t('trainer.codeSub')}</Text>
               <View style={s.searchRow}>
                 <TextInput
                   style={[s.input, s.flex]}
