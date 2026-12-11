@@ -3819,7 +3819,7 @@ export const deCH = {
   "careHub.prepMeds": "Medikamente prüfen ({count} aktiv)",
   "careHub.prepMedsAction": "Ansehen",
   "careHub.inviteTitle": "Person fehlt in der Liste?",
-  "careHub.inviteHint": "Schick einen Link per WhatsApp oder Mail. Sobald die Person ihn öffnet und annimmt, steht sie hier.",
+  "careHub.inviteHint": "Schick einen Link per WhatsApp oder Mail. Die Person schickt dir damit eine Kontaktanfrage. Nimm sie unter Profil › Anyvis › Kontakte an, dann steht sie hier.",
   "careHub.inviteButton": "Einladungslink senden",
   "careHub.inviteFailed": "Der Link konnte nicht erstellt werden. Versuch es nochmals.",
   "careHub.writeOwner": "Nachricht an Besitzer:in",

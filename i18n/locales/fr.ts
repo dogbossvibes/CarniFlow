@@ -3794,7 +3794,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "careHub.prepMeds": "Vérifier les médicaments ({count} actifs)",
   "careHub.prepMedsAction": "Voir",
   "careHub.inviteTitle": "La personne n’est pas dans la liste ?",
-  "careHub.inviteHint": "Envoie un lien par WhatsApp ou e-mail. Dès que la personne l’ouvre et l’accepte, elle apparaît ici.",
+  "careHub.inviteHint": "Envoie un lien par WhatsApp ou e-mail. La personne t’envoie ainsi une demande de contact. Accepte-la sous Profil › Anyvis › Contacts, elle apparaîtra ici.",
   "careHub.inviteButton": "Envoyer un lien d’invitation",
   "careHub.inviteFailed": "Le lien n’a pas pu être créé. Réessaie.",
   "careHub.writeOwner": "Écrire au/à la propriétaire",
