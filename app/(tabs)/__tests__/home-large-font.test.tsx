@@ -42,7 +42,7 @@ jest.mock('@/features/trainings/TrainingsHomeWidget', () => ({ TrainingsHomeWidg
 
 let tree: ReactTestRenderer;
 afterEach(() => { act(() => tree?.unmount()); });
-it('keeps greeting, slogan and statistics in distinct growing flow blocks', () => {
+it('keeps greeting, statistics and slogan in distinct growing flow blocks', () => {
   act(() => { tree = renderer.create(<HomeScreen />); });
   type Node = {
     type: string;
@@ -62,8 +62,9 @@ it('keeps greeting, slogan and statistics in distinct growing flow blocks', () =
   expect(StyleSheet.flatten(slogan.props.style)!.position).not.toBe('absolute');
   expect(StyleSheet.flatten(stats.props.style)!.position).not.toBe('absolute');
   const blocks = children(hero);
-  expect(blocks.indexOf(slogan)).toBeLessThan(blocks.indexOf(stats));
-  expect(blocks.findIndex(n => all(n).some(v => v.type === 'HomeDayGreeting'))).toBeLessThan(blocks.indexOf(slogan));
+  // Slogan steht dezent unter der Statistik, damit nichts über dem Hundebild liegt.
+  expect(blocks.findIndex(n => all(n).some(v => v.type === 'HomeDayGreeting'))).toBeLessThan(blocks.indexOf(stats));
+  expect(blocks.indexOf(stats)).toBeLessThan(blocks.indexOf(slogan));
   for (const n of [...all(slogan), ...all(stats)].filter(n => n.type === 'Text')) {
     expect(n.props.allowFontScaling).not.toBe(false);
     expect(n.props.maxFontSizeMultiplier).toBeUndefined();
