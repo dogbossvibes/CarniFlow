@@ -8,7 +8,7 @@ let mockRendered: string[] = [];
 const key = () => `${mockUserId}:${mockEpoch}`;
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: mockUserId } }) }));
 jest.mock('@/hooks/useSharedHealthDogs', () => ({ useSharedHealthDogs: () => ({ dogs: mockDog ? [mockDog] : [], loading: false, error: false, reload: jest.fn(), accessKey: `${mockUserId}:${mockEpoch}`, isCurrent: (value: string) => mockAvailable && value === `${mockUserId}:${mockEpoch}` }) }));
-jest.mock('@/services/sharedHealthDogs', () => ({ loadReceivedHealthDogs: (...args: unknown[]) => mockLoad(...args) }));
+jest.mock('@/services/sharedHealthDogs', () => ({ loadReceivedHealthDogs: (...args: unknown[]) => mockLoad(...args), loadGrantConnectionId: async () => null }));
 jest.mock('@/services/dogCareService', () => ({ loadSharedDogCare: (...args: unknown[]) => mockCare(...args) }));
 jest.mock('@/services/sharedHealthOverview', () => ({ loadSharedHealthOverview: (...args: unknown[]) => mockHealth(...args) }));
 jest.mock('@/lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: (...args: unknown[]) => mockDocument(...args) }) }) }) }), storage: { from: () => ({ createSignedUrl: (...args: unknown[]) => mockSigned(...args) }) } } }));
