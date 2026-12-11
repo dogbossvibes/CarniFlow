@@ -3,6 +3,7 @@ import { LayoutAnimation, Platform, ScrollView, StyleSheet, Text, TouchableOpaci
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
+import { useWideLayout } from '@/hooks/useWideLayout';
 import { useT, type TranslationKey } from '@/i18n';
 import { DogAvatar } from '@/components/dogs/DogAvatar';
 import { type QuickActionKey } from '@/components/dogs/DogQuickActions';
@@ -101,6 +102,9 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
     backpackPacked: backpack?.packed ?? 0,
     lastTrainingLabel: vm.lastTrainingLabel,
   });
+  // Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): Bereiche links,
+  // Reiter-Inhalt rechts nebeneinander. Handy: eine Spalte wie bisher.
+  const { wide } = useWideLayout();
   const toggleSection = (section: 'care' | 'tracking' | 'health' | 'commands' | 'goals' | 'backpack') => {
     if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
       UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -124,7 +128,8 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
-          <View style={s.container}>
+          <View style={[s.container, wide && s.containerWide]}>
+           <View style={wide ? s.colLeft : s.col}>
             {/* Identitäts-Header */}
             <View style={s.idCard}>
               <DogAvatar photoUrl={id.photoUrl} size={72} radius={22} />
@@ -357,6 +362,8 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
               </TouchableOpacity>
             ) : null)}
 
+           </View>
+           <View style={wide ? s.colRight : s.col}>
             {/* Tab-Leiste */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabbar}>
               {TABS.filter(tb => tb.key !== 'heat' || id.gender === 'female').map(tb => {
@@ -458,6 +465,7 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
               {tab === 'heat'     && isFemale && heat && <DogHeatCard onOpenOverview={heat.onOpenOverview} cycles={heat.cycles} prediction={heat.prediction} onAdd={heat.onAdd} onOpen={heat.onOpen} onOpenCalendar={heat.onOpenCalendar} onDelete={heat.onDelete} phaseCounts={heat.phaseCounts} obsCounts={heat.obsCounts} currentPhases={heat.currentPhases} />}
               {tab === 'trainer'  && <DogTrainerCard trainer={vm.trainer} onChat={actions.onChat} />}
             </View>
+           </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -472,6 +480,12 @@ const s = StyleSheet.create({
   topName:   { flex: 1, fontSize: 16, color: C.trackText, fontWeight: '800', textAlign: 'center' },
   scroll:    { paddingBottom: 48 },
   container: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, gap: 14 },
+  // Breiter Bildschirm: zwei Spalten. Die Spalten übernehmen den bisherigen
+  // Abstand (gap 14), damit das Handy-Layout pixelgleich bleibt.
+  containerWide: { maxWidth: 1200, flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
+  col:       { gap: 14 },
+  colLeft:   { flex: 2, minWidth: 0, gap: 14 },
+  colRight:  { flex: 3, minWidth: 0, gap: 14, marginTop: 6 },
   idCard:    { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.trackCard, borderRadius: 22, borderWidth: 1, borderColor: C.trackBorder, padding: 16, marginTop: 6 },
   idName:    { fontSize: 24, color: C.trackText, fontWeight: '900', letterSpacing: -0.6 },
   idMeta:    { fontSize: 13, color: C.trackTextSec, fontWeight: '500' },
