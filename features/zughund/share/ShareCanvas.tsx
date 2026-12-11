@@ -48,8 +48,12 @@ export interface ShareCanvasProps {
 /** Feld, auf das die Karte die Route legt (Hund: ganze Fläche mit Rand, die Route liegt im Hintergrund). */
 export function mapBoxFor(template: ShareTemplate, format: ShareFormat, width: number, height: number) {
   if (template === 'dog') return { x: 90, y: 160, w: width - 180, h: height - 320 };
+  if (template === 'sticker') return { x: 300, y: 70, w: 480, h: 310 };
   return routeBoxFor(template, format, width, height);
 }
+
+/** Abgerundete Kartenkachel beim Sticker (der Rest bleibt durchsichtig). */
+export const STICKER_MAP_CARD = { x: 150, y: 30, w: 780, h: 390, r: 56 };
 
 /** Rechteck, in das die Route je Vorlage gezeichnet wird (in Bildpixeln). */
 export function routeBoxFor(template: ShareTemplate, format: ShareFormat, width: number, height: number) {
@@ -224,9 +228,25 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
       </G>
     );
   } else {
-    // Sticker: durchsichtig, nur Route, Werte und Marke.
+    // Sticker: durchsichtig, nur Route, Werte und Marke. Mit Karte liegt die Route auf
+    // einer abgerundeten Kartenkachel; ausserhalb bleibt der Sticker durchsichtig.
+    const k = STICKER_MAP_CARD;
     body = (
       <G>
+        {map ? (
+          <G>
+            <Defs>
+              <ClipPath id="stickerClip"><Rect x={k.x} y={k.y} width={k.w} height={k.h} rx={k.r} /></ClipPath>
+            </Defs>
+            <G clipPath="url(#stickerClip)">
+              <SvgImage href={{ uri: map.uri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+              <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.15} />
+              {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
+              <SvgText x={k.x + k.w - 24} y={k.y + k.h - 20} fontSize={20} fill="rgba(255,255,255,0.75)" textAnchor="end">{map.credit}</SvgText>
+            </G>
+            <Rect x={k.x} y={k.y} width={k.w} height={k.h} rx={k.r} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={3} />
+          </G>
+        ) : null}
         <RouteLines route={route} width={12} />
         <SvgText x={W / 2} y={490} fontSize={32} fontWeight="900" fill="#ffffff" letterSpacing={4} textAnchor="middle">{`${c.discipline} · ${c.dogName}`.toUpperCase()}</SvgText>
         <BigKm x={W / 2} y={700} km={c.km} size={210} anchor="middle" />

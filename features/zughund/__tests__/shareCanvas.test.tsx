@@ -66,3 +66,16 @@ it('Vorlage Foto zeichnet das Foto im gewählten Ausschnitt', () => {
   expect(photoOf({ zoom: 1, x: 1, y: 0 }).x).toBeCloseTo(0);
   expect(photoOf({ zoom: 2, x: 0, y: 0 }).width).toBeCloseTo(5760);
 });
+
+it('Sticker mit Karte legt die Karte auf eine Kachel, ohne Karte bleibt er durchsichtig', () => {
+  const { width, height } = shareSize('sticker', 'post');
+  let r!: ReactTestRenderer;
+  act(() => { r = TestRenderer.create(<ShareCanvas template="sticker" width={width} height={height} previewWidth={300} content={content} route={route}
+    routeBox={routeBoxFor('sticker', 'post', width, height)} map={{ uri: 'data:image/jpeg;base64,DDDD', fog: [], credit: 'Apple Karten' }} />); });
+  expect(JSON.stringify(r.toJSON())).toContain('DDDD');
+  act(() => r.unmount());
+  act(() => { r = TestRenderer.create(<ShareCanvas template="sticker" width={width} height={height} previewWidth={300} content={content} route={route}
+    routeBox={routeBoxFor('sticker', 'post', width, height)} />); });
+  expect(JSON.stringify(r.toJSON())).not.toContain('Apple Karten');
+  act(() => r.unmount());
+});
