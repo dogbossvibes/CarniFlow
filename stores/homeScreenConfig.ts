@@ -79,7 +79,12 @@ export interface HomeScreenConfig {
 
 export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact'];
 export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
-export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = ['add_dog', 'start_timer', 'track_gps', 'lay_track', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack'];
+// «Fährte legen» (lay_track) ist kein eigener Schnellzugriff mehr (Nutzerin 2026-12-11:
+// doppelt neben «Fährten»). Die Fährten-Übersicht (/track) hat «Fährte legen» als
+// Hauptknopf, es geht also kein Weg verloren. Gespeicherte Configs mit lay_track
+// werden beim Laden auf track_gps («Fährten») umgestellt, siehe LEGACY_QUICK_ACTION_ALIAS.
+export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack'];
+export const LEGACY_QUICK_ACTION_ALIAS: Partial<Record<string, HomeQuickActionId>> = { lay_track: 'track_gps' };
 export const MAX_QUICK_ACTIONS = 6;
 
 // Alle wählbaren FAB-Aktionen inkl. 'hidden' (Sanitize-Akzeptanz). Reihenfolge
@@ -113,7 +118,7 @@ export const HOME_LAYOUT_LABEL: Record<HomeLayoutMode, string> = { grid: 'Raster
 export const HOME_QUICK_ACTIONS_META: Record<HomeQuickActionId, { label: string; icon: string; route: string }> = {
   add_dog:           { label: 'Hund hinzufügen', icon: 'add-circle-outline',  route: '/add-dog' },
   start_timer:       { label: 'Timer starten',   icon: 'play-circle-outline', route: '/unit/timer' },
-  track_gps:         { label: 'Fährten GPS',     icon: 'navigate-outline',    route: '/track' },
+  track_gps:         { label: 'Fährten',         icon: 'navigate-outline',    route: '/track' },
   lay_track:         { label: 'Fährte legen',    icon: 'git-branch-outline',  route: '/track/legen' },
   document_training: { label: 'Dokumentieren',   icon: 'create-outline',      route: '/unit/document' },
   // T-184: direkt in den neuen Erfassen-Screen mit Sparte Unterordnung (nicht Live-Ablauf mit Sternen).
@@ -167,11 +172,11 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
   dog_backpack:    { label: 'Backpack',           icon: 'bag-handle-outline', description: 'Rucksack eines Hundes' },
 };
 
-// Default: sinnvoll ohne Benutzeraktion. Schnellzugriffe = 6 (ohne „Analyse";
+// Default: sinnvoll ohne Benutzeraktion. Schnellzugriffe = 5 (ohne „Analyse";
 // Schutzdienst wird bewusst nicht angeboten). FAB-Standard = Termin erstellen.
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
-  quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'lay_track', 'start_obedience'],
+  quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience'],
   widgetOrder:   ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
   hiddenWidgets: [],
   widgetConfigs: [],
@@ -198,6 +203,18 @@ export function sanitizeQuickButtonPosition(raw: unknown): QuickButtonPosition |
   return { side, yRatio };
 }
 
+// Veraltete Aktions-IDs auf ihren Nachfolger umschreiben (String oder Objekt),
+// z. B. lay_track → track_gps. Doppelte fallen danach über das Dedupe weg.
+function aliasQuickActionEntry(entry: unknown): unknown {
+  if (typeof entry === 'string') return LEGACY_QUICK_ACTION_ALIAS[entry] ?? entry;
+  if (entry && typeof entry === 'object') {
+    const actionId = (entry as { actionId?: unknown }).actionId;
+    const next = typeof actionId === 'string' ? LEGACY_QUICK_ACTION_ALIAS[actionId] : undefined;
+    if (next) return { ...(entry as object), actionId: next };
+  }
+  return entry;
+}
+
 // Robuste Bereinigung: ungültige/veraltete IDs raus, fehlende (neue) Widgets
 // hinten ergänzt, Dedupe, max. Schnellaktionen, gültiges Layout. Nie crashen.
 export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
@@ -215,7 +232,8 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
   const usedActionIds = new Set<HomeQuickActionId>();
   const usedInstanceIds = new Set<string>();
   if (Array.isArray(r.quickActions)) {
-    for (const entry of r.quickActions) {
+    for (const rawEntry of r.quickActions) {
+      const entry = aliasQuickActionEntry(rawEntry);
       if (typeof entry === 'string') {
         if (!ALL_QUICK_ACTIONS.includes(entry as HomeQuickActionId) || entry === 'dog_backpack' || usedActionIds.has(entry as HomeQuickActionId)) continue;
         usedActionIds.add(entry as HomeQuickActionId);
