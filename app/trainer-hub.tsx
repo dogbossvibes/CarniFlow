@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Modal, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { Glass, isGlass } from '@/components/ui/Glass';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -12,6 +12,8 @@ import { useSession } from '@/hooks/useSession';
 import { getMyClientConnections } from '@/services/connectionService';
 import { useT, type TranslationKey } from '@/i18n';
 import { HubGroupsSection } from '@/features/trainer-hub/HubGroupsSection';
+import { TrainerStartCard } from '@/features/trainer-hub/TrainerStartCard';
+import { getMyTrainerProfile, trainerInviteLink } from '@/services/trainerService';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -48,20 +50,27 @@ export default function TrainerHubScreen() {
   const uid = session?.user.id;
   const requests = useHubBadge();
   const [activeClients, setActiveClients] = useState(0);
+  // Start-Schritte (11.12.2026): erst zeigen, wenn Kund:innen und Profil geladen sind (kein Aufblitzen).
+  const [clientsLoaded, setClientsLoaded] = useState(false);
+  const [startInfo, setStartInfo] = useState<{ code: string | null } | null>(null);
   const [surveyOpen, setSurveyOpen] = useState(false);
 
   // Aktive Kund:innen live zählen (Status 'accepted'), Anfragen über den
   // bestehenden Hub-Badge (pending). Fallback 0, wenn nichts da ist.
-  useEffect(() => {
+  // Bei jedem Fokus neu: nach «Trainer-Profil anlegen» stimmt der Haken sofort.
+  useFocusEffect(useCallback(() => {
     if (!uid || !isTrainerModule) return;
     let cancelled = false;
     getMyClientConnections(uid)
       .then(conns => {
-        if (!cancelled) setActiveClients(conns.filter(c => c.status === 'accepted').length);
+        if (!cancelled) { setActiveClients(conns.filter(c => c.status === 'accepted').length); setClientsLoaded(true); }
       })
-      .catch(() => { /* Zähler bleibt bei 0 */ });
+      .catch(() => { /* Zähler bleibt bei 0, Start-Schritte bleiben aus */ });
+    getMyTrainerProfile(uid)
+      .then(({ data, error }) => { if (!cancelled && !error) setStartInfo({ code: (data as { code?: string } | null)?.code ?? null }); },
+        () => { /* ohne Profil-Info keine Start-Schritte */ });
     return () => { cancelled = true; };
-  }, [uid, isTrainerModule]);
+  }, [uid, isTrainerModule]));
 
   // Zwei grosse Dashboard-Karten (Trainerprofil + Kund:innen mit Live-Metriken).
   const CARDS: HubCard[] = [
@@ -128,6 +137,14 @@ export default function TrainerHubScreen() {
       ) : (
         <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
           {/* Stufe 1 (Mockup trainerhub/mockup-1): Schnellaktionen und «Meine Gruppen». */}
+          {isTrainerModule && clientsLoaded && activeClients === 0 && startInfo ? (
+            <TrainerStartCard
+              code={startInfo.code}
+              onProfile={() => router.push('/trainer/edit' as never)}
+              onShare={() => { if (startInfo.code) void Share.share({ message: t('trainer.shareInviteMessage', { link: trainerInviteLink(startInfo.code), code: startInfo.code }) }).catch(() => undefined); }}
+              onDates={() => router.push('/trainer/termine' as never)}
+            />
+          ) : null}
           <HubGroupsSection activeClients={activeClients} />
           <View style={s.cards}>
             {(isTrainerModule ? CARDS : []).map(c => (

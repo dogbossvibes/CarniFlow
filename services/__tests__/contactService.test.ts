@@ -18,6 +18,10 @@ describe('contact code parsing', () => {
     expect(parseContactCode('anyvo://contacts/add?code=k7m4x2p9q1ab')).toBe('K7M4X2P9Q1AB');
     expect(parseContactCode(contactLink('K7M4X2P9Q1AB'))).toBe('K7M4X2P9Q1AB');
   });
+  it('shares a tappable https link with the code only in the fragment', () => {
+    expect(contactLink('ABCDEF012345')).toBe('https://anyvo.app/beitreten#kontakt=ABCDEF012345');
+    expect(parseContactCode('https://anyvo.app/beitreten#kontakt=abcd-ef01-2345')).toBe('ABCDEF012345');
+  });
   it('never passes link syntax to the server', () => {
     expect(parseContactCode('https://example.test/?x=1&code=AB%20CD&y=2')).toBe('ABCD');
   });

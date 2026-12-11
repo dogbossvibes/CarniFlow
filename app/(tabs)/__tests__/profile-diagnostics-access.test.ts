@@ -17,7 +17,7 @@ describe('Profil — Entwickler & Diagnose', () => {
   it('1./2. Bereich wird NUR bei diagnosticsAccess.allowed gerendert; kein unbedingter Diagnose-Eintrag mehr', () => {
     const idx = profile.indexOf("{diagnosticsAccess.allowed && (");
     expect(idx).toBeGreaterThan(-1);
-    const block = profile.slice(idx, profile.indexOf("t('profile.secSupport')"));
+    const block = profile.slice(idx, profile.indexOf("t('profile.secHelpLegal')"));
     expect(block).toContain("t('profile.secDiagnostics')");
     expect(block).toContain("router.push('/dev/precision-location-test' as never)");
     expect(block).toContain("t('profile.trackDiagnostics')");
@@ -25,12 +25,13 @@ describe('Profil — Entwickler & Diagnose', () => {
     expect((profile.match(/\/dev\/precision-location-test/g) ?? []).length).toBe(1);
     expect(profile).toContain('const diagnosticsAccess = useDiagnosticsAccess();');
   });
-  it('9. Support-Bereich unverändert (Help-Center, Hilfe, Feedback, AGB, Datenschutz, danach Abmelden-Handler vorhanden)', () => {
-    const sup = profile.slice(profile.indexOf("t('profile.secSupport')"));
-    for (const k of ["'/help-center'", "'/help'", 'mailto:', "'/terms'", "'/privacy'"]) expect(sup).toContain(k);
+  it('9. Bereich «Hilfe & Rechtliches» vollständig (Help-Center, Feedback, AGB, Datenschutz, danach Abmelden-Handler vorhanden)', () => {
+    const sup = profile.slice(profile.indexOf("t('profile.secHelpLegal')"));
+    // '/help' (Häufige Fragen) ist nur noch über das Hilfe-Center erreichbar, nicht doppelt im Profil.
+    for (const k of ["'/help-center'", 'mailto:', "'/terms'", "'/privacy'"]) expect(sup).toContain(k);
     expect(profile).toContain('const handleAbmelden = ');
     // Der Diagnose-Bereich steht oberhalb von Support.
-    expect(profile.indexOf("t('profile.secDiagnostics')")).toBeLessThan(profile.indexOf("t('profile.secSupport')"));
+    expect(profile.indexOf("t('profile.secDiagnostics')")).toBeLessThan(profile.indexOf("t('profile.secHelpLegal')"));
   });
   it('7. keine E-Mail-/UUID-Zuordnung im Produktcode', () => {
     for (const src of [profile, devScreen, hook, gate]) {
