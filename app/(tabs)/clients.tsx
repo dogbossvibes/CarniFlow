@@ -9,7 +9,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { useSession } from '@/hooks/useSession';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { getMyClientConnections, respondToConnection, removeConnection } from '@/services/connectionService';
-import { getMyTrainerProfile } from '@/services/trainerService';
+import { getMyTrainerProfile, trainerInviteLink } from '@/services/trainerService';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { ConnectionView } from '@/types/connection';
 import type { TrainerProfile } from '@/types/trainer';
@@ -57,7 +57,7 @@ export default function ClientsScreen() {
 
   const shareCode = async () => {
     if (!trainerProfile?.code) return;
-    await Share.share({ message: t('trainer.shareCodeMessage', { code: trainerProfile.code }) });
+    await Share.share({ message: t('trainer.shareInviteMessage', { link: trainerInviteLink(trainerProfile.code), code: trainerProfile.code }) });
   };
 
   const accept = async (c: ConnectionView) => { tapHaptic(); await respondToConnection(c.id, 'accepted'); successHaptic(); load(); };

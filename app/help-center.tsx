@@ -11,6 +11,7 @@ import {
 } from '@/features/help/helpRegistry';
 import { useT } from '@/i18n';
 import { useClubGuideT } from '@/features/club-hub/guideI18n';
+import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 import { resetHelpSeenDeferred } from '@/stores/helpSeen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +30,7 @@ export default function HelpCenterScreen() {
   const router = useRouter();
   const { t } = useT();
   const tg = useClubGuideT();
+  const tr = useRoleGuideT();
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [firstTrackOpen, setFirstTrackOpen] = useState(false);
@@ -113,6 +115,46 @@ export default function HelpCenterScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.guideTitle}>{tg('cardTitle')}</Text>
             <Text style={s.guideSub}>{tg('helpSub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={C.subtle} />
+        </TouchableOpacity>
+
+        {/* ── ANLEITUNG BETREUUNG (nach Rolle) ── */}
+        <TouchableOpacity
+          testID="help-care-guide"
+          style={s.guideCard}
+          onPress={() => router.push('/care-guide' as never)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={tr('card_care_title')}
+          accessibilityHint={tr('card_care_sub')}
+        >
+          <View style={s.guideIcon}>
+            <Ionicons name="heart-outline" size={22} color={C.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.guideTitle}>{tr('card_care_title')}</Text>
+            <Text style={s.guideSub}>{tr('card_care_sub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={C.subtle} />
+        </TouchableOpacity>
+
+        {/* ── ANLEITUNG TRAINER (nach Rolle) ── */}
+        <TouchableOpacity
+          testID="help-trainer-guide"
+          style={s.guideCard}
+          onPress={() => router.push('/trainer-guide' as never)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={tr('card_trainer_title')}
+          accessibilityHint={tr('card_trainer_sub')}
+        >
+          <View style={s.guideIcon}>
+            <Ionicons name="school-outline" size={22} color={C.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.guideTitle}>{tr('card_trainer_title')}</Text>
+            <Text style={s.guideSub}>{tr('card_trainer_sub')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.subtle} />
         </TouchableOpacity>
