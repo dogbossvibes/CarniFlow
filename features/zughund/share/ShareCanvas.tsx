@@ -93,10 +93,10 @@ export function brandWidth(label: string, size = BRAND_SIZE, spacing = BRAND_SPA
 export function brandSpot(template: ShareTemplate, W: number, H: number): { x: number; y: number; anchor: 'start' | 'middle' } {
   const story = H > W;
   if (template === 'photo') return { x: 98, y: H - 48 - 560 + 320, anchor: 'start' };
-  if (template === 'route') { const base = H - (story ? 120 : 70); return { x: 60, y: base - (story ? 200 : 170) + 76, anchor: 'start' }; }
+  if (template === 'route') { const base = H - (story ? 120 : 70); return { x: 60, y: base - (story ? 200 : 190) + (story ? 76 : 68), anchor: 'start' }; }
   if (template === 'dog') {
     const r = story ? 300 : 210, top = (story ? 520 : 300) + r + 110;
-    return { x: W / 2, y: story ? top + 472 : top + 300, anchor: 'middle' };
+    return { x: W / 2, y: story ? top + 472 : top + 350, anchor: 'middle' };
   }
   return { x: W / 2, y: 778, anchor: 'middle' };
 }
@@ -200,8 +200,8 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
           </G>
         ) : null}
         <RouteLines route={route} width={story ? 16 : 12} />
-        <Pill x={60} y={base - (story ? 460 : 400)} label={`${c.discipline} · ${c.dogsLine}`} />
-        <BigKm x={52} y={base - (story ? 200 : 170)} km={c.km} size={story ? 250 : 210} />
+        <Pill x={60} y={base - (story ? 460 : 425)} label={`${c.discipline} · ${c.dogsLine}`} />
+        <BigKm x={52} y={base - (story ? 200 : 190)} km={c.km} size={story ? 250 : 210} />
         <BrandLine {...brandSpot('route', W, H)} label={c.recordedWith} />
         <Stats x={60} y={base - 50} stats={c.stats} gap={310} valueSize={64} />
       </G>
