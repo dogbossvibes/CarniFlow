@@ -23,6 +23,8 @@ import {
 import { MapSnapshot, type MapShot } from '@/features/zughund/share/MapSnapshot';
 import { mapBoxFor, ShareCanvas, routeBoxFor, type ShareContent } from '@/features/zughund/share/ShareCanvas';
 import { usePhotoData } from '@/features/zughund/share/usePhotoData';
+import { PhotoCropOverlay } from '@/features/zughund/share/PhotoCropOverlay';
+import { isCentered, PHOTO_CROP_CENTER, photoFrameFor, type PhotoCrop } from '@/features/zughund/share/photoCrop';
 
 // Teilen eines Zughund-Laufs: vier Vorlagen (Foto, Route, Hund, Sticker) als Bild
 // oder kurz als Text. Nur lesend; es wird nichts gespeichert oder hochgeladen.
@@ -57,6 +59,9 @@ export default function ZughundShareScreen() {
   const [shotFor, setShotFor] = useState<{ key: string; shot: MapShot | null } | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Ausschnitt des Fotos je Vorlage und Foto (nur fürs Teilen-Bild, wird nicht gespeichert).
+  const [cropFor, setCropFor] = useState<Record<string, PhotoCrop>>({});
+  const [editing, setEditing] = useState(false);
   const canvasRef = useRef<Svg>(null);
 
   useEffect(() => {
@@ -87,7 +92,13 @@ export default function ZughundShareScreen() {
   const dogNames = useMemo(() => (d ? d.dogIds.map(x => dogs.find(g => g.id === x)?.name).filter((n): n is string => !!n) : []), [d, dogs]);
   const profilePhoto = useMemo(() => dogs.find(g => g.id === firstDogId)?.photo_url ?? null, [dogs, firstDogId]);
   const usesPhoto = template === 'photo' || template === 'dog';
-  const photoData = usePhotoData(usesPhoto ? (photoUri ?? profilePhoto) : null);
+  const photoSource = usesPhoto ? (photoUri ?? profilePhoto) : null;
+  const photoData = usePhotoData(photoSource);
+  const cropKey = `${template}|${photoSource ?? ''}`;
+  const crop = cropFor[cropKey] ?? PHOTO_CROP_CENTER;
+  const setCrop = (c: PhotoCrop) => setCropFor(m => ({ ...m, [cropKey]: c }));
+  const photoSize = useMemo(() => (photoData && photoData.w > 0 ? { w: photoData.w, h: photoData.h } : null), [photoData]);
+  const isEditing = editing && usesPhoto && !!photoData;
   const { width: W, height: H } = shareSize(template, format);
   const box = routeBoxFor(template, format, W, H);
   const previewW = Math.min(screenW - 48, H > W ? 300 : 340);
@@ -106,9 +117,9 @@ export default function ZughundShareScreen() {
   } : null), [projector, shot, zones, W, H, t]);
 
   const route = useMemo(() => {
-    if (!d || (template === 'dog' && !projector)) return null;
+    if (!d || template === 'dog') return null;   // «Hund»: Karte ja, Route nein
     const sz = shareSize(template, format);
-    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' || template === 'dog' ? projector : undefined);
+    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' ? projector : undefined);
   }, [d, zones, template, format, showRoute, projector]);
   const routeCut = useMemo(() => {
     if (!d || !zones || !showRoute || (template === 'dog' && !wantsMap) || d.route.length < 2) return false;
@@ -132,9 +143,11 @@ export default function ZughundShareScreen() {
       weekLine: weekKm != null ? t('weekKmShare', { km: formatOneDecimal(weekKm, comma) }) : null,
       weekRatio,
       recordedWith: t('recordedWith'),
-      photoUri: usesPhoto ? photoData : null,
+      photoUri: usesPhoto ? (photoData?.uri ?? null) : null,
+      photoSize,
+      photoCrop: crop,
     };
-  }, [d, dogNames, t, comma, startedAt, locale, weekKm, weekRatio, usesPhoto, photoData]);
+  }, [d, dogNames, t, comma, startedAt, locale, weekKm, weekRatio, usesPhoto, photoData, photoSize, crop]);
 
   const pickPhoto = async () => {
     try {
@@ -189,11 +202,11 @@ export default function ZughundShareScreen() {
       {detail === undefined ? <ActivityIndicator style={{ marginTop: 60 }} color={ACCENT} /> : !d || !content ? (
         <Text style={[s.meta, { margin: 24 }]}>{t('notFound')}</Text>
       ) : (
-        <ScrollView contentContainerStyle={s.content}>
+        <ScrollView contentContainerStyle={s.content} scrollEnabled={!isEditing}>
           <View style={s.tabs} accessibilityRole="tablist">
             {SHARE_TEMPLATES.map(tp => (
               <TouchableOpacity key={tp} testID={`zughund-share-tpl-${tp}`} accessibilityRole="tab" accessibilityState={{ selected: template === tp }}
-                onPress={() => setTemplate(tp)} style={[s.tab, template === tp && s.tabOn]}>
+                onPress={() => { setTemplate(tp); setEditing(false); }} style={[s.tab, template === tp && s.tabOn]}>
                 <Text style={[s.tabText, template === tp && s.tabTextOn]}>{t(TPL_LABEL[tp])}</Text>
               </TouchableOpacity>
             ))}
@@ -208,8 +221,22 @@ export default function ZughundShareScreen() {
               )}
               <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}
                 content={content} route={route ?? { lines: [], start: null, end: null }} routeBox={box} map={wantsMap ? mapLayer : null} />
+              {isEditing && (template === 'photo' || template === 'dog') && (
+                <PhotoCropOverlay testID="zughund-share-crop-area" frame={photoFrameFor(template, W, H)} scale={previewW / W} img={photoSize}
+                  crop={crop} onChange={setCrop} round={template === 'dog'} hint={t('sharePhotoAdjustHint')} />
+              )}
             </View>
           </View>
+          {isEditing && (
+            <View style={s.editBar}>
+              <TouchableOpacity testID="zughund-share-crop-reset" accessibilityRole="button" onPress={() => setCrop(PHOTO_CROP_CENTER)} style={[s.editBtn, s.editBtnGhost]}>
+                <Text style={s.editBtnGhostText}>{t('sharePhotoAdjustReset')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="zughund-share-crop-done" accessibilityRole="button" onPress={() => setEditing(false)} style={[s.editBtn, s.editBtnDone]}>
+                <Text style={s.editBtnDoneText}>{t('sharePhotoAdjustDone')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {wantsMap && mapState === 'loading' && <Text style={s.meta}>{t('shareMapLoading')}</Text>}
           {wantsMap && mapState === 'failed' && <Text style={s.meta}>{t('shareMapFailed')}</Text>}
 
@@ -246,6 +273,17 @@ export default function ZughundShareScreen() {
           )}
           {routeCut && <Text style={s.meta}>{t('shareRouteCut')}</Text>}
 
+          {usesPhoto && photoData && !isEditing && (
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowTitle}>{t('sharePhotoAdjust')}</Text>
+                {!isCentered(crop) && <Text style={s.meta}>{t('sharePhotoAdjustCustom')}</Text>}
+              </View>
+              <TouchableOpacity testID="zughund-share-crop" accessibilityRole="button" onPress={() => setEditing(true)} style={s.smallBtn}>
+                <Text style={s.link}>{t('sharePhotoAdjustOpen')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {usesPhoto && (
             <View style={s.row}>
               <Text style={[s.rowTitle, { flex: 1 }]}>{t('sharePhoto')}</Text>
@@ -290,6 +328,12 @@ const s = StyleSheet.create({
   rowTitle: { color: C.white, fontSize: 15, fontWeight: '700' },
   meta: { color: C.textMuted, fontSize: 13, lineHeight: 18 },
   smallBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  editBar: { flexDirection: 'row', gap: 10 },
+  editBtn: { flex: 1, minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  editBtnGhost: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
+  editBtnGhostText: { color: C.white, fontSize: 15, fontWeight: '800' },
+  editBtnDone: { backgroundColor: ACCENT },
+  editBtnDoneText: { color: '#04201a', fontSize: 15, fontWeight: '800' },
   link: { color: C.accent, fontSize: 14, fontWeight: '700' },
   primary: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 54, borderRadius: 27, backgroundColor: ACCENT, marginTop: 4 },
   primaryText: { color: '#04201a', fontSize: 16, fontWeight: '800' },

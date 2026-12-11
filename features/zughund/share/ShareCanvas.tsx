@@ -1,13 +1,15 @@
 import { forwardRef } from 'react';
 import Svg, { Circle, Defs, G, Image as SvgImage, LinearGradient, Polyline, RadialGradient, Rect, Stop, Text as SvgText, TSpan, ClipPath } from 'react-native-svg';
 import type { ShareFormat, ShareRoute, ShareTemplate } from './model';
+import { PHOTO_CROP_CENTER, photoFrameFor, photoRect, type PhotoCrop, type Size } from './photoCrop';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Teilen-Bild eines Zughund-Laufs als SVG. Gezeichnet wird in Bildpixeln
 // (1080 breit); die Vorschau skaliert nur. Das PNG entsteht über
 // react-native-svg toDataURL (bereits in der App, kein neues natives Modul).
 // Reine Darstellung: alle Texte und die Route (ohne Heimzone) kommen fertig an.
-// Vorlage «Route» kann ein Kartenbild (Luftbild) als Hintergrund bekommen; die
+// Vorlagen «Route» und «Hund» können ein Kartenbild als Hintergrund bekommen (bei «Hund»
+// ohne Route: sie lief quer über Ring und Werte, Feldbefund 11.12.); die
 // Heimzonen darauf werden dunkel zugedeckt (fog), die Quelle steht klein unten.
 // Hervorgehobene Textteile sind TSpan: ein Text im Text wird auf dem Gerät nicht
 // gezeichnet («Aufgezeichnet mit» ohne «ANYVO», Feldbefund 09.12.).
@@ -27,6 +29,8 @@ export interface ShareContent {
   weekRatio: number;            // 0–1 für den Ring
   recordedWith: string;         // «Aufgezeichnet mit»
   photoUri: string | null;      // eigenes Foto oder Profilbild
+  photoSize?: Size | null;      // Fotomasse für den Ausschnitt (unbekannt: wie Rahmen)
+  photoCrop?: PhotoCrop;        // Ausschnitt (verschoben/gezoomt), sonst mittig
 }
 
 export interface ShareCanvasProps {
@@ -140,7 +144,10 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
     body = (
       <G>
         <Rect x={0} y={0} width={W} height={H} fill="url(#bgDeep)" />
-        {c.photoUri ? <SvgImage href={{ uri: c.photoUri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" /> : null}
+        {c.photoUri ? (() => {
+          const p = photoRect(photoFrameFor('photo', W, H), c.photoSize, c.photoCrop ?? PHOTO_CROP_CENTER);
+          return <SvgImage href={{ uri: c.photoUri }} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="xMidYMid slice" />;
+        })() : null}
         <Rect x={0} y={0} width={W} height={H} fill="url(#shade)" />
         <Brand x={48} y={110} label={null} width={W} />
         <Pill x={W - 48} y={62} label={c.discipline} anchor="end" />
@@ -160,6 +167,7 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
         {map ? (
           <G>
             <SvgImage href={{ uri: map.uri }} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+            <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.2} />
             <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
             {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
             <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
@@ -188,7 +196,6 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
             <Rect x={0} y={0} width={W} height={H} fill="#03080a" fillOpacity={0.45} />
             <Rect x={0} y={0} width={W} height={H} fill="url(#mapShade)" />
             {map.fog.map((f, i) => <Circle key={`fog${i}`} cx={f.x} cy={f.y} r={f.r} fill="url(#fog)" />)}
-            <G opacity={0.85}><RouteLines route={route} width={story ? 12 : 10} /></G>
             <SvgText x={W - 28} y={H - 26} fontSize={22} fill="rgba(255,255,255,0.7)" textAnchor="end">{map.credit}</SvgText>
           </G>
         ) : null}
@@ -197,7 +204,10 @@ export const ShareCanvas = forwardRef<Svg, ShareCanvasProps>(function ShareCanva
           strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - Math.max(0.04, Math.min(1, c.weekRatio)))} transform={`rotate(-90 ${cx} ${cy})`} />
         <Circle cx={cx} cy={cy} r={r} fill="#13302a" />
         {c.photoUri
-          ? <SvgImage href={{ uri: c.photoUri }} x={cx - r} y={cy - r} width={r * 2} height={r * 2} preserveAspectRatio="xMidYMid slice" clipPath="url(#dogClip)" />
+          ? (() => {
+            const p = photoRect(photoFrameFor('dog', W, H), c.photoSize, c.photoCrop ?? PHOTO_CROP_CENTER);
+            return <G clipPath="url(#dogClip)"><SvgImage href={{ uri: c.photoUri }} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="xMidYMid slice" /></G>;
+          })()
           : <SvgText x={cx} y={cy + r * 0.32} fontSize={r * 0.9} fontWeight="900" fill={SHARE_ACCENT} textAnchor="middle">{c.dogName.slice(0, 1).toUpperCase()}</SvgText>}
         {c.weekLine ? <SvgText x={cx} y={top} fontSize={30} fontWeight="900" fill={SHARE_ACCENT} letterSpacing={4} textAnchor="middle">{c.weekLine.toUpperCase()}</SvgText> : null}
         <SvgText x={cx} y={top + (story ? 110 : 90)} fontSize={story ? 96 : 76} fontWeight="900" fill="#ffffff" textAnchor="middle">{c.dogName}</SvgText>

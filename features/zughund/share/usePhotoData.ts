@@ -12,8 +12,10 @@ import { signMediaUrl } from '@/lib/mediaUrl';
 
 export const SHARE_PHOTO_MAX_W = 1080;
 
-async function toDataUri(source: string): Promise<string | null> {
-  if (source.startsWith('data:')) return source;
+export interface PhotoData { uri: string; w: number; h: number }  // w/h 0 = Masse unbekannt
+
+async function toDataUri(source: string): Promise<PhotoData | null> {
+  if (source.startsWith('data:')) return { uri: source, w: 0, h: 0 };
   let local = source;
   if (/^https?:\/\//i.test(source)) {
     const signed = await signMediaUrl(source);
@@ -30,15 +32,15 @@ async function toDataUri(source: string): Promise<string | null> {
     ctx.resize({ width: SHARE_PHOTO_MAX_W });
     const ref = await ctx.renderAsync();
     const out = await ref.saveAsync({ base64: true, compress: 0.85, format: SaveFormat.JPEG });
-    if (out.base64) return `data:image/jpeg;base64,${out.base64}`;
+    if (out.base64) return { uri: `data:image/jpeg;base64,${out.base64}`, w: out.width ?? 0, h: out.height ?? 0 };
   } catch { /* weiter ohne Verkleinern */ }
   const b64 = await FileSystem.readAsStringAsync(local, { encoding: FileSystem.EncodingType.Base64 });
-  return b64 ? `data:image/jpeg;base64,${b64}` : null;
+  return b64 ? { uri: `data:image/jpeg;base64,${b64}`, w: 0, h: 0 } : null;
 }
 
-/** Foto (Storage-URL oder lokale Datei) als data:-URI; null solange es lädt oder bei Fehler. */
-export function usePhotoData(source: string | null): string | null {
-  const [state, setState] = useState<{ source: string; uri: string | null } | null>(null);
+/** Foto (Storage-URL oder lokale Datei) als data:-URI mit Massen (für den Ausschnitt); null solange es lädt oder bei Fehler. */
+export function usePhotoData(source: string | null): PhotoData | null {
+  const [state, setState] = useState<{ source: string; uri: PhotoData | null } | null>(null);
   useEffect(() => {
     if (!source) return;
     let alive = true;
