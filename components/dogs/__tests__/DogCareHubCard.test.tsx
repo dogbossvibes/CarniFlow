@@ -57,4 +57,31 @@ describe('DogCareHubCard (Betreuung im Hundeprofil, 09.12.2026)', () => {
     act(() => { view.update(<DogCareHubCard state={state} {...h} expanded={false} onToggle={onToggle} />); });
     expect(texts()).not.toContain('careHub.start');
   });
+  test('Vor der Abgabe: fehlende Punkte führen zur richtigen Stelle (11.12.2026)', () => {
+    const h = handlers();
+    const onOpenHealth = jest.fn();
+    act(() => { view = TestRenderer.create(<DogCareHubCard state={{ loading: false, error: false, care: null, emergencyActive: false, prep: { sheetFilled: false, activeMeds: 2 } }} {...h} onOpenHealth={onOpenHealth} />); });
+    press('careHub.title');
+    expect(texts()).toEqual(expect.arrayContaining(['careHub.prepTitle', 'careHub.prepSheetTodo', 'careHub.prepEmergencyTodo', 'careHub.prepMeds:{"count":2}']));
+    press('careHub.prepSheetTodo'); expect(h.onOpenSheet).toHaveBeenCalledTimes(1);
+    press('careHub.prepEmergencyTodo'); expect(h.onOpenEmergency).toHaveBeenCalledTimes(1);
+    press('careHub.prepMeds'); expect(onOpenHealth).toHaveBeenCalledTimes(1);
+  });
+
+  test('Vor der Abgabe: Erledigtes abgehakt, Unbekanntes weggelassen, bei laufender Betreuung ausgeblendet', () => {
+    render({ emergencyActive: true, prep: { sheetFilled: true, activeMeds: 0 } });
+    press('careHub.title');
+    expect(texts()).toEqual(expect.arrayContaining(['careHub.prepSheetDone', 'careHub.prepEmergencyDone']));
+    expect(texts().some(x => x.startsWith('careHub.prepMeds'))).toBe(false);
+    render({ prep: { sheetFilled: null, activeMeds: null } });
+    press('careHub.title');
+    expect(texts()).not.toContain('careHub.prepSheetTodo');
+    expect(texts()).toContain('careHub.prepEmergencyTodo');
+    render({ care: grant(), prep: { sheetFilled: false, activeMeds: 1 } });
+    press('careHub.title');
+    expect(texts()).not.toContain('careHub.prepTitle');
+    render({ error: true, prep: { sheetFilled: false, activeMeds: 1 } });
+    press('careHub.title');
+    expect(texts()).not.toContain('careHub.prepTitle');
+  });
 });

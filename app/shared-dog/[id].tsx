@@ -14,6 +14,7 @@ import { buildHealthTimeline } from '@/features/dogs/healthTimeline';
 import { SharedDogAccess, styles } from '@/components/dogs/SharedDogsInbox';
 import { SharedHealthRecord } from '@/components/dogs/SharedHealthRecord';
 import { SharedDogCareCard } from '@/components/dogs/SharedDogCareCard';
+import { OwnerMessageButton } from '@/components/dogs/OwnerMessageButton';
 import { loadSharedDogCare, type SharedDogCare } from '@/services/dogCareService';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
@@ -127,6 +128,7 @@ function SharedDogDetail({ id }: { id: string }) {
       {loading ? <ActivityIndicator color={C.accent} /> : error || !dog ? <AnyvoCard><Text style={styles.text}>{t(error ? 'sharing.loadFailed' : 'sharing.accessUnavailable')}</Text><AnyvoButton label={t('connect.retry')} onPress={() => void reload()} /></AnyvoCard> : <>
         <AnyvoCard><Text style={styles.title}>{dog.name}</Text><SharedDogAccess dog={dog} /></AnyvoCard>
         {visibleCare ? <SharedDogCareCard care={visibleCare} /> : null}
+        <OwnerMessageButton dog={dog} />
         <Text style={styles.muted}>{t('sharing.scopeHelp')}</Text>
         {!visibleCare?.emergency && dog.permissions.some(p => p === 'can_view_health_summary' || p === 'can_view_emergency_info') ? <Text style={styles.muted}>{t('sharing.unavailableAreas')}</Text> : null}
         {!healthAllowed && !documentsAllowed ? <AnyvoCard><Text style={styles.muted}>{t('sharing.noDisplayableSections')}</Text></AnyvoCard> : null}
