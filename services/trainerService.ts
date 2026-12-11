@@ -29,6 +29,13 @@ export function normalizeCode(raw: string): string {
   return v ? `CANIS-${v}` : '';
 }
 
+/** Geteilter Trainer-Link: Webseite anyvo.app/beitreten, Code im Fragment. Von dort öffnet die App /trainer?code=. */
+export const TRAINER_WEB_LINK_PREFIX = 'https://anyvo.app/beitreten#trainer=';
+
+export function trainerInviteLink(code: string): string {
+  return `${TRAINER_WEB_LINK_PREFIX}${encodeURIComponent(normalizeCode(code))}`;
+}
+
 // PostgREST-or-Filter vor Injection schützen.
 function sanitize(q: string): string {
   return q.replace(/[^a-zA-Z0-9äöüÄÖÜß -]/g, '').trim();
@@ -92,15 +99,36 @@ async function attachNames(rows: { user_id: string; code: string; bio: string | 
   }));
 }
 
+// Trainersuche nur mit Zustimmung (11.12.2026, Migration 20261220130000):
+// gezeigt werden nur Profile mit listed_in_search = true. Fehlt die Spalte noch
+// (Migration nicht eingespielt, Fehler 42703), bleibt die Suche wie bisher.
 export async function searchTrainers(query: string): Promise<TrainerSearchResult[]> {
   const q = sanitize(query);
-  let req = supabase
-    .from('trainer_profiles')
-    .select('user_id,code,bio,location,specialties,is_verified')
-    .limit(25);
-  if (q) req = req.or(`code.ilike.%${q}%,location.ilike.%${q}%,bio.ilike.%${q}%`);
-  const { data } = await req;
-  return attachNames(data ?? []);
+  const build = (optIn: boolean) => {
+    let req = supabase
+      .from('trainer_profiles')
+      .select('user_id,code,bio,location,specialties,is_verified')
+      .limit(25);
+    if (optIn) req = req.eq('listed_in_search', true);
+    if (q) req = req.or(`code.ilike.%${q}%,location.ilike.%${q}%,bio.ilike.%${q}%`);
+    return req;
+  };
+  let { data, error } = await build(true);
+  if (error && (error as { code?: string }).code === '42703') ({ data, error } = await build(false));
+  return attachNames(error ? [] : data ?? []);
+}
+
+/** Schalter im Trainer-Profil. null = Spalte noch nicht vorhanden (Schalter ausblenden). */
+export async function getTrainerSearchListing(userId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('trainer_profiles').select('listed_in_search').eq('user_id', userId).limit(1).maybeSingle();
+  if (error || !data) return null;
+  const v = (data as { listed_in_search?: unknown }).listed_in_search;
+  return typeof v === 'boolean' ? v : null;
+}
+
+export async function setTrainerSearchListing(userId: string, listed: boolean): Promise<boolean> {
+  const { error } = await supabase.from('trainer_profiles').update({ listed_in_search: listed }).eq('user_id', userId);
+  return !error;
 }
 
 export async function findTrainerByCode(code: string): Promise<TrainerSearchResult | null> {

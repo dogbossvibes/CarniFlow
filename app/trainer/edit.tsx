@@ -13,11 +13,12 @@ import { C } from '@/constants/colors';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { useSession } from '@/hooks/useSession';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { getMyTrainerProfile, createTrainerProfile, updateTrainerProfile } from '@/services/trainerService';
+import { getMyTrainerProfile, createTrainerProfile, trainerInviteLink, updateTrainerProfile } from '@/services/trainerService';
 import { queryClient } from '@/lib/queryClient';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { TrainerProfile } from '@/types/trainer';
 import { useT } from '@/i18n';
+import { TrainerSearchSwitch } from '@/features/trainer-hub/TrainerSearchSwitch';
 
 export default function TrainerEditScreen() {
   const router = useRouter();
@@ -112,7 +113,7 @@ export default function TrainerEditScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.iconBtn}
-                  onPress={() => Share.share({ message: t('trainer.shareCodeMessage', { code: existing.code }) })}
+                  onPress={() => Share.share({ message: t('trainer.shareInviteMessage', { link: trainerInviteLink(existing.code), code: existing.code }) })}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="share-outline" size={19} color={C.accent} />
@@ -132,6 +133,8 @@ export default function TrainerEditScreen() {
 
           <Text style={s.label}>{t('trainer.website')}</Text>
           <TextInput style={s.input} placeholder="https://…" placeholderTextColor={C.placeholder} value={website} onChangeText={setWebsite} autoCapitalize="none" keyboardType="url" />
+
+          {existing && session?.user.id ? <TrainerSearchSwitch userId={session.user.id} /> : null}
 
           <AnimatedPressable style={[s.saveBtn, saving && { opacity: 0.5 }]} scale={0.97} disabled={saving} onPress={speichern}>
             <LinearGradient colors={['#00FFCC', '#00FFCC']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />

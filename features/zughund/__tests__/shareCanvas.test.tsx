@@ -1,5 +1,5 @@
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { bigKmWidth, stampSpot, ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
+import { bigKmWidth, brandSpot, brandWidth, ShareCanvas, routeBoxFor, type ShareContent } from '../share/ShareCanvas';
 import { SHARE_TEMPLATES, shareSize } from '../share/model';
 
 // Rendert jede Vorlage mit dem echten react-native-svg (Rauchtest, kein Pixelvergleich).
@@ -80,17 +80,23 @@ it('Sticker mit Karte legt die Karte auf eine Kachel, ohne Karte bleibt er durch
   act(() => r.unmount());
 });
 
-it.each(SHARE_TEMPLATES.flatMap(t => (['story', 'post'] as const).map(f => [t, f] as const)))('Stempel «Getrackt mit ANYVO» liegt ganz im Bild (%s, %s)', (template, format) => {
+it.each(SHARE_TEMPLATES.flatMap(t => (['story', 'post'] as const).map(f => [t, f] as const)))('Markenzeile «GETRACKT MIT ANYVO · ANYVO.APP» liegt ganz im Bild, unter der km-Zahl (%s, %s)', (template, format) => {
   const { width, height } = shareSize(template, format);
-  const st = stampSpot(template, width, height);
-  expect(st.cx - st.r).toBeGreaterThanOrEqual(0);
-  expect(st.cx + st.r).toBeLessThanOrEqual(width);
-  expect(st.cy - st.r).toBeGreaterThanOrEqual(0);
-  expect(st.cy + st.r).toBeLessThanOrEqual(height);
+  const b = brandSpot(template, width, height);
+  const w = brandWidth('GETRACKT MIT');
+  const left = b.anchor === 'middle' ? b.x - w / 2 : b.x;
+  expect(left).toBeGreaterThanOrEqual(40);
+  expect(left + w).toBeLessThanOrEqual(width - 40);
+  expect(b.y).toBeLessThanOrEqual(height - 40);
   let r!: ReactTestRenderer;
   act(() => { r = TestRenderer.create(<ShareCanvas template={template} width={width} height={height} previewWidth={300} content={content} route={route} routeBox={routeBoxFor(template, format, width, height)} />); });
   const json = JSON.stringify(r.toJSON());
   expect(json).toContain('GETRACKT MIT');
-  expect(json).toContain('8,42 KM');
+  expect(json).toContain('ANYVO.APP');
+  expect(json).not.toContain('8,42 KM');   // kein Stempel mehr
+  // Die Zeile liegt unter der grossen Zahl (die grösste Schrift im Bild).
+  const texts = r.root.findAll(n => typeof (n.props as { fontSize?: unknown }).fontSize === 'number' && typeof (n.props as { y?: unknown }).y === 'number');
+  const big = texts.reduce((m, n) => ((n.props as { fontSize: number }).fontSize > (m.props as { fontSize: number }).fontSize ? n : m));
+  if (!(template === 'dog' && format === 'post')) expect(b.y).toBeGreaterThan((big.props as { y: number }).y);
   act(() => r.unmount());
 });

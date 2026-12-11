@@ -10,6 +10,8 @@ import type { ConnectionView } from '@/types/connection';
 
 export const CONTACT_CONNECTION_TYPE = 'contact';
 export const CONTACT_LINK_PREFIX = 'anyvo://contacts/add?code=';
+/** Geteilter Link: Webseite anyvo.app/beitreten, Code im Fragment (geht nicht an den Server). Antippbar in WhatsApp/Mail. */
+export const CONTACT_WEB_LINK_PREFIX = 'https://anyvo.app/beitreten#kontakt=';
 
 export type ContactVia = 'code' | 'username' | 'professional';
 export type ContactCodeKind = 'qr' | 'link';
@@ -50,12 +52,13 @@ const SEND_RESULTS: readonly ContactSendResult[] = [
 /** Code aus Eingabe, QR-Inhalt oder Link herauslösen. */
 export function parseContactCode(raw: string): string {
   const value = raw.trim();
-  const fromLink = /[?&]code=([^&#\s]+)/i.exec(value);
+  const fromLink = /[?&#](?:code|kontakt)=([^&#\s]+)/i.exec(value);
   return (fromLink ? decodeURIComponent(fromLink[1]) : value).replace(/[^0-9a-z]/gi, '').toUpperCase();
 }
 
+/** Link zum Teilen und für den QR-Code. Öffnet ohne App die Webseite, von dort «In ANYVO öffnen». */
 export function contactLink(code: string): string {
-  return `${CONTACT_LINK_PREFIX}${encodeURIComponent(code)}`;
+  return `${CONTACT_WEB_LINK_PREFIX}${encodeURIComponent(code)}`;
 }
 
 /** Benutzernamen sind klein geschrieben; ein führendes @ ist erlaubt. */
