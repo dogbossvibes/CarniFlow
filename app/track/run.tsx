@@ -4,6 +4,7 @@ import { ANGLE_LABEL, ANGLE_SHORT } from '@/features/tracking/utils/angleClassif
 import { cornerGlowRange, nextSearchEvents, nextEventArcM, type SearchEvent } from '@/features/tracking/utils/searchMapView';
 import { useDistractionOverlays } from '@/features/tracking-distractions/useDistractions';
 import { useSession } from '@/hooks/useSession';
+import { liveSidePanel } from '@/hooks/useWideLayout';
 import { onTrainingSaved } from '@/lib/reviewPrompt';
 import { useTransferRunScope } from '@/features/tracking-transfer/useRunScope';
 import type { TransferRunIdentity } from '@/features/tracking-transfer/runScope';
@@ -11,7 +12,7 @@ import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { readContinuityPoint } from '@/features/tracking/utils/trackContinuity';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
@@ -306,7 +307,12 @@ export default function TrackRunScreen() {
   const [sheetDetent, setSheetDetent] = useState<SheetDetent>('medium');
   const [sheetHeight, setSheetHeight] = useState(210);
   const chromeTop = insets.top + LIVE_TOP_BAR_H;
-  const frameBottom = arming ? 0 : sheetHeight + 8;
+  // Breiter Bildschirm im Querformat (Falthandy offen, Tablet): Werte-Spalte rechts,
+  // Karte links daneben (wie Fährte legen). Nur Anordnung — Absuche unverändert.
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const sidePanel = liveSidePanel(windowWidth, windowHeight);
+  const frameBottom = arming || sidePanel ? 0 : sheetHeight + 8;
+  const frameRight = !arming && sidePanel ? windowWidth - sidePanel.left : 0;
   // Geführte erste Absuche: ein Hinweis beim Weg zum Ansatz; reine Anzeige, kein Start-Gate.
   const searchGuide = useFirstTrackGuide({ guideId: 'guide_first_search', legacyTopicId: 'track_search',
     steps: FIRST_SEARCH_GUIDE, reached: arming });
@@ -1446,8 +1452,9 @@ export default function TrackRunScreen() {
   return (
     <View className="flex-1 bg-ft-bg">
       <View className="flex-1">
-        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert. */}
-        <View className="absolute inset-0 bg-[#08100e]">
+        {/* Karte im Vollbild (neue Live-Ansicht). Inhalt der Karte unverändert.
+            Mit Werte-Spalte rechts (breiter Bildschirm) endet die Karte links davon. */}
+        <View className="absolute inset-0 bg-[#08100e]" style={frameRight ? { right: frameRight } : undefined}>
           {(view === 'map' || blindSearch) && (
             <TrackingMap
               distractionTracks={distractionTracks}
@@ -1558,7 +1565,7 @@ export default function TrackRunScreen() {
         </View>
 
         {/* Rahmen zwischen Kopfzeile und Glas-Panel: Overlays wie bisher in der Kartenkachel. */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: chromeTop, bottom: frameBottom }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: frameRight, top: chromeTop, bottom: frameBottom }}>
           {!arming && s.recording && (
             <Pressable
               accessibilityLabel={pocketLock ? 'Absuche entsperren' : 'Absuche sperren'}
@@ -1791,7 +1798,7 @@ export default function TrackRunScreen() {
           lessLabel={lt('sheetLess')}
           bottomInset={insets.bottom}
           onHeight={setSheetHeight}
-          style={{ paddingHorizontal: 12 }}
+          style={[{ paddingHorizontal: 12 }, sidePanel && { left: sidePanel.left, right: 8 }]}
         >
           {sheetDetent === 'small' ? (
             <View className="flex-row items-baseline justify-between px-1.5 mb-2.5">
