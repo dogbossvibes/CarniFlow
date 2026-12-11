@@ -17,7 +17,7 @@ import { discLabelKey, displayElevationGain, dogLoad } from '@/features/zughund/
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, formatPace, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 import {
-  homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
+  fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
   type ShareFormat, type ShareTemplate,
 } from '@/features/zughund/share/model';
 import { MapSnapshot, type MapShot } from '@/features/zughund/share/MapSnapshot';
@@ -110,6 +110,9 @@ export default function ZughundShareScreen() {
   const wantsMap = mapTemplate && showRoute && showMap && mapCoords.length >= 2;
   const mapKey = `${template}-${format}-${previewW}-${mapCoords.length}`;
   const mapBox = mapBoxFor(template, format, W, H);
+  const mapFit = useMemo(() => (wantsMap ? fitBounds(mapCoords, mapBox, W, H) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mapBox hängt nur an Vorlage/Format/Grösse
+    [wantsMap, mapCoords, template, format, W, H]);
   const shot = wantsMap && shotFor?.key === mapKey ? shotFor.shot : null;
   const mapState = !wantsMap ? 'idle' : shotFor?.key !== mapKey ? 'loading' : shot ? 'ready' : 'failed';
   const projector = useMemo(() => (wantsMap && shot ? mercatorProjector(shot.bounds, W, H) : undefined), [wantsMap, shot, W, H]);
@@ -217,7 +220,7 @@ export default function ZughundShareScreen() {
             <View style={{ width: previewW, height: previewH }}>
               {wantsMap && (
                 <MapSnapshot key={mapKey} coords={mapCoords} width={previewW} height={previewH}
-                  padding={mapEdgePadding(mapBox, W, H, previewW, previewH)}
+                  padding={mapEdgePadding(mapBox, W, H, previewW, previewH)} fit={mapFit}
                   onResult={r => setShotFor({ key: mapKey, shot: r })} />
               )}
               <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}

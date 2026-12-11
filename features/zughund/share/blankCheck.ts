@@ -99,18 +99,24 @@ export function imageStats(px: Pixels): BlankStats {
   return { modeShare: n ? near / n : 1, lumaStd: Math.sqrt(Math.max(0, sum2 / n - mean * mean)) };
 }
 
-/** Leer = fast alles eine Farbe. Echte Karten (auch «gedämpft hell») liegen deutlich darunter. */
-export function isBlankMap(s: BlankStats): boolean {
+/**
+ * Leer = fast alles eine Farbe. Echte Karten (auch «gedämpft hell») liegen deutlich darunter.
+ * Luftbild (`imagery`) ist nie gleichmässig: dort gilt schon 85 % einer Farbe oder kaum
+ * Helligkeitsunterschied als leer (Feldbefund: Dunkelblau mit einer Beschriftung kam
+ * knapp unter 96 % und rutschte durch).
+ */
+export function isBlankMap(s: BlankStats, imagery = false): boolean {
+  if (imagery) return s.modeShare >= 0.85 || s.lumaStd < 8;
   return s.modeShare >= 0.96 || s.lumaStd < 3;
 }
 
 /** Prüft ein PNG (base64). Unlesbar → null (dann wird das Bild nicht verworfen). */
-export function checkBlankPng(b64: string): { blank: boolean; stats: BlankStats } | null {
+export function checkBlankPng(b64: string, imagery = false): { blank: boolean; stats: BlankStats } | null {
   try {
     const px = decodePng(base64ToBytes(b64));
     if (!px) return null;
     const stats = imageStats(px);
-    return { blank: isBlankMap(stats), stats };
+    return { blank: isBlankMap(stats, imagery), stats };
   } catch {
     return null;
   }

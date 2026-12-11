@@ -32,11 +32,17 @@ export const MAP_KINDS: Record<'ios' | 'android', readonly MapKind[]> = {
   android: ['satellite', 'standard'],
 };
 
-export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, padding, onResult }: {
+export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, padding, fit, onResult }: {
   coords: readonly { latitude: number; longitude: number }[];
   width: number;
   height: number;
   padding: { top: number; right: number; bottom: number; left: number };
+  /**
+   * Selbst berechneter Ausschnitt (fitBounds). iOS fotografiert genau diese Region,
+   * unabhängig davon, ob die unsichtbare Karte schon ausgerichtet ist. Android richtet
+   * die Karte weiter mit fitToCoordinates aus (dort fotografiert es die Ansicht).
+   */
+  fit?: { bounds: GeoBounds; region: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number } } | null;
   onResult: (shot: MapShot | null) => void;
 }) {
   const mapRef = useRef<any>(null);
@@ -44,7 +50,9 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const report = useRef(onResult);
   report.current = onResult;
-  const kinds = MAP_KINDS[Platform.OS === 'ios' ? 'ios' : 'android'];
+  const ios = Platform.OS === 'ios';
+  const kinds = MAP_KINDS[ios ? 'ios' : 'android'];
+  const ownRegion = ios && fit ? fit : null;
   const [kindIdx, setKindIdx] = useState(0);
   const tries = useRef<{ kind: MapKind; modeShare: number; lumaStd: number }[]>([]);
 
@@ -81,15 +89,18 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
     const map = mapRef.current;
     if (!map || done.current) return;
     try {
-      const bounds = boundsFromMap(await map.getMapBoundaries());
+      const bounds = ownRegion ? ownRegion.bounds : boundsFromMap(await map.getMapBoundaries());
       if (!bounds) { finish(null); return; }
-      const b64: string = await map.takeSnapshot({ width, height, format: 'jpg', quality: 0.85, result: 'base64' });
+      const region = ownRegion ? { region: ownRegion.region } : {};
+      const raw: string = await map.takeSnapshot({ width, height, format: 'jpg', quality: 0.8, result: 'base64', ...region });
+      // iOS bricht das base64 alle 64 Zeichen um; für die data:-URI ohne Zeilenumbrüche.
+      const b64 = typeof raw === 'string' ? raw.replace(/\s+/g, '') : '';
       if (!b64) { finish(null); return; }
       // Prüfbild klein als PNG (JPEG lässt sich ohne natives Modul nicht lesen).
       let check: ReturnType<typeof checkBlankPng> = null;
       try {
-        const small: string = await map.takeSnapshot({ width: 36, height: Math.max(36, Math.round((36 * height) / Math.max(1, width))), format: 'png', result: 'base64' });
-        check = small ? checkBlankPng(small) : null;
+        const small: string = await map.takeSnapshot({ width: 36, height: Math.max(36, Math.round((36 * height) / Math.max(1, width))), format: 'png', result: 'base64', ...region });
+        check = small ? checkBlankPng(small, kinds[idx] === 'hybrid' || kinds[idx] === 'satellite') : null;
       } catch { check = null; }
       if (done.current) return;
       if (check?.blank) {
@@ -97,6 +108,13 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
         if (!retried) timers.current.push(setTimeout(() => { void shoot(idx, true); }, RETRY_MS));
         else nextKind(idx);
         return;
+      }
+      // Musste ausgewichen werden: einmal melden (ohne Ortsdaten), damit klar wird, was das Gerät liefert.
+      if (tries.current.length > 0) {
+        captureError(new Error('zughund-share-map-fallback'), {
+          scope: 'zughund-share-map-fallback', platform: Platform.OS, used: kinds[idx], tries: tries.current,
+          usedStats: check ? { modeShare: Math.round(check.stats.modeShare * 100) / 100, lumaStd: Math.round(check.stats.lumaStd * 10) / 10 } : null,
+        });
       }
       finish({ uri: b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`, bounds });
     } catch {
@@ -107,6 +125,11 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
   const onReady = () => {
     const map = mapRef.current;
     if (!map) { finish(null); return; }
+    if (ownRegion) {
+      // iOS: Region steht schon (initialRegion + Schnappschuss-Region), nur Kacheln laden lassen.
+      timers.current.push(setTimeout(() => { void shoot(0, false); }, SETTLE_MS));
+      return;
+    }
     // Rand in Punkten, auf iOS und Android gleich: react-native-maps rechnet auf Android
     // selbst in Pixel um (MapView.appendMapPadding). Hier nicht nochmals skalieren, sonst
     // wird der Rand grösser als die Karte.
@@ -141,7 +164,7 @@ export const MapSnapshot = memo(function MapSnapshot({ coords, width, height, pa
         scrollEnabled={false}
         zoomEnabled={false}
         onMapReady={onReady}
-        initialRegion={{ latitude: first.latitude, longitude: first.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+        initialRegion={ownRegion ? ownRegion.region : { latitude: first.latitude, longitude: first.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
       />
     </View>
   );

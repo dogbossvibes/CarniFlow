@@ -59,6 +59,11 @@ describe('blankCheck', () => {
     expect(checkBlankPng(map)?.blank).toBe(false);
     expect(isBlankMap({ modeShare: 0.863, lumaStd: 7.5 })).toBe(false); // mutedStandard hell (Mac 11.12.)
     expect(isBlankMap({ modeShare: 0.97, lumaStd: 9 })).toBe(true);
+    // Luftbild strenger: Dunkelblau mit Beschriftung (≈ 90 %) ist leer, echtes Luftbild nicht.
+    expect(isBlankMap({ modeShare: 0.9, lumaStd: 12 }, true)).toBe(true);
+    expect(isBlankMap({ modeShare: 0.5, lumaStd: 6 }, true)).toBe(true);
+    expect(isBlankMap({ modeShare: 0.3, lumaStd: 28 }, true)).toBe(false);
+    expect(isBlankMap({ modeShare: 0.9, lumaStd: 12 })).toBe(false);
   });
 
   it('unlesbar → null, nie ein Fehler', () => {
