@@ -1,5 +1,5 @@
 -- LOCAL ONLY: local Unix socket. All fixtures roll back.
--- Verifies 20261220120000_club_invite_link.sql on top of baseline and the training-group/club chain.
+-- Verifies 20261221120000_club_invite_link.sql on top of baseline and the training-group/club chain.
 -- Vereinslink: Codes von Gruppen mit laufendem Vereins-Abo gelten 30 Tage und reichen für die
 -- Platzzahl (mindestens 8). Gruppen ohne Abo bleiben bei 24 Stunden und 8 Personen.
 \set ON_ERROR_STOP on

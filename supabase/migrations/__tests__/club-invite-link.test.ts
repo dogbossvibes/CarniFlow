@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 
 // Statischer Vertrag der Migration «Vereinslink» (Entscheid der Nutzerin 2026-12-11).
 // Das Verhalten prüft supabase/local/club_invite_link_cases.sql gegen eine lokale Datenbank.
-const sql = readFileSync('supabase/migrations/20261220120000_club_invite_link.sql', 'utf8');
+const sql = readFileSync('supabase/migrations/20261221120000_club_invite_link.sql', 'utf8');
 const body = sql.replace(/--.*$/gm, '');
 
 describe('Migration club_invite_link', () => {

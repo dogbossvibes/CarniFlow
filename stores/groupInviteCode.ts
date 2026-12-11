@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GROUP_CODE_LENGTH, type GroupJoinCode } from '@/features/tracking-exchange/groups/joinService';
 
 // Zuletzt erstellter Einladungscode je Konto und Gruppe, nur auf diesem Gerät.
-// Vereinscodes gelten 30 Tage (Migration 20261220120000_club_invite_link.sql). Ohne Merken müsste
+// Vereinscodes gelten 30 Tage (Migration 20261221120000_club_invite_link.sql). Ohne Merken müsste
 // die Leitung beim nächsten Öffnen einen neuen Code erstellen, und der entwertet den schon
 // geteilten Link. Gespeichert wird nur der eigene Code der Leitung, keine Personendaten.
 const key = (userId: string, groupId: string) => `anyvo.groups.inviteCode.v1:${userId}:${groupId}`;
