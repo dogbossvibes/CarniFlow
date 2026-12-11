@@ -13,7 +13,7 @@ import { getMyClientConnections } from '@/services/connectionService';
 import { useT, type TranslationKey } from '@/i18n';
 import { HubGroupsSection } from '@/features/trainer-hub/HubGroupsSection';
 import { TrainerStartCard } from '@/features/trainer-hub/TrainerStartCard';
-import { getMyTrainerProfile } from '@/services/trainerService';
+import { getMyTrainerProfile, trainerInviteLink } from '@/services/trainerService';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -141,7 +141,7 @@ export default function TrainerHubScreen() {
             <TrainerStartCard
               code={startInfo.code}
               onProfile={() => router.push('/trainer/edit' as never)}
-              onShare={() => { if (startInfo.code) void Share.share({ message: t('trainer.shareCodeMessage', { code: startInfo.code }) }).catch(() => undefined); }}
+              onShare={() => { if (startInfo.code) void Share.share({ message: t('trainer.shareInviteMessage', { link: trainerInviteLink(startInfo.code), code: startInfo.code }) }).catch(() => undefined); }}
               onDates={() => router.push('/trainer/termine' as never)}
             />
           ) : null}
