@@ -32,6 +32,17 @@ import { useProfilePhoto } from '@/features/community/useProfilePhotos';
 import { canSendInChat } from '@/services/communityService';
 import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
+import { CHAT_VIDEO_MAX_BYTES, megabytes } from '@/lib/mediaLimits';
+
+// Dateigrösse in Bytes: zuerst die Angabe der Auswahl, sonst vom Dateisystem.
+// null = unbekannt (dann wird nicht blockiert, der Server prüft selbst).
+async function localFileSize(uri: string, known?: number | null): Promise<number | null> {
+  if (typeof known === 'number' && known > 0) return known;
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && typeof info.size === 'number' ? info.size : null;
+  } catch { return null; }
+}
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -119,19 +130,22 @@ export default function ChatThreadScreen() {
 
   const push = (m: ChatMessage) => setMessages(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
 
-  const doSend = async (type: ChatMessageType, content: string) => {
-    if (!meId || !chatId || !counterpartId) return;
+  // Gibt true zurück, wenn die Nachricht gespeichert ist.
+  const doSend = async (type: ChatMessageType, content: string): Promise<boolean> => {
+    if (!meId || !chatId || !counterpartId) return false;
     setSending(true);
     const { data, error } = await sendMessage({ chatId, senderId: meId, recipientId: counterpartId, senderName, type, content });
     setSending(false);
     if (error || !data) {
       haptic.error();
       const ok = await canSendInChat(chatId);
-      if (!ok) { setBlocked(true); return; }
-      Alert.alert(t('common.error'), error ?? t('comments.sendFailed'));
-      return;
+      if (!ok) { setBlocked(true); return false; }
+      // Verständliche Meldung statt der technischen Server-Meldung (oft Englisch).
+      Alert.alert(t('common.error'), t(type === 'text' ? 'chat.sendFailedKept' : 'media.sendFailed'));
+      return false;
     }
     push(data);
+    return true;
   };
 
   const sendText = async () => {
@@ -139,7 +153,9 @@ export default function ChatThreadScreen() {
     if (!trimmed) return;
     haptic.light();   // Senden = leichtes Klickfeedback, kein Success pro Nachricht
     setText('');
-    await doSend('text', trimmed);
+    // Scheitert das Senden (z. B. kein Netz), kommt der Text zurück ins Feld,
+    // ausser es wurde inzwischen schon Neues getippt.
+    if (!(await doSend('text', trimmed))) setText(current => (current ? current : trimmed));
   };
 
   // ── Sprachnachricht ──
@@ -173,19 +189,31 @@ export default function ChatThreadScreen() {
   // ── Bild / Video ──
   const pickMedia = async (kind: 'image' | 'video') => {
     try {
-      // Android: System Photo Picker (kein READ_MEDIA nötig). iOS: bestehender Flow.
-      if (Platform.OS !== 'android') {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) { Alert.alert(t('media.permissionRequired'), t('media.libraryPermission')); return; }
-      }
+      // Android und iOS 14+ nutzen die System-Fotoauswahl: Sie braucht keine
+      // Fotos-Berechtigung. Früher blockierte eine abgelehnte Berechtigung auf
+      // dem iPhone das Senden ganz, obwohl die Auswahl auch ohne sie geht.
+      setSending(true);   // iOS rechnet Videos nach der Auswahl um, das dauert kurz
       const res = await ImagePicker.launchImageLibraryAsync(
         kind === 'image'
           ? { mediaTypes: ['images'], quality: 0.8 }
-          : { mediaTypes: ['videos'], quality: 0.7, videoMaxDuration: 120 },
+          : {
+              mediaTypes: ['videos'], quality: 0.7, videoMaxDuration: 120,
+              // iOS: als MP4 (H.264, 960×540) ausgeben statt als Original-.mov (oft HEVC/4K).
+              // Spielt so auch auf Android-Geräten und die Datei wird viel kleiner.
+              videoExportPreset: ImagePicker.VideoExportPreset.H264_960x540,
+            },
       );
-      if (res.canceled || !res.assets[0]) return;
-      setSending(true);
-      const { url } = kind === 'image' ? await uploadImage(res.assets[0].uri) : await uploadVideo(res.assets[0].uri);
+      const asset = res.canceled ? undefined : res.assets[0];
+      if (!asset) return;
+      if (kind === 'video') {
+        const size = await localFileSize(asset.uri, asset.fileSize);
+        if (size != null && size > CHAT_VIDEO_MAX_BYTES) {
+          haptic.error();
+          Alert.alert(t('share.notReadyTitle'), t('media.videoTooLarge', { mb: megabytes(CHAT_VIDEO_MAX_BYTES) }));
+          return;
+        }
+      }
+      const { url } = kind === 'image' ? await uploadImage(asset.uri) : await uploadVideo(asset.uri);
       await doSend(kind, url);
     } catch { Alert.alert(t('share.notReadyTitle'), t('media.sendFailed')); }
     finally { setSending(false); }
@@ -274,10 +302,12 @@ export default function ChatThreadScreen() {
             </View>
           ) : (
             <>
-              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('image')} disabled={sending} hitSlop={6}>
+              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('image')} disabled={sending} hitSlop={6}
+                accessibilityRole="button" accessibilityLabel={tc('imageMessage')} testID="chat-pick-image">
                 <Ionicons name="image-outline" size={22} color={C.muted} />
               </TouchableOpacity>
-              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('video')} disabled={sending} hitSlop={6}>
+              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('video')} disabled={sending} hitSlop={6}
+                accessibilityRole="button" accessibilityLabel={tc('videoMessage')} testID="chat-pick-video">
                 <Ionicons name="videocam-outline" size={22} color={C.muted} />
               </TouchableOpacity>
               <TouchableOpacity style={s.iconBtn} onPress={() => { tapHaptic(); startRec(); }} disabled={sending} hitSlop={6}>
@@ -287,7 +317,8 @@ export default function ChatThreadScreen() {
                 style={s.input} value={text} onChangeText={setText}
                 placeholder={t('chat.messagePlaceholder')} placeholderTextColor={C.subtle} multiline
               />
-              <TouchableOpacity style={[s.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]} onPress={sendText} disabled={!text.trim() || sending}>
+              <TouchableOpacity style={[s.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]} onPress={sendText} disabled={!text.trim() || sending}
+                accessibilityRole="button" accessibilityLabel={t('chat.send')} testID="chat-send">
                 {sending ? <ActivityIndicator color={C.accentText} size="small" /> : <Ionicons name="arrow-up" size={20} color={C.accentText} />}
               </TouchableOpacity>
             </>
