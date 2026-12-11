@@ -94,3 +94,6 @@ _bmad/render/
 
 # Maestro-UI-Tests: lokale Ausgaben (Screenshots, Logs) nicht versionieren
 .maestro/.output/
+
+# Privates Lernjournal (Lernmodus): nie versionieren, Repo ist öffentlich
+/.lernjournal/
