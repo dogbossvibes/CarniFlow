@@ -1,0 +1,53 @@
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { C } from '@/constants/colors';
+import { useClubHubT } from './i18n';
+import { useClubPackages } from './clubStore';
+import { clubOfferSummary } from './clubOffer';
+
+/**
+ * Karte «Für Vereine» auf der Pläne-Seite (Mockup vereins-ablauf/ablauf-leitung.png, B).
+ * Wer nach Abos sucht, soll das Vereinsangebot hier finden. Kauft nichts selbst:
+ * Mit Store-Produkten öffnet sie den bestehenden Vereinskauf, sonst den Vereinshub
+ * (dort bleibt die Anmeldung per Mail).
+ */
+export function ClubPlansCard() {
+  const t = useClubHubT();
+  const router = useRouter();
+  const { packages } = useClubPackages();
+  const offer = clubOfferSummary(packages);
+  const open = () => router.push((packages.length > 0 ? '/club-purchase' : '/club-hub') as never);
+  return (
+    <View style={s.card} testID="premium-club-card">
+      <Text style={s.title} accessibilityRole="header">{t('plansTitle')}</Text>
+      <Text style={s.text}>{t('plansText')}</Text>
+      <View style={s.tiers}>
+        {offer.seats.map(n => (
+          <View key={n} style={s.tier} accessible accessibilityLabel={`${n} ${t('plansSeats')}`}>
+            <Text style={s.tierNum}>{n}</Text>
+            <Text style={s.tierLabel}>{t('plansSeats')}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={s.extras}>
+        {t('plansExtras')}{offer.fromPrice ? ` ${t('plansFrom', { price: offer.fromPrice })}` : ''}
+      </Text>
+      <TouchableOpacity style={s.cta} onPress={open} activeOpacity={0.85} accessibilityRole="button" testID="premium-club-open">
+        <Text style={s.ctaTxt}>{t('plansButton')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.accent, padding: 16, marginBottom: 12, marginTop: 6 },
+  title: { fontSize: 18, color: C.white, fontWeight: '900', letterSpacing: -0.3 },
+  text: { fontSize: 13.5, color: 'rgba(255,255,255,0.82)', lineHeight: 20, marginTop: 4 },
+  tiers: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  tier: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingVertical: 7 },
+  tierNum: { fontSize: 16, fontWeight: '900', color: C.accent },
+  tierLabel: { fontSize: 11.5, color: C.muted },
+  extras: { fontSize: 12, color: C.muted, lineHeight: 17, marginTop: 10 },
+  cta: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 12, backgroundColor: C.accent },
+  ctaTxt: { fontSize: 14.5, fontWeight: '800', color: C.accentText },
+});

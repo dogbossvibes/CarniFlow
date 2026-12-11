@@ -17,6 +17,8 @@ import { ROLE_KEY, tierLabel } from './clubHubLabels';
 import { useClubHubT, type ClubHubKey } from './i18n';
 import { useClubHub } from './useClubHub';
 import { ClubPurchaseEntry } from './ClubPurchaseEntry';
+import { useClubPackages } from './clubStore';
+import type { OwnJoinRequest } from '@/features/tracking-exchange/groups/joinService';
 import { leadProgress, showGuideCard, type GuideFacts } from './clubGuideModel';
 import { useClubGuideT } from './guideI18n';
 
@@ -86,6 +88,8 @@ export default function ClubHubScreen() {
           {hub.status === 'loading' && hub.entries.length === 0 ? <Text style={s.hint} accessibilityLiveRegion="polite">{t('loading')}</Text> : null}
           {hub.status === 'error' ? <Text style={[s.body, { color: C.trackDanger }]} accessibilityRole="alert">{t('error')}</Text> : null}
 
+          {!offline ? <OwnRequests t={t} requests={hub.ownRequests} /> : null}
+
           {hub.status !== 'loading' && hub.status !== 'error' && !entry ? (
             <EmptyState t={t} pending={hub.entries} offline={offline} onJoin={() => router.push('/groups/join' as never)}
               onOpen={id => openGroup(id)} />
@@ -123,6 +127,19 @@ export default function ClubHubScreen() {
                   ))}
                   <Text style={s.hint}>{t('chooseHint')}</Text>
                 </View>
+              ) : null}
+
+              {entry.club && isLead(entry) && hub.pendingRequests > 0 && !offline ? (
+                <TouchableOpacity style={s.requests} activeOpacity={0.85} onPress={() => openGroup(entry.groupId, 'requests')} accessibilityRole="button"
+                  accessibilityLabel={`${hub.pendingRequests === 1 ? t('requestsOne') : t('requestsMany', { n: hub.pendingRequests })}. ${t('requestsSub')}`}
+                  testID="club-hub-requests">
+                  <Ionicons name="person-add-outline" size={22} color={C.trackWarning} accessible={false} />
+                  <View style={s.flex}>
+                    <Text style={s.rowTitle}>{hub.pendingRequests === 1 ? t('requestsOne') : t('requestsMany', { n: hub.pendingRequests })}</Text>
+                    <Text style={s.requestsSub}>{t('requestsSub')}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={C.trackWarning} accessible={false} />
+                </TouchableOpacity>
               ) : null}
 
               {bigGuide ? (
@@ -293,11 +310,36 @@ function Chip({ label, onPress, disabled, testID }: { label: string; onPress: ()
   );
 }
 
+const EMPTY_STEPS: readonly (readonly [ClubHubKey, ClubHubKey])[] = [
+  ['emptyStep1Title', 'emptyStep1Sub'],
+  ['emptyStep2Title', 'emptyStep2Sub'],
+  ['emptyStep3Title', 'emptyStep3Sub'],
+];
+
+/** «Anfrage gesendet»: eigene offene Beitrittsanfragen, damit nach dem Senden niemand vor einer leeren Seite steht. */
+function OwnRequests({ t, requests }: { t: ReturnType<typeof useClubHubT>; requests: readonly OwnJoinRequest[] }) {
+  if (requests.length === 0) return null;
+  return (
+    <View style={{ gap: 8 }} testID="club-hub-own-requests">
+      {requests.map(r => (
+        <View key={r.requestId} style={s.ownRequest} accessible accessibilityLabel={`${t('ownRequestTitle')}. ${t('ownRequestSub', { group: r.groupTitle })}`}>
+          <Ionicons name="hourglass-outline" size={22} color={C.trackPrimary} accessible={false} />
+          <View style={s.flex}>
+            <Text style={s.rowTitle}>{t('ownRequestTitle')}</Text>
+            <Text style={s.rowSub}>{t('ownRequestSub', { group: r.groupTitle })}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function EmptyState({ t, pending, offline, onJoin, onOpen }: {
   t: ReturnType<typeof useClubHubT>; pending: HubEntry[]; offline: boolean;
   onJoin: () => void; onOpen: (groupId: string) => void;
 }) {
   const leadGroups = pending.filter(e => !e.club && isLead(e));
+  const { packages } = useClubPackages();
   return (
     <View testID="club-hub-empty">
       <View style={s.empty}>
@@ -305,11 +347,21 @@ function EmptyState({ t, pending, offline, onJoin, onOpen }: {
         <Text style={s.emptyTitle} accessibilityRole="header">{t('emptyTitle')}</Text>
         <Text style={[s.body, { textAlign: 'center' }]}>{t('emptyText')}</Text>
       </View>
-      <View style={{ gap: 10 }}>
-        <ClubPurchaseEntry groupId={null} />
-        <AnyvoButton label={t('join')} icon="enter-outline" variant="secondary" disabled={offline} onPress={onJoin} />
+      <View style={[s.card, { marginBottom: 12 }]} testID="club-hub-empty-steps">
+        {EMPTY_STEPS.map(([title, sub], i) => (
+          <View key={title} style={s.step} accessible accessibilityLabel={`${i + 1}. ${t(title)}. ${t(sub)}`}>
+            <View style={s.stepNum}><Text style={s.stepNumText}>{i + 1}</Text></View>
+            <View style={s.flex}>
+              <Text style={s.rowTitle}>{t(title)}</Text>
+              <Text style={s.rowSub}>{t(sub)}</Text>
+            </View>
+          </View>
+        ))}
       </View>
-      <Text style={[s.hint, { marginTop: 12 }]}>{t('registerHint')}</Text>
+      <ClubPurchaseEntry groupId={null} buyLabel={t('viewOffer')} />
+      <Text style={[s.hint, { marginTop: 10, textAlign: 'center' }]}>{t(packages.length > 0 ? 'emptyPayHint' : 'emptyMailHint')}</Text>
+      <Text style={[s.section, { marginTop: 18 }]}>{t('memberSection')}</Text>
+      <AnyvoButton label={t('joinCodeOrLink')} icon="enter-outline" variant="secondary" disabled={offline} onPress={onJoin} />
       {leadGroups.length > 0 ? (
         <View style={[s.card, { marginTop: 16 }]}>
           <Text style={s.section}>{t('notUnlockedTitle')}</Text>
@@ -381,5 +433,11 @@ const s = StyleSheet.create({
   guideLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 4 },
   guideLinkText: { color: C.trackPrimary, fontSize: 14, fontWeight: '800' },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 24, paddingHorizontal: 8 },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 7 },
+  stepNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  stepNumText: { color: '#04110F', fontSize: 13, fontWeight: '900' },
+  requests: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,181,71,0.45)', backgroundColor: 'rgba(255,181,71,0.12)', padding: 12 },
+  requestsSub: { color: C.trackWarning, fontSize: 12, marginTop: 2, lineHeight: 17 },
+  ownRequest: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackPrimary, backgroundColor: C.accentDim, padding: 12 },
   emptyTitle: { color: C.trackText, fontSize: 19, fontWeight: '900', textAlign: 'center' },
 });

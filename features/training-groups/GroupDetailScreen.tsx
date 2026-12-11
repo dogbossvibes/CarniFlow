@@ -317,7 +317,7 @@ export default function GroupDetailScreen() {
             </AnyvoCard>
           )}
 
-          {manage && (
+          {at('requests', manage && (
             <AnyvoCard>
               <Text style={cs.section}>{t('groups.requests')}</Text>
               {data?.requests.length === 0 ? <Text style={cs.body}>{t('groups.noRequests')}</Text> : null}
@@ -341,7 +341,7 @@ export default function GroupDetailScreen() {
                 </View>
               ))}
             </AnyvoCard>
-          )}
+          ))}
 
           {at('invite', manage && (
             <AnyvoCard>
