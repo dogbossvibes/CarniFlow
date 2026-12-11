@@ -19,17 +19,26 @@ test('GitHub und lokaler Preflight führen alle Prozessregressionen aus', () => 
   assert(pkg.scripts['test:process'].includes('packagePreparation.node.test.mjs'));
   assert.match(readFileSync(join(root, 'scripts/preflight.mjs'), 'utf8'), /run\('npm run test:process'\)/);
 });
-test('Quality Gate überspringt die Vollprüfung nur bei ausschliesslich .md-Änderungen', () => {
+test('Quality Gate überspringt die Vollprüfung nur bei leichten Änderungen', () => {
   const workflow = readFileSync(join(root, '.github/workflows/anyvo-quality-gate.yml'), 'utf8');
-  // Klassifizierung: jede geänderte Datei muss auf .md enden, leere Liste zählt nicht als Doku.
-  assert(workflow.includes(`if [[ -n "$changed" ]] && ! grep -qvE '\\.md$' <<<"$changed"; then`));
+  // Klassifizierung: jede geänderte Datei muss leicht sein, leere Liste zählt nicht als leicht.
+  assert(workflow.includes(`if [[ -n "$changed" ]] && ! grep -qvE "$light_re" <<<"$changed"; then`));
+  // Kein Pfadfilter auf Workflow-Ebene, sonst bleibt der Pflicht-Check hängen.
+  assert.doesNotMatch(workflow.slice(0, workflow.indexOf('permissions:')), /^\s*paths(-ignore)?:/m);
+  // Leichte Pfade nachbauen und gegen echte Dateinamen prüfen.
+  const re = new RegExp(workflow.match(/light_re='([^']+)'/)[1]);
+  for (const f of ['docs/a.md', 'README.md', '.claude/skills/x/SKILL.md', '.claude/hooks/g.py',
+    '.agents/x.toml', '_bmad/c.yaml', 'appstore-screenshots/1.png']) assert.match(f, re, f);
+  for (const f of ['app/a.tsx', 'supabase/migrations/x.sql', 'docs/agent/ota-ledger.json', 'package.json',
+    '.github/workflows/anyvo-quality-gate.yml', 'scripts/b.mjs', 'assets/i.png', 'faehrten 6/a.jsx',
+    'docs/a.md.bak', 'x/.claude/y.ts']) assert.doesNotMatch(f, re, f);
   // Commit-/Whitespace-Prüfung läuft immer (kein if vor der Klassifizierung).
   const beforeScope = workflow.slice(0, workflow.indexOf('Classify change scope'));
-  assert(!beforeScope.includes('steps.scope.outputs.docs_only'));
-  // Alle schweren Schritte sind an docs_only != 'true' gebunden.
+  assert(!beforeScope.includes('steps.scope.outputs.light'));
+  // Alle schweren Schritte sind an light != 'true' gebunden.
   for (const name of ['Set up Node.js 22', 'Install dependencies exactly from package-lock',
     'Offline process and package regression tests', 'TypeScript typecheck', 'ESLint', 'Complete Jest test suite']) {
-    assert(workflow.includes(`- name: ${name}\n        if: steps.scope.outputs.docs_only != 'true'\n`), name);
+    assert(workflow.includes(`- name: ${name}\n        if: steps.scope.outputs.light != 'true'\n`), name);
   }
   // Neuer Push auf denselben PR bricht den alten Lauf ab.
   assert.match(workflow, /cancel-in-progress: true/);
