@@ -13,12 +13,14 @@ import { useT } from '@/i18n';
 import { useClubGuideT } from '@/features/club-hub/guideI18n';
 import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 import { resetHelpSeenDeferred } from '@/stores/helpSeen';
+import { setAllGuideCardsVisible, useGuideCardsHidden } from '@/stores/guideCardsHidden';
+import { useSession } from '@/hooks/useSession';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ScrollView, StyleSheet, Text,
+  ScrollView, StyleSheet, Switch, Text,
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +33,8 @@ export default function HelpCenterScreen() {
   const { t } = useT();
   const tg = useClubGuideT();
   const tr = useRoleGuideT();
+  const { session } = useSession();
+  const guideCards = useGuideCardsHidden(session?.user.id);
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [firstTrackOpen, setFirstTrackOpen] = useState(false);
@@ -158,6 +162,23 @@ export default function HelpCenterScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.subtle} />
         </TouchableOpacity>
+
+        {/* ── Anleitungs-Karten in Vereinshub, Trainer Hub, Geteilte Hunde, Hundeprofil ein/aus (11.12.2026) ── */}
+        <View style={s.guideCard} testID="help-guide-cards">
+          <View style={{ flex: 1 }}>
+            <Text style={s.guideTitle}>{tr('cards_toggle')}</Text>
+            <Text style={s.guideSub}>{tr('cards_toggle_sub')}</Text>
+          </View>
+          <Switch
+            testID="help-guide-cards-switch"
+            accessibilityLabel={tr('cards_toggle')}
+            value={guideCards.hidden.length === 0}
+            disabled={!guideCards.hydrated}
+            onValueChange={setAllGuideCardsVisible}
+            trackColor={{ false: C.trackCardAlt, true: C.trackPrimary }}
+            thumbColor="#fff"
+          />
+        </View>
 
         {/* ── KATEGORIEN ── */}
         {HELP_CATEGORY_ORDER.map((cat) => {
