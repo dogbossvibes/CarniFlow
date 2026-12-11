@@ -137,6 +137,10 @@ const de = {
   plansExtras: 'Dazu: Trainingstage, Gruppentraining, Prüfungsplaner, Gruppenchat.',
   plansFrom: 'Ab {price} / Monat',
   plansButton: 'Vereins-Angebot ansehen',
+  plansMine: 'Dein Verein',
+  plansMineSeats: '{tier} · {n} Plätze · aktiv',
+  plansMineMember: '{tier} · über deinen Verein',
+  plansMineHint: 'Öffnet den Vereinshub.',
 };
 type Messages = typeof de;
 
@@ -258,6 +262,10 @@ const gsw: Messages = {
   plansExtras: 'Dezue: Trainingstäg, Gruppetraining, Prüefigsplaner, Gruppechat.',
   plansFrom: 'Ab {price} / Monet',
   plansButton: 'Vereins-Aagebot aaluege',
+  plansMine: 'Din Verein',
+  plansMineSeats: '{tier} · {n} Plätz · aktiv',
+  plansMineMember: '{tier} · über din Verein',
+  plansMineHint: 'Öffnet de Vereinshub.',
 };
 
 const en: Messages = {
@@ -394,6 +402,10 @@ const en: Messages = {
   plansExtras: 'Plus: training days, group training, trial planner, group chat.',
   plansFrom: 'From {price} / month',
   plansButton: 'View club offer',
+  plansMine: 'Your club',
+  plansMineSeats: '{tier} · {n} seats · active',
+  plansMineMember: '{tier} · through your club',
+  plansMineHint: 'Opens the club hub.',
 };
 
 const fr: Messages = {
@@ -528,6 +540,10 @@ const fr: Messages = {
   plansExtras: 'En plus : journées d’entraînement, entraînement de groupe, planificateur d’épreuves, chat de groupe.',
   plansFrom: 'Dès {price} / mois',
   plansButton: 'Voir l’offre club',
+  plansMine: 'Ton club',
+  plansMineSeats: '{tier} · {n} places · actif',
+  plansMineMember: '{tier} · via ton club',
+  plansMineHint: 'Ouvre l’espace club.',
 };
 
 const it: Messages = {
@@ -662,6 +678,10 @@ const it: Messages = {
   plansExtras: 'In più: giornate di allenamento, allenamento di gruppo, pianificatore prove, chat di gruppo.',
   plansFrom: 'Da {price} / mese',
   plansButton: 'Vedi offerta club',
+  plansMine: 'Il tuo club',
+  plansMineSeats: '{tier} · {n} posti · attivo',
+  plansMineMember: '{tier} · tramite il tuo club',
+  plansMineHint: 'Apre l’hub del club.',
 };
 
 export const CLUB_HUB_NS = 'clubHub';
