@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 
-export function ContactScreenHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+/** right: optionaler Knopf rechts (z. B. Teilen); sonst Platzhalter, damit der Titel mittig bleibt. */
+export function ContactScreenHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   const router = useRouter();
   const { t } = useT();
   return (
@@ -16,7 +18,7 @@ export function ContactScreenHeader({ title, subtitle }: { title: string; subtit
         <Text style={s.headerTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>
         {subtitle ? <Text style={s.headerSub} numberOfLines={1}>{subtitle}</Text> : null}
       </View>
-      <View style={s.spacer} />
+      {right ?? <View style={s.spacer} />}
     </View>
   );
 }

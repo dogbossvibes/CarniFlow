@@ -20,6 +20,11 @@ jest.mock('../guideI18n', () => ({
   ...jest.requireActual('../guideI18n'),
   useClubGuideT: () => (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k),
 }));
+jest.mock('@/features/help/guideShare/guideShare', () => ({
+  ...jest.requireActual('@/features/help/guideShare/guideShare'),
+  GuideShareCard: 'GuideShareCard',
+  GuideShareHeaderButton: 'GuideShareHeaderButton',
+}));
 jest.mock('../useClubHub', () => ({ useClubHub: () => mockHub }));
 
 const club = { tier: 'club_plus' as const, mySeat: true, seatLimit: 15, seatsUsed: 7, activeUntilMs: 2_000_000_000_000 };
@@ -123,5 +128,20 @@ describe('ClubGuideScreen', () => {
     const [btn] = buttons();
     expect(btn.props.disabled).toBe(true);
     expect(btn.props.label).toBe('needsNet');
+  });
+
+  it('teilt Leitung oder Mitglieder als Link auf anyvo.app/anleitungen', () => {
+    const { Share } = jest.requireActual('react-native') as typeof import('react-native');
+    const spy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    const e = entry();
+    mockHub = hub({ entries: [e], selected: e });
+    act(() => { tree = renderer.create(<ClubGuideScreen />); });
+    const card = () => tree.root.findByType('GuideShareCard' as never);
+    act(() => { card().props.onPress(); });
+    expect(spy).toHaveBeenLastCalledWith({ message: 'msg_lead:\nhttps://anyvo.app/anleitungen#verein-leitung' });
+    press('club-guide-tab-member');
+    act(() => { card().props.onPress(); });
+    expect(spy).toHaveBeenLastCalledWith({ message: 'msg_member:\nhttps://anyvo.app/anleitungen#verein-mitglied' });
+    spy.mockRestore();
   });
 });
