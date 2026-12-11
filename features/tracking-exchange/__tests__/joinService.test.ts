@@ -33,7 +33,8 @@ describe('Codes', () => {
   });
   it('formatiert und verlinkt', () => {
     expect(formatGroupCode('ABCDEF012345')).toBe('ABCD-EF01-2345');
-    expect(groupJoinLink('ABCDEF012345')).toBe('anyvo://groups/join?code=ABCDEF012345');
+    expect(groupJoinLink('ABCDEF012345')).toBe('https://anyvo.app/beitreten#code=ABCDEF012345');
+    expect(parseGroupCode('https://anyvo.app/beitreten#code=abcd-ef01-2345')).toBe('ABCDEF012345');
   });
 });
 

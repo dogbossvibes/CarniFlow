@@ -75,12 +75,15 @@ function badgeKey(label: string): string | null {
 function EinstellungZeile({
   icon,
   label,
+  sub,
   wert,
   gefahr,
   onPress,
 }: {
   icon: IconName;
   label: string;
+  /** Kurze Erklärung unter dem Titel (z. B. wofür der Vereinshub ist). */
+  sub?: string;
   wert?: string;
   gefahr?: boolean;
   onPress?: () => void;
@@ -95,7 +98,14 @@ function EinstellungZeile({
       <View style={[s.zeileIcon, gefahr && s.zeileIconGefahr]}>
         <Ionicons name={icon} size={17} color={gefahr ? C.danger : C.muted} />
       </View>
-      <Text style={[s.zeileLabel, gefahr && { color: C.danger }]}>{label}</Text>
+      {sub ? (
+        <View style={{ flex: 1 }}>
+          <Text style={[s.zeileLabel, { flex: 0 }, gefahr && { color: C.danger }]}>{label}</Text>
+          <Text style={s.zeileSub}>{sub}</Text>
+        </View>
+      ) : (
+        <Text style={[s.zeileLabel, gefahr && { color: C.danger }]}>{label}</Text>
+      )}
       <View style={s.zeileRechts}>
         {wert && <Text style={s.zeileWert}>{wert}</Text>}
         {!gefahr && (
@@ -703,7 +713,7 @@ export default function ProfilScreen() {
         {/* Vereinshub: für alle sichtbar; ohne Verein erklärt der Hub, wie es geht. */}
         <Text style={s.abschnitt}>{tClub('profileSection')}</Text>
         <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-          <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} onPress={() => router.push('/club-hub' as never)} />
+          <EinstellungZeile icon="business-outline" label={tClub('profileEntry')} sub={tClub('profileEntrySub')} onPress={() => router.push('/club-hub' as never)} />
         </View>
 
         {/* Trainer-Tools — mit Trainer-Modul oder Vereinsplatz (Gruppen-Werkzeuge) */}
@@ -1135,6 +1145,7 @@ const s = StyleSheet.create({
   },
   zeileIconGefahr: { backgroundColor: C.dangerDim },
   zeileLabel: { flex: 1, fontSize: 15, color: C.white, fontWeight: "500" },
+  zeileSub: { fontSize: 12, color: C.muted, marginTop: 2 },
   zeileRechts: { flexDirection: "row", alignItems: "center", gap: 4 },
   zeileWert: { fontSize: 13, color: C.muted },
   trenner: { height: 1, backgroundColor: C.border, marginLeft: 64 },

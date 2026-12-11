@@ -27,6 +27,7 @@ import { resolvePurchasePlan } from '@/features/subscription/purchaseState';
 import { useSession } from '@/hooks/useSession';
 import { useInternalTester } from '@/hooks/useInternalTester';
 import { unlockedParamsForPurchase } from '@/features/subscription/unlocked/purchaseParams';
+import { ClubPlansCard } from '@/features/club-hub/ClubPlansCard';
 
 // Apple 3.1.2 (Auto-Renewable Subscriptions): funktionierende Links zu den
 // Nutzungsbedingungen (Apple Standard-EULA) und zum Datenschutz direkt auf der
@@ -523,6 +524,8 @@ export default function PremiumScreen() {
           <Text style={S.restoreTxt}>{t('premium.restore')}</Text>
         </TouchableOpacity>
         </>)}
+        {/* Vereine finden ihr Angebot dort, wo man Abos sucht (Kauf selbst: /club-purchase). */}
+        <ClubPlansCard />
         {(!access.isLifetime || activeLifetime) && <Text style={S.legal}>{t('premium.autoRenewNotice')}</Text>}
         {(!access.isLifetime || activeLifetime) && <Text style={S.legal}>{t('premium.legal')}</Text>}
         <View style={S.linksRow}>

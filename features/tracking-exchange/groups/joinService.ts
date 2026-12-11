@@ -6,7 +6,14 @@ import { id, number, parseGroup, record, text, values, type TrainingGroup } from
 // Server: supabase/migrations/20261112140000_training_group_stage1.sql (training_group_join_v1).
 type Client = ReturnType<typeof createGroupRpcClient>;
 
-export const GROUP_JOIN_LINK_PREFIX = 'anyvo://groups/join?code=';
+/** Öffnet die App direkt (Knopf «In ANYVO öffnen» auf der Einladungsseite, Deep Link in app/(tabs)/_layout.tsx). */
+export const GROUP_JOIN_APP_LINK_PREFIX = 'anyvo://groups/join?code=';
+/**
+ * Geteilter Link und QR-Code: normale Webseite, damit er in WhatsApp antippbar ist und auch
+ * ohne installierte App weiterhilft (legal-web/beitreten.html). Der Code steht im Fragment (#),
+ * damit er nie an den Webserver geht.
+ */
+export const GROUP_JOIN_LINK_PREFIX = 'https://anyvo.app/beitreten#code=';
 export const GROUP_CODE_LENGTH = 12;
 
 export interface GroupJoinCode { groupId: string; code: string; expiresAtMs: number; maxUses: number }
@@ -18,7 +25,7 @@ export type GroupRole = 'member' | 'organizer';
 /** Code aus Eingabe, QR-Inhalt oder Link herauslösen (Gross-/Kleinschreibung und Trennzeichen egal). */
 export function parseGroupCode(raw: string): string {
   const value = raw.trim();
-  const fromLink = /[?&]code=([^&#\s]+)/i.exec(value);
+  const fromLink = /[?&#]code=([^&#\s]+)/i.exec(value);
   let candidate = value;
   if (fromLink) {
     try { candidate = decodeURIComponent(fromLink[1]); } catch { candidate = fromLink[1]; }

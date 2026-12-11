@@ -4,7 +4,8 @@ import { useFocusEffect } from 'expo-router';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { isoDay } from '@/features/exam-plan/model';
 import { useGroupServices } from '@/features/training-groups/groupHub';
-import { buildHubEntries, nextExam, nextPlan, parseSnapshot, pickEntry, serializeSnapshot, type HubEntry, type HubSnapshot } from './clubHubModel';
+import type { OwnJoinRequest } from '@/features/tracking-exchange/groups/joinService';
+import { buildHubEntries, isLead, nextExam, nextPlan, parseSnapshot, pickEntry, serializeSnapshot, type HubEntry, type HubSnapshot } from './clubHubModel';
 
 export type HubStatus = 'loading' | 'ready' | 'offline' | 'error';
 
@@ -16,9 +17,13 @@ export interface ClubHubState {
   exam: HubSnapshot['exam'];
   canPlanExam: boolean;
   savedAtMs: number | null;
+  /** Wartende Beitrittsanfragen im gewählten Verein (nur Leitung, nur online). */
+  pendingRequests: number;
+  /** Eigene offene Beitrittsanfragen («Anfrage gesendet»), nur online. */
+  ownRequests: OwnJoinRequest[];
 }
 
-const EMPTY: ClubHubState = { status: 'loading', entries: [], selected: null, plan: null, exam: null, canPlanExam: false, savedAtMs: null };
+const EMPTY: ClubHubState = { status: 'loading', entries: [], selected: null, plan: null, exam: null, canPlanExam: false, savedAtMs: null, pendingRequests: 0, ownRequests: [] };
 
 export const hubStorageKey = (userId: string) => `anyvo.clubHub.v1.${userId}`;
 
@@ -34,7 +39,7 @@ export function useClubHub() {
   const selectedRef = useRef<string | null>(null);
 
   const load = useCallback(async (wantId?: string | null) => {
-    const { groups, plans, exams } = services;
+    const { groups, plans, exams, join } = services;
     if (!userId || !groups) { setState({ ...EMPTY, status: 'error' }); return; }
     const token = ++generation.current;
     const key = hubStorageKey(userId);
@@ -46,10 +51,12 @@ export function useClubHub() {
     if (cached && cached.entries.length > 0) {
       setState(prev => (prev.status === 'loading' ? {
         status: 'loading', entries: cached!.entries, selected: pickEntry(cached!.entries, storedId),
-        plan: cached!.plan, exam: cached!.exam, canPlanExam: false, savedAtMs: cached!.savedAtMs,
+        plan: cached!.plan, exam: cached!.exam, canPlanExam: false, savedAtMs: cached!.savedAtMs, pendingRequests: 0, ownRequests: [],
       } : prev));
     }
     try {
+      // Eigene Anfragen parallel laden; ein Fehler hier blendet nur den Hinweis aus.
+      const ownPromise = join ? join.mine().catch(() => [] as OwnJoinRequest[]) : Promise.resolve([] as OwnJoinRequest[]);
       const list = await groups.list();
       const active = list.groups.filter(g => g.status === 'active');
       const clubs = new Map<string, GroupClub | null>(
@@ -59,21 +66,25 @@ export function useClubHub() {
       let plan: HubSnapshot['plan'] = null;
       let exam: HubSnapshot['exam'] = null;
       let canPlanExam = false;
+      let pendingRequests = 0;
       if (selected?.club) {
-        const [p, e] = await Promise.all([
+        const [p, e, pending] = await Promise.all([
           plans ? plans.list(selected.groupId).catch(() => null) : Promise.resolve(null),
           exams ? exams.list(selected.groupId).catch(() => null) : Promise.resolve(null),
+          join && isLead(selected) ? join.pending(selected.groupId).catch(() => null) : Promise.resolve(null),
         ]);
+        pendingRequests = pending?.length ?? 0;
         const np = p ? nextPlan(p.plans, p.serverNowMs) : null;
         plan = np ? { title: np.title, startsAtMs: np.startsAtMs } : null;
         const ne = e ? nextExam(e.exams, isoDay(new Date())) : null;
         exam = ne ? { examId: ne.examId, title: ne.title, examDate: ne.examDate, startersCount: ne.startersCount } : null;
         canPlanExam = e?.canPlan === true;
       }
+      const ownRequests = await ownPromise;
       if (token !== generation.current) return;
       const savedAtMs = Date.now();
       selectedRef.current = selected?.groupId ?? null;
-      setState({ status: 'ready', entries, selected, plan, exam, canPlanExam, savedAtMs });
+      setState({ status: 'ready', entries, selected, plan, exam, canPlanExam, savedAtMs, pendingRequests, ownRequests });
       AsyncStorage.setItem(key, serializeSnapshot({ savedAtMs, entries, selectedId: selected?.groupId ?? null, plan, exam })).catch(() => {});
     } catch {
       if (token !== generation.current) return;
@@ -81,7 +92,8 @@ export function useClubHub() {
       if (cached && cached.entries.length > 0) {
         const selected = pickEntry(cached.entries, storedId);
         setState({ status: 'offline', entries: cached.entries, selected, plan: selected?.groupId === cached.selectedId ? cached.plan : null,
-          exam: selected?.groupId === cached.selectedId ? cached.exam : null, canPlanExam: false, savedAtMs: cached.savedAtMs });
+          exam: selected?.groupId === cached.selectedId ? cached.exam : null, canPlanExam: false, savedAtMs: cached.savedAtMs,
+          pendingRequests: 0, ownRequests: [] });
       } else {
         setState({ ...EMPTY, status: 'error' });
       }

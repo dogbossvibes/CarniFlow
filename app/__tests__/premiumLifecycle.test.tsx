@@ -18,6 +18,7 @@ jest.mock('@expo/vector-icons',()=>({Ionicons:()=>null}));
 jest.mock('expo-linear-gradient',()=>({LinearGradient:({children}:{children:React.ReactNode})=>children}));
 function mockPurchaseButton({children,...props}:{children:React.ReactNode}){return React.createElement('purchase-button',props,children)}
 jest.mock('@/components/ui/AnimatedPressable',()=>({AnimatedPressable:mockPurchaseButton}));
+jest.mock('@/features/club-hub/ClubPlansCard',()=>({ClubPlansCard:()=>null}));
 jest.mock('@/lib/purchases',()=>({getPackages:async()=>['active','trainer'].map(plan=>({productId:plan==='active'?'anyvo_active_monthly_10':'anyvo_trainer_monthly_30.00',id:plan,priceString:'Store price',raw:{}})),purchasesReady:()=>true,ensurePurchasesConfigured:async()=>true,getCurrentStoreSubscription:()=>mockStore(),isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:()=>true,getActiveStoreProductId:()=>mockGetOld(),buyPackage:(...args:unknown[])=>mockBuy(...args),restorePurchases:jest.fn(),restorePlanFromResult:jest.fn()}));
 jest.mock('@/services/subscriptionService',()=>({getPlanSubscription:async()=>mockSub,getFounderSlots:async()=>({used:11,remaining:0}),activatePlan:(...args:unknown[])=>mockActivate(...args),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
 let tree:ReturnType<typeof TestRenderer.create>,alertSpy:jest.SpyInstance;
