@@ -17,6 +17,7 @@ jest.mock('@/hooks/useAccess',()=>({useAccess:()=>({access:{planType:'newbie',is
 jest.mock('@/hooks/useInternalTester',()=>({useInternalTester:()=>({isInternalTester:false})}));
 jest.mock('@/services/quotaService',()=>({newbieQuotaStatus:async()=>({used:0,limit:1})}));
 jest.mock('@/services/subscriptionService',()=>({activatePlan:(...a:unknown[])=>mockActivate(...a),getFounderSlots:async()=>({used:0,remaining:11}),getPlanSubscription:async()=>({plan:'newbie'}),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
+jest.mock('@/features/club-hub/ClubPlansCard',()=>({ClubPlansCard:()=>null}));
 jest.mock('@/lib/purchases',()=>({restorePurchases:(...a:unknown[])=>mockRestore(...a),restorePlanFromResult:(r:{plan:string})=>r.plan,buyPackage:(...a:unknown[])=>mockBuy(...a),getPackages:async()=>mockPackages,getManagementURL:async()=>null,getCurrentStoreSubscription:async()=>({ok:true,plan:null,tier:null,expiration:null}),getActiveStoreProductId:async()=>null,purchasesReady:()=>true,ensurePurchasesConfigured:async()=>true,isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:(packs:{productId:string}[],pid:string)=>packs.some(p=>p.productId===pid)}));
 jest.mock('expo-router',()=>({useRouter:()=>({back:jest.fn(),replace:jest.fn(),push:jest.fn(),canGoBack:()=>true}),useFocusEffect:()=>{}}));
 jest.mock('expo-linear-gradient',()=>({LinearGradient:({children}:{children:React.ReactNode})=>children}));

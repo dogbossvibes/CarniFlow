@@ -104,9 +104,10 @@ export default function ZughundShareScreen() {
   const previewW = Math.min(screenW - 48, H > W ? 300 : 340);
   const previewH = Math.round(previewW * (H / W));
 
-  // Karte nur für die Vorlage «Route», nur mit sichtbarer Route und geladenen Heimzonen.
+  // Karte für «Route», «Hund» und «Sticker» (Kachel), nur mit sichtbarer Route und geladenen Heimzonen.
   const mapCoords = useMemo(() => (d && showRoute ? mapFitCoords(d.route, zones) : []), [d, zones, showRoute]);
-  const wantsMap = (template === 'route' || template === 'dog') && showRoute && showMap && mapCoords.length >= 2;
+  const mapTemplate = template === 'route' || template === 'dog' || template === 'sticker';
+  const wantsMap = mapTemplate && showRoute && showMap && mapCoords.length >= 2;
   const mapKey = `${template}-${format}-${previewW}-${mapCoords.length}`;
   const mapBox = mapBoxFor(template, format, W, H);
   const shot = wantsMap && shotFor?.key === mapKey ? shotFor.shot : null;
@@ -119,7 +120,7 @@ export default function ZughundShareScreen() {
   const route = useMemo(() => {
     if (!d || template === 'dog') return null;   // «Hund»: Karte ja, Route nein
     const sz = shareSize(template, format);
-    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' ? projector : undefined);
+    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' || template === 'sticker' ? projector : undefined);
   }, [d, zones, template, format, showRoute, projector]);
   const routeCut = useMemo(() => {
     if (!d || !zones || !showRoute || (template === 'dog' && !wantsMap) || d.route.length < 2) return false;
@@ -261,7 +262,7 @@ export default function ZughundShareScreen() {
                 trackColor={{ true: ACCENT, false: C.border }} />
             </View>
           )}
-          {(template === 'route' || template === 'dog') && showRoute && (
+          {mapTemplate && showRoute && (
             <View style={s.row}>
               <View style={{ flex: 1 }}>
                 <Text style={s.rowTitle}>{t('shareMap')}</Text>
