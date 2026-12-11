@@ -210,6 +210,14 @@ export async function updateWeightEntry(id: string, input: Partial<{ entry_date:
 // call creates/updates/deletes exactly one independent historical row; the
 // parent medication row and every other administration are never touched.
 // No reminder sync — these are records of the past, not upcoming events.
+/** Betreuung «Vor der Abgabe» (11.12.2026): Anzahl laufender Medikamente, null bei Fehler. */
+export async function countActiveMedications(dogId: string, today = new Date()): Promise<number | null> {
+  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const { count, error } = await supabase.from('dog_health_medications').select('id', { count: 'exact', head: true })
+    .eq('dog_id', dogId).eq('is_active', true).or(`ends_on.is.null,ends_on.gte.${day}`);
+  return error || typeof count !== 'number' ? null : count;
+}
+
 export async function loadMedicationAdministrations(medicationId: string): Promise<{ data: HealthMedicationAdministrationRow[]; error: { message: string } | null }> {
   const result = await supabase.from('dog_health_medication_administrations').select('*').eq('medication_id', medicationId).order('administered_at', { ascending: false });
   return { data: (result.data as HealthMedicationAdministrationRow[]) ?? [], error: result.error };

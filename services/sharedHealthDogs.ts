@@ -25,3 +25,16 @@ export async function loadReceivedHealthDogs(dogId?: string): Promise<ReceivedHe
   }
   return rows;
 }
+
+/**
+ * Betreuung (11.12.2026): Verbindung zur Besitzerin über die eigene Freigabe finden,
+ * damit «Nachricht an Besitzer:in» den bestehenden Chat öffnen kann.
+ * Die Empfängerin darf ihre eigene Freigabe lesen (RLS grantee_user_id = auth.uid()).
+ */
+export async function loadGrantConnectionId(grantIds: readonly string[]): Promise<string | null> {
+  if (!grantIds.length) return null;
+  const { data, error } = await supabase.from('dog_health_access_grants').select('connection_id').in('id', [...grantIds]).limit(1);
+  if (error || !Array.isArray(data)) return null;
+  const id = (data[0] as { connection_id?: unknown } | undefined)?.connection_id;
+  return typeof id === 'string' && id ? id : null;
+}

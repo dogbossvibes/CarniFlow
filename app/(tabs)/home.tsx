@@ -18,6 +18,7 @@ import type { FeedItem } from "@/services/trainingFeed";
 import { ConnectHeaderButton } from "@/features/anyvo-connect/ConnectHeaderButton";
 import { ConnectHomeWidget } from "@/features/anyvo-connect/ConnectHomeWidget";
 import { ClubHomeWidget } from "@/features/club-hub/ClubHomeWidget";
+import { CaringDogsCard } from "@/components/dogs/CaringDogsCard";
 import { TrainingsHomeWidget } from "@/features/trainings/TrainingsHomeWidget";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
@@ -435,6 +436,9 @@ export default function HomeScreen() {
 
         {/* ── LÄUFIGKEIT IM BLICK (kontextueller Hinweis, immer sichtbar) ── */}
         <HomeHeatCard onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />
+
+        {/* Betreuung (11.12.2026): «Du betreust …» auch auf dem Start; verschwindet mit Ende der Freigabe. */}
+        <CaringDogsCard />
 
         {/* ── KONFIGURIERBARE WIDGETS (Reihenfolge/Sichtbarkeit aus der Config) ── */}
         {visibleWidgets(config).map(renderWidget)}
