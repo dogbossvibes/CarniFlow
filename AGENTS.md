@@ -77,7 +77,7 @@ Repository/Git facts > current canonical MASTER_STATUS/ACTIVE_WORK > historical 
 - Sichtbare UI-Änderungen: zuerst ein Mockup zeigen.
 - **Lernmodus** (Nutzerauftrag 2026-12-11): Bei Code-Arbeit immer den Skill
   `.claude/skills/anyvo-lernmodus` anwenden («Warum so?»-Erklärungen, Reviews, Übungen,
-  Lernjournal `docs/lernjournal.md`). Ausnahme: Die Nutzerin schreibt «Schnellmodus».
+  privates Lernjournal `.lernjournal/`, nie committen). Ausnahme: Die Nutzerin schreibt «Schnellmodus».
 - Keine parallelen Agenten, Subagenten oder Party Mode ohne ausdrücklichen Wunsch.
 - Funktionierendes Tracking/GPS bewahren; Feldbelege und Kontinuität prüfen, bevor
   Trackinglogik ersetzt wird.

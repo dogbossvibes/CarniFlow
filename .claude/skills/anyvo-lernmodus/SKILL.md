@@ -69,8 +69,17 @@ Auslöser: «Übung», «gib mir eine Aufgabe», «ich will üben».
 
 ## 4. Lernjournal (Nachweis für die Validierung)
 
-Nach jeder Session mit Lerninhalt einen Eintrag ans Ende von `docs/lernjournal.md` anhängen (Datei
-anlegen, falls sie fehlt) und mit dem Task-Branch committen. Frühere Einträge nicht ändern.
+Das Journal ist **privat** und kommt nie auf GitHub (das Repo ist öffentlich). Ablageort:
+
+- `/Users/moyo/canisflow/canisflow/.lernjournal/lernjournal.md` (Hauptordner auf dem Mac,
+  durch `.gitignore` ausgeschlossen). Auch Sitzungen in einem Worktree schreiben an diesen
+  absoluten Pfad, damit es nur ein Journal gibt.
+- Ordner/Datei anlegen, falls sie fehlen. Eintrag ans Ende anhängen, frühere Einträge nicht ändern.
+- **Nie committen, nie pushen**, nicht in PRs, Issues oder Commit-Messages kopieren.
+- Cloud-Sitzung oder Chat ohne Zugriff auf diesen Pfad: den fertigen Eintrag am Ende der Antwort
+  als Codeblock ausgeben, mit dem Hinweis «Für dein Lernjournal», damit Sandra ihn selbst einfügt.
+
+Nach jeder Session mit Lerninhalt einen Eintrag in diesem Format:
 
 ```
 ## YYYY-MM-DD – <Thema>
@@ -88,9 +97,9 @@ Regeln fürs Journal:
   Eigenleistung eintragen. Im Zweifel bei Sandra nachfragen. Das Journal ist nur als Nachweis brauchbar,
   wenn es stimmt.
 - Keine Zuordnung zu offiziellen Handlungskompetenzen erfinden. Sandra ergänzt diese aus den Unterlagen
-  der Validierungsstelle; Claude darf eine Zuordnung vorschlagen, wenn die Kompetenzliste im Repo liegt
-  (z. B. `docs/handlungskompetenzen.md`).
-- Das Repo ist öffentlich: keine Secrets, Zugangsdaten, Kunden- oder Personendaten ins Journal.
+  der Validierungsstelle; Claude darf eine Zuordnung vorschlagen, wenn die Kompetenzliste ebenfalls im
+  privaten Ordner liegt (z. B. `.lernjournal/handlungskompetenzen.md`).
+- Auch im privaten Journal: keine Secrets, Zugangsdaten, Kunden- oder Personendaten.
 
 ## 5. Wochenrückblick
 
