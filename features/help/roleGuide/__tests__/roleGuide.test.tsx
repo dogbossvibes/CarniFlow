@@ -12,6 +12,12 @@ jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView
 jest.mock('@/components/ui/AnyvoButton', () => ({ AnyvoButton: 'AnyvoButton' }));
 jest.mock('@/features/contacts/ContactScreenHeader', () => ({ ContactScreenHeader: 'ContactScreenHeader' }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ isTrainerModule: mockTrainer }) }));
+// Teilen-Karte als einfacher Baustein, damit die Knopf-Zählung der Schritte gleich bleibt.
+jest.mock('../../guideShare/guideShare', () => ({
+  ...jest.requireActual('../../guideShare/guideShare'),
+  GuideShareCard: 'GuideShareCard',
+  GuideShareHeaderButton: 'GuideShareHeaderButton',
+}));
 jest.mock('../roleGuideI18n', () => ({
   ...jest.requireActual('../roleGuideI18n'),
   useRoleGuideT: () => (k: string) => k,
@@ -89,5 +95,22 @@ describe('RoleGuideScreen', () => {
     expect(r.root.findAllByType('AnyvoButton' as never)).toHaveLength(0);
     act(() => { byTestId(r, 'role-guide-toggle-give_prep').props.onPress(); });
     expect(r.root.findAllByType('AnyvoButton' as never)).toHaveLength(0);
+  });
+});
+
+describe('Anleitung teilen', () => {
+  it('teilt den offenen Teil als Link auf anyvo.app/anleitungen', async () => {
+    const { Share } = jest.requireActual('react-native') as typeof import('react-native');
+    const spy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    const r = render('care');
+    act(() => { r.root.findByType('GuideShareCard' as never).props.onPress(); });
+    expect(spy).toHaveBeenLastCalledWith({ message: 'msg_care_a:\nhttps://anyvo.app/anleitungen#betreuung-abgeben' });
+    act(() => { byTestId(r, 'role-guide-tab-b').props.onPress(); });
+    act(() => { r.root.findByType('GuideShareCard' as never).props.onPress(); });
+    expect(spy).toHaveBeenLastCalledWith({ message: 'msg_care_b:\nhttps://anyvo.app/anleitungen#betreuung-betreuen' });
+    const t = render('trainer');
+    act(() => { t.root.findByType('GuideShareCard' as never).props.onPress(); });
+    expect(spy).toHaveBeenLastCalledWith({ message: 'msg_trainer_a:\nhttps://anyvo.app/anleitungen#trainer-trainerin' });
+    spy.mockRestore();
   });
 });

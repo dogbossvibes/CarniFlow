@@ -3773,7 +3773,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "careHub.prepMeds": "Medikament prüefe ({count} aktiv)",
   "careHub.prepMedsAction": "Aaluege",
   "careHub.inviteTitle": "Fehlt e Person i de Lischte?",
-  "careHub.inviteHint": "Schick en Link per WhatsApp oder Mail. Sobald d Person ihn öffnet und aanimmt, staht si do.",
+  "careHub.inviteHint": "Schick en Link per WhatsApp oder Mail. D Person schickt dir demit e Kontaktaafrag. Nimm si under Profil › Anyvis › Kontakt aa, denn staht si do.",
   "careHub.inviteButton": "Iiladigslink schicke",
   "careHub.inviteFailed": "De Link het nöd chöne erstellt werde. Probier s nomal.",
   "careHub.writeOwner": "Nachricht a Bsitzer:in",

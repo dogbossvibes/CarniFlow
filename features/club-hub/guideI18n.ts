@@ -66,6 +66,11 @@ const de = {
   member_exams_sub: 'Anmelden, Ergebnis im Prüfungsbuch',
   member_exams_text: 'Unter «Prüfungsplaner» siehst du die Prüfungen deines Vereins. Deine Ergebnisse stehen danach im Prüfungsbuch deines Hundes.',
   member_exams_btn: 'Prüfungen öffnen',
+  share_title: 'Anleitung weitergeben',
+  share_text: 'Schick diesen Teil der Anleitung weiter. Man kann ihn auch ohne ANYVO lesen.',
+  share_btn: 'Anleitung teilen',
+  msg_lead: 'So bringst du deinen Verein in ANYVO',
+  msg_member: 'So trittst du deinem Verein in ANYVO bei',
 };
 type Messages = typeof de;
 
@@ -84,6 +89,9 @@ const gsw: Messages = {
   member_days_text: 'Under «Trainingstäg» gsehsch die nächste Termin und seisch zue oder ab. Am Trainingstag machsch bim Gruppetraining mit.',
   member_exams_text: 'Under «Prüefigsplaner» gsehsch d Prüefige vo dim Verein. Dini Resultat stönd nachher im Prüefigsbuech vo dim Hund.',
   member_active_text: 'Din Verein schänkt dir ACTIVE, solang du en Platz häsch. Du zahlsch nüt. Häsch sälber es Abo, lauft s wiiter. Trittsch us, endet nur s gschänkte ACTIVE. Dini Hünd und Trainings bliibed.',
+  share_title: 'Aaleitig wiitergeh',
+  share_text: 'Schick dä Teil vo de Aaleitig wiiter. Mer chan en au ohni ANYVO läse.',
+  share_btn: 'Aaleitig teile',
 };
 
 const en: Messages = {
@@ -149,6 +157,11 @@ const en: Messages = {
   member_exams_sub: 'Enter, results in the trial book',
   member_exams_text: 'Under «Trial planner» you see your club’s trials. Your results then appear in your dog’s trial book.',
   member_exams_btn: 'Open trials',
+  share_title: 'Pass on this guide',
+  share_text: 'Send this part of the guide to someone. It can be read without ANYVO too.',
+  share_btn: 'Share guide',
+  msg_lead: 'How to bring your club into ANYVO',
+  msg_member: 'How to join your club in ANYVO',
 };
 
 const fr: Messages = {
@@ -214,6 +227,11 @@ const fr: Messages = {
   member_exams_sub: 'S’inscrire, résultats dans le carnet',
   member_exams_text: 'Sous «Planificateur de concours», tu vois les examens de ton club. Tes résultats apparaissent ensuite dans le carnet d’examens de ton chien.',
   member_exams_btn: 'Ouvrir les examens',
+  share_title: 'Transmettre ce guide',
+  share_text: 'Envoie cette partie du guide. Elle se lit aussi sans ANYVO.',
+  share_btn: 'Partager le guide',
+  msg_lead: 'Inscrire ton club dans ANYVO',
+  msg_member: 'Rejoindre ton club dans ANYVO',
 };
 
 const it: Messages = {
@@ -279,6 +297,11 @@ const it: Messages = {
   member_exams_sub: 'Iscriversi, risultati nel libretto',
   member_exams_text: 'In «Pianificatore prove» vedi gli esami del tuo club. I tuoi risultati compaiono poi nel libretto esami del tuo cane.',
   member_exams_btn: 'Apri esami',
+  share_title: 'Inoltra la guida',
+  share_text: 'Invia questa parte della guida. Si può leggere anche senza ANYVO.',
+  share_btn: 'Condividi guida',
+  msg_lead: 'Portare il tuo club in ANYVO',
+  msg_member: 'Entrare nel tuo club in ANYVO',
 };
 
 export const CLUB_GUIDE_NS = 'clubGuide';

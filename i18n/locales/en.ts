@@ -3765,7 +3765,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "careHub.prepMeds": "Check medication ({count} active)",
   "careHub.prepMedsAction": "View",
   "careHub.inviteTitle": "Person not in the list?",
-  "careHub.inviteHint": "Send a link via WhatsApp or email. As soon as the person opens and accepts it, they appear here.",
+  "careHub.inviteHint": "Send a link via WhatsApp or email. The person uses it to send you a contact request. Accept it under Profil › Anyvis › Contacts and they appear here.",
   "careHub.inviteButton": "Send invitation link",
   "careHub.inviteFailed": "The link could not be created. Please try again.",
   "careHub.writeOwner": "Message the owner",

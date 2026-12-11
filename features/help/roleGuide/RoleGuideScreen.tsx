@@ -9,6 +9,13 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { ROLE_GUIDE_STEPS, resolveTarget, type RoleGuideAudience, type RoleGuideTopic } from './roleGuideModel';
 import { useRoleGuideT, type RoleGuideKey } from './roleGuideI18n';
+import { GuideShareCard, GuideShareHeaderButton, shareGuide, type GuideShareId } from '../guideShare/guideShare';
+
+/** Abschnitt der Webseite anyvo.app/anleitungen je Anleitung und Tab. */
+const SHARE_ID: Record<RoleGuideTopic, Record<RoleGuideAudience, GuideShareId>> = {
+  care: { a: 'betreuung-abgeben', b: 'betreuung-betreuen' },
+  trainer: { a: 'trainer-trainerin', b: 'trainer-kundin' },
+};
 
 // Anleitung nach Rolle (Betreuung oder Training mit Trainer:in), Muster «Anleitung für Vereine».
 // Nur lesen: zeigt Schritte und öffnet bestehende Bildschirme. Schreibt nichts.
@@ -22,11 +29,14 @@ export default function RoleGuideScreen({ topic }: { topic: RoleGuideTopic }) {
   const steps = ROLE_GUIDE_STEPS[topic][tab];
   const expanded = openId === undefined ? steps[0]?.id ?? null : openId;
   const k = (s: string) => s as RoleGuideKey;
+  // Geteilt wird der Teil, der gerade offen ist.
+  const share = () => { void shareGuide(t(k(`msg_${topic}_${tab}`)), SHARE_ID[topic][tab]); };
 
   return (
     <View style={s.root}>
       <SafeAreaView edges={['top']} style={s.flex}>
-        <ContactScreenHeader title={t(k(`title_${topic}`))} />
+        <ContactScreenHeader title={t(k(`title_${topic}`))}
+          right={<GuideShareHeaderButton label={t('share_btn')} onPress={share} testID="role-guide-share-icon" />} />
         <ScrollView contentContainerStyle={s.scroll} testID="role-guide-scroll">
           <View style={s.seg} accessibilityRole="tablist">
             {(['a', 'b'] as const).map(a => (
@@ -64,6 +74,7 @@ export default function RoleGuideScreen({ topic }: { topic: RoleGuideTopic }) {
               </View>
             );
           })}
+          <GuideShareCard title={t('share_title')} text={t('share_text')} button={t('share_btn')} onPress={share} testID="role-guide-share" />
         </ScrollView>
       </SafeAreaView>
     </View>

@@ -14,6 +14,7 @@ import {
 } from './clubGuideModel';
 import { useClubGuideT, type ClubGuideKey } from './guideI18n';
 import { useClubHub } from './useClubHub';
+import { GuideShareCard, GuideShareHeaderButton, shareGuide } from '@/features/help/guideShare/guideShare';
 
 interface Step {
   key: string;
@@ -88,11 +89,16 @@ export default function ClubGuideScreen() {
   const firstOpen = steps.find(st => !st.done)?.key ?? null;
   const expanded = openKey === undefined ? firstOpen : openKey;
   const progress = leadProgress(facts);
+  // Geteilt wird der Teil, der gerade offen ist (Leitung oder Mitglieder).
+  const share = () => {
+    void shareGuide(t(tab === 'lead' ? 'msg_lead' : 'msg_member'), tab === 'lead' ? 'verein-leitung' : 'verein-mitglied');
+  };
 
   return (
     <View style={s.root}>
       <SafeAreaView edges={['top']} style={s.flex}>
-        <ContactScreenHeader title={t('title')} subtitle={entry?.club ? entry.title : undefined} />
+        <ContactScreenHeader title={t('title')} subtitle={entry?.club ? entry.title : undefined}
+          right={<GuideShareHeaderButton label={t('share_btn')} onPress={share} testID="club-guide-share-icon" />} />
         <ScrollView contentContainerStyle={s.scroll} testID="club-guide-scroll">
           <View style={s.seg} accessibilityRole="tablist">
             {(['lead', 'member'] as const).map(a => (
@@ -146,6 +152,7 @@ export default function ClubGuideScreen() {
               </View>
             );
           })}
+          <GuideShareCard title={t('share_title')} text={t('share_text')} button={t('share_btn')} onPress={share} testID="club-guide-share" />
         </ScrollView>
       </SafeAreaView>
     </View>
