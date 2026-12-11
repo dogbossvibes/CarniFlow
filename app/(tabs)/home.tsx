@@ -392,13 +392,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* ── SLOGAN ── */}
-          <View style={s.slogan} pointerEvents="none">
-            <Text style={s.sloganZeile}>TRAIN.</Text>
-            <Text style={[s.sloganZeile, s.sloganGrau]}>ANALYZE.</Text>
-            <Text style={[s.sloganZeile, s.sloganGold]}>IMPROVE.</Text>
-          </View>
-
           <View style={s.heroStats}>
             <View style={s.heroStatElement}>
               <Text style={s.heroStatWert}>
@@ -425,6 +418,13 @@ export default function HomeScreen() {
               </Text>
               <Text style={s.heroStatLabel}>SERIE</Text>
             </View>
+          </View>
+
+          {/* ── SLOGAN ── dezent unter den Zahlen, damit nichts über dem Hund liegt */}
+          <View style={s.slogan} pointerEvents="none">
+            <Text style={s.sloganZeile}>TRAIN.</Text>
+            <Text style={[s.sloganZeile, s.sloganGrau]}>ANALYZE.</Text>
+            <Text style={[s.sloganZeile, s.sloganGold]}>IMPROVE.</Text>
           </View>
         </View>
 
@@ -500,18 +500,16 @@ const s = StyleSheet.create({
   heroImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 
   slogan: {
-    // Normal flow reserves space for scaled text before the statistics.
-    marginTop: "auto",
-    paddingTop: 24,
+    // Normaler Fluss unter der Statistik; bei grosser Schrift umbrechen statt abschneiden.
     paddingHorizontal: 20,
-    marginBottom: 14,
-    // Dezent in einer Zeile, damit das Hundebild wirkt; bei grosser Schrift umbrechen.
+    paddingBottom: 18,
     flexDirection: "row",
     flexWrap: "wrap",
+    justifyContent: "center",
     columnGap: 8,
   },
   sloganZeile: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "700",
     color: "#FFFFFF",
     letterSpacing: 2,
@@ -568,7 +566,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
 
-  heroStats: { flexDirection: "row", paddingHorizontal: 20, paddingBottom: 22 },
+  heroStats: { flexDirection: "row", marginTop: "auto", paddingTop: 24, paddingHorizontal: 20, paddingBottom: 14 },
   heroStatElement: { flex: 1, alignItems: "center" },
   heroStatTrenner: {
     width: 1,
