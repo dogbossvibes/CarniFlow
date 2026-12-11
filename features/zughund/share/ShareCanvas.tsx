@@ -48,7 +48,8 @@ export interface ShareCanvasProps {
 /** Feld, auf das die Karte die Route legt (Hund: ganze Fläche mit Rand, die Route liegt im Hintergrund). */
 export function mapBoxFor(template: ShareTemplate, format: ShareFormat, width: number, height: number) {
   if (template === 'dog') return { x: 90, y: 160, w: width - 180, h: height - 320 };
-  if (template === 'sticker') return { x: 300, y: 70, w: 480, h: 310 };
+  // Sticker: Route füllt die Kachel (STICKER_MAP_CARD) bis auf einen schmalen Rand.
+  if (template === 'sticker') return { x: 210, y: 70, w: 660, h: 310 };
   return routeBoxFor(template, format, width, height);
 }
 

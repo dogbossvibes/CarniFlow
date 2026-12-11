@@ -4,7 +4,7 @@ import type { LocalTrainingSession } from '@/features/sync/types/sync';
 import { getDeletedZughundIds } from './localRepository';
 import {
   parseDogCheck, parseZughundData, PULL_DISCIPLINES, ZUGHUND_SESSION_TYPE,
-  type DogCheck, type LoadRun, type PullDiscipline, type ZughundData,
+  type DogCheck, type DogMode, type LoadRun, type PullDiscipline, type ZughundData,
 } from './model';
 
 // Verlauf und Auswertung der Zughund-Läufe. Nur lesend (Löschen: delete.ts).
@@ -16,6 +16,8 @@ export interface ZughundSummary {
   id: string;
   startedAt: string | null;
   discipline: PullDiscipline | null;
+  /** Eingespannt oder frei mitlaufend (ältere Läufe: 'pull'). */
+  dogMode: DogMode;
   dogIds: string[];
   distanceM: number;
   durationS: number;
@@ -32,6 +34,7 @@ function fromData(id: string, startedAt: string | null, d: ZughundData | null, s
   return {
     id, startedAt, source,
     discipline: d?.discipline ?? null,
+    dogMode: d?.dogMode ?? 'pull',
     dogIds: d?.dogIds.length ? d.dogIds : dogId ? [dogId] : [],
     distanceM: d?.distanceM ?? 0, durationS: d?.durationS ?? 0, checks: d?.checks ?? [],
   };
@@ -51,6 +54,7 @@ export function summarizeRemoteRow(row: Obj): ZughundSummary | null {
     id: row.id,
     startedAt: typeof row.started_at === 'string' ? row.started_at : typeof row.created_at === 'string' ? row.created_at : null,
     discipline,
+    dogMode: row.dog_mode === 'free' ? 'free' : 'pull',
     dogIds: dogIds.length ? dogIds : typeof row.dog_id === 'string' ? [row.dog_id] : [],
     distanceM: num(row.distance_meters), durationS: num(row.duration_seconds),
     checks: Array.isArray(row.checks) ? row.checks.map(parseDogCheck).filter((c): c is DogCheck => !!c) : [],
@@ -77,7 +81,7 @@ export async function listZughundRuns(userId: string): Promise<ZughundSummary[]>
   let remote: ZughundSummary[] = [];
   try {
     const { data, error } = await supabase.from('training_sessions')
-      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, discipline:track_data->zughund->>discipline, dog_ids:track_data->zughund->dogIds, checks:track_data->zughund->checks')
+      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, discipline:track_data->zughund->>discipline, dog_mode:track_data->zughund->>dogMode, dog_ids:track_data->zughund->dogIds, checks:track_data->zughund->checks')
       .eq('owner_id', userId).eq('type', ZUGHUND_SESSION_TYPE).order('started_at', { ascending: false }).limit(500);
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteRow(r as unknown as Obj)).filter((s): s is ZughundSummary => !!s);
   } catch { /* offline: nur lokal */ }

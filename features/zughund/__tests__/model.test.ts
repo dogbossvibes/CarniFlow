@@ -6,6 +6,7 @@ import {
   announceStepKm, asksPads, asksTechnique, GEAR_BY_DISCIPLINE, gearLabelKey, keepAllowed, liveMode, maxSpeedKmh, pauseStats,
   displayElevationGain, elevationGain, restSplit,
   PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SURFACES_BY_DISCIPLINE,
+  allowsFree, discLabelKey, DOG_MODES, gearOffered, isFree, PULL_HARNESSES,
   type Fix, type ZughundData,
 } from '../model';
 
@@ -23,7 +24,7 @@ const valid: ZughundData = {
   heat: { tempC: 4, humidity: 82, level: 'good' }, distanceM: 5000, durationS: 1591, movingS: 1500,
   elevationGainM: 46, splitsS: [331, 315, 291, 320, 334], route: [[47, 8, 0, 400], [47.001, 8, 20, 402]],
   checks: [{ ...emptyCheck('d1'), paws: 'red' }],
-  technique: null, maxSpeedKmh: null, pauseCount: null, pauseS: null,
+  technique: null, maxSpeedKmh: null, dogMode: 'pull', pauseCount: null, pauseS: null,
 };
 
 describe('Sparte Zughundesport', () => {
@@ -289,12 +290,13 @@ describe('je Sportart', () => {
     expect(PULL_DISCIPLINES.filter(asksPads)).toEqual(['dogtrekking']);
   });
   it('ältere Läufe ohne neue Felder bleiben lesbar', () => {
-    const { technique: _t, maxSpeedKmh: _m, pauseCount: _p, pauseS: _s, ...old } = valid;
+    const { technique: _t, maxSpeedKmh: _m, pauseCount: _p, pauseS: _s, dogMode: _d, ...old } = valid;
     const checks = old.checks.map(({ pads: _x, ...c }) => c);
     const parsed = parseZughundData({ ...old, checks })!;
     expect(parsed.technique).toBeNull();
     expect(parsed.maxSpeedKmh).toBeNull();
     expect(parsed.pauseCount).toBeNull();
+    expect(parsed.dogMode).toBe('pull');
     expect(parsed.checks[0].pads).toBeNull();
     expect(parsed.checks[0].paws).toBe('red');
   });
@@ -358,5 +360,41 @@ describe('Ballen und Krallen', () => {
     expect(checkIssues({ ...emptyCheck('d'), pads: 'worn' })).toEqual(['padsWorn']);
     expect(checkIssues({ ...emptyCheck('d'), pads: 'torn', paws: 'red' })).toEqual(['pawsRed', 'padsTorn']);
     expect(checkIssues({ ...emptyCheck('d'), pads: 'ok' })).toEqual([]);
+  });
+});
+
+describe('Hund läuft frei mit und Geschirre', () => {
+  it('Wahl nur bei Canicross und Bikejöring; frei zählt nur dort', () => {
+    expect(PULL_DISCIPLINES.filter(allowsFree)).toEqual(['canicross', 'bikejoring']);
+    expect(isFree('canicross', 'free')).toBe(true);
+    expect(isFree('scooter', 'free')).toBe(false);
+    expect(isFree('bikejoring', 'pull')).toBe(false);
+  });
+  it('Titel: «Joggen/Velo mit Hund» nur im freien Modus', () => {
+    expect(discLabelKey('canicross', 'free')).toBe('disc.free.canicross');
+    expect(discLabelKey('bikejoring', 'free')).toBe('disc.free.bikejoring');
+    expect(discLabelKey('scooter', 'free')).toBe('disc.scooter');
+    expect(discLabelKey('canicross', 'pull')).toBe('disc.canicross');
+    expect(discLabelKey('canicross', undefined)).toBe('disc.canicross');
+  });
+  it('Angebot: Zug = vier Zuggeschirre + Material, frei = Mitlauf-Art ohne Zuggeschirr', () => {
+    expect(gearOffered('canicross', 'pull')).toEqual(expect.arrayContaining(['xback', 'hback', 'vback', 'shortHarness', 'waistbelt']));
+    const free = gearOffered('canicross', 'free');
+    expect(free).toEqual(expect.arrayContaining(['offLeash', 'handLeash', 'beltLeash', 'booties']));
+    expect(free.some(g => (PULL_HARNESSES as readonly string[]).includes(g))).toBe(false);
+    expect(gearOffered('bikejoring', 'free')).toEqual(expect.arrayContaining(['bikeSpacer', 'helmet']));
+    expect(gearOffered('bikejoring', 'free')).not.toContain('beltLeash');
+    // Dogtrekking: nur das eigene Geschirr, kein Modus.
+    expect(gearOffered('dogtrekking', 'free')).toEqual(GEAR_BY_DISCIPLINE.dogtrekking);
+  });
+  it('alle angebotenen Teile sind gültig und haben einen Text', () => {
+    for (const d of PULL_DISCIPLINES) for (const mode of DOG_MODES) {
+      for (const g of gearOffered(d, mode)) expect(PULL_GEAR).toContain(g);
+    }
+  });
+  it('dogMode: unbekannt oder fehlend → pull (alte Läufe)', () => {
+    const base = { version: 1, discipline: 'canicross', dogIds: [] };
+    expect(parseZughundData({ ...base, dogMode: 'free' })?.dogMode).toBe('free');
+    expect(parseZughundData({ ...base, dogMode: 'flying' })?.dogMode).toBe('pull');
   });
 });

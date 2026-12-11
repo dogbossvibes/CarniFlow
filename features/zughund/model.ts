@@ -12,7 +12,13 @@ export const ZUGHUND_DATA_VERSION = 1 as const;
 
 export type PullDiscipline = 'canicross' | 'bikejoring' | 'scooter' | 'skijoring' | 'dogtrekking';
 export type PullGear = 'xback' | 'shortHarness' | 'bungee' | 'waistbelt' | 'booties'
-  | 'antenna' | 'helmet' | 'skijorBelt' | 'trekHarness' | 'dogPack';
+  | 'antenna' | 'helmet' | 'skijorBelt' | 'trekHarness' | 'dogPack'
+  | 'hback' | 'vback'
+  // «Läuft frei mit»: wie der Hund dabei ist (11.12.)
+  | 'offLeash' | 'handLeash' | 'beltLeash' | 'bikeSpacer';
+/** Zieht der Hund eingespannt oder läuft er frei mit (11.12.)? Ältere Läufe: 'pull'. */
+export type DogMode = 'pull' | 'free';
+export const DOG_MODES: readonly DogMode[] = ['pull', 'free'];
 export type PullSurface = 'forest' | 'gravel' | 'asphalt' | 'meadow' | 'snow' | 'sand'
   | 'loipe' | 'piste' | 'snowpath' | 'mountain';
 export type SkiTechnique = 'classic' | 'skating';
@@ -27,6 +33,7 @@ export type HeatLevel = 'good' | 'caution' | 'hot';
 export const PULL_DISCIPLINES: readonly PullDiscipline[] = ['canicross', 'bikejoring', 'scooter', 'skijoring', 'dogtrekking'];
 export const PULL_GEAR: readonly PullGear[] = [
   'xback', 'shortHarness', 'bungee', 'waistbelt', 'booties', 'antenna', 'helmet', 'skijorBelt', 'trekHarness', 'dogPack',
+  'hback', 'vback', 'offLeash', 'handLeash', 'beltLeash', 'bikeSpacer',
 ];
 export const PULL_SURFACES: readonly PullSurface[] = [
   'forest', 'gravel', 'asphalt', 'meadow', 'snow', 'sand', 'loipe', 'piste', 'snowpath', 'mountain',
@@ -38,15 +45,49 @@ export const PAD_STATES: readonly PadState[] = ['ok', 'worn', 'torn'];
 // Auswahl beim Start. Gespeicherte Läufe behalten ihre Angaben, auch wenn eine
 // Angabe hier nicht mehr angeboten würde (PULL_GEAR/PULL_SURFACES bleiben vollständig).
 const ROAD_SURFACES: readonly PullSurface[] = ['forest', 'gravel', 'asphalt', 'meadow', 'sand', 'snow'];
-const WHEEL_GEAR: readonly PullGear[] = ['xback', 'shortHarness', 'antenna', 'bungee', 'helmet', 'booties'];
+/** Zuggeschirre (mit ⓘ erklärt). «shortHarness» heisst seit 11.12. «Y-Kurzgeschirr». */
+export const PULL_HARNESSES: readonly PullGear[] = ['xback', 'hback', 'vback', 'shortHarness'];
+const WHEEL_OTHER: readonly PullGear[] = ['antenna', 'bungee', 'helmet', 'booties'];
 
-export const GEAR_BY_DISCIPLINE: Record<PullDiscipline, readonly PullGear[]> = {
-  canicross: ['xback', 'shortHarness', 'waistbelt', 'bungee', 'booties'],
-  bikejoring: WHEEL_GEAR,
-  scooter: WHEEL_GEAR,
-  skijoring: ['xback', 'skijorBelt', 'bungee', 'booties'],
-  dogtrekking: ['trekHarness', 'waistbelt', 'bungee', 'dogPack', 'booties'],
+/** Geschirr je Sportart (eigene Zeile beim Start). */
+export const HARNESS_BY_DISCIPLINE: Record<PullDiscipline, readonly PullGear[]> = {
+  canicross: PULL_HARNESSES,
+  bikejoring: PULL_HARNESSES,
+  scooter: PULL_HARNESSES,
+  skijoring: PULL_HARNESSES,
+  dogtrekking: ['trekHarness'],
 };
+/** Übriges Material je Sportart (eingespannt). */
+export const OTHER_GEAR_BY_DISCIPLINE: Record<PullDiscipline, readonly PullGear[]> = {
+  canicross: ['waistbelt', 'bungee', 'booties'],
+  bikejoring: WHEEL_OTHER,
+  scooter: WHEEL_OTHER,
+  skijoring: ['skijorBelt', 'bungee', 'booties'],
+  dogtrekking: ['waistbelt', 'bungee', 'dogPack', 'booties'],
+};
+/** Gesamte Auswahl eingespannt (Geschirr + Material). */
+export const GEAR_BY_DISCIPLINE: Record<PullDiscipline, readonly PullGear[]> = Object.fromEntries(
+  PULL_DISCIPLINES.map(d => [d, [...HARNESS_BY_DISCIPLINE[d], ...OTHER_GEAR_BY_DISCIPLINE[d]]]),
+) as unknown as Record<PullDiscipline, readonly PullGear[]>;
+
+/** «Läuft frei mit» gibt es bei Canicross (Joggen) und Bikejöring (Velo). */
+export function allowsFree(d: PullDiscipline): boolean { return d === 'canicross' || d === 'bikejoring'; }
+/** Gilt für diesen Lauf «Läuft frei mit»? */
+export function isFree(d: PullDiscipline, mode: DogMode | null | undefined): boolean { return mode === 'free' && allowsFree(d); }
+/** Frei mitlaufend: wie der Hund dabei ist. */
+export function companionFor(d: PullDiscipline): readonly PullGear[] {
+  return d === 'bikejoring' ? ['offLeash', 'handLeash', 'bikeSpacer'] : ['offLeash', 'handLeash', 'beltLeash'];
+}
+/** Frei mitlaufend: übriges Material. */
+export function freeOtherFor(d: PullDiscipline): readonly PullGear[] { return d === 'bikejoring' ? ['helmet', 'booties'] : ['booties']; }
+/** Alles, was beim Start angeboten wird (für keepAllowed beim Wechsel). */
+export function gearOffered(d: PullDiscipline, mode: DogMode): readonly PullGear[] {
+  return isFree(d, mode) ? [...companionFor(d), ...freeOtherFor(d)] : GEAR_BY_DISCIPLINE[d];
+}
+/** Übersetzungs-Schlüssel der Sportart (frei mitlaufend: «Joggen mit Hund» / «Velo mit Hund»). */
+export function discLabelKey(d: PullDiscipline, mode?: DogMode | null): `disc.${string}` {
+  return isFree(d, mode) ? `disc.free.${d}` : `disc.${d}`;
+}
 
 export const SURFACES_BY_DISCIPLINE: Record<PullDiscipline, readonly PullSurface[]> = {
   canicross: ROAD_SURFACES,
@@ -128,6 +169,8 @@ export interface ZughundData {
   technique: SkiTechnique | null;
   /** Höchsttempo (km/h, über mind. 10 s gemittelt); ältere Läufe: null. */
   maxSpeedKmh: number | null;
+  /** Eingespannt oder frei mitlaufend (11.12.); ältere Läufe: 'pull'. */
+  dogMode: DogMode;
   /** Pausen (mind. 2 Minuten am selben Ort); ältere Läufe: null. */
   pauseCount: number | null;
   pauseS: number | null;
@@ -201,6 +244,7 @@ export function parseZughundData(raw: unknown): ZughundData | null {
     checks: Array.isArray(raw.checks) ? raw.checks.map(parseDogCheck).filter((c): c is DogCheck => !!c).slice(0, MAX_DOGS_PER_RUN) : [],
     technique: oneOf(raw.technique, SKI_TECHNIQUES),
     maxSpeedKmh: num(raw.maxSpeedKmh, 0, MAX_SPEED_KMH),
+    dogMode: oneOf(raw.dogMode, DOG_MODES) ?? 'pull',
     pauseCount: num(raw.pauseCount, 0, 10_000),
     pauseS: num(raw.pauseS, 0, 7 * 86_400),
   };

@@ -11,7 +11,7 @@ import { listZughundRuns, toLoadRuns, type ZughundSummary } from '@/features/zug
 import { deleteZughundRun } from '@/features/zughund/delete';
 import { AnyvoSwipeRow, type AnyvoSwipeAction } from '@/components/ui/AnyvoSwipeRow';
 import { AnyvoActionMenu } from '@/components/ui/AnyvoActionMenu';
-import { dogLoad } from '@/features/zughund/model';
+import { discLabelKey, dogLoad } from '@/features/zughund/model';
 import { getActiveRun, loadStoredRun, type ActiveRun } from '@/features/zughund/recorder';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
@@ -48,7 +48,7 @@ export default function ZughundOverviewScreen() {
     return dogs.map(d => ({ dog: d, load: dogLoad(lr, d.id, loadedAt) })).filter(x => x.load.level !== 'none' || x.load.avgKm != null);
   }, [runs, dogs, loadedAt]);
   const dogName = (id: string) => dogs.find(d => d.id === id)?.name ?? '—';
-  const runTitle = (r: ZughundSummary) => [r.discipline ? t(`disc.${r.discipline}` as ZughundKey) : t('overviewTitle'), r.dogIds.map(dogName).join(', ')].join(' · ');
+  const runTitle = (r: ZughundSummary) => [r.discipline ? t(discLabelKey(r.discipline, r.dogMode) as ZughundKey) : t('overviewTitle'), r.dogIds.map(dogName).join(', ')].join(' · ');
   const openShare = (r: ZughundSummary) => router.push(`/zughund/share/${r.id}` as never);
 
   // Löschen nur nach Rückfrage; die Liste ändert sich erst, wenn das Löschen geklappt hat.
