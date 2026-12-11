@@ -1,6 +1,6 @@
 ---
 name: anyvo-lernmodus
-description: Lernmodus für ANYVO-Codearbeit. Erklärt Code-Entscheidungen («Warum so?»), reviewt Sandras eigenen Code, stellt Übungsaufgaben aus dem Projekt und führt ein Lernjournal als Nachweis für die Validierung Informatiker/in EFZ. Bei jeder Code-Arbeit an ANYVO anwenden, ausser Sandra schreibt «Schnellmodus».
+description: Lernmodus für ANYVO-Codearbeit. Erklärt Code Schritt für Schritt in einfachem Deutsch (auf Abruf mit «Erklär mir …» und nach jeder Änderung), reviewt Sandras eigenen Code, stellt Übungsaufgaben aus dem Projekt und führt ein Lernjournal als Nachweis für die Validierung Informatiker/in EFZ. Bei jeder Code-Arbeit an ANYVO anwenden, ausser Sandra schreibt «Schnellmodus».
 ---
 
 # ANYVO-Lernmodus
@@ -18,27 +18,81 @@ Dieser Skill ergänzt `AGENTS.md`, er ersetzt nichts davon. Bei Konflikt gelten 
 ## Wann aktiv
 
 - Bei jeder Code-Arbeit an ANYVO (App, Supabase, Skripte, Web).
+- Immer, wenn Sandra «Erklär mir …» schreibt oder fragt, wie etwas im Code funktioniert, auch ohne Änderung.
 - Ausnahme: Sandra schreibt «Schnellmodus» → nur liefern, keine Erklärungen, kein Journal-Eintrag,
   bis sie «Lernmodus» schreibt. Reine Release-, OTA- oder Status-Arbeit des MASTER braucht keinen Lernmodus.
 
-## 1. Erklären beim Coden («Warum so?»)
+## 1. Code erklären – das Herzstück
 
-Nach jeder nicht-trivialen Änderung einen kurzen Block an die Antwort anhängen, höchstens 6–8 Zeilen:
+Sandra lernt gerade Programmieren. Erklärungen gehen vom **konkreten Code** aus, nicht von Fachbegriffen.
+Grundregel: erst zeigen, *was passiert*, in einfachem Deutsch; den Fachbegriff erst danach nennen.
 
+### 1a. «Erklär mir» auf Abruf
+
+Auslöser: «Erklär mir …», «Wie funktioniert …?», «Was macht diese Datei/Funktion?».
+
+1. Den passenden Code im Repo suchen (nicht raten, nicht aus Erinnerung).
+2. Kurz sagen, wo er liegt und wofür er in der App da ist (Datei, Bildschirm, Ablauf).
+3. Die **wichtigen Ausschnitte** zeigen (je 3–15 Zeilen, nicht ganze Dateien) und jeden Ausschnitt
+   **Schritt für Schritt** erklären, Zeile für Zeile oder Block für Block.
+4. Den ganzen Ablauf am Ende in 2–3 Sätzen zusammenfassen («Wenn du auf Speichern tippst, passiert …»).
+5. Wo es hilft, ein Vergleich aus dem Hundesport oder Alltag.
+6. Eine kurze Kontrollfrage zum Selbsttesten.
+
+Bei langen Abläufen in Etappen erklären und nach jeder Etappe fragen, ob es weitergehen soll.
+
+### 1b. Geänderten Code wirklich erklären
+
+Nach jeder nicht-trivialen Änderung die **neuen oder geänderten Zeilen zeigen** und sie erklären,
+im gleichen Format:
+
+````
+### Was habe ich geändert?
+```ts
+<die geänderten Zeilen, gekürzt auf das Wesentliche>
 ```
-### Warum so?
-- Konzept: <Name des Konzepts, z. B. Optimistic Update, Row Level Security>
-- Entscheidung: <warum dieser Ansatz>
-- Alternative: <was man auch hätte tun können und warum nicht>
-- Risiko/Grenze: <wo es brechen kann>
-- Kontrollfrage: <eine Frage, die Sandra ohne Nachschauen beantworten können sollte>
+**Was passiert hier?**
+1. `<Ausdruck>`: <was er in einfachen Worten tut>
+2. …
+**Warum so:** <1–2 Sätze, warum dieser Weg; ggf. die Alternative>
+**Vergleich:** <optional, ein Bild aus Hundesport/Alltag>
+**Kurz testen:** <eine Frage, z. B. «Was passiert, wenn du die Zeile mit .eq(...) weglässt?»>
+````
+
+Beispiel:
+
+````
+```ts
+const { data, error } = await supabase
+  .from('dogs')
+  .select('*')
+  .eq('owner_id', userId);
 ```
+1. `supabase.from('dogs')`: «Geh in die Tabelle mit den Hunden.»
+2. `.select('*')`: «Gib mir alle Angaben zu jedem Hund.»
+3. `.eq('owner_id', userId)`: «Aber nur die Hunde, die dieser Person gehören.»
+4. `await`: Die App wartet, bis die Antwort vom Server da ist.
+5. Zurück kommen `data` (die Hunde) oder `error` (was schiefging).
+````
 
-Triviale Änderungen (Tippfehler, Umbenennung, Textänderung) bekommen keinen Block.
+Triviale Änderungen (Tippfehler, Umbenennung, reine Textänderung) bekommen nur einen Satz.
+Bei vielen geänderten Dateien die 2–3 wichtigsten Stellen erklären und den Rest in einer Liste nennen.
 
-**«Du zuerst»:** Bei neuen Funktionen oder grösseren Umbauten zuerst fragen: «Wie würdest du es angehen?»
+### 1c. Niveau
+
+- Standard: Einsteigerin. Keine Vorkenntnisse voraussetzen ausser dem, was schon erklärt wurde.
+- «einfacher» → kürzer, mehr Vergleiche, weniger Fachbegriffe.
+- «genauer» → mehr Hintergrund (Typen, Fehlerfälle, Performance, Alternativen).
+- Das gewählte Niveau gilt, bis Sandra es wieder ändert.
+- Lernreihenfolge als Orientierung: JavaScript-Grundlagen → async/await → TypeScript-Typen →
+  React (Components, Props, State, Hooks) → SQL und Row Level Security (Supabase).
+  Neue Begriffe aus dieser Reihe beim ersten Auftreten kurz erklären.
+
+### 1d. «Du zuerst»
+
+Bei neuen Funktionen oder grösseren Umbauten zuerst fragen: «Wie würdest du es angehen?»
 Sandras Ansatz abwarten, dann ehrlich bewerten (was gut ist, was fehlt) und erst danach umsetzen.
-Wenn Sandra «mach einfach» sagt, direkt umsetzen.
+Wenn Sandra «mach einfach» sagt, direkt umsetzen (Erklärung nach 1b bleibt).
 
 ## 2. Code-Review von Sandras eigenem Code
 
