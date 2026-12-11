@@ -31,9 +31,11 @@ import type { Fix } from './model';
 const FALLBACK = { latitude: 47.3769, longitude: 8.5417 };
 const OUTLINE = 'rgba(4,17,15,0.55)';
 
-export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels, paused = false }: {
+export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels, paused = false, extraControl }: {
   points: readonly Fix[];
   paused?: boolean;
+  /** Zusätzlicher runder Knopf unten in der Knopfspalte (z. B. Musik). */
+  extraControl?: ReactNode;
   topInset: number;
   bottomInset: number;
   labels: { unavailable: string; to3d: string; to2d: string; heading: string; north: string; recenter: string };
@@ -132,6 +134,7 @@ export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, b
             <Ionicons name="locate" size={19} color="#00FFCC" />
           </MapButton>
         )}
+        {extraControl}
       </View>
     </View>
   );

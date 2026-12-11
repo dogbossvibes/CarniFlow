@@ -115,6 +115,11 @@ Repository/Git facts > current canonical MASTER_STATUS/ACTIVE_WORK > historical 
   «bewusst offen lassen» gibt es nicht. Claude darf nachweislich überholte PRs selbst
   schliessen (nicht mergen), mit Kommentar zu Grund und Wiedereröffnung; Branches dabei nicht
   löschen. Bei Unklarheit nicht schliessen, sondern fragen.
+- **Labels für OTA-Übergaben** (direkter Nutzerauftrag 2026-12-11): Bekommt der MASTER eine
+  Übergabe zu einem PR, setzt er an diesem PR sofort das Label «bei-master2». Nach der
+  Production-OTA, deren Nachkontrolle bestanden ist, setzt er dort «ota-live» (und entfernt
+  «bei-master2»). Fehlen die Labels in `dogbossvibes/CarniFlow`, legt er sie an. Diese Regel
+  erlaubt nur Label-Pflege, keine OTA, keinen Merge und keine andere PR-Änderung.
 
 ## NEVER
 - overwrite unrelated uncommitted changes

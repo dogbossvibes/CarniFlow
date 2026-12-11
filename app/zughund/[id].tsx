@@ -12,7 +12,7 @@ import { localDayKey } from '@/features/dogs/dateInput';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
 import {
-  checkIssues, displayElevationGain, distanceM, dogLoad, fastestSplit, gearLabelKey, liveMode, needsHealthEntry, paceSecPerKm, restSplit, showsSpeed, speedKmh,
+  checkIssues, discLabelKey, displayElevationGain, distanceM, dogLoad, fastestSplit, gearLabelKey, liveMode, needsHealthEntry, paceSecPerKm, restSplit, showsSpeed, speedKmh,
   type DogCheck, type DogLoad,
 } from '@/features/zughund/model';
 import { kmMarkers, paceBandLines, PACE_BAND_COLORS } from '@/features/zughund/live';
@@ -133,7 +133,7 @@ export default function ZughundDetailScreen() {
   const retryHealth = useCallback(async (check: DogCheck) => {
     if (!detail || !d || detail.source !== 'local') return;
     setBusyDog(check.dogId);
-    const disc = t(`disc.${d.discipline}` as ZughundKey);
+    const disc = t(discLabelKey(d.discipline, d.dogMode) as ZughundKey);
     const started = detail.startedAt ?? new Date().toISOString();
     const day = localDayKey(started) ?? started.slice(0, 10);
     const note = t('issueNote', { disc, date: new Date(started).toLocaleDateString(), km: formatKm(d.distanceM, comma) });
@@ -153,7 +153,7 @@ export default function ZughundDetailScreen() {
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={s.title} numberOfLines={1}>{d ? `${t(`disc.${d.discipline}` as ZughundKey)} · ${formatKm(d.distanceM, comma)} km` : t('overviewTitle')}</Text>
+          <Text style={s.title} numberOfLines={1}>{d ? `${t(discLabelKey(d.discipline, d.dogMode) as ZughundKey)} · ${formatKm(d.distanceM, comma)} km` : t('overviewTitle')}</Text>
           {d && <Text style={s.sub} numberOfLines={1}>{[detail?.startedAt ? new Date(detail.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null, d.dogIds.map(dogName).join(', ')].filter(Boolean).join(' · ')}</Text>}
         </View>
         {d ? (

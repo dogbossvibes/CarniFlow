@@ -13,11 +13,11 @@ import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
 import { useHomeZones } from '@/features/home-zone/store';
 import { listZughundRuns, loadZughundDetail, toLoadRuns, type ZughundDetail } from '@/features/zughund/history';
-import { displayElevationGain, dogLoad } from '@/features/zughund/model';
+import { discLabelKey, displayElevationGain, dogLoad } from '@/features/zughund/model';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, formatPace, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 import {
-  homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
+  fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
   type ShareFormat, type ShareTemplate,
 } from '@/features/zughund/share/model';
 import { MapSnapshot, type MapShot } from '@/features/zughund/share/MapSnapshot';
@@ -104,11 +104,15 @@ export default function ZughundShareScreen() {
   const previewW = Math.min(screenW - 48, H > W ? 300 : 340);
   const previewH = Math.round(previewW * (H / W));
 
-  // Karte nur für die Vorlage «Route», nur mit sichtbarer Route und geladenen Heimzonen.
+  // Karte für «Route», «Hund» und «Sticker» (Kachel), nur mit sichtbarer Route und geladenen Heimzonen.
   const mapCoords = useMemo(() => (d && showRoute ? mapFitCoords(d.route, zones) : []), [d, zones, showRoute]);
-  const wantsMap = (template === 'route' || template === 'dog') && showRoute && showMap && mapCoords.length >= 2;
+  const mapTemplate = template === 'route' || template === 'dog' || template === 'sticker';
+  const wantsMap = mapTemplate && showRoute && showMap && mapCoords.length >= 2;
   const mapKey = `${template}-${format}-${previewW}-${mapCoords.length}`;
   const mapBox = mapBoxFor(template, format, W, H);
+  const mapFit = useMemo(() => (wantsMap ? fitBounds(mapCoords, mapBox, W, H) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mapBox hängt nur an Vorlage/Format/Grösse
+    [wantsMap, mapCoords, template, format, W, H]);
   const shot = wantsMap && shotFor?.key === mapKey ? shotFor.shot : null;
   const mapState = !wantsMap ? 'idle' : shotFor?.key !== mapKey ? 'loading' : shot ? 'ready' : 'failed';
   const projector = useMemo(() => (wantsMap && shot ? mercatorProjector(shot.bounds, W, H) : undefined), [wantsMap, shot, W, H]);
@@ -119,7 +123,7 @@ export default function ZughundShareScreen() {
   const route = useMemo(() => {
     if (!d || template === 'dog') return null;   // «Hund»: Karte ja, Route nein
     const sz = shareSize(template, format);
-    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' ? projector : undefined);
+    return shareRoute(d.route, zones, routeBoxFor(template, format, sz.width, sz.height), showRoute, template === 'route' || template === 'sticker' ? projector : undefined);
   }, [d, zones, template, format, showRoute, projector]);
   const routeCut = useMemo(() => {
     if (!d || !zones || !showRoute || (template === 'dog' && !wantsMap) || d.route.length < 2) return false;
@@ -128,7 +132,7 @@ export default function ZughundShareScreen() {
 
   const content: ShareContent | null = useMemo(() => {
     if (!d) return null;
-    const discipline = t(`disc.${d.discipline}` as ZughundKey);
+    const discipline = t(discLabelKey(d.discipline, d.dogMode) as ZughundKey);
     const names = joinNames(dogNames, t('andWord'));
     const stats = shareStats({ ...d, elevationGainM: displayElevationGain(d) }, {
       clock: formatClock, pace: x => formatPace(x), oneDecimal: x => formatOneDecimal(x, comma),
@@ -184,7 +188,7 @@ export default function ZughundShareScreen() {
     if (!d) return;
     try {
       await Share.share({ message: t('shareMessage', {
-        disc: t(`disc.${d.discipline}` as ZughundKey), dogs: joinNames(dogNames, t('andWord')) || '—',
+        disc: t(discLabelKey(d.discipline, d.dogMode) as ZughundKey), dogs: joinNames(dogNames, t('andWord')) || '—',
         km: formatKm(d.distanceM, comma), time: formatClock(d.durationS),
       }) });
     } catch { Alert.alert(t('shareFailed')); }
@@ -216,7 +220,7 @@ export default function ZughundShareScreen() {
             <View style={{ width: previewW, height: previewH }}>
               {wantsMap && (
                 <MapSnapshot key={mapKey} coords={mapCoords} width={previewW} height={previewH}
-                  padding={mapEdgePadding(mapBox, W, H, previewW, previewH)}
+                  padding={mapEdgePadding(mapBox, W, H, previewW, previewH)} fit={mapFit}
                   onResult={r => setShotFor({ key: mapKey, shot: r })} />
               )}
               <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}
@@ -261,7 +265,7 @@ export default function ZughundShareScreen() {
                 trackColor={{ true: ACCENT, false: C.border }} />
             </View>
           )}
-          {(template === 'route' || template === 'dog') && showRoute && (
+          {mapTemplate && showRoute && (
             <View style={s.row}>
               <View style={{ flex: 1 }}>
                 <Text style={s.rowTitle}>{t('shareMap')}</Text>

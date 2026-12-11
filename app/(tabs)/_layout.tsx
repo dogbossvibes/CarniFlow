@@ -22,6 +22,7 @@ import { configurePurchases } from '@/lib/purchases';
 import { QuickAddSheet } from '@/components/QuickAddSheet';
 import { UpdateExperience } from '@/features/updates/UpdateExperience';
 import { useOnboardingGate } from '@/hooks/useOnboardingGate';
+import { SIDE_RAIL_WIDTH, useWideLayout } from '@/hooks/useWideLayout';
 
 // Tab ohne sichtbaren Knopf, aber weiterhin als Route erreichbar (siehe unten).
 const HIDDEN_TAB_OPTIONS = { tabBarButton: () => null, tabBarItemStyle: { display: 'none' as const } };
@@ -76,6 +77,9 @@ export default function TabLayout() {
   // Tab-Leiste muss ihre Höhe/Padding um dieses Inset erhöhen, damit Icons und
   // Labels nicht verdeckt werden.
   const insets = useSafeAreaInsets();
+  // Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): Navigation
+  // als Leiste links statt Tab-Leiste unten. Handy: unverändert.
+  const { wide } = useWideLayout();
 
   const uid = session?.user.id;
   // Einführung beim ersten Start: nur für Konten ohne Hund, nie für bestehende
@@ -118,6 +122,8 @@ export default function TabLayout() {
         case 'liegezeit':   router.push((data.sessionId ? `/track/liegen?id=${data.sessionId}` : '/track/liegen') as never); break;
         // Pfoten-Sammelmitteilung (Spec 7, A): «Ich teile» mit den geteilten Erfolgen.
         case 'community_shares': router.push('/shared-dogs' as never); break;
+        // Betreuung gestartet (11.12.2026): «Geteilte Hunde» zeigt den anvertrauten Hund.
+        case 'care_grant': router.push('/shared-dogs' as never); break;
         // Terminumfrage an Gruppen (Trainer Hub Stufe 2): Einladung, Erinnerung, Termin fix, Nachrücken.
         case 'umfrage': router.push(umfragePath(data) as never); break;
       }
@@ -155,7 +161,9 @@ export default function TabLayout() {
   // gesetzt wird. Der globale Schnellbutton liegt aber als Geschwister NEBEN
   // <Tabs> — deshalb versorgen wir ihn hier mit demselben Wert, damit seine
   // Position exakt über der Tab-Leiste landet (nie zwei Quellen der Wahrheit).
-  const tabBarHeight = Platform.OS === 'ios' ? 88 : 66 + insets.bottom;
+  // Mit Leiste links gibt es unten keine Tab-Leiste: der Schnellbutton sitzt
+  // dann nur über der System-Navigation.
+  const tabBarHeight = wide ? insets.bottom : Platform.OS === 'ios' ? 88 : 66 + insets.bottom;
 
   return (
     <BottomTabBarHeightContext.Provider value={tabBarHeight}>
@@ -163,17 +171,28 @@ export default function TabLayout() {
         screenOptions={{
           headerShown: false,
           tabBarButton: (props) => <HapticTab {...props} />,
-          tabBarStyle: {
-            position:          'absolute',
-            backgroundColor:   isGlass ? 'transparent' : 'rgba(10,10,10,0.80)',
-            borderTopColor:    C.border,
-            borderTopWidth:    isGlass ? 0 : 1,
-            height:            tabBarHeight,
-            paddingBottom:     Platform.OS === 'ios' ? 28 : 10 + insets.bottom,
-            paddingTop:        10,
-            paddingHorizontal: 8,
-          },
-          tabBarBackground: () => <TabBarBackground />,
+          ...(wide ? {
+            tabBarPosition:      'left' as const,
+            tabBarVariant:       'material' as const,
+            tabBarLabelPosition: 'below-icon' as const,
+            tabBarStyle: {
+              width:            SIDE_RAIL_WIDTH + insets.left,
+              backgroundColor:  '#0C0C0C',
+              borderRightColor: C.border,
+            },
+          } : {
+            tabBarStyle: {
+              position:          'absolute' as const,
+              backgroundColor:   isGlass ? 'transparent' : 'rgba(10,10,10,0.80)',
+              borderTopColor:    C.border,
+              borderTopWidth:    isGlass ? 0 : 1,
+              height:            tabBarHeight,
+              paddingBottom:     Platform.OS === 'ios' ? 28 : 10 + insets.bottom,
+              paddingTop:        10,
+              paddingHorizontal: 8,
+            },
+            tabBarBackground: () => <TabBarBackground />,
+          }),
           tabBarActiveTintColor:   C.accent,
           tabBarInactiveTintColor: C.muted,
           tabBarLabelStyle: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginTop: 2 },

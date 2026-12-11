@@ -1,5 +1,5 @@
 import {
-  boundsFromMap, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE,
+  boundsFromMap, fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE,
 } from '../share/model';
 import { mergeRuns, type ZughundSummary } from '../history';
 import type { RouteTuple } from '../model';
@@ -71,7 +71,7 @@ describe('Teilen: Werte', () => {
 
 describe('Verlauf: gelöschte Läufe', () => {
   const run = (id: string, source: 'local' | 'remote', startedAt: string): ZughundSummary =>
-    ({ id, source, startedAt, discipline: 'canicross', dogIds: [], distanceM: 0, durationS: 0, checks: [] });
+    ({ id, source, startedAt, discipline: 'canicross', dogMode: 'pull', dogIds: [], distanceM: 0, durationS: 0, checks: [] });
   it('blendet die Serverkopie eines hier gelöschten Laufs bis zum Sync aus', () => {
     const list = mergeRuns([run('a', 'local', '2026-12-05')], [run('a', 'remote', '2026-12-05'), run('b', 'remote', '2026-12-04'), run('c', 'remote', '2026-12-06')], ['b']);
     expect(list.map(r => `${r.id}:${r.source}`)).toEqual(['c:remote', 'a:local']);
@@ -117,5 +117,32 @@ describe('Teilen: Karte im Hintergrund', () => {
   });
   it('rechnet den Kartenrand aus dem Feld der Vorlage', () => {
     expect(mapEdgePadding({ x: 90, y: 240, w: 900, h: 900 }, 1080, 1920, 300, 533)).toEqual({ top: 67, left: 25, right: 25, bottom: 217 });
+  });
+});
+
+describe('fitBounds: Ausschnitt selbst berechnen', () => {
+  const box = { x: 90, y: 240, w: 900, h: 900 };
+  const coords = [{ latitude: 47.3700, longitude: 8.5400 }, { latitude: 47.3790, longitude: 8.5500 }];
+  it('Route liegt genau im Feld, Bild hat das Seitenverhältnis W × H', () => {
+    const f = fitBounds(coords, box, 1080, 1920)!;
+    const p = mercatorProjector(f.bounds, 1080, 1920);
+    const a = p(coords[0].latitude, coords[0].longitude), b = p(coords[1].latitude, coords[1].longitude);
+    for (const q of [a, b]) {
+      expect(q.x).toBeGreaterThanOrEqual(box.x - 1); expect(q.x).toBeLessThanOrEqual(box.x + box.w + 1);
+      expect(q.y).toBeGreaterThanOrEqual(box.y - 1); expect(q.y).toBeLessThanOrEqual(box.y + box.h + 1);
+    }
+    // Die längere Seite füllt das Feld (eng gezoomt).
+    expect(Math.max(Math.abs(b.x - a.x) / box.w, Math.abs(b.y - a.y) / box.h)).toBeGreaterThan(0.99);
+    expect(f.region.latitudeDelta).toBeCloseTo(f.bounds.north - f.bounds.south, 10);
+    expect(f.region.latitude).toBeCloseTo((f.bounds.north + f.bounds.south) / 2, 10);
+  });
+  it('sehr kurze Route: mindestens 250 m im Feld', () => {
+    const f = fitBounds([{ latitude: 47.37, longitude: 8.54 }, { latitude: 47.37001, longitude: 8.54001 }], box, 1080, 1920)!;
+    const widthM = (f.bounds.east - f.bounds.west) * 111_320 * Math.cos((47.37 * Math.PI) / 180) * (box.w / 1080);
+    expect(widthM).toBeGreaterThan(240);
+  });
+  it('ohne Punkte oder ohne Feld: null', () => {
+    expect(fitBounds([], box, 1080, 1920)).toBeNull();
+    expect(fitBounds(coords, { x: 0, y: 0, w: 0, h: 0 }, 1080, 1920)).toBeNull();
   });
 });

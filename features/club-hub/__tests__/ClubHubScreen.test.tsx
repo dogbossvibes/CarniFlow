@@ -1,5 +1,6 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { Text } from 'react-native';
 import type { HubEntry } from '../clubHubModel';
 import ClubHubScreen from '../ClubHubScreen';
 import { ClubHomeWidget } from '../ClubHomeWidget';
@@ -19,10 +20,11 @@ jest.mock('../useClubHub', () => ({ useClubHub: () => mockHub }));
 
 const club = { tier: 'club' as const, mySeat: true, seatLimit: 6, seatsUsed: 4, activeUntilMs: 2_000_000_000_000 };
 const entry = (role: HubEntry['role'], withClub = true, groupId = 'g1'): HubEntry => ({ groupId, title: 'KV Muster', role, memberCount: 23, club: withClub ? club : null });
-const hub = (over: Record<string, unknown>) => ({ status: 'ready', entries: [], selected: null, plan: null, exam: null, canPlanExam: false, savedAtMs: 1, reload: jest.fn(), select: jest.fn(), ...over });
+const hub = (over: Record<string, unknown>) => ({ status: 'ready', entries: [], selected: null, plan: null, exam: null, canPlanExam: false, savedAtMs: 1, pendingRequests: 0, ownRequests: [], reload: jest.fn(), select: jest.fn(), ...over });
 
 let tree: ReactTestRenderer;
 afterEach(() => { act(() => tree.unmount()); jest.clearAllMocks(); });
+const allText = () => tree.root.findAllByType(Text).map(n => [n.props.children].flat(3).join('')).join('\n');
 const has = (id: string) => tree.root.findAll(n => n.props.testID === id).length > 0;
 const press = (id: string) => act(() => { tree.root.findAll(n => n.props.testID === id && typeof n.props.onPress === 'function')[0].props.onPress(); });
 
@@ -95,8 +97,42 @@ it('ohne Verein: Erklärseite mit Anmelden und Beitreten; Gruppe ohne Abo wird g
   act(() => { tree = renderer.create(<ClubHubScreen />); });
   expect(has('club-hub-empty')).toBe(true);
   const labels = tree.root.findAll(n => (n.type as unknown) === 'AnyvoButton').map(n => n.props.label);
-  expect(labels).toEqual(['register', 'join']);
+  expect(labels).toEqual(['register', 'joinCodeOrLink']);
   expect(tree.root.findAll(n => n.props.children === 'notUnlockedTitle').length).toBeGreaterThan(0);
+  // Drei klare Schritte, kein veralteter Satz «Vereins-Abo … folgt»
+  expect(has('club-hub-empty-steps')).toBe(true);
+  const text = allText();
+  expect(text).not.toContain('registerHint');
+  expect(text).toContain('emptyMailHint');
+});
+
+it('Leitung: wartende Beitrittsanfragen oben, Tipp springt zu den Anfragen', () => {
+  const e = entry('owner');
+  mockHub = hub({ entries: [e], selected: e, pendingRequests: 2 });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(allText()).toContain('requestsMany:{"n":2}');
+  press('club-hub-requests');
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/groups/[id]', params: { id: 'g1', focus: 'requests' } });
+  act(() => tree.unmount());
+  const m = entry('member');
+  mockHub = hub({ entries: [m], selected: m, pendingRequests: 2 });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-requests')).toBe(false); // nur die Leitung
+  act(() => tree.unmount());
+  mockHub = hub({ status: 'offline', entries: [e], selected: e, pendingRequests: 2 });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-requests')).toBe(false);
+});
+
+it('Mitglied nach der Anfrage: «Anfrage gesendet» statt leerer Seite', () => {
+  mockHub = hub({ entries: [], selected: null, ownRequests: [{ requestId: 'r1', groupId: 'g9', groupTitle: 'HSV Muster', displayName: 'Lisa', createdAtMs: 1 }] });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-own-requests')).toBe(true);
+  expect(allText()).toContain('HSV Muster');
+  act(() => tree.unmount());
+  mockHub = hub({ entries: [], selected: null });
+  act(() => { tree = renderer.create(<ClubHubScreen />); });
+  expect(has('club-hub-own-requests')).toBe(false);
 });
 
 it('gewählte Gruppe ohne Abo: Hinweis, Leitung kann anmelden, Mitglied nicht', () => {

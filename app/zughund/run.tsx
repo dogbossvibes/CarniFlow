@@ -20,10 +20,11 @@ import { handleQuotaBlock } from '@/features/subscription/quotaUx';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { localDayKey } from '@/features/dogs/dateInput';
 import {
-  announceStepKm, asksPads, asksTechnique, BREATH_STATES, checkIssues, compactRoute, dogLoad, DRIVE_STATES, emptyCheck, GAIT_STATES,
-  GEAR_BY_DISCIPLINE, gearLabelKey, heatLevel, heatLimits, keepAllowed, liveMode, MAX_DOGS_PER_RUN, maxSpeedKmh, PAD_STATES, PAW_STATES,
+  allowsFree, announceStepKm, asksPads, asksTechnique, BREATH_STATES, companionFor, discLabelKey, freeOtherFor, gearOffered,
+  HARNESS_BY_DISCIPLINE, isFree, OTHER_GEAR_BY_DISCIPLINE, checkIssues, compactRoute, dogLoad, DRIVE_STATES, emptyCheck, GAIT_STATES,
+  gearLabelKey, heatLevel, heatLimits, keepAllowed, liveMode, MAX_DOGS_PER_RUN, maxSpeedKmh, PAD_STATES, PAW_STATES,
   paceSecPerKm, pauseStats, PULL_DISCIPLINES, routeStats, showsSpeed, SKI_TECHNIQUES, speedKmh, SURFACES_BY_DISCIPLINE,
-  ZUGHUND_DATA_VERSION, type DogCheck, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type SkiTechnique,
+  ZUGHUND_DATA_VERSION, type DogCheck, type DogMode, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type SkiTechnique,
   type ZughundData,
 } from '@/features/zughund/model';
 import {
@@ -44,6 +45,9 @@ import { MomentBanner } from '@/components/ui/MomentBanner';
 import { ZughundLiveMap } from '@/features/zughund/LiveMap';
 import { LiveSheet } from '@/features/zughund/LiveSheet';
 import { startLiveStatus, stopLiveStatus, updateLiveStatus, zughundLiveContent } from '@/features/zughund/liveStatus';
+import { HarnessInfoSheet } from '@/features/zughund/HarnessInfo';
+import { MusicButton } from '@/features/zughund/MusicButton';
+import { getDuckMusic, setDuckMusic, speakAnnouncement } from '@/features/zughund/music';
 
 let Speech: typeof import('expo-speech') | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -76,6 +80,9 @@ export default function ZughundRunScreen() {
 
   const [phase, setPhase] = useState<Phase>('setup');
   const [discipline, setDiscipline] = useState<PullDiscipline>('canicross');
+  const [dogMode, setDogMode] = useState<DogMode>('pull');
+  const [harnessInfo, setHarnessInfo] = useState(false);
+  const [duckMusic, setDuckMusicState] = useState(true);
   const [pickedDogIds, setDogIds] = useState<string[] | null>(null);
   const [gear, setGear] = useState<PullGear[]>([]);
   const [surfaces, setSurfaces] = useState<PullSurface[]>([]);
@@ -103,9 +110,13 @@ export default function ZughundRunScreen() {
   const [dismissedKm, setDismissedKm] = useState(0);
   const insets = useSafeAreaInsets();
   // Stabil halten: die Karte zeichnet sonst mit jeder Uhr-Sekunde neu.
+  const musicControl = useMemo(() => <MusicButton />, []);
   const mapLabels = useMemo(() => ({
     unavailable: t('mapUnavailable'), to3d: t('map3d'), to2d: t('map2d'), heading: t('mapHeading'), north: t('mapNorth'), recenter: t('mapRecenter'),
   }), [t]);
+
+  useEffect(() => { let alive = true; void getDuckMusic().then(v => { if (alive) setDuckMusicState(v); }); return () => { alive = false; }; }, []);
+  const toggleDuck = (v: boolean) => { setDuckMusicState(v); void setDuckMusic(v); };
 
   // Ein Hund vorausgewählt, wenn es nur einen gibt.
   const dogIds = useMemo(() => pickedDogIds ?? (dogs.length === 1 ? [dogs[0].id] : []), [pickedDogIds, dogs]);
@@ -214,7 +225,7 @@ export default function ZughundRunScreen() {
       if (!run.voice || !Speech) return;
       const s = Math.max(0, Math.round((Date.now() - run.startedAt - pausedMsAt(run, Date.now())) / 1000));
       try {
-        Speech.speak(t('voiceTrek', { km, h: Math.floor(s / 3600), min: Math.floor((s % 3600) / 60) }), { language: speechLanguage(locale) });
+        void speakAnnouncement(Speech.speak, t('voiceTrek', { km, h: Math.floor(s / 3600), min: Math.floor((s % 3600) / 60) }), speechLanguage(locale), duckMusic).catch(() => {});
       } catch { /* Ansage optional */ }
       return;
     }
@@ -226,13 +237,13 @@ export default function ZughundRunScreen() {
       : m.deltaS != null && m.deltaS < 0 ? t('voiceFaster', { s: -m.deltaS })
       : m.deltaS != null && m.deltaS > 0 ? t('voiceSlower', { s: m.deltaS }) : '';
     try {
-      Speech.speak(`${t('voiceKm', { km, min: Math.floor(m.splitS / 60), sec: m.splitS % 60 })} ${extra}`.trim(), { language: speechLanguage(locale) });
+      void speakAnnouncement(Speech.speak, `${t('voiceKm', { km, min: Math.floor(m.splitS / 60), sec: m.splitS % 60 })} ${extra}`.trim(), speechLanguage(locale), duckMusic).catch(() => {});
     } catch { /* Ansage optional */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, run?.voice, run?.discipline, stats, t, locale]);
+  }, [phase, run?.voice, run?.discipline, stats, t, locale, duckMusic]);
 
   // Werte auf Sperrbildschirm (iOS Live-Aktivität) bzw. in der Benachrichtigung (Android). Nur Anzeige.
-  const liveTitle = run ? `${run.pausedAt != null ? `${t('paused')} · ` : ''}${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}` : '';
+  const liveTitle = run ? `${run.pausedAt != null ? `${t('paused')} · ` : ''}${t(discLabelKey(run.discipline, run.dogMode) as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}` : '';
   const liveSubtitle = run && stats ? liveLine({
     km: formatKm(stats.distanceM, comma), clock: formatClock(elapsedS),
     rate: showsSpeed(run.discipline) ? formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma) : formatPace(paceSecPerKm(stats.distanceM, elapsedS)),
@@ -240,7 +251,7 @@ export default function ZughundRunScreen() {
   }) : '';
   // Grosse Anzeige (ab nächstem nativen Build): Zahlen getrennt, Balken = aktueller Kilometer.
   const liveRich = run && stats ? zughundLiveContent({
-    title: `${t(`disc.${run.discipline}` as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}`,
+    title: `${t(discLabelKey(run.discipline, run.dogMode) as ZughundKey)} · ${run.dogIds.map(id => dogs.find(d => d.id === id)?.name ?? '—').join(', ')}`,
     distanceM: stats.distanceM, elapsedS, paused: run.pausedAt != null, comma,
     side: showsSpeed(run.discipline) ? `${formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma)} km/h` : `${formatPace(paceSecPerKm(stats.distanceM, elapsedS))} /km`,
     pausedLabel: t('paused'), kmRunningLabel: n => t('liveKmRunning', { n }),
@@ -272,9 +283,16 @@ export default function ZughundRunScreen() {
   // Sportart wechseln: Material und Untergrund behalten, soweit die neue Sportart sie anbietet.
   const pickDiscipline = (d: PullDiscipline) => {
     setDiscipline(d);
-    setGear(cur => keepAllowed(cur, GEAR_BY_DISCIPLINE[d]));
+    setGear(cur => keepAllowed(cur, gearOffered(d, dogMode)));
     setSurfaces(cur => keepAllowed(cur, SURFACES_BY_DISCIPLINE[d]));
   };
+
+  // Eingespannt ↔ frei mitlaufend: nur behalten, was die neue Art anbietet.
+  const pickMode = (m: DogMode) => {
+    setDogMode(m);
+    setGear(cur => keepAllowed(cur, gearOffered(discipline, m)));
+  };
+  const free = isFree(discipline, dogMode);
 
   const begin = useCallback(async (allowBackground: boolean) => {
     if (!uid || beginLock.current) return;
@@ -300,7 +318,7 @@ export default function ZughundRunScreen() {
         if (block) { handleQuotaBlock(block, 'zughund', tc, () => router.push('/premium' as never)); return; }
       }
       await beginRun({
-        sessionId, userId: uid, discipline, dogIds, gear, surfaces,
+        sessionId, userId: uid, discipline, dogMode: isFree(discipline, dogMode) ? 'free' : 'pull', dogIds, gear, surfaces,
         technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
       });
       pendingSessionId.current = null;
@@ -320,7 +338,7 @@ export default function ZughundRunScreen() {
       beginLock.current = false;
       setStarting(false);
     }
-  }, [uid, isPro, discipline, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, tc, router]);
+  }, [uid, isPro, discipline, dogMode, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, tc, router]);
 
   const requestStart = useCallback(async () => {
     if (startLock.current || beginLock.current) return;
@@ -394,12 +412,13 @@ export default function ZughundRunScreen() {
       route: compactRoute(r.points), checks: asksPads(r.discipline) ? checks : checks.map(c => ({ ...c, pads: null })),
       technique: asksTechnique(r.discipline) ? r.technique ?? null : null,
       maxSpeedKmh: maxSpeedKmh(r.points),
+      dogMode: isFree(r.discipline, r.dogMode) ? 'free' : 'pull',
       ...(() => { const p = pauseStats(r.points); return { pauseCount: p.count, pauseS: p.totalS }; })(),
     };
     let localId: string;
     try {
       localId = await saveLocalZughundRun({
-        localId: r.sessionId, userId: uid, title: t(`disc.${r.discipline}` as ZughundKey),
+        localId: r.sessionId, userId: uid, title: t(discLabelKey(r.discipline, r.dogMode) as ZughundKey),
         startedAt: new Date(r.startedAt).toISOString(), endedAt: new Date(endedMs).toISOString(), data,
       });
     } catch {
@@ -412,7 +431,7 @@ export default function ZughundRunScreen() {
 
     // Gesundheitsakte nur auf Wunsch; ein Fehlschlag verliert nichts (Nachholen in der Auswertung).
     const day = localDayKey(new Date(r.startedAt).toISOString()) ?? new Date(r.startedAt).toISOString().slice(0, 10);
-    const disc = t(`disc.${r.discipline}` as ZughundKey);
+    const disc = t(discLabelKey(r.discipline, r.dogMode) as ZughundKey);
     const note = t('issueNote', { disc, date: new Date(r.startedAt).toLocaleDateString(), km: formatKm(st.distanceM, comma) });
     let failed = false;
     const next = [...checks];
@@ -472,11 +491,12 @@ export default function ZughundRunScreen() {
     return (
       <View style={st.liveRoot}>
         <StatusBar style="light" />
-        <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} paused={paused} />
+        <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} paused={paused}
+          extraControl={musicControl} />
         <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
           <View style={st.topPill}>
             <View style={[st.dot, paused && { backgroundColor: C.warning }]} />
-            <Text style={st.topPillText} numberOfLines={1}>{`${t(`disc.${run.discipline}` as ZughundKey)} · ${dogsLine}`}</Text>
+            <Text style={st.topPillText} numberOfLines={1}>{`${t(discLabelKey(run.discipline, run.dogMode) as ZughundKey)} · ${dogsLine}`}</Text>
           </View>
           <View style={st.topPill}>
             <Text style={st.topPillText}>{run.lastAccuracy != null ? t('gpsAccuracy', { m: run.lastAccuracy }) : t('gpsWaiting')}</Text>
@@ -515,7 +535,7 @@ export default function ZughundRunScreen() {
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('discard')} onPress={discard} style={st.iconBtn} disabled={phase === 'saving' || phase === 'saved'}>
             <Ionicons name="close" size={22} color={C.white} />
           </TouchableOpacity>
-          <Text style={st.title}>{`${t(`disc.${finished.discipline}` as ZughundKey)} · ${formatKm(stats?.distanceM ?? 0, comma)} km`}</Text>
+          <Text style={st.title}>{`${t(discLabelKey(finished.discipline, finished.dogMode) as ZughundKey)} · ${formatKm(stats?.distanceM ?? 0, comma)} km`}</Text>
           <View style={st.iconBtn} />
         </View>
         <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
@@ -528,7 +548,7 @@ export default function ZughundRunScreen() {
           {checks.map((c, i) => {
             const set = (patch: Partial<DogCheck>) => setChecks(cur => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
             const issues = checkIssues(c);
-            const disc = t(`disc.${finished.discipline}` as ZughundKey);
+            const disc = t(discLabelKey(finished.discipline, finished.dogMode) as ZughundKey);
             return (
               <View key={c.dogId} style={st.card} testID={`zughund-check-${c.dogId}`}>
                 <Text style={st.cardTitle}>{t('checkTitle', { name: dogName(c.dogId) })}</Text>
@@ -618,9 +638,44 @@ export default function ZughundRunScreen() {
           </View>
         )}
 
+        {allowsFree(discipline) && (
+          <View style={{ marginTop: 16 }} testID="zughund-dog-mode">
+            <Segmented label={t('dogModeTitle')} value={dogMode} onChange={v => { if (v) pickMode(v); }}
+              options={[{ value: 'pull' as const, label: t('dogModePull') }, { value: 'free' as const, label: t('dogModeFree') }]} tone={() => 'ok'} />
+          </View>
+        )}
+
+        {free ? (
+          <>
+            <Text style={st.label}>{t('companionTitle')}</Text>
+            <View style={st.chips}>
+              {companionFor(discipline).map(g => (
+                <Chip key={g} testID={`zughund-gear-${g}`} label={t(gearLabelKey(g, discipline) as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />
+              ))}
+            </View>
+            <View style={st.note} testID="zughund-leash-note"><Text style={st.noteText}>{t('leashNote')}</Text></View>
+          </>
+        ) : (
+          <>
+            <View style={st.labelRow}>
+              <Text style={[st.label, { marginTop: 0, marginBottom: 0 }]}>{t('harnessTitle')}</Text>
+              {HARNESS_BY_DISCIPLINE[discipline].includes('xback') && (
+                <TouchableOpacity testID="zughund-harness-info-open" accessibilityRole="button" accessibilityLabel={t('harnessInfoA11y')}
+                  onPress={() => setHarnessInfo(true)} hitSlop={12} style={st.infoBtn}>
+                  <Ionicons name="information-circle-outline" size={20} color={C.accent} />
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={st.chips}>
+              {HARNESS_BY_DISCIPLINE[discipline].map(g => (
+                <Chip key={g} testID={`zughund-gear-${g}`} label={t(gearLabelKey(g, discipline) as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />
+              ))}
+            </View>
+          </>
+        )}
         <Text style={st.label}>{t('gearTitle')}</Text>
         <View style={st.chips}>
-          {GEAR_BY_DISCIPLINE[discipline].map(g => (
+          {(free ? freeOtherFor(discipline) : OTHER_GEAR_BY_DISCIPLINE[discipline]).map(g => (
             <Chip key={g} testID={`zughund-gear-${g}`} label={t(gearLabelKey(g, discipline) as ZughundKey)} active={gear.includes(g)} onPress={() => toggle(gear, g, setGear)} />
           ))}
         </View>
@@ -637,6 +692,12 @@ export default function ZughundRunScreen() {
             <Switch value={voice} onValueChange={setVoice} accessibilityLabel={t('voice')} />
           </View>
         ) : null}
+        {Speech && voice ? (
+          <View style={st.toggleRow}>
+            <Text style={st.toggleLabel}>{t('duckMusic')}</Text>
+            <Switch testID="zughund-duck-music" value={duckMusic} onValueChange={toggleDuck} accessibilityLabel={t('duckMusic')} />
+          </View>
+        ) : null}
       </ScrollView>
       <View style={st.footer}>
         <TouchableOpacity testID="zughund-start" accessibilityRole="button" accessibilityState={{ busy: starting, disabled: starting }} disabled={starting}
@@ -645,6 +706,7 @@ export default function ZughundRunScreen() {
           <Text style={st.primaryText}>{t('startRun')}</Text>
         </TouchableOpacity>
       </View>
+      <HarnessInfoSheet visible={harnessInfo} onClose={() => setHarnessInfo(false)} />
       <ZughundLocationDisclosure visible={showDisclosure} title={t('disclosureTitle')} body={t('disclosureBody')} notNow={t('notNow')} cont={t('continue')}
         onCancel={() => { setShowDisclosure(false); void begin(false); }}
         onContinue={() => { setShowDisclosure(false); void begin(true); }} />
@@ -666,6 +728,10 @@ const st = StyleSheet.create({
   dogRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 10 },
   dogName: { color: C.white, fontSize: 15, fontWeight: '700' },
   meta: { color: C.textMuted, fontSize: 12, marginTop: 2 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 20, marginBottom: 8 },
+  infoBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  note: { marginTop: 10, borderRadius: 12, borderWidth: 1, borderColor: '#23413a', backgroundColor: '#121a18', padding: 11 },
+  noteText: { color: '#cfe0db', fontSize: 12.5, lineHeight: 18 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, minHeight: 44 },
   toggleLabel: { color: C.white, fontSize: 15, fontWeight: '600' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, backgroundColor: C.bg },
