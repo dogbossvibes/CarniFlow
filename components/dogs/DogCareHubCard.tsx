@@ -5,6 +5,8 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { formatDate } from '@/i18n/format';
 import type { MyShareGrant } from '@/services/myShares';
+import { GuideEntryCard } from '@/features/help/guideShare/GuideEntryCard';
+import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -90,10 +92,18 @@ export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, o
             <Text style={s.linkText}>{t('careHub.allShares')}</Text>
             <Ionicons name="chevron-forward" size={16} color={C.trackPrimary} />
           </TouchableOpacity>
+          <CareGuideRow />
         </View>
       ) : null}
     </View>
   );
+}
+
+// Zeile «Anleitung Betreuung» (11.12.2026), ausblendbar; eigene Komponente, damit die Karte ohne Anleitungs-Texte testbar bleibt.
+function CareGuideRow() {
+  const tr = useRoleGuideT();
+  return <GuideEntryCard id="care-dog" variant="row" title={tr('entry_care_title')} route="/care-guide"
+    shareTitle={tr('msg_care_a')} shareId="betreuung-abgeben" />;
 }
 
 // Vor der Abgabe: zeigt nur, was sich aus echten Daten ablesen lässt. Fehlt eine Angabe
