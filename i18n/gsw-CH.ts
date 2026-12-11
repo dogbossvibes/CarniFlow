@@ -357,7 +357,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'auth.nameExample':              'Alex Müller',
   'auth.forgotPassword':           'Passwort vergässe?',
   'auth.heroTitle':                'Din Hund.\nDin Alltag.',
-  'auth.heroSubPrefix':            'Training, Gsundheit, Fährte.',
+  'auth.heroSubPrefix':            'Training & Gsundheit.',
   'auth.heroSubAccent':            'Alles a eim Ort.',
   'auth.passwordMin':              'Mind. 6 Zeiche',
   'auth.passwordMin8':             'Mindestens 8 Zeiche',

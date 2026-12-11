@@ -379,7 +379,7 @@ export const deCH = {
   'auth.nameExample':              'Alex Müller',
   'auth.forgotPassword':           'Passwort vergessen?',
   'auth.heroTitle':                'Dein Hund.\nDein Alltag.',
-  'auth.heroSubPrefix':            'Training, Gesundheit, Fährten.',
+  'auth.heroSubPrefix':            'Training & Gesundheit.',
   'auth.heroSubAccent':            'Alles an einem Ort.',
   'auth.passwordMin':              'Mind. 6 Zeichen',
   'auth.passwordMin8':             'Mindestens 8 Zeichen',
