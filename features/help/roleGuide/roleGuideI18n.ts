@@ -79,6 +79,14 @@ const de = {
   msg_care_b: 'So betreust du einen Hund mit ANYVO',
   msg_trainer_a: 'So begleitest du deine Kund:innen in ANYVO',
   msg_trainer_b: 'So verbindest du dich in ANYVO mit deiner Trainer:in',
+  entry_trainer_title: 'Anleitung für Trainer:innen',
+  entry_trainer_sub: 'Profil, Kund:innen, Termine · zum Weitergeben',
+  entry_care_title: 'Anleitung Betreuung',
+  entry_care_sub: 'Hund abgeben oder betreuen · zum Weitergeben',
+  entry_hide: 'Anleitung ausblenden',
+  entry_hidden: 'Ausgeblendet. Du findest die Anleitung jederzeit unter Profil › Hilfe & ANYVO kennenlernen.',
+  cards_toggle: 'Anleitungs-Karten zeigen',
+  cards_toggle_sub: 'Im Vereinshub, Trainer Hub, bei geteilten Hunden und im Hundeprofil',
 };
 
 type Texts = Record<keyof typeof de, string>;
@@ -130,6 +138,12 @@ const gsw: Texts = {
   share_title: 'Aaleitig wiitergeh',
   share_text: 'Schick dä Teil vo de Aaleitig wiiter. Mer chan en au ohni ANYVO läse.',
   share_btn: 'Aaleitig teile',
+  entry_trainer_sub: 'Profil, Kund:inne, Termin · zum Wiitergeh',
+  entry_care_sub: 'Hund abgeh oder betreue · zum Wiitergeh',
+  entry_hide: 'Aaleitig usblende',
+  entry_hidden: 'Usblendet. Du findsch d Aaleitig jederziit under Profil › Hilfe & ANYVO kennelerne.',
+  cards_toggle: 'Aaleitigs-Charte zeige',
+  cards_toggle_sub: 'Im Vereinshub, Trainer Hub, bi teilte Hünd und im Hundeprofil',
 };
 
 const en: Texts = {
@@ -207,6 +221,14 @@ const en: Texts = {
   msg_care_b: 'How to look after a dog with ANYVO',
   msg_trainer_a: 'How to coach your clients in ANYVO',
   msg_trainer_b: 'How to connect with your trainer in ANYVO',
+  entry_trainer_title: 'Guide for trainers',
+  entry_trainer_sub: 'Profile, clients, dates · to pass on',
+  entry_care_title: 'Dog care guide',
+  entry_care_sub: 'Hand over or look after a dog · to pass on',
+  entry_hide: 'Hide guide',
+  entry_hidden: 'Hidden. You can always find the guide under Profil › Help & discover ANYVO.',
+  cards_toggle: 'Show guide cards',
+  cards_toggle_sub: 'In the club hub, trainer hub, shared dogs and dog profile',
 };
 
 const fr: Texts = {
@@ -284,6 +306,14 @@ const fr: Texts = {
   msg_care_b: 'Garder un chien avec ANYVO',
   msg_trainer_a: 'Accompagner tes client·es dans ANYVO',
   msg_trainer_b: 'Te connecter à ton entraîneur·euse dans ANYVO',
+  entry_trainer_title: 'Guide pour entraîneur·euses',
+  entry_trainer_sub: 'Profil, client·es, dates · à transmettre',
+  entry_care_title: 'Guide de la garde',
+  entry_care_sub: 'Confier ou garder un chien · à transmettre',
+  entry_hide: 'Masquer le guide',
+  entry_hidden: 'Masqué. Tu retrouves le guide à tout moment sous Profil › Aide et découverte d’ANYVO.',
+  cards_toggle: 'Afficher les cartes de guide',
+  cards_toggle_sub: 'Dans le hub du club, le hub entraîneur, les chiens partagés et le profil du chien',
 };
 
 const it: Texts = {
@@ -361,6 +391,14 @@ const it: Texts = {
   msg_care_b: 'Custodire un cane con ANYVO',
   msg_trainer_a: 'Seguire i tuoi clienti in ANYVO',
   msg_trainer_b: 'Collegarti al tuo istruttore in ANYVO',
+  entry_trainer_title: 'Guida per istruttori',
+  entry_trainer_sub: 'Profilo, clienti, date · da inoltrare',
+  entry_care_title: 'Guida alla custodia',
+  entry_care_sub: 'Affidare o custodire un cane · da inoltrare',
+  entry_hide: 'Nascondi guida',
+  entry_hidden: 'Nascosta. Trovi sempre la guida in Profil › Aiuto e scoperta di ANYVO.',
+  cards_toggle: 'Mostra schede guida',
+  cards_toggle_sub: 'Nell’hub del club, nell’hub istruttori, nei cani condivisi e nel profilo del cane',
 };
 
 export const ROLE_GUIDE_NS = 'roleGuide';
