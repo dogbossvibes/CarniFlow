@@ -8,10 +8,13 @@ jest.mock('../i18nStart', () => ({ useTrainerStartT: () => (k: string, p?: Recor
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 jest.mock('@/lib/haptics', () => ({ haptic: { light: jest.fn() } }));
+// Animierte Knöpfe rendern sonst nach Testende nach (Fehler «Jest environment has been torn down» in CI).
+jest.mock('@/components/ui/AnimatedPressable', () => ({ AnimatedPressable: 'AnimatedPressable' }));
 
-let view: ReactTestRenderer;
-const texts = () => view.root.findAllByType(Text).map(n => [n.props.children].flat().join(''));
-const press = (label: string) => act(() => view.root.findAll(n => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel ?? '').startsWith(label))[0].props.onPress());
+let view: ReactTestRenderer | undefined;
+afterEach(() => { if (view) act(() => { view!.unmount(); }); view = undefined; });
+const texts = () => view!.root.findAllByType(Text).map(n => [n.props.children].flat().join(''));
+const press = (label: string) => act(() => view!.root.findAll(n => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel ?? '').startsWith(label))[0].props.onPress());
 
 describe('Trainer-Hub: So startest du (11.12.2026)', () => {
   test('ohne Profil: Profil anlegen zuerst, Einladen führt auch dorthin, kein Teilen-Knopf', () => {
