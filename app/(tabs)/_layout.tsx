@@ -118,6 +118,8 @@ export default function TabLayout() {
         case 'liegezeit':   router.push((data.sessionId ? `/track/liegen?id=${data.sessionId}` : '/track/liegen') as never); break;
         // Pfoten-Sammelmitteilung (Spec 7, A): «Ich teile» mit den geteilten Erfolgen.
         case 'community_shares': router.push('/shared-dogs' as never); break;
+        // Betreuung gestartet (11.12.2026): «Geteilte Hunde» zeigt den anvertrauten Hund.
+        case 'care_grant': router.push('/shared-dogs' as never); break;
         // Terminumfrage an Gruppen (Trainer Hub Stufe 2): Einladung, Erinnerung, Termin fix, Nachrücken.
         case 'umfrage': router.push(umfragePath(data) as never); break;
       }

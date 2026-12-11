@@ -23,6 +23,8 @@ import { useDogHubDynamic } from '@/features/dogs/useDogHubDynamic';
 import { DogHubScreen, type DogHubActions } from '@/features/dogs/DogHubScreen';
 import { DogCareHubCard, type DogCareHubState } from '@/components/dogs/DogCareHubCard';
 import { currentCare, loadMyShares } from '@/services/myShares';
+import { CARE_TEXT_FIELDS, loadDogCareProfile } from '@/services/dogCareService';
+import { countActiveMedications } from '@/services/healthService';
 import { useDogActiveFaehrte } from '@/features/tracking/hooks/useActiveFaehrte';
 import { reopenTarget } from '@/features/tracking/store/activeFaehrtenModel';
 import { useT } from '@/i18n';
@@ -131,11 +133,16 @@ export default function DogHubRoute() {
   useFocusEffect(useCallback(() => {
     if (!id || !isOwnerDog) return;
     const run = ++careRun.current;
-    loadMyShares()
-      .then(list => {
+    // Vor der Abgabe (11.12.2026): Steckbrief und Medikamente nur lesen; Fehler = Zeile fällt weg.
+    const prep = Promise.all([
+      loadDogCareProfile(id).then(r => (r.error ? null : !!r.data && CARE_TEXT_FIELDS.some(f => !!r.data?.[f])), () => null),
+      countActiveMedications(id).catch(() => null),
+    ]);
+    Promise.all([loadMyShares(), prep])
+      .then(([list, [sheetFilled, activeMeds]]) => {
         if (run !== careRun.current) return;
         const entry = list.find(d => d.dogId === id);
-        setCareState({ loading: false, error: false, care: currentCare(entry), emergencyActive: !!entry?.emergencyCard });
+        setCareState({ loading: false, error: false, care: currentCare(entry), emergencyActive: !!entry?.emergencyCard, prep: { sheetFilled, activeMeds } });
       })
       .catch(() => { if (run === careRun.current) setCareState({ loading: false, error: true, care: null, emergencyActive: false }); });
   }, [id, isOwnerDog]));
@@ -328,6 +335,7 @@ export default function DogHubRoute() {
           onOpenSheet={() => router.push(`/dog-care/${id}` as never)}
           onOpenEmergency={() => router.push(`/dog-emergency-card/${id}` as never)}
           onOpenShares={() => router.push({ pathname: '/dog-health-sharing/[id]', params: { id } } as never)}
+          onOpenHealth={() => router.push(`/dog-health-record/${id}` as never)}
         />
       ) : undefined}
       coachPanel={dog && dog.owner_id === userId ? <DogCoachWeekPanel key={`coach:${userId}:${id}`} dog={dog} isPro={isPremium} onUpgrade={() => router.push('/premium' as never)} /> : undefined}

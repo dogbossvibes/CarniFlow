@@ -14,6 +14,8 @@ export interface DogCareHubState {
   /** Laufende, sonst nächste geplante Betreuung (Rolle «Betreuung»). */
   care: MyShareGrant | null;
   emergencyActive: boolean;
+  /** Vor der Abgabe (11.12.2026): null = noch nicht geladen oder nicht lesbar, dann keine Zeile. */
+  prep?: { sheetFilled: boolean | null; activeMeds: number | null };
 }
 
 // Betreuung schneller finden (09.12.2026): eigene, aufklappbare Karte im Hundeprofil.
@@ -21,7 +23,7 @@ export interface DogCareHubState {
 // keine eigene Datenhaltung. Nur für eigene Hunde eingeblendet.
 // Mit expanded/onToggle steuert das Hundeprofil das Aufklappen (immer nur eine Karte offen);
 // ohne diese Props klappt die Karte wie bisher selbst.
-export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, onOpenShares, expanded, onToggle }: {
+export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, onOpenShares, onOpenHealth, expanded, onToggle }: {
   state: DogCareHubState;
   expanded?: boolean;
   onToggle?: () => void;
@@ -29,6 +31,7 @@ export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, o
   onOpenSheet: () => void;
   onOpenEmergency: () => void;
   onOpenShares: () => void;
+  onOpenHealth?: () => void;
 }) {
   const { t } = useT();
   const [localOpen, setLocalOpen] = useState(false);
@@ -77,6 +80,7 @@ export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, o
               <Text style={s.change}>{t('careHub.change')}</Text>
             </TouchableOpacity>
           ) : null}
+          {care?.status !== 'active' ? <PrepList state={state} onOpenSheet={onOpenSheet} onOpenEmergency={onOpenEmergency} onOpenHealth={onOpenHealth} /> : null}
           <View style={s.tiles}>
             <Tile icon="add-circle-outline" label={t('careHub.start')} hint={t('careHub.startHint')} onPress={onStart} />
             <Tile icon="document-text-outline" label={t('careHub.sheet')} hint={t('careHub.sheetHint')} onPress={onOpenSheet} />
@@ -88,6 +92,46 @@ export function DogCareHubCard({ state, onStart, onOpenSheet, onOpenEmergency, o
           </TouchableOpacity>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+// Vor der Abgabe: zeigt nur, was sich aus echten Daten ablesen lässt. Fehlt eine Angabe
+// (Ladefehler, offline), fällt die Zeile weg, statt etwas Falsches abzuhaken.
+function PrepList({ state, onOpenSheet, onOpenEmergency, onOpenHealth }: {
+  state: DogCareHubState; onOpenSheet: () => void; onOpenEmergency: () => void; onOpenHealth?: () => void;
+}) {
+  const { t } = useT();
+  const prep = state.prep;
+  if (!prep || state.loading || state.error) return null;
+  const rows: { key: string; done: boolean; label: string; action?: string; onPress?: () => void }[] = [];
+  if (prep.sheetFilled !== null) rows.push(prep.sheetFilled
+    ? { key: 'sheet', done: true, label: t('careHub.prepSheetDone') }
+    : { key: 'sheet', done: false, label: t('careHub.prepSheetTodo'), action: t('careHub.prepSheetAction'), onPress: onOpenSheet });
+  rows.push(state.emergencyActive
+    ? { key: 'emergency', done: true, label: t('careHub.prepEmergencyDone') }
+    : { key: 'emergency', done: false, label: t('careHub.prepEmergencyTodo'), action: t('careHub.prepEmergencyAction'), onPress: onOpenEmergency });
+  if (prep.activeMeds && prep.activeMeds > 0 && onOpenHealth) {
+    rows.push({ key: 'meds', done: false, label: t('careHub.prepMeds', { count: prep.activeMeds }), action: t('careHub.prepMedsAction'), onPress: onOpenHealth });
+  }
+  return (
+    <View style={s.prep} testID="care-prep">
+      <Text style={s.prepTitle}>{t('careHub.prepTitle')}</Text>
+      {rows.map(row => {
+        const content = (
+          <>
+            <Ionicons name={row.done ? 'checkmark' : 'ellipse-outline'} size={15} color={row.done ? C.trackPrimary : C.trackWarning} />
+            <Text style={s.prepLabel} numberOfLines={2}>{row.label}</Text>
+            {row.action ? <Text style={s.change}>{row.action} ›</Text> : null}
+          </>
+        );
+        return row.onPress ? (
+          <TouchableOpacity key={row.key} style={s.prepRow} onPress={row.onPress} activeOpacity={0.84} accessibilityRole="button"
+            accessibilityLabel={`${row.label}, ${row.action}`}>{content}</TouchableOpacity>
+        ) : (
+          <View key={row.key} style={s.prepRow} accessible accessibilityLabel={row.label}>{content}</View>
+        );
+      })}
     </View>
   );
 }
@@ -116,6 +160,10 @@ const s = StyleSheet.create({
   personName: { fontSize: 13.5, color: C.trackText, fontWeight: '800' },
   change:     { fontSize: 12, color: C.trackPrimary, fontWeight: '800' },
   tiles:      { flexDirection: 'row', gap: 8 },
+  prep:       { borderRadius: 13, backgroundColor: C.trackCardAlt, paddingHorizontal: 11, paddingVertical: 8, gap: 2 },
+  prepTitle:  { fontSize: 10.5, color: C.trackTextMut, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  prepRow:    { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },
+  prepLabel:  { flex: 1, fontSize: 13, color: C.trackText, fontWeight: '600' },
   tile:       { flex: 1, minHeight: 88, borderRadius: 13, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCardAlt, padding: 10, gap: 4, alignItems: 'center', justifyContent: 'center' },
   tileLabel:  { fontSize: 12, color: C.trackText, fontWeight: '800', textAlign: 'center' },
   tileHint:   { fontSize: 10.5, color: C.trackTextSec, fontWeight: '600', textAlign: 'center' },
