@@ -48,6 +48,7 @@ import { useTabScrollToTop } from "@/hooks/useTabScrollToTop";
 import {
     Alert,
     Image,
+    type ImageSourcePropType,
     Linking,
     Platform,
     ScrollView,
@@ -61,7 +62,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SparteBadge } from "@/components/training/SparteBadge";
 import { DISCIPLINES } from "@/constants/disciplines";
 import { SPARTEN_STIL } from "@/constants/spartenStil";
-import { isSpartenCollapsed, useSpartenCollapsed } from "@/stores/spartenCollapsed";
 import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -116,6 +116,74 @@ function EinstellungZeile({
   );
 }
 
+type GruppeId = 'konto' | 'track' | 'sparten' | 'hilfe';
+
+// Gruppen-Icons im Stil der Sparten-Icons (dunkles Glas, Mint-Buchstabe, PR #542).
+// Fährten nutzt das vorhandene Fährte-Icon. Bilder: assets/images/profil/ (300 × 300 px,
+// Kachel 80 %, darum wie SparteBadge um 1024/820 grösser gezeichnet).
+const GRUPPEN_BILD: Record<Exclude<GruppeId, 'track'>, ImageSourcePropType> = {
+  konto: require('@/assets/images/profil/konto.png'),
+  sparten: require('@/assets/images/profil/sparten.png'),
+  hilfe: require('@/assets/images/profil/hilfe.png'),
+};
+const GRUPPEN_ICON = 36;
+const GRUPPEN_BILD_GROESSE = GRUPPEN_ICON * (1024 / 820);
+
+function GruppeIcon({ id }: { id: GruppeId }) {
+  if (id === 'track') return <SparteBadge sparteKey="faehrte" size={GRUPPEN_ICON} />;
+  const off = (GRUPPEN_ICON - GRUPPEN_BILD_GROESSE) / 2;
+  return (
+    <View style={{ width: GRUPPEN_ICON, height: GRUPPEN_ICON }} accessible={false} importantForAccessibility="no-hide-descendants">
+      <Image
+        source={GRUPPEN_BILD[id]}
+        style={{ position: 'absolute', width: GRUPPEN_BILD_GROESSE, height: GRUPPEN_BILD_GROESSE, left: off, top: off }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+}
+
+/** Einklappbare Einstellungs-Gruppe: Kopf mit Icon, Titel, Kurzinhalt und Anzahl; Inhalt nur, wenn offen. */
+function EinstellungGruppe({
+  id, titel, sub, anzahl, offen, onToggle, testID, children,
+}: {
+  id: GruppeId;
+  titel: string;
+  sub: string;
+  anzahl: number;
+  offen: boolean;
+  onToggle: () => void;
+  testID?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[s.karte, s.gruppe, offen && s.gruppeOffen, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+      <TouchableOpacity
+        style={s.gruppeKopf}
+        onPress={onToggle}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={titel}
+        accessibilityHint={sub}
+        accessibilityState={{ expanded: offen }}
+        testID={testID}
+      >
+        <GruppeIcon id={id} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.gruppeTitel} numberOfLines={1}>{titel}</Text>
+          <Text style={s.zeileSub} numberOfLines={1}>{sub}</Text>
+        </View>
+        <Text style={s.gruppeAnzahl}>{anzahl}</Text>
+        <Ionicons name={offen ? 'chevron-up' : 'chevron-down'} size={16} color={C.accent} />
+      </TouchableOpacity>
+      {offen ? (<>
+        <View style={s.trenner} />
+        {children}
+      </>) : null}
+    </View>
+  );
+}
+
 export default function ProfilScreen() {
   const bottomInset = useTabContentBottomInset();
   const router = useRouter();
@@ -158,18 +226,16 @@ export default function ProfilScreen() {
   const showShortcutHelp = () => Alert.alert(t('profile.shortcutObject'), t('profile.shortcutHelp'));
 
   const [einladungen, setEinladungen] = useState<TrainerUmfrage[]>([]);
-  const [trackOpen, setTrackOpen] = useState(false);
+  // Einstellungs-Gruppen: höchstens eine offen; erneutes Tippen schliesst sie.
+  const [offeneGruppe, setOffeneGruppe] = useState<GruppeId | null>(null);
+  const gruppeUmschalten = (id: GruppeId) => setOffeneGruppe(g => (g === id ? null : id));
   useEffect(() => { if (user?.id) getMyInvitations(user.id).then(setEinladungen); }, [user?.id]);
 
   const [aktiveSparten, setAktiveSparten] = useState<string[]>(DEFAULT_SPARTEN);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production 2f7a1e7f; Logik bewusst unverändert
   useEffect(() => { setAktiveSparten(profile?.aktive_sparten ?? DEFAULT_SPARTEN); }, [profile?.aktive_sparten]);
 
-  // Karte „Meine Sparten“ einklappbar (nur Darstellung; Wahl lokal pro Konto).
-  const spartenCollapse = useSpartenCollapsed(user?.id);
   const aktiveSpartenListe = ALLE_SPARTEN.filter(sp => aktiveSparten.includes(sp.id));
-  const spartenZu = isSpartenCollapsed(spartenCollapse.choice, aktiveSpartenListe.length);
-  const spartenUmschalten = () => spartenCollapse.setChoice(spartenZu ? 'expanded' : 'collapsed');
 
   const toggleSparte = async (id: string) => {
     const neu = aktiveSparten.includes(id) ? aktiveSparten.filter(x => x !== id) : [...aktiveSparten, id];
@@ -545,9 +611,68 @@ export default function ProfilScreen() {
           </View>
         </View>
 
-        {/* Konto-Einstellungen */}
-        <Text style={s.abschnitt}>{t('profile.secAccount')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+        {einladungen.length > 0 && (
+          <>
+            <Text style={s.abschnitt}>{t('profile.secInvites')}</Text>
+            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+              {einladungen.map((u, i) => (
+                <View key={u.id}>
+                  <EinstellungZeile
+                    icon="megaphone-outline"
+                    label={t('profile.pollFrom', { trainer: u.trainer_name })}
+                    wert={u.titel || u.training_arten.join(', ') || undefined}
+                    onPress={() => router.push(`/umfrage/${u.id}`)}
+                  />
+                  {i < einladungen.length - 1 && <View style={s.trenner} />}
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+
+        {/* Intern: Diagnose-Zugang NUR mit persönlicher Diagnoseberechtigung (
+            serverseitig geschützt — siehe hooks/useDiagnosticsAccess.ts).
+            Für alle anderen wird der Bereich gar nicht gerendert (kein Platzhalter). */}
+        {diagnosticsAccess.allowed && (
+          <>
+            <Text style={s.abschnitt}>{t('profile.secDiagnostics')}</Text>
+            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+              <TouchableOpacity
+                style={s.zeile}
+                onPress={() => router.push('/dev/precision-location-test' as never)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('profile.trackDiagnostics')}
+              >
+                <View style={s.zeileIcon}>
+                  <Ionicons name="pulse-outline" size={17} color={C.muted} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.zeileLabel}>{t('profile.trackDiagnostics')}</Text>
+                  <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
+                    {t('profile.trackDiagnosticsSub')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={C.muted} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+
+        {/* Einstellungen als einklappbare Gruppen (Variante E, Nutzerin 11.12.2026,
+            Mockup profil-gliederung/mockup-mischung.png). Nur Darstellung: alle Zeilen,
+            Schalter und Ziele sind dieselben wie vorher; es ist immer höchstens eine Gruppe offen. */}
+        <Text style={s.abschnitt}>{t('profile.secSettings')}</Text>
+        <View style={s.gruppen}>
+          <EinstellungGruppe
+            id="konto"
+            titel={t('profile.groupAccount')}
+            sub={t('profile.groupAccountSub')}
+            anzahl={9}
+            offen={offeneGruppe === 'konto'}
+            onToggle={() => gruppeUmschalten('konto')}
+            testID="profile-group-konto"
+          >
           <View style={s.zeile}>
             <View style={s.zeileIcon}>
               <Ionicons name="notifications-outline" size={17} color={C.muted} />
@@ -625,21 +750,16 @@ export default function ProfilScreen() {
               thumbColor={C.white}
             />
           </View>
-        </View>
-
-        {/* Fährten-Einstellungen: aufklappbar (11.12.2026), damit das Profil kürzer wird. Inhalt unverändert. */}
-        <Text style={s.abschnitt}>{t('profile.secTrack')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-          <TouchableOpacity style={s.zeile} onPress={() => setTrackOpen(v => !v)} activeOpacity={0.7}
-            accessibilityRole="button" accessibilityState={{ expanded: trackOpen }} testID="profile-track-settings">
-            <View style={s.zeileIcon}>
-              <Ionicons name="options-outline" size={17} color={C.muted} />
-            </View>
-            <Text style={[s.zeileLabel, { flex: 1 }]}>{t('profile.trackSettings')}</Text>
-            <Ionicons name={trackOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
-          </TouchableOpacity>
-          {trackOpen ? (<>
-          <View style={s.trenner} />
+          </EinstellungGruppe>
+          <EinstellungGruppe
+            id="track"
+            titel={t('profile.groupTrack')}
+            sub={t('profile.groupTrackSub')}
+            anzahl={4}
+            offen={offeneGruppe === 'track'}
+            onToggle={() => gruppeUmschalten('track')}
+            testID="profile-track-settings"
+          >
           <View style={s.zeile}>
             <View style={s.zeileIcon}>
               <Ionicons name="git-branch-outline" size={17} color={C.muted} />
@@ -722,86 +842,16 @@ export default function ProfilScreen() {
             wert={stepLength.stepLengthM != null ? t('profile.stepLengthPersonal', { cm: Math.round(stepLength.stepLengthM * 100) }) : t('profile.stepLengthDefault')}
             onPress={() => router.push('/track/kalibrierung' as never)}
           />
-          </>) : null}
-        </View>
-
-        {__DEV__ && (
-          <>
-            <Text style={s.abschnitt}>{t('profile.secDev')}</Text>
-            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-              <TouchableOpacity style={s.zeile} onPress={() => router.push('/dev/dog-hub-preview' as never)} activeOpacity={0.7}>
-                <View style={s.zeileIcon}><Ionicons name="cube-outline" size={17} color={C.muted} /></View>
-                <Text style={[s.zeileLabel, { flex: 1 }]}>Dog Hub – Preview</Text>
-                <Ionicons name="chevron-forward" size={18} color={C.muted} />
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-
-
-
-        {einladungen.length > 0 && (
-          <>
-            <Text style={s.abschnitt}>{t('profile.secInvites')}</Text>
-            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-              {einladungen.map((u, i) => (
-                <View key={u.id}>
-                  <EinstellungZeile
-                    icon="megaphone-outline"
-                    label={t('profile.pollFrom', { trainer: u.trainer_name })}
-                    wert={u.titel || u.training_arten.join(', ') || undefined}
-                    onPress={() => router.push(`/umfrage/${u.id}`)}
-                  />
-                  {i < einladungen.length - 1 && <View style={s.trenner} />}
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-
-        <Text style={s.abschnitt}>{t('profile.secDisciplines')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-          <TouchableOpacity
-            style={s.spartenKopf}
-            onPress={spartenUmschalten}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={t(spartenZu ? 'profile.disciplinesExpandA11y' : 'profile.disciplinesCollapseA11y')}
-            accessibilityState={{ expanded: !spartenZu }}
+          </EinstellungGruppe>
+          <EinstellungGruppe
+            id="sparten"
+            titel={t('profile.disciplinesCardTitle')}
+            sub={aktiveSpartenListe.length > 0 ? aktiveSpartenListe.map(sp => sp.label).join(', ') : t('profile.disciplinesNone')}
+            anzahl={aktiveSpartenListe.length}
+            offen={offeneGruppe === 'sparten'}
+            onToggle={() => gruppeUmschalten('sparten')}
             testID="profile-sparten-toggle"
           >
-            <Text style={s.spartenKopfTitel} numberOfLines={1}>
-              {t('profile.disciplinesCardTitle')}
-              <Text style={s.spartenKopfZahl}>{` · ${t('profile.disciplinesActiveCount', { count: aktiveSpartenListe.length })}`}</Text>
-            </Text>
-            <Text style={s.spartenKopfToggle}>{t(spartenZu ? 'profile.disciplinesEdit' : 'profile.disciplinesCollapse')}</Text>
-            <Ionicons name={spartenZu ? 'chevron-down' : 'chevron-up'} size={14} color={C.accent} />
-          </TouchableOpacity>
-          {spartenZu ? (
-            <View style={s.spartenChips} testID="profile-sparten-chips">
-              {aktiveSpartenListe.map(sp => (
-                <TouchableOpacity
-                  key={sp.id}
-                  style={s.spartenChip}
-                  onPress={spartenUmschalten}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel={sp.label}
-                  accessibilityHint={t('profile.disciplinesExpandA11y')}
-                >
-                  {badgeKey(sp.label) ? (
-                    <SparteBadge sparteKey={badgeKey(sp.label)!} size={28} />
-                  ) : (
-                    <View style={[s.sparteIcon, s.sparteIconOn, s.spartenChipIcon]}>
-                      <Text style={{ fontSize: 13 }}>{sp.icon}</Text>
-                    </View>
-                  )}
-                  <Text style={s.spartenChipName} numberOfLines={1}>{sp.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-          <>
           <Text style={s.sparteHint}>{t('profile.disciplinesHint')}</Text>
           {ALLE_SPARTEN.map((sp, i) => {
             const aktiv = aktiveSparten.includes(sp.id);
@@ -827,41 +877,16 @@ export default function ProfilScreen() {
               </View>
             );
           })}
-          </>
-          )}
-        </View>
-
-        {/* Intern: Diagnose-Zugang NUR mit persönlicher Diagnoseberechtigung (
-            serverseitig geschützt — siehe hooks/useDiagnosticsAccess.ts).
-            Für alle anderen wird der Bereich gar nicht gerendert (kein Platzhalter). */}
-        {diagnosticsAccess.allowed && (
-          <>
-            <Text style={s.abschnitt}>{t('profile.secDiagnostics')}</Text>
-            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
-              <TouchableOpacity
-                style={s.zeile}
-                onPress={() => router.push('/dev/precision-location-test' as never)}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel={t('profile.trackDiagnostics')}
-              >
-                <View style={s.zeileIcon}>
-                  <Ionicons name="pulse-outline" size={17} color={C.muted} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.zeileLabel}>{t('profile.trackDiagnostics')}</Text>
-                  <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
-                    {t('profile.trackDiagnosticsSub')}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={C.muted} />
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-
-        <Text style={s.abschnitt}>{t('profile.secHelpLegal')}</Text>
-        <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+          </EinstellungGruppe>
+          <EinstellungGruppe
+            id="hilfe"
+            titel={t('profile.groupHelp')}
+            sub={t('profile.groupHelpSub')}
+            anzahl={5}
+            offen={offeneGruppe === 'hilfe'}
+            onToggle={() => gruppeUmschalten('hilfe')}
+            testID="profile-group-hilfe"
+          >
           <EinstellungZeile
             icon="compass-outline"
             label={t('help.centerTitle')}
@@ -898,7 +923,23 @@ export default function ProfilScreen() {
             label={t('profile.privacy')}
             onPress={() => router.push('/privacy')}
           />
+          </EinstellungGruppe>
         </View>
+
+
+        {__DEV__ && (
+          <>
+            <Text style={s.abschnitt}>{t('profile.secDev')}</Text>
+            <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+              <TouchableOpacity style={s.zeile} onPress={() => router.push('/dev/dog-hub-preview' as never)} activeOpacity={0.7}>
+                <View style={s.zeileIcon}><Ionicons name="cube-outline" size={17} color={C.muted} /></View>
+                <Text style={[s.zeileLabel, { flex: 1 }]}>Dog Hub – Preview</Text>
+                <Ionicons name="chevron-forward" size={18} color={C.muted} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+
 
         <View style={[s.karte, isGlass && s.glassTransparent, { marginBottom: 24 }]}>{isGlass && <Glass style={s.glassBg} />}
           <EinstellungZeile
@@ -1106,14 +1147,6 @@ const s = StyleSheet.create({
   sparteIcon:    { width: 36, height: 36, borderRadius: 10, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
   sparteIconOn:  { backgroundColor: C.accentDim, borderColor: `${C.accent}40` },
   sparteBadgeOff: { opacity: 0.55 },
-  spartenKopf:      { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 14, paddingVertical: 12 },
-  spartenKopfTitel: { flex: 1, fontSize: 15, color: C.white, fontWeight: "700" },
-  spartenKopfZahl:  { color: C.muted, fontWeight: "600" },
-  spartenKopfToggle: { fontSize: 13, color: C.accent, fontWeight: "800" },
-  spartenChips:     { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 14, paddingBottom: 16 },
-  spartenChip:      { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 40, maxWidth: "100%", paddingVertical: 6, paddingLeft: 6, paddingRight: 12, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.cardAlt },
-  spartenChipIcon:  { width: 28, height: 28, borderRadius: 8 },
-  spartenChipName:  { flexShrink: 1, fontSize: 14, color: C.white, fontWeight: "800" },
   karte: {
     backgroundColor: C.card,
     borderRadius: 18,
@@ -1123,6 +1156,12 @@ const s = StyleSheet.create({
     marginBottom: 24,
   },
   glassTransparent: { backgroundColor: "transparent" },
+  gruppen:      { marginBottom: 24, gap: 10 },
+  gruppe:       { marginBottom: 0 },
+  gruppeOffen:  { borderColor: `${C.accent}55` },
+  gruppeKopf:   { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 14, paddingVertical: 12 },
+  gruppeTitel:  { fontSize: 15, color: C.white, fontWeight: "800" },
+  gruppeAnzahl: { fontSize: 13, color: C.muted, fontWeight: "600", marginRight: 2 },
   glassBg:          { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   zeile: { flexDirection: "row", alignItems: "center", padding: 16, gap: 12 },
   zeileIcon: {
