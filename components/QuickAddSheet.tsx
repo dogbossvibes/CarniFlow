@@ -5,6 +5,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFabBottom } from '@/hooks/useFabBottom';
+import { SIDE_RAIL_WIDTH, useWideLayout } from '@/hooks/useWideLayout';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
@@ -169,6 +170,9 @@ export function QuickAddSheet() {
   const active = useActiveTraining();
   const tracks = useActiveFaehrtenList();
   const fabBottom = useFabBottom();
+  // Breiter Bildschirm: links liegt die Navigationsleiste, die Fährten-Leiste
+  // beginnt erst rechts davon.
+  const { wide } = useWideLayout();
   const { user } = useSession();
   const { isPro } = useCapabilities();
   const { dogs } = useDogs();
@@ -363,7 +367,7 @@ export function QuickAddSheet() {
   // (2) Offene GPS-Fährte(n) verdrängen den Schnellbutton ebenfalls.
   if (tracks.length > 0) {
     return (
-      <View style={[s.trackWrap, { bottom: fabBottom }]} pointerEvents="box-none">
+      <View style={[s.trackWrap, { bottom: fabBottom }, wide && { left: SIDE_RAIL_WIDTH + 18 }]} pointerEvents="box-none">
         <GlobalActiveFaehrtenBar />
       </View>
     );
