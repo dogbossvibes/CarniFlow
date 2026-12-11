@@ -33,6 +33,17 @@ export function parseGroupCode(raw: string): string {
   return candidate.replace(/[^0-9a-z]/gi, '').toUpperCase().slice(0, GROUP_CODE_LENGTH);
 }
 
+/**
+ * Code aus einem geöffneten Einladungslink (https://anyvo.app/beitreten#code=… oder anyvo://…?code=…).
+ * Anders als parseGroupCode nur, wenn der Link wirklich «code=» enthält; sonst ''.
+ * Vorbereitung Universal Links/App Links (nächster nativer Build, app/beitreten.tsx).
+ */
+export function codeFromInviteUrl(url: string | null | undefined): string {
+  if (!url || !/[?&#]code=/i.test(url)) return '';
+  const code = parseGroupCode(url);
+  return code.length === GROUP_CODE_LENGTH ? code : '';
+}
+
 /** Zur besseren Lesbarkeit in Vierergruppen: ABCD-EFGH-IJKL. */
 export function formatGroupCode(code: string): string {
   return code.replace(/(.{4})(?=.)/g, '$1-');

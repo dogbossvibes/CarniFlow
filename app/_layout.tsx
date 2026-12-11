@@ -113,6 +113,7 @@ function NativeRoot() {
         <Stack.Screen name="anyvo-connect" options={{ headerShown: false }} />
         <Stack.Screen name="club-hub" options={{ headerShown: false }} />
         <Stack.Screen name="club-guide" options={{ headerShown: false }} />
+        <Stack.Screen name="beitreten" options={{ headerShown: false }} />
         <Stack.Screen name="membership" options={{ headerShown: false }} />
         <Stack.Screen name="modal"    options={{ presentation: 'modal' }} />
         <Stack.Screen name="add-dog"  options={{ presentation: 'modal' }} />
