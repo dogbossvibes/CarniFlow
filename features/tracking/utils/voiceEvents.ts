@@ -159,5 +159,14 @@ export function cancelVoiceEvents() {
  * Ändert nichts an Warteschlange, Inhalt oder Reihenfolge der Ansagen.
  */
 export function appSpeechActivity(): { speaking: boolean; endedAtMs: number } {
-  return { speaking: activePriority > 0, endedAtMs: lastSpeechEndedMs };
+  return { speaking: activePriority > 0 || externalSpeaking > 0, endedAtMs: lastSpeechEndedMs };
+}
+
+// Ansagen ausserhalb dieser Warteschlange (Zughund-Lauf spricht direkt über expo-speech):
+// melden Beginn/Ende, damit die Sprachsteuerung währenddessen nicht zuhört (Echo-Schutz).
+let externalSpeaking = 0;
+export function markExternalSpeech(speaking: boolean): void {
+  if (speaking) { externalSpeaking += 1; return; }
+  externalSpeaking = Math.max(0, externalSpeaking - 1);
+  lastSpeechEndedMs = Date.now();
 }

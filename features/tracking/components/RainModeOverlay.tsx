@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { FT } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useHoldAction } from '@/features/tracking/hooks/useHoldAction';
+import { useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { HoldToStopButton } from '@/features/tracking/components/HoldToStopButton';
 import { registerGroupResources } from '@/features/training-groups/registerResources';
@@ -66,13 +67,16 @@ function RainHoldButton({ label, sub, icon, onHold, accent, tall, testID }: {
     hint.onPressOut();
     setReady(false);
   }, [hint]);
+  const tapInstead = useTapInsteadOfHold();
   const onRelease = useCallback((e?: GestureResponderEvent) => {
     const start = pressedAt.current;
     pressedAt.current = null;
+    // «Tippen statt Halten» (Profil, Barrierefreiheit): ein Tipp genügt.
+    if (tapInstead) { setTimeout(onHold, RAIN_SWITCH_DELAY_MS); return; }
     if (start == null || eventTime(e) - start < RAIN_HOLD_MS) return;   // kurzer Tipp → nichts
     // Ansicht erst kurz NACH dem Loslassen wechseln (siehe Befund 4).
     setTimeout(onHold, RAIN_SWITCH_DELAY_MS);
-  }, [onHold]);
+  }, [onHold, tapInstead]);
   return (
     <Pressable
       testID={testID}

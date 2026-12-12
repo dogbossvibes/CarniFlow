@@ -75,6 +75,8 @@ export function PocketLockOverlay({
         onPress={hold.onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
+        accessibilityActions={hold.accessibilityActions}
+        onAccessibilityAction={hold.onAccessibilityAction}
       />
       <View pointerEvents="none" className="items-center">
         <View className="w-[72px] h-[72px] rounded-full items-center justify-center bg-ft-acc-dim border-2 border-ft-acc mb-5">

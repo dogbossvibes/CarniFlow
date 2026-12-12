@@ -28,6 +28,12 @@ import { loadMantrailRunSource, type MantrailRunSource } from '@/features/mantra
 import { clearMantrailDraft, persistMantrailDetails, readMantrailDetails, saveMantrailDraft } from '@/features/mantrailing/draft';
 import { setLocalMantrailDetails } from '@/features/mantrailing/localRepository';
 import { Chip, MANTRAIL_ACCENT as ACCENT, Stat, Toggle } from '@/features/mantrailing/ui/controls';
+import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
+import { trailVoiceStep } from '@/features/voice/services/runVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
+import { speakVoiceFeedback } from '@/features/voice/services/voiceFeedback';
+import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 
 // «Hund arbeitet» (Spec 02, PR B1). Die Hundespur zeichnet der BESTEHENDE Absuche-
 // Recorder auf (ohne Gegenstände, ohne Wertung); die Trailer-Spur liegt als Linie auf
@@ -42,7 +48,7 @@ const clock = () => Date.now();
 
 export default function MantrailRunScreen() {
   useKeepAwake();
-  const { t } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; dogId?: string }>();
   const id = typeof params.id === 'string' ? params.id : null;
@@ -156,6 +162,20 @@ export default function MantrailRunScreen() {
     setRunResult(s.stop());
     setPhase('result');
   };
+
+  // Sprachsteuerung (12.12.2026): «Ende» → Rückfrage → «Ja» beendet wie «Halten zum Beenden».
+  const endDogRef = useRef(endDog);
+  useEffect(() => { endDogRef.current = endDog; });
+  const setAskRef = useRef<(v: boolean) => void>(() => undefined);
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    const step = trailVoiceStep(effect);
+    if (step.run === 'ask_end') { setAskRef.current(true); speakVoiceFeedback(t(step.speakKey as TranslationKey), speechLanguage(locale)); }
+    else if (step.run === 'end_cancelled') { setAskRef.current(false); speakVoiceFeedback(t(step.speakKey as TranslationKey), speechLanguage(locale)); }
+    else if (step.run === 'finish') { setAskRef.current(false); endDogRef.current(); }
+  }, [t, locale]);
+  const voice = useVoiceSession('trail', phase === 'running', onVoiceEffect);
+  const { setAskingEnd } = voice;
+  useEffect(() => { setAskRef.current = setAskingEnd; }, [setAskingEnd]);
 
   const save = async () => {
     if (!id || !dogId || !result || phase !== 'result') return;
@@ -274,7 +294,13 @@ export default function MantrailRunScreen() {
               <Text style={st.blindText}>{t('mantrail.trailerHidden')}</Text>
             </View>
           )}
+          <View style={st.voiceRow} pointerEvents="box-none">
+            {voice.status === 'listening' ? <VoiceListeningPill offline={voice.offline} /> : <View />}
+            {voice.available ? <VoiceMicButton listening={voice.listening} onPress={() => { hapticTap(); voice.toggle(); }} /> : null}
+          </View>
         </View>
+        <VoiceEndConfirm visible={voice.askingEnd} title={t('voiceEnd.title.trail')}
+          onConfirm={() => { voice.closeEndAsk(); endDog(); }} onCancel={voice.closeEndAsk} />
         <View style={st.bottom}>
           {!showTrailer && (source?.laidPoints.length ?? 0) > 1 && (
             <TouchableOpacity accessibilityRole="button" style={st.secondary} onPress={revealTrail} testID="mantrail-reveal">
@@ -316,6 +342,7 @@ export default function MantrailRunScreen() {
             onChange={v => setData(d => ({ ...d, doubleBlind: v }))} />
         )}
         <Text style={st.meta}>{s.ready ? (s.accuracy != null ? t('mantrail.gpsReady', { accuracy: Math.round(s.accuracy) }) : t('mantrail.gpsPreparing')) : t('mantrail.gpsPreparing')}</Text>
+        <VoiceControlCard mode="trail" value={voice.wanted} onChange={voice.setWanted} offline={voice.offline} available={voice.available} testID="mantrail-voice-card" />
       </ScrollView>
       <View style={st.bottom}>
         <TouchableOpacity accessibilityRole="button" testID="mantrail-start-dog" style={[st.primary, !s.ready && st.disabled]} disabled={!s.ready} onPress={() => { void startDog(); }}>
@@ -342,6 +369,7 @@ const st = StyleSheet.create({
   statsBar: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-around', backgroundColor: '#000000CC', borderRadius: 16, paddingVertical: 10 },
   blindPill: { position: 'absolute', top: 84, alignSelf: 'center', flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: '#000000CC', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   blindText: { color: C.white, fontSize: 13 },
+  voiceRow: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   bottom: { paddingHorizontal: 20, paddingBottom: 12, paddingTop: 8, gap: 10 },
   primary: { minHeight: 56, borderRadius: 18, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: C.bg, fontSize: 16, fontWeight: '800' },

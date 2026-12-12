@@ -31,11 +31,13 @@ export function HoldToConfirmPill({ label, onConfirm, icon = 'stop', durationMs 
     haptic.success();
     onConfirm();
   }, [onConfirm]);
-  const hold = useHoldAction(complete, durationMs);
+  const hold = useHoldAction(complete, durationMs, { confirmTitle: label });
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID}
       onPress={hold.onPress}
+      accessibilityActions={hold.accessibilityActions}
+      onAccessibilityAction={hold.onAccessibilityAction}
       onPressIn={() => { haptic.selection(); progress.value = withTiming(1, { duration: durationMs, easing: Easing.linear }); hold.onPressIn(); }}
       onPressOut={() => { progress.value = withTiming(0, { duration: 160 }); hold.onPressOut(); }}
       style={[s.pill, { borderColor: `${color}80`, backgroundColor: `${color}24` }]}>

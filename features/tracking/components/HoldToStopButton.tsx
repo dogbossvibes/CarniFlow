@@ -74,7 +74,7 @@ export function HoldToStopButton({
     onStop();
   }, [onStop]);
 
-  const hold = useHoldAction(complete, HOLD_TO_STOP_MS);
+  const hold = useHoldAction(complete, HOLD_TO_STOP_MS, { confirmTitle: accessibilityLabel });
 
   const onPressIn = useCallback(() => {
     progress.value = withTiming(1, { duration: HOLD_TO_STOP_MS, easing: Easing.linear });
@@ -109,6 +109,8 @@ export function HoldToStopButton({
         onPress={hold.onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
+        accessibilityActions={hold.accessibilityActions}
+        onAccessibilityAction={disabled ? undefined : hold.onAccessibilityAction}
         disabled={disabled}
       >
         <Animated.View

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FT } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useHoldAction } from '@/features/tracking/hooks/useHoldAction';
+import { useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { hapticSuccess } from '@/features/tracking/utils/haptics';
 
 /** Haltedauer für „Fährte endgültig abbrechen" — gleich lang wie Hold-to-Stop beim Legen/Absuchen. */
@@ -101,6 +102,8 @@ export function HoldToAbortButton({
   }, [onComplete]);
 
   const hold = useHoldAction(complete, HOLD_TO_ABORT_MS);
+  // «Tippen statt Halten» (Profil): Tipp führt zur selben ausdrücklichen Bestätigung wie die Bedienungshilfe.
+  const tapInstead = useTapInsteadOfHold();
 
   const onPressIn = useCallback(() => {
     if (doneRef.current) return;
@@ -131,7 +134,7 @@ export function HoldToAbortButton({
 
   return (
     <Pressable
-      onPress={hold.onPress}
+      onPress={tapInstead ? onAccessibleActivate : () => undefined}
       onPressIn={onPressIn}
       onPressOut={cancelHold}
       accessibilityRole="button"

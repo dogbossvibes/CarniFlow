@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { confirmHoldAlternative, holdAccessibilityProps, useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 
 export const HOLD_ACTION_DELAY_MS = 1800;
 
@@ -6,11 +7,20 @@ type HoldActionHandlers = {
   onPress: () => void;
   onPressIn: () => void;
   onPressOut: () => void;
+  /** Bedienungshilfen: «aktivieren» öffnet eine Rückfrage (siehe holdAlternative.ts). */
+  accessibilityActions: { name: 'activate' }[];
+  onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => void;
 };
 
 // Explicit timer-based hold: this avoids relying on the platform Pressable
 // long-press responder while keeping short taps inert.
-export function useHoldAction(action: () => void, delayMs = HOLD_ACTION_DELAY_MS): HoldActionHandlers {
+// Ausnahme (Barrierefreiheit): Mit «Tippen statt Halten» im Profil oder über eine
+// Bedienungshilfe («aktivieren») öffnet ein Tipp eine Rückfrage; erst deren Bestätigung
+// löst aus. Ohne Einstellung bleibt ein kurzer Tipp wirkungslos.
+export function useHoldAction(action: () => void, delayMs = HOLD_ACTION_DELAY_MS, options: { confirmTitle?: string } = {}): HoldActionHandlers {
+  const tapInstead = useTapInsteadOfHold();
+  const titleRef = useRef(options.confirmTitle);
+  useEffect(() => { titleRef.current = options.confirmTitle; }, [options.confirmTitle]);
   const actionRef = useRef(action);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggeredRef = useRef(false);
@@ -41,5 +51,16 @@ export function useHoldAction(action: () => void, delayMs = HOLD_ACTION_DELAY_MS
 
   useEffect(() => clearTimer, [clearTimer]);
 
-  return { onPress: () => undefined, onPressIn, onPressOut };
+  const askInstead = useCallback(() => {
+    confirmHoldAlternative(() => {
+      if (triggeredRef.current) return;
+      triggeredRef.current = true;
+      clearTimer();
+      actionRef.current();
+    }, titleRef.current);
+  }, [clearTimer]);
+
+  const onPress = useCallback(() => { if (tapInstead && !triggeredRef.current) askInstead(); }, [tapInstead, askInstead]);
+
+  return { onPress, onPressIn, onPressOut, ...holdAccessibilityProps(askInstead) };
 }

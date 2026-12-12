@@ -57,7 +57,8 @@ describe('tracking UX safety contract', () => {
   it('does not pause or finalize from a normal pocket touch', () => {
     expect(legen).toContain('onStop={finishTrack}');
     expect(legen).toContain("disabled={phase !== 'recording'}");
-    expect(legen).toContain('onPress={() => undefined} onLongPress={togglePause} onAccessibilityTap={togglePause} delayLongPress={1800}');
+    // Kurzer Tipp pausiert nur mit «Tippen statt Halten» (Profil, Barrierefreiheit).
+    expect(legen).toContain('onPress={tapInsteadOfHold ? togglePause : () => undefined} onLongPress={togglePause} onAccessibilityTap={togglePause} delayLongPress={1800}');
     expect(run).toContain('onStop={handleFinish}');
     expect(run).toContain('disabled={finishing || arming}');
     expect(legen).not.toContain('requestStop');

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { setTapInsteadOfHold, useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { useClubHubT } from "@/features/club-hub/i18n";
 import { badgeText } from "@/features/anyvo-connect/connectModel";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
@@ -222,6 +223,7 @@ export default function ProfilScreen() {
   const winkelErkennung = useAutoDetectSetting();
   const volumeKeyArticle = useVolumeKeyArticleSetting();
   const trackWeather = useTrackWeatherSetting();
+  const tapInsteadOfHold = useTapInsteadOfHold();
 
   const showShortcutHelp = () => Alert.alert(t('profile.shortcutObject'), t('profile.shortcutHelp'));
 
@@ -423,7 +425,8 @@ export default function ProfilScreen() {
             {profile?.username ? <Text style={s.usernameText}>@{profile.username}</Text> : null}
             <Text style={s.emailText}>{email}</Text>
           </View>
-          <TouchableOpacity style={s.bearbeitenBtn} activeOpacity={0.7} onPress={() => router.push('/edit-profile')}>
+          <TouchableOpacity style={s.bearbeitenBtn} activeOpacity={0.7} onPress={() => router.push('/edit-profile')}
+            accessibilityRole="button" accessibilityLabel={t('profile.editProfile')} hitSlop={6}>
             <Ionicons name="create-outline" size={17} color={C.muted} />
           </TouchableOpacity>
         </View>
@@ -797,6 +800,27 @@ export default function ProfilScreen() {
               trackColor={{ false: C.cardAlt, true: C.accent }}
               thumbColor={C.white}
               accessibilityLabel={t('profile.trackWeather')}
+            />
+          </View>
+
+          <View style={s.trenner} />
+          <View style={s.zeile}>
+            <View style={s.zeileIcon}>
+              <Ionicons name="hand-left-outline" size={17} color={C.muted} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.zeileLabel}>{t('profile.tapInsteadOfHold')}</Text>
+              <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
+                {t('profile.tapInsteadOfHoldSub')}
+              </Text>
+            </View>
+            <Switch
+              testID="profile-tap-instead-of-hold"
+              value={tapInsteadOfHold}
+              onValueChange={setTapInsteadOfHold}
+              trackColor={{ false: C.cardAlt, true: C.accent }}
+              thumbColor={C.white}
+              accessibilityLabel={t('profile.tapInsteadOfHold')}
             />
           </View>
 
