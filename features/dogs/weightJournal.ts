@@ -34,11 +34,13 @@ export function weightSeries(entries: WeightMeasurement[], period: WeightPeriod,
 }
 
 /** Kilogram axis and elapsed calendar time, without score limits or smoothing. */
-export function weightChart(series: ReturnType<typeof weightSeries>, width: number, height: number, fontScale = 1) {
+export function weightChart(series: ReturnType<typeof weightSeries>, width: number, height: number, fontScale = 1, band?: { min: number | null; max: number | null } | null) {
   const left = Math.min(width * 0.3, 42 * fontScale), right = 14;
   const top = 18, bottom = height - 30 * fontScale;
   if (!series.length || !Number.isFinite(width) || width < 80 || height <= 60) return null;
-  const values = series.map(point => point.entry.weight_kg);
+  // Wohlfühlbereich (falls gesetzt) gehört in die Skala, damit das Band sichtbar bleibt.
+  const bandValues = [band?.min, band?.max].filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0);
+  const values = [...series.map(point => point.entry.weight_kg), ...bandValues];
   const min = Math.min(...values), max = Math.max(...values);
   const padding = Math.max((max - min) * 0.15, Math.abs(max) * 0.005, 0.05);
   const step = 10 ** Math.floor(Math.log10(Math.max(max - min, 0.1)));
@@ -51,8 +53,15 @@ export function weightChart(series: ReturnType<typeof weightSeries>, width: numb
     x: left + (last === first ? 0.5 : (point.day - first) / (last - first)) * (width - left - right),
     y: y(point.entry.weight_kg),
   }));
+  const bandMin = typeof band?.min === 'number' && band.min > 0 ? band.min : null;
+  const bandMax = typeof band?.max === 'number' && band.max > 0 ? band.max : null;
   return {
-    points, left, right: width - right, bottom,
+    points, left, right: width - right, bottom, top,
+    /** Wohlfühlbereich in Bildschirmkoordinaten (offene Seite reicht bis zum Rand). */
+    band: bandMin !== null || bandMax !== null ? { top: bandMax !== null ? y(bandMax) : top, bottom: bandMin !== null ? y(bandMin) : bottom, minY: bandMin !== null ? y(bandMin) : null, maxY: bandMax !== null ? y(bandMax) : null } : null,
+    /** x-Position eines Kalendertags (UTC-ms) auf derselben Zeitachse wie die Punkte. */
+    xOfDay: (day: number) => left + (last === first ? 0.5 : (day - first) / (last - first)) * (width - left - right),
+    firstDay: first, lastDay: last,
     ticks: [lower, (lower + upper) / 2, upper].map(value => ({ value, y: y(value) })),
     path: points.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' '),
   };

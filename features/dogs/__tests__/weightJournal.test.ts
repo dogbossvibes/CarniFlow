@@ -128,3 +128,17 @@ describe('Gewichtsverlauf-Auswertung (12.12.2026)', () => {
     expect(legacy).toHaveLength(2);
   });
 });
+
+it('nimmt den Wohlfühlbereich in die Skala auf und liefert eine gemeinsame Zeitachse', () => {
+  const series = weightSeries(journalMeasurements([row('a', '2026-10-01', 24.4), row('b', '2026-12-01', 25)]), 'all');
+  const chart = weightChart(series, 320, 200, 1, { min: 22, max: 26 })!;
+  expect(chart.ticks[0].value).toBeLessThanOrEqual(22);
+  expect(chart.ticks[2].value).toBeGreaterThanOrEqual(26);
+  expect(chart.band!.top).toBeLessThan(chart.band!.bottom);
+  expect(chart.xOfDay(chart.firstDay)).toBeCloseTo(chart.points[0].x);
+  expect(chart.xOfDay(chart.lastDay)).toBeCloseTo(chart.points[1].x);
+  expect(weightChart(series, 320, 200)!.band).toBeNull();
+  const open = weightChart(series, 320, 200, 1, { min: null, max: 26 })!;
+  expect(open.band!.minY).toBeNull();
+  expect(open.band!.bottom).toBe(open.bottom);
+});

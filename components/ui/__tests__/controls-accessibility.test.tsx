@@ -87,10 +87,10 @@ it.each(['ios','android']as const)('date clear and open are distinct accessible 
   expect(open.findAll(n=>n.props===clean.props)).toHaveLength(0);
   const stop=jest.fn();act(()=>clean.props.onPress({stopPropagation:stop}));expect(clear).toHaveBeenCalledTimes(1);expect(change).not.toHaveBeenCalled();expect(mockPicker).not.toHaveBeenCalled();
   expect(tree.root.findAll(n=>n.props.accessibilityRole==='button'&&typeof n.props.onPress==='function').length).toBeGreaterThanOrEqual(2);
-  act(()=>open.props.onPress());
-  if(os==='android'){
-    const options=mockPicker.mock.calls[0][0];expect(options.value).toBe(value);
-    act(()=>options.onChange({type:'dismissed'},undefined));expect(change).not.toHaveBeenCalled();
-    const next=new Date(2021,1,4);act(()=>options.onChange({type:'set'},next));expect(change).toHaveBeenCalledWith(next);
-  }else expect(tree.root.findByType('NativePicker').props.value).toBe(value);
+  // Datum: eigener Kalender statt nativem Picker (gleich auf iOS und Android). Er öffnet im Monat des Werts.
+  act(()=>open.props.onPress());expect(mockPicker).not.toHaveBeenCalled();
+  const day=tree.root.find(n=>n.props.testID==='date-day-4'&&typeof n.props.onPress==='function');
+  expect(day.props.accessibilityRole).toBe('button');expect(day.props.accessibilityLabel).toMatch(/2020/);
+  act(()=>day.props.onPress());const next=change.mock.calls[0][0] as Date;
+  expect([next.getFullYear(),next.getMonth(),next.getDate()]).toEqual([2020,9,4]);expect(clear).toHaveBeenCalledTimes(1);
 });

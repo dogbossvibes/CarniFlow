@@ -2,10 +2,8 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { Keyboard, Platform } from 'react-native';
 import { DateField } from '@/components/ui/DateField';
 
-// BUGFIX: Auf Android muss das Geburtsdatum als Walzen-Picker (Tag·Monat·Jahr)
-// öffnen, damit das Jahr — wie auf iOS — direkt wählbar ist (kein großer
-// Monatskalender, kein Monat-für-Monat-Zurücktippen). Wir prüfen, dass DateField
-// dem nativen Android-Picker `display: 'spinner'` für den Datumsmodus übergibt.
+// Datum: Schnellwahl-Chips + eigener Monatskalender (Entscheid 12.12.2026), gleich auf iOS
+// und Android. Zeit: weiterhin der native Picker.
 
 const mockOpen = jest.fn();
 jest.mock('@react-native-community/datetimepicker', () => ({
@@ -17,7 +15,7 @@ jest.mock('@react-native-community/datetimepicker', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
 jest.mock('@/i18n', () => ({
-  useT: () => ({ t: (k: string) => k, locale: 'de-CH' }),
+  useT: () => ({ t: (k: string) => k, locale: 'de' }),
 }));
 
 type TestInstance = {
@@ -25,121 +23,147 @@ type TestInstance = {
   findAll: (predicate: (n: TestInstance) => boolean) => TestInstance[];
 };
 
-function updateNode(node: ReactTestRenderer, element: React.ReactElement) {
-  (node as unknown as { update: (value: React.ReactElement) => void }).update(element);
-}
+const NOW = new Date(2026, 11, 12, 18, 30); // Sa, 12.12.2026
 
-function fieldOpen(node: ReactTestRenderer): TestInstance {
-  return (node.root as unknown as TestInstance).findAll((n) => n.props.testID === 'date-field')[0];
+function byId(node: ReactTestRenderer, id: string): TestInstance | undefined {
+  return (node.root as unknown as TestInstance).findAll(n => n.props.testID === id && typeof n.props.onPress === 'function')[0];
 }
-
-function openField(props: Partial<React.ComponentProps<typeof DateField>> = {}) {
+function texts(node: ReactTestRenderer): string[] {
+  return (node.root as unknown as TestInstance).findAll(n => typeof n.props.children === 'string').map(n => n.props.children as string);
+}
+function render(props: Partial<React.ComponentProps<typeof DateField>> = {}) {
   let node!: ReactTestRenderer;
   act(() => {
-    node = TestRenderer.create(
-      <DateField value={null} onChange={jest.fn()} maximumDate={new Date(2026, 7, 4)} {...props} />,
-    );
+    node = TestRenderer.create(<DateField value={null} onChange={jest.fn()} {...props} />);
   });
-  act(() => { fieldOpen(node).props.onPress(); });
   return node;
 }
 
-describe('DateField — Android Datums-Picker', () => {
-  const realOS = Platform.OS;
-  beforeEach(() => { mockOpen.mockClear(); Platform.OS = 'android'; });
-  afterAll(() => { Platform.OS = realOS; });
+beforeEach(() => { jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate'] }); mockOpen.mockClear(); });
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
-  it('öffnet den Datumsmodus als Walzen-Picker (display: spinner)', () => {
-    openField({ mode: 'date' });
-    expect(mockOpen).toHaveBeenCalledTimes(1);
-    expect(mockOpen.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ mode: 'date', display: 'spinner' }),
-    );
+describe('DateField — Schnellwahl', () => {
+  it('zeigt bei Vergangenheitsfeldern Heute/Gestern/Vorgestern und setzt den Tag mit einem Tipp', () => {
+    const changed = jest.fn();
+    const node = render({ onChange: changed, maximumDate: new Date() });
+    expect(byId(node, 'date-quick-today')).toBeDefined();
+    expect(byId(node, 'date-quick-tomorrow')).toBeUndefined();
+    act(() => byId(node, 'date-quick-yesterday')!.props.onPress());
+    const picked: Date = changed.mock.calls[0][0];
+    expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([2026, 11, 11]);
   });
 
-  it('reicht maximumDate durch (keine Zukunftsdaten)', () => {
-    openField({ mode: 'date' });
-    expect(mockOpen.mock.calls[0][0].maximumDate).toEqual(new Date(2026, 7, 4));
+  it('behält beim Wechsel des Tages die Uhrzeit des bisherigen Werts', () => {
+    const changed = jest.fn();
+    const value = new Date(2026, 11, 3, 7, 45, 12);
+    const node = render({ value, onChange: changed, maximumDate: new Date() });
+    act(() => byId(node, 'date-quick-today')!.props.onPress());
+    const picked: Date = changed.mock.calls[0][0];
+    expect([picked.getDate(), picked.getHours(), picked.getMinutes(), picked.getSeconds()]).toEqual([12, 7, 45, 12]);
+    expect(value.getDate()).toBe(3); // Ausgangswert nicht verändert
   });
 
-  it('lässt die Zeit beim nativen Default (kein Spinner-Zwang)', () => {
-    openField({ mode: 'time' });
-    expect(mockOpen.mock.calls[0][0].display).toBe('default');
+  it('zeigt bei Feldern mit nur Untergrenze Heute/Morgen', () => {
+    const node = render({ minimumDate: new Date() });
+    expect(byId(node, 'date-quick-tomorrow')).toBeDefined();
+    expect(byId(node, 'date-quick-yesterday')).toBeUndefined();
+  });
+
+  it('blendet Chips ausserhalb der Grenzen aus', () => {
+    const node = render({ minimumDate: new Date(2026, 11, 11), maximumDate: new Date() });
+    expect(byId(node, 'date-quick-dayBefore')).toBeUndefined();
+    expect(byId(node, 'date-quick-yesterday')).toBeDefined();
+  });
+
+  it('quick="none" zeigt nur das Feld und öffnet ohne Wert die Jahresauswahl', () => {
+    const node = render({ quick: 'none', maximumDate: new Date() });
+    expect(byId(node, 'date-quick-today')).toBeUndefined();
+    act(() => byId(node, 'date-field')!.props.onPress());
+    expect(byId(node, 'date-year-2026')).toBeDefined();
+    expect(byId(node, 'date-year-2027')!.props.disabled).toBe(true);
+  });
+
+  it('zeigt den Platzhalter, solange nichts gewählt ist', () => {
+    const node = render({ placeholder: 'Kein Termin', minimumDate: new Date() });
+    expect(texts(node)).toContain('Kein Termin');
   });
 });
 
-
-describe('DateField — medication iOS recycling regression', () => {
-  const realOS = Platform.OS;
-  beforeEach(() => { Platform.OS = 'ios'; });
-  afterEach(() => { Platform.OS = realOS; jest.restoreAllMocks(); });
-  function picker(node: ReactTestRenderer) {
-    return node.root.findByType('DateTimePicker' as never);
-  }
-  it('clears the keyboard and supplies non-epoch bounds without changing the selected date', () => {
+describe('DateField — Kalender', () => {
+  it('öffnet unter dem Feld, schliesst die Tastatur und übernimmt einen Tag', () => {
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
-    const value = new Date(2026, 9, 8);
     const changed = jest.fn();
-    const node = openField({ value, onChange: changed, maximumDate: undefined, stabilizeIOSBounds: true });
-    expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(picker(node).props.value).toEqual(value);
-    expect(picker(node).props.minimumDate.getFullYear()).toBe(1);
-    expect(picker(node).props.maximumDate.getFullYear()).toBe(9999);
+    const node = render({ onChange: changed, maximumDate: new Date() });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    expect(dismiss).toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
-    act(() => node.unmount());
+    expect(byId(node, 'date-day-12')!.props.disabled).toBe(false);
+    expect(byId(node, 'date-day-13')!.props.disabled).toBe(true); // Zukunft gesperrt
+    expect(byId(node, 'date-calendar-next')!.props.disabled).toBe(true);
+    act(() => byId(node, 'date-day-8')!.props.onPress());
+    const picked: Date = changed.mock.calls[0][0];
+    expect([picked.getMonth(), picked.getDate()]).toEqual([11, 8]);
+    expect(byId(node, 'date-day-8')).toBeUndefined(); // wieder zu
   });
-  it('preserves a supplied end-date minimum and replaces a removed bound on the same picker', () => {
-    const start = new Date(2026, 9, 8);
-    const node = openField({ minimumDate: start, stabilizeIOSBounds: true });
-    expect(picker(node).props.minimumDate).toEqual(start);
-    act(() => updateNode(node, <DateField value={start} onChange={jest.fn()} stabilizeIOSBounds />));
-    expect(picker(node).props.minimumDate.getFullYear()).toBe(1);
-    expect(picker(node).props.maximumDate.getFullYear()).toBe(9999);
-    act(() => node.unmount());
-  });
-  it('accepts native date changes, ignores dismissal, and retains the value when reopened', () => {
-    const initial = new Date(2026, 9, 8);
-    const selected = new Date(2026, 9, 12);
+
+  it('springt über Jahr und Monat zu alten Daten (Geburtsdatum)', () => {
     const changed = jest.fn();
-    const node = openField({ value: initial, onChange: changed, maximumDate: undefined, stabilizeIOSBounds: true });
-    act(() => picker(node).props.onChange({ type: 'dismissed' }, selected));
-    expect(changed).not.toHaveBeenCalled();
-    act(() => picker(node).props.onChange({ type: 'set' }, selected));
-    expect(changed).toHaveBeenCalledWith(selected);
-    act(() => updateNode(node, <DateField value={selected} onChange={changed} stabilizeIOSBounds />));
-    act(() => fieldOpen(node).props.onPress());
-    expect((node.root as unknown as TestInstance).findAll(n => n.props.mode === 'date' && n.props.display === 'spinner')).toHaveLength(0);
-    act(() => fieldOpen(node).props.onPress());
-    expect(picker(node).props.value).toEqual(selected);
-    act(() => node.unmount());
+    const node = render({ quick: 'none', onChange: changed, maximumDate: new Date() });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    act(() => byId(node, 'date-calendar-prev')!.props.onPress()); // 2004–2015
+    act(() => byId(node, 'date-year-2015')!.props.onPress());
+    act(() => byId(node, 'date-month-3')!.props.onPress()); // April
+    act(() => byId(node, 'date-day-20')!.props.onPress());
+    const picked: Date = changed.mock.calls[0][0];
+    expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([2015, 3, 20]);
   });
-  it('keeps legacy iOS time fields and Android constraints unchanged', () => {
-    const node = openField({ mode: 'time', maximumDate: undefined, stabilizeIOSBounds: true });
-    expect(picker(node).props.maximumDate).toBeUndefined();
-    expect(picker(node).props.minimumDate).toBeUndefined();
-    act(() => node.unmount());
-    Platform.OS = 'android'; mockOpen.mockClear();
-    const android = openField({ maximumDate: undefined, stabilizeIOSBounds: true });
-    expect(mockOpen.mock.calls[0][0].maximumDate).toBeUndefined();
-    expect(mockOpen.mock.calls[0][0].minimumDate).toBeUndefined();
-    act(() => android.unmount());
+
+  it('öffnet bei vorhandenem Wert dessen Monat, auch weit zurück', () => {
+    const node = render({ value: new Date(2010, 4, 6), quick: 'none' });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    expect(texts(node).join(' ')).toMatch(/Mai 2010/);
+    expect(byId(node, 'date-day-31')).toBeDefined();
+  });
+
+  it('Löschen ist eigenes Ziel und öffnet keinen Kalender', () => {
+    const clear = jest.fn();
+    const changed = jest.fn();
+    const node = render({ value: new Date(2026, 11, 1), onClear: clear, onChange: changed, label: 'Ende' });
+    const btn = (node.root as unknown as TestInstance).findAll(n => n.props.accessibilityRole === 'button' && String(n.props.accessibilityLabel).startsWith('common.delete'))[0];
+    expect(btn.props.accessibilityLabel).toBe('common.delete: Ende: 01.12.2026');
+    act(() => btn.props.onPress({ stopPropagation: () => {} }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+    expect(byId(node, 'date-day-1')).toBeUndefined();
   });
 });
 
-
-describe('DateField — text to picker handoff', () => {
+describe('DateField — Zeit bleibt nativ', () => {
   const realOS = Platform.OS;
-  afterEach(() => { Platform.OS = realOS; jest.restoreAllMocks(); });
-  it.each(['ios', 'android'] as const)('dismisses keyboard before opening date/time on %s, without changing input', os => {
+  afterEach(() => { Platform.OS = realOS; });
+
+  it('Android: Uhr-Dialog mit display default', () => {
+    Platform.OS = 'android';
+    const node = render({ mode: 'time' });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    expect(mockOpen.mock.calls[0][0]).toEqual(expect.objectContaining({ mode: 'time', display: 'default' }));
+  });
+
+  it('iOS: Walze unter dem Feld, Grenzen unverändert durchgereicht', () => {
+    Platform.OS = 'ios';
+    const node = render({ mode: 'time' });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    const picker = node.root.findByType('DateTimePicker' as never);
+    expect(picker.props.mode).toBe('time');
+    expect(picker.props.maximumDate).toBeUndefined();
+  });
+
+  it.each(['ios', 'android'] as const)('schliesst auf %s zuerst die Tastatur', os => {
     Platform.OS = os;
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
-    for (const mode of ['date', 'time'] as const) {
-      const changed = jest.fn();
-      const node = openField({ mode, onChange: changed });
-      expect(dismiss).toHaveBeenCalled();
-      expect(changed).not.toHaveBeenCalled();
-      if (os === 'android') expect(dismiss.mock.invocationCallOrder.at(-1)).toBeLessThan(mockOpen.mock.invocationCallOrder.at(-1)!);
-      act(() => node.unmount());
-    }
+    const node = render({ mode: 'time' });
+    act(() => byId(node, 'date-field')!.props.onPress());
+    expect(dismiss).toHaveBeenCalled();
+    if (os === 'android') expect(dismiss.mock.invocationCallOrder.at(-1)).toBeLessThan(mockOpen.mock.invocationCallOrder.at(-1)!);
   });
 });
