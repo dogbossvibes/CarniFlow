@@ -10,6 +10,7 @@ import { formatDate, formatNumber } from '@/i18n/format';
 import { fromISODate } from '@/features/dogs/dateInput';
 import { journalMeasurements, previousMeasurements, strongWeightLoss, weightChart, weightDay, weightPeriodChange, weightSeries, weightTrendLine, type WeightMeasurement, type WeightPeriod } from '@/features/dogs/weightJournal';
 import { WeightLossNotice } from '@/components/dogs/WeightLossNotice';
+import { PUPPY_SIZE_RANGES, PUPPY_SOURCE, hasPuppyCurve, puppyCurveRelevant, puppyGrowthBand, puppyGrowthStatus, type PuppySex } from '@/features/dogs/puppyGrowth';
 import type { DogHealthEntryRow } from '@/services/dogHub';
 
 const PERIODS: { value: WeightPeriod; label: TranslationKey }[] = [
@@ -17,13 +18,15 @@ const PERIODS: { value: WeightPeriod; label: TranslationKey }[] = [
   { value: 'year', label: 'weightJournal.year' }, { value: 'all', label: 'journal.period.all' },
 ];
 
-export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, dogName, lossPlanned, onLossPlanned, onVet, body, training = [], onComfort, onAddScore, onEditScore }: {
+export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, dogName, lossPlanned, onLossPlanned, onVet, body, training = [], onComfort, onAddScore, onEditScore, birthDate = null, sex = null, onSizeClass }: {
   entries: DogHealthEntryRow[]; profileWeight: number | null; isOwner: boolean;
   onAdd: () => void; onEdit: (entry: WeightMeasurement) => void;
   dogName: string; lossPlanned: boolean; onLossPlanned: (planned: boolean) => void; onVet: () => void;
   /** Teil 2: Wohlfühlbereich, Körperzustand, Training. Ohne (oder nicht verfügbar) bleibt alles wie Teil 1. */
   body?: WeightBodyData; training?: { date: string; minutes: number }[];
   onComfort?: () => void; onAddScore?: () => void; onEditScore?: (score: BodyConditionScore) => void;
+  /** G: Welpenkurve braucht Geburtsdatum, Geschlecht (optional) und die gewählte Endgrösse. */
+  birthDate?: string | null; sex?: PuppySex; onSizeClass?: () => void;
 }) {
   const { t, locale } = useT();
   const { fontScale } = useWindowDimensions();
@@ -31,13 +34,18 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
   const [all, setAll] = useState(false);
   const [width, setWidth] = useState(280);
   const [selected, setSelected] = useState<string | null>(null);
+  const [today] = useState(() => Date.now());
   const measurements = useMemo(() => journalMeasurements(entries), [entries]);
   const series = weightSeries(measurements, period);
   const scale = Math.max(1, Math.min(fontScale, 2));
   const height = 200 + (scale - 1) * 90;
   const settings = body?.available ? body.settings : null;
   const comfortMin = settings?.comfort_min_kg ?? null, comfortMax = settings?.comfort_max_kg ?? null;
-  const chart = weightChart(series, width, height, scale, comfortMin !== null || comfortMax !== null ? { min: comfortMin, max: comfortMax } : null);
+  const sizeClass = settings?.adult_size_class ?? null;
+  const growthBand = series.length > 1 ? puppyGrowthBand(birthDate, sizeClass, sex, series[0].day, series[series.length - 1].day) : [];
+  // Solange das Wachstumsband sichtbar ist, bleibt der (für Erwachsene gedachte) Wohlfühlbereich aus der Kurve draussen.
+  const showComfortBand = growthBand.length < 2 && (comfortMin !== null || comfortMax !== null);
+  const chart = weightChart(series, width, height, scale, showComfortBand ? { min: comfortMin, max: comfortMax } : null, growthBand);
   const latest = measurements.at(-1), previous = measurements.at(-2);
   const current = latest?.weight_kg ?? (typeof profileWeight === 'number' && Number.isFinite(profileWeight) ? profileWeight : null);
   const number = (value: number) => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 3 }, locale);
@@ -75,6 +83,11 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
   const weeks = chart && chart.lastDay > chart.firstDay ? trainingWeeks(training, chart.firstDay, chart.lastDay) : [];
   const maxHours = Math.max(0, ...weeks.map(week => week.hours));
   const showTraining = isOwner && maxHours > 0;
+  const puppyYoung = body?.available ? puppyCurveRelevant(birthDate, today) : false;
+  const growthState = body?.available ? puppyGrowthStatus(birthDate, sizeClass, sex, latest) : null;
+  const sizeRange = sizeClass ? PUPPY_SIZE_RANGES[sizeClass] : null;
+  const whole = (value: number) => formatNumber(value, { maximumFractionDigits: 1 }, locale);
+  const sizeText = sizeRange ? sizeRange.min === null ? `< ${whole(sizeRange.max!)} kg` : sizeRange.max === null ? `> ${whole(sizeRange.min)} kg` : `${whole(sizeRange.min)}–${whole(sizeRange.max)} kg` : '';
 
   return <View style={s.journal}>
     <View style={s.current}>
@@ -89,11 +102,15 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
       </View> : deltaText && previous ? <View style={s.change}><Text style={s.delta}>{deltaText}</Text><Text style={s.caption}>{t('weightJournal.since', { date: date(previous.entry_date, true) })}</Text></View> : null}
     </View>
     {loss ? <WeightLossNotice loss={loss} dogName={dogName} isOwner={isOwner} planned={lossPlanned} onPlanned={onLossPlanned} onVet={onVet} /> : null}
-    {body?.available && (comfort || latestScore || isOwner) ? <View style={s.pills}>
+    {puppyYoung && (growthState || (isOwner && onSizeClass)) ? <View style={s.pills}>
+      {growthState ? <View style={[s.pill, growthState === 'below' || growthState === 'above' ? s.pillWarn : s.pillOk]}><Text style={[s.pillText, growthState === 'below' || growthState === 'above' ? s.pillWarnText : s.pillOkText]}>{growthState === 'typical' ? `✓ ${t('weightJournal.growth.state.typical')}` : t(`weightJournal.growth.state.${growthState}`)}</Text></View> : null}
+      {isOwner && onSizeClass ? <TouchableOpacity accessibilityRole="button" onPress={onSizeClass} style={s.textButton}><Text style={s.link}>{t(sizeClass ? 'weightJournal.growth.change' : 'weightJournal.growth.set')}</Text></TouchableOpacity> : null}
+    </View> : null}
+    {body?.available && (comfort || latestScore || (isOwner && !puppyYoung)) ? <View style={s.pills}>
       {comfort ? <View style={[s.pill, comfort.state === 'in' ? s.pillOk : s.pillWarn]}><Text style={[s.pillText, comfort.state === 'in' ? s.pillOkText : s.pillWarnText]}>
         {comfort.state === 'in' ? `✓ ${t('weightJournal.comfort.in', { range: rangeText })}` : t(`weightJournal.comfort.${comfort.state}`, { difference: kg(comfort.difference), range: rangeText })}
       </Text></View> : null}
-      {isOwner && onComfort ? <TouchableOpacity accessibilityRole="button" onPress={onComfort} style={s.textButton}><Text style={s.link}>{t(comfortMin !== null || comfortMax !== null ? 'weightJournal.comfort.edit' : 'weightJournal.comfort.set')}</Text></TouchableOpacity> : null}
+      {isOwner && onComfort && !(puppyYoung && comfortMin === null && comfortMax === null) ? <TouchableOpacity accessibilityRole="button" onPress={onComfort} style={s.textButton}><Text style={s.link}>{t(comfortMin !== null || comfortMax !== null ? 'weightJournal.comfort.edit' : 'weightJournal.comfort.set')}</Text></TouchableOpacity> : null}
       {latestScore ? <View style={[s.pill, scoreIdeal(latestScore.score) ? s.pillOk : s.pillWarn]}><Text style={[s.pillText, scoreIdeal(latestScore.score) ? s.pillOkText : s.pillWarnText]}>{t('weightJournal.bcs.pill', { score: latestScore.score, date: date(latestScore.scored_on, true) })}</Text></View> : null}
     </View> : null}
     <View style={s.periods} accessibilityRole="tablist">
@@ -104,6 +121,9 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
     <View onLayout={event => { const next = event.nativeEvent.layout.width; if (next > 0 && next !== width) setWidth(next); }}>
       {chart ? <View><View accessible accessibilityRole="image" accessibilityLabel={graphLabel}>
         <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {chart.growth ? <Path d={chart.growth.area} fill={C.trackPrimary} fillOpacity={0.1} /> : null}
+          {chart.growth ? [chart.growth.upper, chart.growth.lower].map((d, index) => <Path key={`growth-${index}`} d={d} fill="none" stroke={C.trackPrimary} strokeOpacity={0.35} strokeDasharray="4 4" />) : null}
+          {chart.growth ? <Path d={chart.growth.median} fill="none" stroke={C.trackPrimary} strokeOpacity={0.6} strokeWidth={1.2} strokeDasharray="2 3" /> : null}
           {chart.band ? <Rect x={chart.left} y={chart.band.top} width={Math.max(0, chart.right - chart.left)} height={Math.max(0, chart.band.bottom - chart.band.top)} fill={C.trackPrimary} fillOpacity={0.1} /> : null}
           {chart.band ? [chart.band.minY, chart.band.maxY].map((y, index) => y === null ? null : <Line key={`band-${index}`} x1={chart.left} x2={chart.right} y1={y} y2={y} stroke={C.trackPrimary} strokeOpacity={0.45} strokeDasharray="4 4" />) : null}
           {chart.ticks.map((tick, index) => <ViewlessTick key={index} {...tick} left={chart.left} right={chart.right} fontSize={11 * scale} label={number(tick.value)} />)}
@@ -125,6 +145,9 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
     </View>
     <Text style={s.caption}>{t('weightJournal.chartUnit')}{trendLine ? ` · – – ${t('weightJournal.trendLine')}` : ''}{chart && chart.points.length > 1 ? ` · ${t('weightJournal.pointHint')}` : ''}</Text>
     {chart && chart.band ? <Text style={s.caption}><Text style={{ color: C.trackPrimary }}>▬</Text> {t('weightJournal.comfort.legend')}</Text> : null}
+    {chart && chart.growth ? <Text style={s.caption}><Text style={{ color: C.trackPrimary }}>▬</Text> {t('weightJournal.growth.legend', { size: sizeText })}, ┄ {t('weightJournal.growth.median')}</Text> : null}
+    {(puppyYoung || chart?.growth) && hasPuppyCurve(sizeClass) ? <Text style={s.source}>{t('weightJournal.growth.source', { source: PUPPY_SOURCE })}</Text> : null}
+    {puppyYoung && sizeClass === 'xxl' ? <Text style={s.source}>{t('weightJournal.growth.noCurve')}</Text> : null}
     {chart && scoreDots.length ? <View accessible accessibilityLabel={`${t('weightJournal.bcs.chartLabel')}: ${scoreDots.map(dot => `${date(dot.score.scored_on, true)} ${t('weightJournal.bcs.value', { score: dot.score.score })}`).join(', ')}`}>
       <Text style={s.caption}>{t('weightJournal.bcs.chartLabel')}</Text>
       <Svg width="100%" height={28} viewBox={`0 0 ${width} 28`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -195,6 +218,7 @@ const s = StyleSheet.create({
   tip: { position: 'absolute', width: 140, backgroundColor: C.trackCardAlt, borderRadius: 10, borderWidth: 1, borderColor: C.borderLight, paddingHorizontal: 10, paddingVertical: 6 },
   tipValue: { color: C.trackText, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   tipCaption: { color: C.trackTextSec, fontSize: 12, fontVariant: ['tabular-nums'] },
+  source: { color: C.trackTextMut, fontSize: 12, lineHeight: 17 },
   empty: { color: C.trackText, fontSize: 20 }, emptyHistory: { color: C.trackTextSec, fontSize: 15, paddingVertical: 16 },
   add: { minHeight: 50, marginTop: 16, borderRadius: 11, backgroundColor: C.trackPrimary, padding: 14, alignItems: 'center', justifyContent: 'center' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
