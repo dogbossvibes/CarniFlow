@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { TrainingSession } from '@/types';
 import { getTrainingSessions } from '@/services/training';
 import { useSession } from '@/hooks/useSession';
+import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
 
 export function useTrainingSessions(dogId?: string) {
   const { session } = useSession();
@@ -17,7 +18,8 @@ export function useTrainingSessions(dogId?: string) {
     setError(null);
     const { data, error: err } = await getTrainingSessions(uid, dogId);
     if (err) setError(err.message);
-    else     setSessions((data as TrainingSession[]) ?? []);
+    // Messwerte der Sparten-Seiten (Agility, Obedience, Mondioring) sind kein eigenes Training.
+    else     setSessions(((data as (TrainingSession & { type?: string | null })[]) ?? []).filter(x => !isSpartePageSessionType(x.type)));
     setLoading(false);
   }, [session?.user.id, dogId]);
 

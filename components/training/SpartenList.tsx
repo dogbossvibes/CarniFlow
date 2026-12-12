@@ -100,6 +100,7 @@ export function SpartenList({ onDragChange }: { onDragChange?: (dragging: boolea
     if (it.key === 'mantrailing') { router.push('/mantrail' as never); return; }
     if (it.key === 'zughund') { router.push('/zughund' as never); return; }
     if (it.key === 'agility') { router.push('/agility' as never); return; }
+    if (it.key === 'obedience' || it.key === 'mondioring') { router.push({ pathname: '/ring', params: { sport: it.key } } as never); return; }
     start(it);
   }, [router, start]);
 

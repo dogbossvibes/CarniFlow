@@ -93,6 +93,13 @@ describe('buildFeed — GPS-Fährten genau einmal (keine Duplikate)', () => {
     expect(buildFeed([], [a, z], []).map(i => i.id)).toEqual(['z1']);
   });
 
+  it('Obedience- und Mondioring-Bewertungen (eigene Sparten-Seite) erscheinen nicht als eigenes Training', () => {
+    const o = session({ id: 'o1', type: 'obedience', title: 'Obedience', category: 'Alltagstraining' });
+    const m = session({ id: 'm1', type: 'mondioring', title: 'Mondioring', category: 'Mondioring' });
+    const plain = session({ id: 'p1', type: null, title: 'Training', category: 'Alltagstraining' });
+    expect(buildFeed([], [o, m, plain], []).map(i => i.id)).toEqual(['p1']);
+  });
+
   it('kombiniert Units, Sessions und Fährten in EINER Zeitleiste (absteigend)', () => {
     const u = unit({ id: 'u1', session_date: '2026-08-03' });
     const s = session({ id: 's1', type: null, session_date: '2026-08-01' });

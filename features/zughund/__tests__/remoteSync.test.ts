@@ -40,3 +40,15 @@ it('Agility: track_data.agility nur bei type = agility', async () => {
   await createRemoteTrainingSession(local({}, { agility }));
   expect(last().track_data).toBeUndefined();
 });
+
+it('Obedience/Mondioring: track_data.<sparte> nur bei gleichem type, nie über Kreuz', async () => {
+  const obedience = { v: 1, sport: 'obedience', classId: 'ob-1', results: [] };
+  const mondioring = { v: 1, sport: 'mondioring', classId: 'mr-1', results: [] };
+  await createRemoteTrainingSession(local({ type: 'obedience', category: 'Obedience', title: 'Obedience' }, { obedience, mondioring }));
+  expect(last()).toMatchObject({ type: 'obedience', category: 'Obedience' });
+  expect(last().track_data).toEqual({ obedience });
+  await createRemoteTrainingSession(local({ type: 'mondioring', category: 'Mondioring', title: 'Mondioring' }, { mondioring }));
+  expect(last().track_data).toEqual({ mondioring });
+  await createRemoteTrainingSession(local({}, { obedience }));
+  expect(last().track_data).toBeUndefined();
+});

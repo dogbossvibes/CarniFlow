@@ -77,13 +77,13 @@ export function HoldToStopButton({
   const hold = useHoldAction(complete, HOLD_TO_STOP_MS, { confirmTitle: accessibilityLabel });
 
   const onPressIn = useCallback(() => {
-    progress.value = withTiming(1, { duration: HOLD_TO_STOP_MS, easing: Easing.linear });
+    progress.set(withTiming(1, { duration: HOLD_TO_STOP_MS, easing: Easing.linear }));
     hold.onPressIn();
   }, [hold, progress]);
 
   const onPressOut = useCallback(() => {
     // Abbruch vor Ablauf → Fortschritt zurück auf 0, kein Stop, Aufnahme läuft weiter.
-    progress.value = withTiming(0, { duration: 150 });
+    progress.set(withTiming(0, { duration: 150 }));
     hold.onPressOut();
   }, [hold, progress]);
 

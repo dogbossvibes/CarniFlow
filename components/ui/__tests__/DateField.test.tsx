@@ -167,3 +167,19 @@ describe('DateField — Zeit bleibt nativ', () => {
     if (os === 'android') expect(dismiss.mock.invocationCallOrder.at(-1)).toBeLessThan(mockOpen.mock.invocationCallOrder.at(-1)!);
   });
 });
+
+describe('DateField mit ungültigem Datum (Review Charge 56)', () => {
+  it('stürzt bei Invalid Date nicht ab und zeigt das Feld wie leer', () => {
+    jest.useFakeTimers().setSystemTime(NOW);
+    const onChange = jest.fn();
+    let node!: ReactTestRenderer;
+    expect(() => { node = render({ value: new Date(Number.NaN), onChange, maximumDate: new Date('x') }); }).not.toThrow();
+    expect(texts(node).some(t => t.includes('NaN'))).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('Zeitfeld stürzt bei Invalid Date ebenfalls nicht ab', () => {
+    expect(() => render({ mode: 'time', value: new Date(Number.NaN) })).not.toThrow();
+  });
+});

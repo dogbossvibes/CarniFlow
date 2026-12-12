@@ -107,7 +107,7 @@ export function HoldToAbortButton({
 
   const onPressIn = useCallback(() => {
     if (doneRef.current) return;
-    progress.value = withTiming(1, { duration: HOLD_TO_ABORT_MS, easing: Easing.linear });
+    progress.set(withTiming(1, { duration: HOLD_TO_ABORT_MS, easing: Easing.linear }));
     hold.onPressIn();
   }, [hold, progress]);
 
@@ -115,7 +115,7 @@ export function HoldToAbortButton({
     hold.onPressOut();   // Timer stoppen, falls noch nicht ausgelöst
     if (doneRef.current) return;
     cancelAnimation(progress);
-    progress.value = withTiming(0, { duration: 150 });
+    progress.set(withTiming(0, { duration: 150 }));
   }, [hold, progress]);
 
   // App-Wechsel während des Haltens → sicher abbrechen (kein verzögerter Abbruch im Hintergrund).

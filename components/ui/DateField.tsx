@@ -6,7 +6,7 @@ import { C } from '@/constants/colors';
 import { useT, type AppLocale } from '@/i18n';
 import { formatDate } from '@/i18n/format';
 import {
-  initialMonth, isDayAllowed, monthAllowed, monthWeeks, quickDays, resolveQuickMode, sameDay, withDay, yearAllowed, yearPageStart,
+  initialMonth, isDayAllowed, monthAllowed, monthWeeks, quickDays, resolveQuickMode, sameDay, validDateOrNull, withDay, yearAllowed, yearPageStart,
   type QuickKey, type QuickMode,
 } from './dateFieldModel';
 
@@ -50,7 +50,14 @@ type Props = {
 };
 
 export function DateField(props: Props) {
-  return props.mode === 'time' ? <TimeField {...props} /> : <DateOnlyField {...props} />;
+  // Ungültige Daten nie formatieren (Intl wirft sonst): wie leer anzeigen, Grenzen ignorieren.
+  const safe: Props = {
+    ...props,
+    value: validDateOrNull(props.value),
+    maximumDate: validDateOrNull(props.maximumDate) ?? undefined,
+    minimumDate: validDateOrNull(props.minimumDate) ?? undefined,
+  };
+  return safe.mode === 'time' ? <TimeField {...safe} /> : <DateOnlyField {...safe} />;
 }
 
 // ── Datum: Chips + Kalender ────────────────────────────────────────────────
