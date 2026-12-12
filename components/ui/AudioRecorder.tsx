@@ -19,6 +19,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { uploadAudio } from '@/services/mediaService';
+import { captureError } from '@/lib/monitoring';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useUndoableListRemoval } from '@/hooks/useUndoableRemoval';
@@ -119,6 +120,7 @@ export function AudioRecorder({ value, onChange, readOnly = false, removal: remo
       timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
     } catch (e) {
       console.error('[Recording Start]', e);
+      captureError(e, { scope: 'audio-recording:start' });
       Alert.alert(t('share.notReadyTitle'), t('audio.recordingStartFailed'));
     }
   };
@@ -151,6 +153,8 @@ export function AudioRecorder({ value, onChange, readOnly = false, removal: remo
       latest.current.onChange([...latest.current.value, { url, duration: dur, createdAt: `Heute ${zeit}` }]);
     } catch (e: any) {
       console.error('[Recording Stop]', e);
+      // Sprachnotiz konnte nicht gespeichert werden → für die Nutzerin ein Datenverlust.
+      captureError(e, { scope: 'audio-recording:stop' });
       Alert.alert(t('share.notReadyTitle'), t('audio.recordingSaveFailed'));
     } finally {
       stopping.current = false;
