@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Modal, Pressable, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, Pressable, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useT, type TranslationKey } from '@/i18n';
 import { FIELD_COMMAND_HINT_KEYS, type FieldVoiceMode } from '@/features/voice/services/fieldVoiceCommands';
 import { END_CONFIRM_MS } from '@/features/voice/services/fieldVoiceController';
 import { HoldToConfirmPill } from '@/components/ui/HoldToConfirmPill';
+import { useHeadGestureAnswer, useHeadGestureSetup } from '@/features/voice/hooks/useHeadGestures';
 
 // Gemeinsame Anzeige der Sprachsteuerung (Mockup sprachsteuerung/mockup.png, 12.12.2026):
 //   • VoiceControlCard – Schalter vor dem Start, mit den Befehlen für genau diese Aufnahme.
@@ -14,6 +15,9 @@ import { HoldToConfirmPill } from '@/components/ui/HoldToConfirmPill';
 //     bestehende Bestätigungs-Rückfrage von useHoldAction). Bei Taschen-Sperre/Regenmodus zeigen
 //     die Screens die Rückfrage gar nicht (setEndBlocked).
 //   • VoiceMicButton   – runder Mikrofon-Knopf während der Aufnahme (an/aus).
+//   • HeadGestureRow   – Kopfgesten (Mockup kopfgesten/mockup.png): in der Karte, wenn die
+//     Sprachsteuerung an ist und der Build das Modul hat. In der Rückfrage: zweimal nicken = Ja,
+//     Kopf schütteln = Weitermachen. Ohne Modul (heutige Builds) unsichtbar.
 // Reine Anzeige: geschaltet und beendet wird vom Screen mit denselben Funktionen wie die Tasten.
 
 const ACC = '#00FFCC';
@@ -47,6 +51,42 @@ export function VoiceControlCard({ mode, value, onChange, offline, available = t
         {FIELD_COMMAND_HINT_KEYS[mode].map(k => <Text key={k} style={s.cmd}>{t(k as TranslationKey)}</Text>)}
       </View>
       <Text style={s.note}>{t('voiceCard.note')}</Text>
+      {value ? <HeadGestureRow /> : null}
+    </View>
+  );
+}
+
+/** Schalter «Kopfgesten» unter der Sprachsteuerung. Nur sichtbar, wenn Build + Gerät es können. */
+export function HeadGestureRow({ testID = 'head-gesture-row' }: { testID?: string }) {
+  const { t } = useT();
+  const head = useHeadGestureSetup();
+  const ios = Platform.OS === 'ios';
+  // Android: nur zeigen, wenn wirklich ein Kopf-Sensor gefunden wurde (oder schon eingeschaltet).
+  if (!head.supported || (!ios && head.connected !== true && !head.wanted)) return null;
+  const denied = head.authorization === 'denied' || head.authorization === 'restricted';
+  const sub = denied ? t('headGestures.denied')
+    : head.connected === true ? t(ios ? 'headGestures.subAirpods' : 'headGestures.subEarbuds')
+    : t(ios ? 'headGestures.connectAirpods' : 'headGestures.connectEarbuds');
+  return (
+    <View style={[s.headCard, head.wanted && s.headCardOn]} testID={testID}>
+      <View style={s.row}>
+        <View style={s.icon}><Ionicons name="headset-outline" size={20} color={ACC} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>{t('headGestures.title')}</Text>
+          <Text style={[s.sub, denied && s.subWarn]}>{sub}</Text>
+        </View>
+        <Switch value={head.wanted} onValueChange={on => { void head.setWanted(on); }} accessibilityLabel={t('headGestures.title')}
+          testID={`${testID}-switch`} trackColor={{ false: '#2A2A2A', true: ACC }} thumbColor="#FFFFFF" />
+      </View>
+      {head.wanted ? (
+        <>
+          <View style={s.gestRow}>
+            <View style={s.gest}><Ionicons name="swap-vertical" size={18} color={ACC} /><Text style={s.gestText}>{t('headGestures.nod')}</Text></View>
+            <View style={s.gest}><Ionicons name="swap-horizontal" size={18} color={ACC} /><Text style={s.gestText}>{t('headGestures.shake')}</Text></View>
+          </View>
+          <Text style={s.note}>{t('headGestures.note')}</Text>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -67,6 +107,8 @@ export function VoiceEndConfirm({ visible, title, onConfirm, onCancel, durationM
   const visibleRef = useRef(visible);
   useEffect(() => { visibleRef.current = visible; }, [visible]);
   const confirm = () => { if (visibleRef.current) onConfirm(); };
+  // Kopfgesten: nur während die Rückfrage offen ist. Nicken (2×) = Beenden, Schütteln = Weitermachen.
+  const head = useHeadGestureAnswer({ open: visible, onYes: confirm, onNo: () => { if (visibleRef.current) cancelRef.current(); } });
   useEffect(() => {
     if (!visible) return;
     progress.value = 1;
@@ -81,7 +123,7 @@ export function VoiceEndConfirm({ visible, title, onConfirm, onCancel, durationM
       <View style={s.dim} testID="voice-end-confirm">
         <View style={s.dialog} accessibilityViewIsModal>
           <Text style={s.dTitle} accessibilityRole="header">{title}</Text>
-          <Text style={s.dBody}>{t('voiceEnd.body')}</Text>
+          <Text style={s.dBody}>{t(head.active ? 'voiceEnd.bodyHead' : 'voiceEnd.body')}</Text>
           <View style={s.track}><Animated.View style={[s.fill, bar]} /></View>
           <View style={s.holdRow}>
             <HoldToConfirmPill label={t('voiceEnd.confirm')} onConfirm={confirm} testID="voice-end-confirm-yes" />
@@ -89,6 +131,16 @@ export function VoiceEndConfirm({ visible, title, onConfirm, onCancel, durationM
           <TouchableOpacity accessibilityRole="button" testID="voice-end-confirm-no" style={s.secondary} onPress={onCancel}>
             <Text style={s.secondaryText}>{t('voiceEnd.cancel')}</Text>
           </TouchableOpacity>
+          {head.active ? (
+            <View style={[s.headHint, head.partial && s.headHintOn]} accessibilityLiveRegion="polite" testID="voice-end-head-hint">
+              <View style={s.nod}><Ionicons name="swap-vertical" size={20} color={ACC} /></View>
+              {head.partial ? (
+                <Text style={s.headHintText}><Text style={s.headHintStrong}>{t('voiceEnd.headPartialTitle')}</Text>{'\n'}{t('voiceEnd.headPartial')}</Text>
+              ) : (
+                <Text style={s.headHintText}>{t('voiceEnd.headListening')}</Text>
+              )}
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -129,6 +181,19 @@ const s = StyleSheet.create({
   cmd: { color: '#bffff0', fontSize: 12.5, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, overflow: 'hidden',
     backgroundColor: 'rgba(0,255,204,0.12)', borderWidth: 1, borderColor: 'rgba(0,255,204,0.35)' },
   note: { color: '#93a5a0', fontSize: 11.5, lineHeight: 16, marginTop: 10 },
+  headCard: { marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', backgroundColor: 'rgba(255,255,255,0.04)', padding: 12 },
+  headCardOn: { borderColor: 'rgba(0,255,204,0.35)' },
+  subWarn: { color: '#f5c542' },
+  gestRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  gest: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 6,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  gestText: { color: '#d8e6e2', fontSize: 12.5, fontWeight: '700', flexShrink: 1 },
+  headHint: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, padding: 11, borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)' },
+  headHintOn: { backgroundColor: 'rgba(0,255,204,0.08)', borderColor: 'rgba(0,255,204,0.45)' },
+  nod: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: ACC, alignItems: 'center', justifyContent: 'center' },
+  headHintText: { flex: 1, color: '#cfeee6', fontSize: 12.5, lineHeight: 17 },
+  headHintStrong: { color: ACC, fontWeight: '800' },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.66)', justifyContent: 'center', paddingHorizontal: 18 },
   dialog: { borderRadius: 26, padding: 22, backgroundColor: '#152020', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   dTitle: { color: '#FFFFFF', fontSize: 21, fontWeight: '800', marginBottom: 6 },
