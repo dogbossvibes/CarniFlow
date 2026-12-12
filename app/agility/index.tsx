@@ -19,7 +19,7 @@ import {
   beginAgility, clearActiveAgility, setActiveMode, useActiveAgility,
 } from '@/features/agility/activeSession';
 import { listAgilitySessions, saveAgilitySession, type AgilitySession } from '@/features/agility/repository';
-import { ModeChips, RunsCard, agilityStyles } from '@/features/agility/ui';
+import { ModeChips, RunsCard, agilityStyles, useHotspotLabel } from '@/features/agility/ui';
 import { DogSwitchCard, NextFocusCard, SparteHero, prefilledDocumentRoute, useNextFocus } from '@/features/sparte-page/components';
 
 // Agility-Seite: Erst sehen, was ansteht (Hund, «Fürs nächste Mal», Bestzeit,
@@ -60,6 +60,7 @@ export default function AgilityScreen() {
     return () => { alive = false; };
   }, [uid, dogId]));
 
+  const hotspotLabel = useHotspotLabel();
   const focus = useNextFocus(uid, dogId, AGILITY_DISCIPLINE_KEY);
   const allRuns = useMemo(() => (sessions ?? []).flatMap(s => s.data.runs), [sessions]);
   const stats30 = useMemo(() => statsFor(runsSince(allRuns, 30, now)), [allRuns, now]);
@@ -185,7 +186,7 @@ export default function AgilityScreen() {
                 <>
                   <StatRow label={t('bestTime')} value={bestEver ? `${formatRunTime(bestEver.timeMs, locale ?? 'de')} ${t('sec')}` : '–'} />
                   <StatRow label={t('cleanPct30')} value={stats30.cleanPct != null ? `${stats30.cleanPct} %` : '–'} accent />
-                  <StatRow label={t('topFault')} value={topFault ? `${t(`spot.${topFault.spot}`)} · ${t(`kind.${topFault.kind}`)}` : '–'} />
+                  <StatRow label={t('topFault')} value={topFault ? hotspotLabel(topFault) : '–'} />
                   <TouchableOpacity accessibilityRole="button" style={s.linkBtn} onPress={() => router.push({ pathname: '/agility/progress', params: { dogId: dogId ?? '' } } as never)}>
                     <Text style={s.link}>{t('progressLink')} ›</Text>
                   </TouchableOpacity>

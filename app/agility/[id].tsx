@@ -51,7 +51,7 @@ export default function AgilityDetailScreen() {
           <>
             <Text style={s.eyebrow}>{`${dogName} · ${formatDate(new Date(item.data.startedAt), undefined, locale)}`}</Text>
             <Text style={s.h1}>{t('runsSaved', { count: item.data.runs.length })}</Text>
-            <RunsCard runs={item.data.runs} locale={locale ?? 'de'} onPressRun={r => setOpen(cur => (cur?.id === r.id ? null : r))} onPlayVideo={r => setOpen(r)} />
+            <RunsCard runs={item.data.runs} locale={locale ?? 'de'} onPressRun={r => setOpen(cur => (cur?.id === r.id ? null : r))} />
             {open && (
               <View style={agilityStyles.card}>
                 <Text style={agilityStyles.cardTitle}>{t('resultTitle', { n: runIndex + 1 })}</Text>

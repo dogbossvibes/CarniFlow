@@ -10,7 +10,7 @@ import { useDogs } from '@/hooks/useDogs';
 import { useAgilityT } from '@/features/agility/i18n';
 import { bestPerWeek, formatRunTime, runsSince, statsFor } from '@/features/agility/model';
 import { listAgilitySessions, type AgilitySession } from '@/features/agility/repository';
-import { HotspotBars, KpiRow, WeekChart, agilityStyles } from '@/features/agility/ui';
+import { HotspotBars, KpiRow, WeekChart, agilityStyles, useHotspotLabel } from '@/features/agility/ui';
 
 // Fortschritt eines Hundes: Läufe, Anteil fehlerfrei, Bestzeit (30 Tage), Bestzeit je
 // Woche und wo die Fehler passieren. Von dort direkt gezielt das Problemgerät üben.
@@ -38,6 +38,7 @@ export default function AgilityProgressScreen() {
   const stats = useMemo(() => statsFor(recent), [recent]);
   const weeks = useMemo(() => bestPerWeek(runs, 6), [runs]);
   const top = stats.hotspots[0];
+  const hotspotLabel = useHotspotLabel();
   const loc = locale ?? 'de';
 
   return (
@@ -73,7 +74,7 @@ export default function AgilityProgressScreen() {
             {top && (
               <TouchableOpacity accessibilityRole="button" style={s.goal}
                 onPress={() => router.push({ pathname: '/agility', params: { dogId: dogId ?? '', mode: 'obstacle' } } as never)}>
-                <Text style={s.goalTxt}>{`+ ${t('goalFrom', { spot: t(`spot.${top.spot}`) })}`}</Text>
+                <Text style={s.goalTxt}>{t('practiceSpot', { spot: hotspotLabel(top) })}</Text>
               </TouchableOpacity>
             )}
           </>

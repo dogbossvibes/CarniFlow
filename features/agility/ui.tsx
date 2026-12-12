@@ -18,6 +18,13 @@ export const REFUSAL_ORANGE = '#FFB547';
 export const WEAVE_BLUE = '#7E97B8';
 const BAR = '#FF8A6B';
 
+/** «Wippe», «Tunnel (Verweigerung)», «Slalom-Fehler»: kurz genug für eine Zeile. */
+export function useHotspotLabel() {
+  const t = useAgilityT();
+  return (h: Pick<FaultSpotCount, 'spot' | 'kind'>) => (h.kind === 'weave' ? t('weave')
+    : h.kind === 'refusal' ? t('spotRefusal', { spot: t(`spot.${h.spot}`) }) : t(`spot.${h.spot}`));
+}
+
 /** Kurze Beschreibung eines Laufs: «1 Fehler · Wippe» oder «fehlerfrei · Bestzeit». */
 export function useRunDetail() {
   const t = useAgilityT();
@@ -37,11 +44,10 @@ interface RunsCardProps {
   runs: readonly AgilityRun[];
   locale: string;
   onPressRun?: (run: AgilityRun, index: number) => void;
-  onPlayVideo?: (run: AgilityRun) => void;
   testID?: string;
 }
 
-export function RunsCard({ runs, locale, onPressRun, onPlayVideo, testID }: RunsCardProps) {
+export function RunsCard({ runs, locale, onPressRun, testID }: RunsCardProps) {
   const t = useAgilityT();
   const detail = useRunDetail();
   const best = bestRun(runs);
@@ -63,9 +69,7 @@ export function RunsCard({ runs, locale, onPressRun, onPlayVideo, testID }: Runs
             <Text style={s.rt}>{formatRunTime(r.timeMs, locale)}</Text>
             <Text style={[s.rf, d.clean && s.ok]} numberOfLines={2}>{d.text}</Text>
             {r.videoUrl ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('addVideo')} hitSlop={8} style={s.vid} onPress={() => onPlayVideo?.(r)} disabled={!onPlayVideo}>
-                <Ionicons name="play" size={14} color={C.white} />
-              </TouchableOpacity>
+              <View style={s.vid} accessibilityLabel={t('hasVideo')}><Ionicons name="play" size={14} color={C.white} /></View>
             ) : <View style={[s.vid, s.vidEmpty]} />}
           </TouchableOpacity>
         );
@@ -117,15 +121,17 @@ export function WeekChart({ weeks, locale, width = 300 }: { weeks: readonly Week
 }
 
 export function HotspotBars({ hotspots }: { hotspots: readonly FaultSpotCount[] }) {
-  const t = useAgilityT();
+  const label = useHotspotLabel();
   const max = Math.max(1, ...hotspots.map(h => h.count));
   return (
-    <View style={{ gap: 10, marginTop: 6 }}>
+    <View style={{ gap: 12, marginTop: 8 }}>
       {hotspots.map(h => (
-        <View key={`${h.spot}:${h.kind}`} style={s.bar} accessible accessibilityLabel={`${t(`spot.${h.spot}`)}, ${t(`kind.${h.kind}`)}: ${h.count}`}>
-          <Text style={s.barLabel} numberOfLines={1}>{`${t(`spot.${h.spot}`)} · ${t(`kind.${h.kind}`)}`}</Text>
-          <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.max(6, (h.count / max) * 100)}%` }]} /></View>
-          <Text style={s.barValue}>{h.count}</Text>
+        <View key={`${h.spot}:${h.kind}`} accessible accessibilityLabel={`${label(h)}: ${h.count}`}>
+          <Text style={s.barLabel}>{label(h)}</Text>
+          <View style={s.bar}>
+            <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.max(6, (h.count / max) * 100)}%` }]} /></View>
+            <Text style={s.barValue}>{h.count}</Text>
+          </View>
         </View>
       ))}
     </View>
@@ -178,12 +184,12 @@ const s = StyleSheet.create({
   kpiValue: { color: C.white, fontSize: 22, fontWeight: '800' },
   kpiLabel: { color: C.textMuted, fontSize: 12, marginTop: 2 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  barLabel: { width: 140, color: '#d6d9de', fontSize: 14 },
+  barLabel: { color: '#d6d9de', fontSize: 14, marginBottom: 4 },
   barTrack: { flex: 1, height: 10, borderRadius: 6, backgroundColor: C.cardAlt, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 6, backgroundColor: BAR },
   barValue: { width: 28, textAlign: 'right', color: C.textMuted, fontSize: 13 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.borderLight, backgroundColor: C.cardAlt },
+  chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: C.borderLight, backgroundColor: C.cardAlt },
   chipOn: { backgroundColor: C.accentDim, borderColor: C.accent },
   chipTxt: { color: '#d6d9de', fontSize: 14 },
   chipTxtOn: { color: C.accent, fontWeight: '700' },
