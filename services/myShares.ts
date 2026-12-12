@@ -37,7 +37,34 @@ export function groupMyShares(rows: Row[], names: Map<string, string | null>, no
   return [...byDog.values()].sort((a, b) => a.dogName.localeCompare(b.dogName));
 }
 
+// Abgelaufene Freigaben und Notfallkarten (Geteilt aufräumen, 12.12.2026):
+// nur zum Anzeigen «Abgelaufen · n», höchstens 30 Tage zurück. Widerrufene
+// (bewusst beendete) Einträge zählen nicht dazu.
+export const EXPIRED_WINDOW_DAYS = 30;
+export interface ExpiredShare { id: string; kind: 'grant' | 'card'; dogId: string; dogName: string; personName: string | null; expiredAt: string }
+
+export function groupExpiredShares(rows: Row[], names: Map<string, string | null>, now = new Date(), cards: CardRow[] = []): ExpiredShare[] {
+  const from = now.getTime() - EXPIRED_WINDOW_DAYS * 86_400_000;
+  const inWindow = (iso: string | null) => !!iso && Date.parse(iso) <= now.getTime() && Date.parse(iso) >= from;
+  const out: ExpiredShare[] = [];
+  for (const card of cards) {
+    if (card.revoked_at || !inWindow(card.expires_at)) continue;
+    out.push({ id: `card:${card.dog_id}:${card.expires_at}`, kind: 'card', dogId: card.dog_id, dogName: card.dogs?.name ?? '', personName: null, expiredAt: card.expires_at as string });
+  }
+  for (const row of rows) {
+    if (row.revoked_at || !inWindow(row.expires_at)) continue;
+    out.push({ id: row.id, kind: 'grant', dogId: row.dog_id, dogName: row.dogs?.name ?? '', personName: names.get(row.grantee_user_id) ?? null, expiredAt: row.expires_at as string });
+  }
+  return out.sort((a, b) => Date.parse(b.expiredAt) - Date.parse(a.expiredAt));
+}
+
+export interface MySharesOverview { dogs: MyShareDog[]; expired: ExpiredShare[] }
+
 export async function loadMyShares(): Promise<MyShareDog[]> {
+  return (await loadMySharesOverview()).dogs;
+}
+
+export async function loadMySharesOverview(): Promise<MySharesOverview> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('not_signed_in');
   const [grants, connections, cards] = await Promise.all([
@@ -50,7 +77,10 @@ export async function loadMyShares(): Promise<MyShareDog[]> {
   ]);
   if (grants.error) throw new Error('my_shares_unavailable');
   const names = new Map<string, string | null>((connections.data ?? []).map(c => [c.counterpartId, c.counterpartName || c.counterpartUsername || null]));
-  return groupMyShares((grants.data ?? []) as unknown as Row[], names, new Date(), cards.error ? [] : (cards.data ?? []) as unknown as CardRow[]);
+  const rows = (grants.data ?? []) as unknown as Row[];
+  const cardRows = cards.error ? [] : (cards.data ?? []) as unknown as CardRow[];
+  const now = new Date();
+  return { dogs: groupMyShares(rows, names, now, cardRows), expired: groupExpiredShares(rows, names, now, cardRows) };
 }
 
 // Betreuung schneller finden (09.12.2026): laufende bzw. nächste Betreuung eines
