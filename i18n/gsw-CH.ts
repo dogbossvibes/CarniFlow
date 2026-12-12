@@ -1891,6 +1891,11 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'appLock.unlock': 'Entsperre',
   'date.chooseDate': 'Datum wähle',
   'date.chooseTime': 'Ziit wähle',
+  'date.dayBefore': 'Vorgeschter',
+  'date.other': 'Anders …',
+  'date.previous': 'Zrugg',
+  'date.next': 'Wiiter',
+  'date.pickMonthYear': 'Monet und Jahr wähle',
 
   // Terminumfrage (Trainer) — Erstellformular
   'poll.title': 'Terminumfrog',

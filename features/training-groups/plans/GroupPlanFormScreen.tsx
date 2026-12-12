@@ -115,7 +115,7 @@ export default function GroupPlanFormScreen() {
           <Text style={cs.hint}>{t('plans.title')}</Text>
           <TextInput style={cs.input} value={title} onChangeText={setTitle} maxLength={80} accessibilityLabel={t('plans.title')}
             placeholder={t('plans.titlePlaceholder')} placeholderTextColor={C.trackTextMut} />
-          <DateField label={t('plans.date')} value={date} onChange={setDate} minimumDate={planId ? undefined : new Date()} />
+          <DateField label={t('plans.date')} quick="future" value={date} onChange={setDate} minimumDate={planId ? undefined : new Date()} />
           <DateField label={t('plans.time')} value={time} onChange={setTime} mode="time" />
           <Text style={cs.hint}>{t('plans.meetingPoint')}</Text>
           <TextInput style={cs.input} value={meetingPoint} onChangeText={setMeetingPoint} maxLength={120} accessibilityLabel={t('plans.meetingPoint')}

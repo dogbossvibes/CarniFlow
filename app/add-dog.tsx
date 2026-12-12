@@ -317,6 +317,7 @@ export default function HundHinzufuegenScreen() {
 
             <DateField
               label={t('dog.birthDate')}
+              quick="none"
               value={birth}
               onChange={setBirth}
               onClear={() => setBirth(null)}
