@@ -12,6 +12,7 @@ import { confirmClubPurchaseStatus, reserveClubGroup, type GroupClub } from '@/f
 import { clubProductInfo, type ClubPeriod, type ClubTier } from '@/features/subscription/clubProducts';
 import { useClubHubT } from './i18n';
 import { loadClubPackages } from './clubStore';
+import { trackUsage } from '@/lib/usageStats';
 import { useRegisterByMail } from './ClubPurchaseEntry';
 
 const TERMS_URL = 'https://www.anyvo.app/agb';
@@ -86,6 +87,8 @@ export default function ClubPurchaseScreen() {
   const t = useClubHubT();
   const router = useRouter();
   const { user } = useSession();
+  // Nutzungsstatistik: Vereins-Abo-Seite gesehen (nur mit Einwilligung, 1× pro Tag).
+  useEffect(() => { void trackUsage('paywall_viewed', 'club', { oncePerDay: true }); }, []);
   const params = useLocalSearchParams<{ groupId?: string; title?: string; change?: string }>();
   const existingGroup = typeof params.groupId === 'string' && params.groupId ? params.groupId : null;
   // Stufe ändern (nur aus der eigenen Gruppe mit Store-Abo): Der Store ersetzt das laufende Vereins-Abo.
