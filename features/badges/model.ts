@@ -15,6 +15,7 @@ export type BadgeId =
   | 'spring' | 'summer' | 'autumn' | 'winter' | 'yearRound' | 'earlyBird'
   | 'places'
   | 'disciplines' | 'trackKm' | 'pullKm' | 'focus'
+  | 'walkKm' | 'walkWeeks'
   | 'examsPassed' | 'examTop';
 
 export interface BadgeDef {
@@ -40,6 +41,9 @@ export const BADGES: readonly BadgeDef[] = [
   { id: 'trackKm',      group: 'discipline', icon: 'footsteps-outline',    thresholds: [5, 25, 100] },
   { id: 'pullKm',       group: 'discipline', icon: 'bicycle-outline',      thresholds: [25, 100, 500] },
   { id: 'focus',        group: 'discipline', icon: 'ribbon-outline',       thresholds: [10, 50, 150] },
+  // Gassi-Modus (12.12.2026): Spaziergänge sind kein Training, haben aber eigene Abzeichen.
+  { id: 'walkKm',       group: 'discipline', icon: 'walk-outline',         thresholds: [25, 100, 500] },
+  { id: 'walkWeeks',    group: 'streak',     icon: 'trending-up-outline',  thresholds: [4, 12, 26] },
   { id: 'examsPassed',  group: 'exam',       icon: 'school-outline',       thresholds: [1, 3, 6] },
   { id: 'examTop',      group: 'exam',       icon: 'trophy-outline',       thresholds: [1, 2, 5] },
 ];
@@ -199,10 +203,17 @@ function progressFor(def: BadgeDef, value: number, label?: string | null): Badge
 
 export interface BadgeFilter { dogId?: string | null }
 
+/**
+ * Spaziergänge (Gassi-Modus), schon auf den Hundefilter reduziert: Strecke insgesamt
+ * und längste Serie von Wochen mit erreichtem Wochenziel. Fehlt der Wert, zählen 0.
+ */
+export interface BadgeWalks { meters: number; bestStreak: number }
+
 export function computeBadges(
   activities: readonly BadgeActivity[],
   exams: readonly BadgeExam[],
   filter: BadgeFilter = {},
+  walks: BadgeWalks | null = null,
 ): BadgeSummary {
   const acts = filter.dogId ? activities.filter(a => a.dogId === filter.dogId) : activities;
   const exs = filter.dogId ? exams.filter(e => e.dogId === filter.dogId) : exams;
@@ -243,6 +254,8 @@ export function computeBadges(
     trackKm:      Math.floor(trackMeters / 100) / 10,
     pullKm:       Math.floor(pullMeters / 100) / 10,
     focus:        focus?.count ?? 0,
+    walkKm:       Math.floor(Math.max(0, walks?.meters ?? 0) / 100) / 10,
+    walkWeeks:    Math.max(0, Math.floor(walks?.bestStreak ?? 0)),
     examsPassed:  exs.filter(e => e.passed === true).length,
     examTop:      exs.filter(isTopExam).length,
   };

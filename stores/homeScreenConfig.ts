@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n';
 // ──────────────────────────────────────────────────────────────────────────
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
-export type HomeWidgetId      = 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
+export type HomeWidgetId      = 'gassi' | 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
 export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
@@ -78,7 +78,7 @@ export interface HomeScreenConfig {
 }
 
 export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact'];
-export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
+export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['gassi', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
 // «Fährte legen» (lay_track) ist kein eigener Schnellzugriff mehr (Nutzerin 2026-12-11:
 // doppelt neben «Fährten»). Die Fährten-Übersicht (/track) hat «Fährte legen» als
 // Hauptknopf, es geht also kein Weg verloren. Gespeicherte Configs mit lay_track
@@ -159,6 +159,7 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 };
 
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
+  gassi:           { label: 'Gassi',            icon: 'walk-outline',     description: 'Spaziergang mit einem Tipp starten, Wochenziel je Hund' },
   connect:         { label: 'Anyvis',           icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
   club:            { label: 'Vereinshub',       icon: 'business-outline', description: 'Dein Verein: nächster Trainingstag und nächste Prüfung' },
   trainings:       { label: 'Meine Trainings',  icon: 'calendar-number-outline', description: 'Nächstes Training aus deinen Gruppen, Anmeldungen und offene Terminumfragen' },
@@ -177,7 +178,7 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
   quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience'],
-  widgetOrder:   ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
+  widgetOrder:   ['gassi', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
   hiddenWidgets: [],
   widgetConfigs: [],
   fabActionId:   DEFAULT_FAB_ACTION,
@@ -272,10 +273,14 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
       : w === 'club' ? widgetOrder.indexOf('connect')
       // «Meine Trainings» einmalig nach dem Vereinshub (ohne Trainings unsichtbar).
       : w === 'trainings' ? Math.max(widgetOrder.indexOf('club'), widgetOrder.indexOf('connect')) : -1;
+    if (w === 'gassi') continue;   // siehe unten: immer ganz oben, auch über Anyvis
     if (w === 'connect') widgetOrder.unshift(w);
     else if (after >= 0) widgetOrder.splice(after + 1, 0, w);
     else widgetOrder.push(w);   // neue Widgets ergänzen
   }
+  // Gassi (12.12.2026) einmalig ganz oben einsetzen: Spaziergang mit einem Tipp starten.
+  // Danach gilt die eigene Reihenfolge (verschieben oder ausblenden bleibt erhalten).
+  if (!widgetOrder.includes('gassi')) widgetOrder.unshift('gassi');
 
   const hiddenWidgets = dedupeValid<HomeWidgetId>(r.hiddenWidgets, ALL_HOME_WIDGETS);
 

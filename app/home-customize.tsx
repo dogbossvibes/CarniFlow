@@ -70,6 +70,7 @@ const QUICK_ACTION_LABEL_KEY: Record<HomeQuickActionId, TranslationKey> = {
 };
 
 const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
+  gassi: 'home.widgetGassi',
   connect: 'home.widgetConnect',
   club: 'home.widgetClub',
   trainings: 'home.widgetTrainings',
@@ -84,6 +85,7 @@ const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
 };
 
 const WIDGET_DESC_KEY: Record<HomeWidgetId, TranslationKey> = {
+  gassi: 'home.widgetGassiDesc',
   connect: 'home.widgetConnectDesc',
   club: 'home.widgetClubDesc',
   trainings: 'home.widgetTrainingsDesc',

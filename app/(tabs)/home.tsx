@@ -25,6 +25,7 @@ import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScree
 import { TrackWeatherCard } from "@/features/track-weather/components";
 import { doesMantrailing, doesTracking } from "@/features/track-weather/trackingDogs";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
+import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
 import { DogBackpackWidget } from "@/components/home/DogBackpackWidget";
 import { HelpButton } from "@/components/help/HelpButton";
@@ -161,6 +162,8 @@ export default function HomeScreen() {
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
+      case "gassi":
+        return <GassiHomeCard key={id} dogs={dogs} />;
       case "connect":
         return <ConnectHomeWidget key={id} overview={connect} />;
       case "club":
@@ -225,6 +228,7 @@ export default function HomeScreen() {
             key={id}
             feed={feed}
             dogIds={dogIds}
+            dogs={dogs}
             onOpen={() => router.push("/erfolge" as never)}
           />
         );

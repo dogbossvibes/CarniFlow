@@ -126,6 +126,8 @@ export default function TabLayout() {
         case 'care_grant': router.push('/shared-dogs' as never); break;
         // Terminumfrage an Gruppen (Trainer Hub Stufe 2): Einladung, Erinnerung, Termin fix, Nachrücken.
         case 'umfrage': router.push(umfragePath(data) as never); break;
+        // Gassi-Erinnerung «Wochenziel wird knapp» (lokal, freiwillig).
+        case 'gassi': router.push('/gassi' as never); break;
       }
     };
     const sub = Notifications.addNotificationResponseReceivedListener(resp =>

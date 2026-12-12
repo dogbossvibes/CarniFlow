@@ -5,6 +5,7 @@ import { countLaidCorners, projectAngleMarkers, type SpecialGeometry } from '@/f
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { loadLayRecovery } from '@/features/tracking/services/trackRecoveryService';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
@@ -586,6 +587,13 @@ export default function LegenScreen() {
       beganRef.current = false;
       hapticWarning();
       alertZughundBusy(router);
+      return;
+    }
+    // Ebenso keine neue Fährte während eines Spaziergangs (Gassi-Modus).
+    if (!resumed && await isGassiWalkActive()) {
+      beganRef.current = false;
+      hapticWarning();
+      alertGassiBusy(router);
       return;
     }
 

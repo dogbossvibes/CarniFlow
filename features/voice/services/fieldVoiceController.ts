@@ -20,7 +20,7 @@ export const DUPLICATE_WINDOW_MS = 1200;
 
 export type ActionCommand = Extract<FieldCommand, { type: 'CORNER' | 'ARTICLE' | 'DISTRACTION' | 'ARTICLE_FOUND' | 'INDICATION' }>;
 
-export type ControlCommand = Extract<FieldCommand, { type: 'PAUSE' | 'RESUME' | 'STATUS' }>;
+export type ControlCommand = Extract<FieldCommand, { type: 'PAUSE' | 'RESUME' | 'STATUS' | 'MARK' }>;
 
 export type FieldVoiceEffect =
   | { kind: 'action'; command: ActionCommand }
@@ -98,6 +98,7 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
           return { kind: 'control', command };
         case 'PAUSE':
         case 'STATUS':
+        case 'MARK':
           endAskedAt = null;
           return { kind: 'control', command };
         default:
@@ -119,7 +120,8 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
 export function confirmationKey(effect: FieldVoiceEffect): { key: string; params?: Record<string, string> } | null {
   switch (effect.kind) {
     case 'action': return { key: actionKey(effect.command) };
-    case 'control': return effect.command.type === 'STATUS' ? null : { key: effect.command.type === 'PAUSE' ? 'voiceField.paused' : 'voiceField.resumed' };
+    // STATUS und MARK sagt der Screen selbst an (mit Werten bzw. in seinen eigenen Texten).
+    case 'control': return effect.command.type === 'STATUS' || effect.command.type === 'MARK' ? null : { key: effect.command.type === 'PAUSE' ? 'voiceField.paused' : 'voiceField.resumed' };
     case 'undo': return { key: 'voiceField.undone' };
     case 'nothing_to_undo': return { key: 'voiceField.nothingToUndo' };
     case 'ask_end': return { key: 'voiceField.askEnd' };
