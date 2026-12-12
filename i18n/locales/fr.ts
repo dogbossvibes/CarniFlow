@@ -1535,7 +1535,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.layoutCompact": "Compact",
   "home.actionAddDog": "Ajouter un chien",
   "home.actionStartTimer": "Démarrer le minuteur",
-  "home.actionTrackGps": "Pistes GPS",
+  "home.actionTrackGps": "Pistes",
   "home.actionLayTrack": "Poser une piste",
   "home.actionDocumentTraining": "Documenter l’entraînement",
   "home.actionStartObedience": "Obéissance",

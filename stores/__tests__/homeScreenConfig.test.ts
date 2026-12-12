@@ -64,8 +64,9 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 1) Default-Config ist gültig & sofort nutzbar
   it('1) Default-Config ist gültig', () => {
     expect(sanitizeHomeScreenConfig(DEFAULT_HOME_CONFIG)).toEqual(DEFAULT_HOME_CONFIG);
-    expect(DEFAULT_HOME_CONFIG.quickActions.length).toBe(6);
+    expect(DEFAULT_HOME_CONFIG.quickActions.length).toBe(5);
     expect(DEFAULT_HOME_CONFIG.quickActions).not.toContain('show_analysis'); // Analyse nicht Default
+    expect(DEFAULT_HOME_CONFIG.quickActions).not.toContain('lay_track'); // nur noch «Fährten»
     expect(DEFAULT_HOME_CONFIG.layout).toBe('grid');
   });
 
@@ -94,6 +95,23 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   it('18) unbekannte Aktion wird gefiltert', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, quickActions: ['start_timer', 'does_not_exist'] });
     expect(out.quickActions).toEqual(['start_timer']);
+  });
+
+  // «Fährte legen» doppelt neben «Fährten» (2026-12-11): gespeicherte Configs werden umgestellt
+  it('lay_track wird zu track_gps («Fährten»), ohne Doppel und ohne Verlust der Reihenfolge', () => {
+    expect(ALL_QUICK_ACTIONS).not.toContain('lay_track');
+    expect(HOME_QUICK_ACTIONS_META.track_gps.route).toBe('/track');
+    // beide gespeichert → nur noch ein Eintrag «Fährten» an der ersten Stelle
+    expect(sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG,
+      quickActions: ['add_dog', 'start_timer', 'track_gps', 'document_training', 'lay_track', 'start_obedience'] }).quickActions)
+      .toEqual(['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience']);
+    // nur «Fährte legen» gespeichert → «Fährten» an derselben Stelle (Weg bleibt erhalten)
+    expect(sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, quickActions: ['lay_track', 'add_dog'] }).quickActions)
+      .toEqual(['track_gps', 'add_dog']);
+    // Objekt-Form wird ebenfalls umgestellt
+    expect(sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG,
+      quickActions: [{ instanceId: 'x', actionId: 'lay_track' }] } as unknown).quickActions)
+      .toEqual([{ instanceId: 'x', actionId: 'track_gps', dogId: undefined }]);
   });
 
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten

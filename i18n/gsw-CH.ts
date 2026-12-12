@@ -1101,7 +1101,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.layoutCompact': 'Kompakt',
   'home.actionAddDog': 'Hund hinzufüege',
   'home.actionStartTimer': 'Timer starte',
-  'home.actionTrackGps': 'Fährte GPS',
+  'home.actionTrackGps': 'Fährte',
   'home.actionLayTrack': 'Fährte lege',
   'home.actionDocumentTraining': 'Dokumentiere',
   'home.actionStartObedience': 'Unterordnung',

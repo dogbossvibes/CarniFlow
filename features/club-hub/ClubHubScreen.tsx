@@ -21,6 +21,10 @@ import { useClubPackages } from './clubStore';
 import type { OwnJoinRequest } from '@/features/tracking-exchange/groups/joinService';
 import { leadProgress, showGuideCard, type GuideFacts } from './clubGuideModel';
 import { useClubGuideT } from './guideI18n';
+import { useSession } from '@/hooks/useSession';
+import { hideGuideCard, useGuideCardsHidden } from '@/stores/guideCardsHidden';
+import { shareGuide } from '@/features/help/guideShare/guideShare';
+import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -40,6 +44,12 @@ export default function ClubHubScreen() {
   const hub = useClubHub();
   const { dogs } = useDogs();
   const [choosing, setChoosing] = useState(false);
+  // Anleitungs-Karte ausblendbar (11.12.2026); zurück über Hilfe-Center › «Anleitungs-Karten zeigen».
+  const { session } = useSession();
+  const guideCards = useGuideCardsHidden(session?.user.id);
+  const guideHidden = !guideCards.hydrated || guideCards.hidden.includes('club');
+  const [guideJustHidden, setGuideJustHidden] = useState(false);
+  const tr = useRoleGuideT();
   const entry = hub.selected;
   const offline = hub.status === 'offline';
 
@@ -142,17 +152,29 @@ export default function ClubHubScreen() {
                 </TouchableOpacity>
               ) : null}
 
-              {bigGuide ? (
-                <TouchableOpacity style={s.guide} activeOpacity={0.85} onPress={openGuide} accessibilityRole="button"
-                  accessibilityLabel={`${tg('cardTitle')}. ${tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}`}
-                  testID="club-hub-guide">
-                  <View style={s.guideIcon}><Ionicons name="help" size={20} color="#04110F" accessible={false} /></View>
-                  <View style={s.flex}>
-                    <Text style={s.rowTitle}>{tg('cardTitle')}</Text>
-                    <Text style={s.rowSub}>{tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={C.trackPrimary} accessible={false} />
-                </TouchableOpacity>
+              {guideJustHidden ? (
+                <Text style={s.hint} accessibilityLiveRegion="polite" testID="club-hub-guide-hidden">{tr('entry_hidden')}</Text>
+              ) : null}
+              {bigGuide && !guideHidden ? (
+                <View style={s.guide}>
+                  <TouchableOpacity style={s.guideMain} activeOpacity={0.85} onPress={openGuide} accessibilityRole="button"
+                    accessibilityLabel={`${tg('cardTitle')}. ${tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}`}
+                    testID="club-hub-guide">
+                    <View style={s.guideIcon}><Ionicons name="help" size={20} color="#04110F" accessible={false} /></View>
+                    <View style={s.flex}>
+                      <Text style={s.rowTitle}>{tg('cardTitle')}</Text>
+                      <Text style={s.rowSub}>{tg('cardProgress', { done: guideProgress.done, total: guideProgress.total })}</Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.guideAction} accessibilityRole="button" accessibilityLabel={tg('share_btn')} testID="club-hub-guide-share"
+                    onPress={() => { void shareGuide(tg('msg_lead'), 'verein-leitung'); }}>
+                    <Ionicons name="share-outline" size={19} color={C.trackPrimary} accessible={false} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.guideAction} accessibilityRole="button" accessibilityLabel={tr('entry_hide')} testID="club-hub-guide-hide"
+                    onPress={() => { hideGuideCard('club'); setGuideJustHidden(true); }}>
+                    <Ionicons name="close" size={19} color={C.trackTextMut} accessible={false} />
+                  </TouchableOpacity>
+                </View>
               ) : null}
 
               {entry.club ? (
@@ -175,7 +197,7 @@ export default function ClubHubScreen() {
             </>
           ) : null}
 
-          {!bigGuide && hub.status !== 'loading' && hub.status !== 'error' ? (
+          {!bigGuide && !guideHidden && hub.status !== 'loading' && hub.status !== 'error' ? (
             <TouchableOpacity style={s.guideLink} onPress={openGuide} accessibilityRole="button" testID="club-hub-guide-link">
               <Ionicons name="help-circle-outline" size={18} color={C.trackPrimary} accessible={false} />
               <Text style={s.guideLinkText}>{tg('linkSmall')} ›</Text>
@@ -428,7 +450,9 @@ const s = StyleSheet.create({
   tileOff: { opacity: 0.45 },
   tileTitle: { color: C.trackText, fontSize: 14, fontWeight: '800' },
   tileSub: { color: C.trackTextSec, fontSize: 12, lineHeight: 16 },
-  guide: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 16, borderWidth: 2, borderColor: C.trackPrimary, backgroundColor: C.accentDim, padding: 12 },
+  guide: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 64, borderRadius: 16, borderWidth: 2, borderColor: C.trackPrimary, backgroundColor: C.accentDim, paddingLeft: 12, paddingRight: 4 },
+  guideMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 10 },
+  guideAction: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   guideIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.trackPrimary, alignItems: 'center', justifyContent: 'center' },
   guideLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 4 },
   guideLinkText: { color: C.trackPrimary, fontSize: 14, fontWeight: '800' },

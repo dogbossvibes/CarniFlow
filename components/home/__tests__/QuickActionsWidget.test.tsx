@@ -17,7 +17,7 @@ function render(layout: 'grid' | 'list' | 'compact'): ReactTestRenderer {
   let node!: ReactTestRenderer;
   act(() => {
     node = TestRenderer.create(
-      <QuickActionsWidget actions={['add_dog', 'start_timer', 'track_gps', 'document_training', 'lay_track', 'start_obedience']} layout={layout} dogs={[]} />,
+      <QuickActionsWidget actions={['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience']} layout={layout} dogs={[]} />,
     );
   });
   return node;
@@ -39,7 +39,7 @@ describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
     expect(t.indexOf('home.actionDocumentTraining')).toBeLessThan(iSparten);
     expect(t.indexOf('home.actionTrackGps')).toBeGreaterThan(iSparten);
     expect(t.indexOf('home.actionStartObedience')).toBeGreaterThan(iSparten);
-    expect(letters(node)).toEqual(['faehrte', 'faehrte', 'unterordnung']);
+    expect(letters(node)).toEqual(['faehrte', 'unterordnung']);
   });
 
   it('Sparten-Aktionen behalten ihre Route', () => {
@@ -54,6 +54,6 @@ describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
     const t = texts(node);
     expect(t).not.toContain('home.quickSparten');
     expect(t.indexOf('home.actionTrackGps')).toBeLessThan(t.indexOf('home.actionDocumentTraining'));
-    expect(letters(node)).toEqual(['faehrte', 'faehrte', 'unterordnung']);
+    expect(letters(node)).toEqual(['faehrte', 'unterordnung']);
   });
 });
