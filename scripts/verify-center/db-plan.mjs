@@ -4,8 +4,11 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Nicht-numerierte Root-SQL-Dateien, die vor einer bestimmten Migration nötig sind
+// Nicht-numerierte Setup-SQL-Dateien, die vor einer bestimmten Migration nötig sind
 // (Reihenfolge wie in supabase/local/README-track-sharing.md dokumentiert).
+// Ablage seit 2026-12: supabase/setup/. Ältere Commits (z. B. Kunden-Linien) haben sie
+// noch im Repo-Root, deshalb wird dort als Fallback gesucht.
+const SETUP_DIRS = ['supabase/setup', ''];
 const INSERT_BEFORE = {
   '20260802100000': ['SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql'],
   '20260913220000': ['TRACK_MODULE_SETUP.sql', 'TRACK_MARKER_ANGLE.sql', 'TRACK_MARKER_MATERIAL.sql', 'TRACK_ENGINE_DATA_SETUP.sql'],
@@ -32,7 +35,8 @@ export function schemaPlan(root) {
   const migrations = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d{14}_.+\.sql$/.test(f)).sort();
   for (const m of migrations) {
     for (const extra of INSERT_BEFORE[m.slice(0, 14)] ?? []) {
-      if (existsSync(join(root, extra))) steps.push({ id: extra, path: extra, rootSetup: true });
+      const dir = SETUP_DIRS.find(d => existsSync(join(root, d, extra)));
+      if (dir !== undefined) steps.push({ id: extra, path: dir ? `${dir}/${extra}` : extra, rootSetup: true });
     }
     steps.push({ id: m, path: `supabase/migrations/${m}`, knownGap: KNOWN_GAPS[m] ?? null });
   }

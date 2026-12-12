@@ -1,5 +1,5 @@
 import {
-  boundsFromMap, fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE,
+  boundsFromMap, exportPlan, fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, shareRoute, shareSize, shareStats, EMPTY_ROUTE,
 } from '../share/model';
 import { mergeRuns, type ZughundSummary } from '../history';
 import type { RouteTuple } from '../model';
@@ -144,5 +144,19 @@ describe('fitBounds: Ausschnitt selbst berechnen', () => {
   it('ohne Punkte oder ohne Feld: null', () => {
     expect(fitBounds([], box, 1080, 1920)).toBeNull();
     expect(fitBounds(coords, { x: 0, y: 0, w: 0, h: 0 }, 1080, 1920)).toBeNull();
+  });
+});
+
+describe('exportPlan: geteiltes Bild hat genau W × H Pixel', () => {
+  // Nachbildung von react-native-svg: iOS-Leinwand = Grösse in Punkten × Faktor, Android = Pixel;
+  // gezeichnet wird in der Grösse der Ansicht (Punkte × Faktor).
+  it.each([['ios', 3], ['ios', 2], ['android', 2.625], ['android', 3.5]] as const)('%s, Faktor %s', (os, ratio) => {
+    for (const [W, H] of [[1080, 1920], [1080, 1080]]) {
+      const p = exportPlan(W, H, os, ratio);
+      const canvasPx = os === 'ios' ? { w: p.dataUrlSize.width * ratio, h: p.dataUrlSize.height * ratio } : { w: p.dataUrlSize.width, h: p.dataUrlSize.height };
+      const drawnPx = { w: p.viewWidth * ratio, h: p.viewWidth * (H / W) * ratio };
+      expect(canvasPx.w).toBeCloseTo(W, 0); expect(canvasPx.h).toBeCloseTo(H, 0);
+      expect(drawnPx.w).toBeCloseTo(canvasPx.w, 0); expect(drawnPx.h).toBeCloseTo(canvasPx.h, 0);
+    }
   });
 });
