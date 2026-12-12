@@ -23,7 +23,12 @@ export function useTrainingSessions(dogId?: string) {
     setLoading(false);
   }, [session?.user.id, dogId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  // Laden nach dem ersten Render starten (nicht synchron im Effekt: react-hooks/set-state-in-effect).
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve().then(() => { if (alive) return refresh(); });
+    return () => { alive = false; };
+  }, [refresh]);
 
   return { sessions, loading, error, refresh };
 }
