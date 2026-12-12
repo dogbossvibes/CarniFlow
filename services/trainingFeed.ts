@@ -1,5 +1,6 @@
 import type { TrainingUnit, TrainingExercise } from '@/types/trainingUnit';
 import type { TrainingSession } from '@/types';
+import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
 
 // Nicht-destruktive Lese-Vereinheitlichung: altes (training_sessions), neues
 // (training_units) und GPS-Fährten (track_sessions) werden zu EINER
@@ -130,10 +131,10 @@ export function buildFeed(
     // GPS-Fährten liegen als training_sessions(type='track') UND als tracks vor.
     // type='track' aus den Sessions herausfiltern, damit jede Fährte genau einmal
     // (als track, Sparte „Fährte") im vereinheitlichten Feed erscheint.
-    // Agility-Läufe (type='agility') ebenfalls nicht: Sie gehören zum Training, das beim
+    // Agility-Läufe (type='agility') und Obedience-/Mondioring-Bewertungen ebenfalls nicht: Sie gehören zum Training, das beim
     // Abschliessen in der normalen Trainingsdoku entsteht (dort stehen Dauer und Läufe).
     // Die Läufe selbst zeigt die Agility-Seite; so erscheint ein Training nicht doppelt.
-    ...sessions.filter((s) => { const type = (s as { type?: string }).type; return type !== 'track' && type !== 'agility'; }).map(sessionToFeedItem),
+    ...sessions.filter((s) => { const type = (s as { type?: string }).type; return type !== 'track' && !isSpartePageSessionType(type); }).map(sessionToFeedItem),
     ...tracks.map(trackRowToFeedItem),
   ];
   return items.sort((a, b) => {

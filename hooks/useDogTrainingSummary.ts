@@ -7,6 +7,7 @@ import { listServerTrainingFocuses } from '@/services/trainingDocumentService';
 import { summarizeTraining, type SummaryUnit } from '@/features/training/continue/summary';
 import type { TrainingUnit } from '@/types/trainingUnit';
 import type { TrainingSession } from '@/types';
+import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
 
 // Trainingsdoku neu, Etappe 2 (T-184): lädt das letzte Training eines Hundes
 // NUR LESEND (neue Einheiten + alte Sessions ohne Fährten + offene Hinweise).
@@ -25,8 +26,8 @@ export async function loadDogTrainingData(owner: string, dog: string, unitLimit 
   ]);
   if (units.error || sessions.error) throw units.error || sessions.error;
   const legacy = ((sessions.data ?? []) as (TrainingSession & { type?: string })[])
-    // Agility-Läufe gehören zum Training aus der Doku, nicht als eigenes Training zählen.
-    .filter(session => session.type !== 'track' && session.type !== 'agility')
+    // Agility-, Obedience- und Mondioring-Messwerte gehören zum Training aus der Doku, nicht als eigenes Training zählen.
+    .filter(session => session.type !== 'track' && !isSpartePageSessionType(session.type))
     .map(session => ({ ...sessionToFeedItem(session), source: 'session' as const }));
   const merged: SummaryUnit[] = [
     ...((units.data ?? []) as TrainingUnit[]).filter(u => u.owner_id === owner && u.dog_id === dog).map(u => ({ ...u, source: 'unit' as const })),
