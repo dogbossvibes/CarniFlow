@@ -17,10 +17,10 @@ First verified that `track_points`, `track_markers`, `track_runs`,
 `track_engine_sessions` and `track_shares` did not exist. Then executed these
 unchanged canonical sources, in order, using `ON_ERROR_STOP=1` and a transaction:
 
-1. `TRACK_MODULE_SETUP.sql`
-2. `TRACK_MARKER_ANGLE.sql`
-3. `TRACK_MARKER_MATERIAL.sql`
-4. `TRACK_ENGINE_DATA_SETUP.sql`
+1. `supabase/setup/TRACK_MODULE_SETUP.sql`
+2. `supabase/setup/TRACK_MARKER_ANGLE.sql`
+3. `supabase/setup/TRACK_MARKER_MATERIAL.sql`
+4. `supabase/setup/TRACK_ENGINE_DATA_SETUP.sql`
 5. `supabase/migrations/20260913220000_track_markers_contract.sql`
 6. `supabase/migrations/20260924110000_track_sharing_feedback.sql`
 

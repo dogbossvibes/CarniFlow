@@ -1077,7 +1077,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "home.layoutCompact": "Compact",
   "home.actionAddDog": "Add dog",
   "home.actionStartTimer": "Start timer",
-  "home.actionTrackGps": "tracks GPS",
+  "home.actionTrackGps": "Tracking",
   "home.actionLayTrack": "lay track",
   "home.actionDocumentTraining": "Document",
   "home.actionStartObedience": "Obedience",

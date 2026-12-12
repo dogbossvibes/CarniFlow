@@ -59,6 +59,21 @@ test('stripDraftGuard entfernt nur den Freigabe-Guard und begin/commit', () => {
   assert.match(r.sql, /\nbegin\n {2}null;/, 'plpgsql-begin ohne Semikolon bleibt');
 });
 
+test('schemaPlan findet Setup-SQL in supabase/setup (bevorzugt vor Root)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'vc-plan-setup-'));
+  try {
+    mkdirSync(join(root, 'supabase/migrations'), { recursive: true });
+    mkdirSync(join(root, 'supabase/setup'), { recursive: true });
+    writeFileSync(join(root, 'supabase/migrations', '20260913220000_track_markers_contract.sql'), '');
+    writeFileSync(join(root, 'supabase/setup', 'TRACK_MODULE_SETUP.sql'), '');
+    writeFileSync(join(root, 'TRACK_MODULE_SETUP.sql'), '');
+    writeFileSync(join(root, 'TRACK_MARKER_ANGLE.sql'), '');
+    const steps = schemaPlan(root);
+    assert.deepEqual(steps.map(s => s.path), ['supabase/local/baseline.sql', 'supabase/setup/TRACK_MODULE_SETUP.sql',
+      'TRACK_MARKER_ANGLE.sql', 'supabase/migrations/20260913220000_track_markers_contract.sql']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('schemaPlan ordnet Root-Setup vor die abhängige Migration', () => {
   const root = mkdtempSync(join(tmpdir(), 'vc-plan-'));
   try {

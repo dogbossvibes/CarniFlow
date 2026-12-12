@@ -13,6 +13,8 @@ import { getMyClientConnections } from '@/services/connectionService';
 import { useT, type TranslationKey } from '@/i18n';
 import { HubGroupsSection } from '@/features/trainer-hub/HubGroupsSection';
 import { TrainerStartCard } from '@/features/trainer-hub/TrainerStartCard';
+import { GuideEntryCard } from '@/features/help/guideShare/GuideEntryCard';
+import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 import { getMyTrainerProfile, trainerInviteLink } from '@/services/trainerService';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -41,6 +43,7 @@ interface Tool {
 export default function TrainerHubScreen() {
   const router = useRouter();
   const { t } = useT();
+  const tr = useRoleGuideT();
   const insets = useSafeAreaInsets();
   const { isTrainerModule, hasClubRights, loading } = useCapabilities();
   // Trainer Hub: Trainer-Abo oder Vereinsplatz (Entscheid der Nutzerin 2026-12-08). Mit Vereinsplatz
@@ -145,6 +148,9 @@ export default function TrainerHubScreen() {
               onDates={() => router.push('/trainer/termine' as never)}
             />
           ) : null}
+          {/* Anleitung für Trainer:innen (11.12.2026), Muster Vereinshub. */}
+          <GuideEntryCard id="trainer" title={tr('entry_trainer_title')} sub={tr('entry_trainer_sub')} route="/trainer-guide"
+            shareTitle={tr('msg_trainer_a')} shareId="trainer-trainerin" />
           <HubGroupsSection activeClients={activeClients} />
           <View style={s.cards}>
             {(isTrainerModule ? CARDS : []).map(c => (

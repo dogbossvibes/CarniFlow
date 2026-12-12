@@ -5,6 +5,7 @@ import { DogCareHubCard, type DogCareHubState } from '../DogCareHubCard';
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k) }) }));
 jest.mock('@/i18n/format', () => ({ formatDate: (d: Date) => d.toISOString().slice(0, 10) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
+jest.mock('@/features/help/guideShare/GuideEntryCard', () => ({ GuideEntryCard: () => null }));
 
 let view: ReactTestRenderer;
 const handlers = () => ({ onStart: jest.fn(), onOpenSheet: jest.fn(), onOpenEmergency: jest.fn(), onOpenShares: jest.fn() });
