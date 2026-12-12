@@ -1099,7 +1099,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "lifestyle.settingTitle": "How do you live with your dog?",
   "lifestyle.notSet": "Not chosen yet",
   "lifestyle.applyHome": "Set up home screen to match",
-  "lifestyle.applyHomeHint": "Shows “Coming up” and hides training-only cards. You can change this any time under “Customise home”.",
+  "lifestyle.applyHomeHint": "Shows “Coming up” and hides training-only cards. Change it any time by long-pressing a card on the home screen.",
   "lifestyle.applyHomeHintBoth": "Adds the “Coming up” card to your home screen.",
   "lifestyle.applyHomeDone": "Home screen set up.",
   "onboarding.optVaccination": "Add vaccinations",

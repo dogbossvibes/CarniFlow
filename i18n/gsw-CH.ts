@@ -1121,7 +1121,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'lifestyle.settingTitle': 'Wie läbsch du mit dim Hund?',
   'lifestyle.notSet': 'No nöd gwählt',
   'lifestyle.applyHome': 'Startsyte passend dezue iirichte',
-  'lifestyle.applyHomeHint': 'Zeigt «Als Nächschts» und blendet reini Trainings-Charte us. Über «Startsyte apasse» jederzyt änderbar.',
+  'lifestyle.applyHomeHint': 'Zeigt «Als Nächschts» und blendet reini Trainings-Charte us. Jederzyt änderbar: lang uf e Charte vo de Startsyte drücke.',
   'lifestyle.applyHomeHintBoth': 'Zeigt d Charte «Als Nächschts» zuesätzlich uf de Startsyte.',
   'lifestyle.applyHomeDone': 'Startsyte iigrichtet.',
   'onboarding.optVaccination': 'Impfige iitrage',

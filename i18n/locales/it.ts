@@ -1129,7 +1129,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "lifestyle.settingTitle": "Come vivi con il tuo cane?",
   "lifestyle.notSet": "Non ancora scelto",
   "lifestyle.applyHome": "Adatta la schermata iniziale",
-  "lifestyle.applyHomeHint": "Mostra «Prossimi» e nasconde le schede solo per l’allenamento. Modificabile in qualsiasi momento da «Personalizza la home».",
+  "lifestyle.applyHomeHint": "Mostra «Prossimi» e nasconde le schede solo per l’allenamento. Modificabile in qualsiasi momento tenendo premuta una scheda della home.",
   "lifestyle.applyHomeHintBoth": "Aggiunge la scheda «Prossimi» alla home.",
   "lifestyle.applyHomeDone": "Schermata iniziale adattata.",
   "onboarding.optVaccination": "Inserisci le vaccinazioni",

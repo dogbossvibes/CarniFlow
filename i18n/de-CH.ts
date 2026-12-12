@@ -1143,7 +1143,7 @@ export const deCH = {
   'lifestyle.settingTitle': 'Wie lebst du mit deinem Hund?',
   'lifestyle.notSet': 'Noch nicht gewählt',
   'lifestyle.applyHome': 'Startseite dazu passend einrichten',
-  'lifestyle.applyHomeHint': 'Zeigt «Als Nächstes» und blendet reine Trainings-Karten aus. Über «Startseite anpassen» jederzeit änderbar.',
+  'lifestyle.applyHomeHint': 'Zeigt «Als Nächstes» und blendet reine Trainings-Karten aus. Jederzeit änderbar: lange auf eine Karte der Startseite drücken.',
   'lifestyle.applyHomeHintBoth': 'Zeigt die Karte «Als Nächstes» zusätzlich auf der Startseite.',
   'lifestyle.applyHomeDone': 'Startseite eingerichtet.',
   'onboarding.optVaccination': 'Impfungen eintragen',

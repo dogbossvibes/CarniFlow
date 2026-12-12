@@ -911,7 +911,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "lifestyle.settingTitle": "Comment vis-tu avec ton chien ?",
   "lifestyle.notSet": "Pas encore choisi",
   "lifestyle.applyHome": "Adapter l’écran d’accueil",
-  "lifestyle.applyHomeHint": "Affiche « À venir » et masque les cartes réservées à l’entraînement. Modifiable à tout moment via « Personnaliser l’accueil ».",
+  "lifestyle.applyHomeHint": "Affiche « À venir » et masque les cartes réservées à l’entraînement. Modifiable à tout moment par un appui long sur une carte de l’accueil.",
   "lifestyle.applyHomeHintBoth": "Ajoute la carte « À venir » à l’accueil.",
   "lifestyle.applyHomeDone": "Écran d’accueil adapté.",
   "onboarding.optVaccination": "Saisir les vaccins",
