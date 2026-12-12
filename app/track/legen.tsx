@@ -88,6 +88,8 @@ import { useFieldVoiceControl } from '@/features/voice/hooks/useFieldVoiceContro
 import { useVoiceControlPreference } from '@/features/voice/hooks/useVoiceControlPreference';
 import { layVoiceStep } from '@/features/voice/services/layVoiceBridge';
 import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { VoiceControlCard, VoiceEndConfirm } from '@/features/voice/components/FieldVoiceUi';
+import { useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { rememberLayingGroupTrack } from '@/features/training-groups/groupTrackLocal';
 
 const NO_REFERENCE_OVERLAYS: TrackReferenceOverlay[] = [];
@@ -380,8 +382,13 @@ export default function LegenScreen() {
     requestVoice({ eventType: 'status', text: t(key as TranslationKey), language: getSpeechLocale(), priority: 4,
       onceKey: `lay-voice-control:${Date.now()}:${++layVoiceSequence}`, phase: 'lay' });
   }, [t]);
+  // Rückfrage nach «Ende» sichtbar: «Ja» sagen oder normal antippen (12.12.2026).
+  const [voiceAskingEnd, setVoiceAskingEnd] = useState(false);
+  const tapInsteadOfHold = useTapInsteadOfHold();
   const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
     if (phaseRef.current !== 'recording') return;
+    if (effect.kind === 'ask_end') setVoiceAskingEnd(true);
+    else if (effect.kind === 'end_cancelled' || effect.kind === 'end_confirmed') setVoiceAskingEnd(false);
     const step = layVoiceStep(effect);
     let accepted = true;
     if (step.run === 'corner') accepted = placeWinkel(step.angleKind);
@@ -1260,6 +1267,12 @@ export default function LegenScreen() {
                   </View>
                   <Text className="text-[11px] text-ft-faint self-start mb-1">{t('track.layVoiceToggleSub')}</Text>
 
+                  {/* Sprachsteuerung (Befehle per Stimme) – vor dem Start einschalten (12.12.2026). */}
+                  <View className="self-stretch mb-1">
+                    <VoiceControlCard mode="lay" value={voicePref.wanted === true} onChange={voicePref.save} offline={voiceControl.offline}
+                      available={voiceControl.available} testID="lay-voice-card" />
+                  </View>
+
                   <ExamTemplateChooser selected={examTemplate} onSelect={chooseExamTemplate} t={t} />
 
                   {/* Wetter — echt & automatisch zur GPS-Position (MET Norway), nicht eingetippt */}
@@ -1504,7 +1517,7 @@ export default function LegenScreen() {
             className="flex-1 h-[60px] rounded-[20px] items-center justify-center gap-[3px] bg-white/10 border border-ft-line-strong"
             accessibilityLabel={isPaused ? t('track.resume') : t('track.pause')}
             accessibilityHint="Zum Ändern gedrückt halten"
-            onPress={() => undefined} onLongPress={togglePause} onAccessibilityTap={togglePause} delayLongPress={1800} disabled={phase !== 'recording'}
+            onPress={tapInsteadOfHold ? togglePause : () => undefined} onLongPress={togglePause} onAccessibilityTap={togglePause} delayLongPress={1800} disabled={phase !== 'recording'}
           >
             <Ionicons name={isPaused ? 'play' : 'pause'} size={20} color={FT.text} />
             <Text numberOfLines={1} className="text-[10.5px] font-extrabold text-ft-text">{isPaused ? t('track.resume') : t('track.pause')}</Text>
@@ -1541,6 +1554,9 @@ export default function LegenScreen() {
         stopLabel={t('track.stopLaying')}
       />
 
+      <VoiceEndConfirm visible={voiceAskingEnd && phase === 'recording'} title={t('voiceEnd.title.lay')}
+        onConfirm={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); finishTrackRef.current(); }}
+        onCancel={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); }} />
       <PocketLockOverlay
         visible={pocketLock && phase === 'recording'}
         duration={clock(durationSeconds)}

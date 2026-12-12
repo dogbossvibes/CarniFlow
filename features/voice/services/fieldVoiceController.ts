@@ -18,8 +18,12 @@ export const DUPLICATE_WINDOW_MS = 1200;
 
 export type ActionCommand = Extract<FieldCommand, { type: 'CORNER' | 'ARTICLE' | 'DISTRACTION' | 'ARTICLE_FOUND' | 'INDICATION' }>;
 
+export type ControlCommand = Extract<FieldCommand, { type: 'PAUSE' | 'RESUME' | 'STATUS' }>;
+
 export type FieldVoiceEffect =
   | { kind: 'action'; command: ActionCommand }
+  /** Zughund-Lauf: Pause/Weiter/Stand. Kein Rückgängig (die Taste daneben macht es rückgängig). */
+  | { kind: 'control'; command: ControlCommand }
   | { kind: 'ask_end' }
   | { kind: 'end_confirmed' }
   | { kind: 'end_cancelled' }
@@ -32,6 +36,8 @@ export interface FieldVoiceController {
   handle(text: string | null | undefined, nowMs: number): FieldVoiceEffect;
   /** Die Taste auf dem Bildschirm hat gehandelt: Sprach-Rückgängig gilt nicht mehr dafür. */
   noteManualAction(): void;
+  /** Rückfrage per Antippen beantwortet: ein späteres «Ja» beendet nicht mehr. */
+  cancelEnd(): void;
   reset(): void;
 }
 
@@ -78,6 +84,14 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
         }
         case 'DIRECTION_MISSING':
           return { kind: 'direction_missing' };
+        case 'RESUME':
+          // «Weiter» während der Ende-Rückfrage heisst: nicht beenden, weiterlaufen.
+          if (endPending) { endAskedAt = null; return { kind: 'end_cancelled' }; }
+          return { kind: 'control', command };
+        case 'PAUSE':
+        case 'STATUS':
+          endAskedAt = null;
+          return { kind: 'control', command };
         default:
           if (!isAction(command)) return { kind: 'ignored' };
           endAskedAt = null;   // neue Aktion bricht eine offene Ende-Rückfrage ab
@@ -86,6 +100,7 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
       }
     },
     noteManualAction() { lastAction = null; },
+    cancelEnd() { endAskedAt = null; },
     reset() { endAskedAt = null; lastAction = null; lastHeard = null; },
   };
 }
@@ -94,6 +109,7 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
 export function confirmationKey(effect: FieldVoiceEffect): { key: string; params?: Record<string, string> } | null {
   switch (effect.kind) {
     case 'action': return { key: actionKey(effect.command) };
+    case 'control': return effect.command.type === 'STATUS' ? null : { key: effect.command.type === 'PAUSE' ? 'voiceField.paused' : 'voiceField.resumed' };
     case 'undo': return { key: 'voiceField.undone' };
     case 'nothing_to_undo': return { key: 'voiceField.nothingToUndo' };
     case 'ask_end': return { key: 'voiceField.askEnd' };

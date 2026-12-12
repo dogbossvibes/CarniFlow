@@ -10,7 +10,7 @@ import {
 } from '@/features/voice/services/recognitionPlan';
 import { appSpeechActivity } from '@/features/tracking/utils/voiceEvents';
 
-// Sprachsteuerung beim Legen/Suchen (Spec 03). Hört nur, solange eingeschaltet,
+// Sprachsteuerung beim Legen/Suchen (Spec 03), beim Zughund-Lauf und beim Mantrailing. Hört nur, solange eingeschaltet,
 // der Screen offen und die App im Vordergrund ist; erkannter Text bleibt im
 // Speicher dieses Hooks und wird weder gespeichert noch geloggt. Wirkung: onEffect –
 // der Screen führt eine Aktion mit derselben Funktion wie die Taste aus.
@@ -182,6 +182,8 @@ export function useFieldVoiceControl(mode: FieldVoiceMode, onEffect: (effect: Fi
 
   /** Taste auf dem Bildschirm benutzt: Sprach-Rückgängig gilt nicht mehr für die frühere Sprachaktion. */
   const noteManualAction = useCallback(() => controller.current.noteManualAction(), []);
+  /** Ende-Rückfrage wurde per Antippen beantwortet (Beenden oder Weitermachen). */
+  const cancelPendingEnd = useCallback(() => controller.current.cancelEnd(), []);
 
   // Screen verlassen: hart stoppen – auch wenn enable() noch auf Rechte/Sprachen wartet.
   useEffect(() => {
@@ -198,5 +200,5 @@ export function useFieldVoiceControl(mode: FieldVoiceMode, onEffect: (effect: Fi
     };
   }, []);
 
-  return { status, offline: setup?.onDevice ?? null, enable, disable, noteManualAction, available: SPEECH_RECOGNITION_AVAILABLE };
+  return { status, offline: setup?.onDevice ?? null, enable, disable, noteManualAction, cancelPendingEnd, available: SPEECH_RECOGNITION_AVAILABLE };
 }

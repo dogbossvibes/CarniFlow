@@ -31,6 +31,12 @@ import { createLocalMantrailSession } from '@/features/mantrailing/localReposito
 import { loadMantrailLayResume } from '@/features/mantrailing/recovery';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { persistMantrailDetails, readMantrailDetails, saveMantrailDraft } from '@/features/mantrailing/draft';
+import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
+import { trailVoiceStep } from '@/features/voice/services/runVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
+import { speakVoiceFeedback } from '@/features/voice/services/voiceFeedback';
+import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 
 // «Trail legen» (Spec 02, PR B1). Der Trailer zeichnet seine Spur mit dem BESTEHENDEN
 // Fährten-Recorder auf (gleiche GPS-Qualität, Hintergrund-GPS, Wiederherstellung);
@@ -43,7 +49,7 @@ const fmtTime = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0'
 
 export default function MantrailLayScreen() {
   useKeepAwake();
-  const { t } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const params = useLocalSearchParams<{ dogId?: string; id?: string; groupTrackId?: string; groupId?: string; groupSessionId?: string; groupOwn?: string }>();
   // Gruppentraining (Spec 02, PR B2): nach «Trail beenden» geht der Trail über die bestehende
@@ -210,6 +216,20 @@ export default function MantrailLayScreen() {
       : `/mantrail/run?id=${id}&dogId=${dogId}`);
   };
 
+  // Sprachsteuerung (12.12.2026): «Ende» → Rückfrage → «Ja» beendet wie «Halten zum Beenden».
+  const finishTrailRef = useRef(finishTrail);
+  useEffect(() => { finishTrailRef.current = finishTrail; });
+  const setAskRef = useRef<(v: boolean) => void>(() => undefined);
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    const step = trailVoiceStep(effect);
+    if (step.run === 'ask_end') { setAskRef.current(true); speakVoiceFeedback(t(step.speakKey as TranslationKey), speechLanguage(locale)); }
+    else if (step.run === 'end_cancelled') { setAskRef.current(false); speakVoiceFeedback(t(step.speakKey as TranslationKey), speechLanguage(locale)); }
+    else if (step.run === 'finish') { setAskRef.current(false); finishTrailRef.current(); }
+  }, [t, locale]);
+  const voice = useVoiceSession('trail', phase === 'recording', onVoiceEffect);
+  const { setAskingEnd } = voice;
+  useEffect(() => { setAskRef.current = setAskingEnd; }, [setAskingEnd]);
+
   usePreventRemove(phase === 'recording', useCallback(() => {
     Alert.alert(t('mantrail.recordingRunsTitle'), t('mantrail.recordingRunsText'), [{ text: t('common.ok'), style: 'cancel' }]);
   }, [t]));
@@ -230,7 +250,13 @@ export default function MantrailLayScreen() {
             <Stat label={t('mantrail.distance')} value={`${Math.round(distanceMeters)} m`} />
             <Stat label={t('mantrail.gps')} value={gpsAccuracy != null ? `±${Math.round(gpsAccuracy)} m` : '–'} />
           </View>
+          <View style={s.voiceRow} pointerEvents="box-none">
+            {voice.status === 'listening' ? <VoiceListeningPill offline={voice.offline} /> : <View />}
+            {voice.available ? <VoiceMicButton listening={voice.listening} onPress={() => { hapticTap(); voice.toggle(); }} /> : null}
+          </View>
         </View>
+        <VoiceEndConfirm visible={voice.askingEnd} title={t('voiceEnd.title.trail')}
+          onConfirm={() => { voice.closeEndAsk(); finishTrail(); }} onCancel={voice.closeEndAsk} />
         <View style={s.bottom}>
           <Text style={s.hint}>{t('mantrail.layingHint')}</Text>
           <HoldToStopButton onStop={finishTrail} disabled={phase !== 'recording'} label={t('mantrail.endTrail')}
@@ -284,6 +310,7 @@ export default function MantrailLayScreen() {
           <Text style={s.meta}>{gpsAccuracy == null ? t('mantrail.gpsPreparing') : gpsReady
             ? t('mantrail.gpsReady', { accuracy: Math.round(gpsAccuracy) }) : t('mantrail.gpsWaitingAccuracy', { accuracy: Math.round(gpsAccuracy) })}</Text>
         )}
+        <VoiceControlCard mode="trail" value={voice.wanted} onChange={voice.setWanted} offline={voice.offline} available={voice.available} testID="mantrail-voice-card" />
       </ScrollView>
       <View style={s.bottom}>
         <TouchableOpacity accessibilityRole="button" style={[s.primary, (!dog || capsLoading) && s.disabled]} disabled={!dog || capsLoading || wantStart}
@@ -324,5 +351,6 @@ const s = StyleSheet.create({
   secondaryText: { color: C.white, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.5 },
   mapWrap: { flex: 1 },
+  voiceRow: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   statsBar: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-around', backgroundColor: '#000000CC', borderRadius: 16, paddingVertical: 10 },
 });

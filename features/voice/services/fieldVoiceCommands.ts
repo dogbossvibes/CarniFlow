@@ -7,7 +7,8 @@ import type { AngleKind } from '@/features/tracking/store/trackingStore';
 // damit Gespräche am Platz keine Befehle auslösen. Erkannter Text wird nirgends
 // gespeichert oder geloggt; nach aussen gehen nur feste Befehlstypen.
 
-export type FieldVoiceMode = 'lay' | 'search';
+// 'run' = Zughund-Lauf, 'trail' = Mantrailing (Legen und Suchen; nur «Ende» + «Ja»).
+export type FieldVoiceMode = 'lay' | 'search' | 'run' | 'trail';
 
 /** Anzeigeart wie in den Fährten-Einstellungen je Hund (PR #278): Liegen, Sitzen, Stehen, Aufnehmen. */
 export type VoiceIndication = 'down' | 'sit' | 'stand' | 'retrieve';
@@ -22,6 +23,10 @@ export type FieldCommand =
   | { type: 'CONFIRM' }
   | { type: 'CANCEL' }
   | { type: 'UNDO' }
+  /** Zughund-Lauf: pausieren, weiterlaufen, Stand ansagen. */
+  | { type: 'PAUSE' }
+  | { type: 'RESUME' }
+  | { type: 'STATUS' }
   /** «Winkel» ohne Richtung: nichts setzen, nachfragen. */
   | { type: 'DIRECTION_MISSING' };
 
@@ -39,13 +44,20 @@ const RIGHT = '(rechts|rächts|rechte[sr]?)';
 
 type Rule = { match: RegExp; modes: readonly FieldVoiceMode[]; cmd: FieldCommand };
 const BOTH = ['lay', 'search'] as const;
+const ALL = ['lay', 'search', 'run', 'trail'] as const;
 
 // Reihenfolge: Spezifisches vor Allgemeinem.
 const RULES: readonly Rule[] = [
   { match: /^(rückgängig|rueckgaengig|zurück|zrugg|zrüg|undo)( machen)?$/, modes: BOTH, cmd: { type: 'UNDO' } },
-  { match: /^(ja|jaa|jo|joo|genau|bestätigt|bestätige|ok|okay)( ende| beenden)?$/, modes: BOTH, cmd: { type: 'CONFIRM' } },
-  { match: /^(nein|nei|nö|abbrechen|weiter)$/, modes: BOTH, cmd: { type: 'CANCEL' } },
-  { match: /^((fährte |suche |legen )?(ende|beenden|fertig|schluss|stopp))$/, modes: BOTH, cmd: { type: 'END' } },
+  { match: /^(ja|jaa|jo|joo|genau|bestätigt|bestätige|ok|okay)( ende| beenden)?$/, modes: ALL, cmd: { type: 'CONFIRM' } },
+  // Zughund: «weiter» heisst weiterlaufen (bricht eine offene Ende-Rückfrage ebenfalls ab, siehe Controller).
+  { match: /^((lauf )?(weiter|weiterlaufen|fortsetzen)|lauf weiter)$/, modes: ['run'], cmd: { type: 'RESUME' } },
+  { match: /^(nein|nei|nö|abbrechen|weiter)$/, modes: ALL, cmd: { type: 'CANCEL' } },
+  { match: /^((fährte |suche |legen |lauf |trail )?(ende|beenden|fertig|schluss|stopp|stop))$/, modes: ALL, cmd: { type: 'END' } },
+
+  // Zughund-Lauf. Bewusst kein «Halt»/«Steh»: das sind Hundekommandos.
+  { match: /^((lauf )?(pause|pausieren|pausiere)|pause machen)$/, modes: ['run'], cmd: { type: 'PAUSE' } },
+  { match: /^(wie weit|wie weit sind wir|wie weit bin ich|wie lang|wie lange|status|stand|distanz|zwischenstand)$/, modes: ['run'], cmd: { type: 'STATUS' } },
 
   // Legen
   { match: new RegExp(`^(spitz(winkel)?|spitzer winkel) (nach )?${LEFT}$`), modes: ['lay'], cmd: { type: 'CORNER', angleKind: 'spitz_links' } },
@@ -78,4 +90,14 @@ export const FIELD_CONTEXT_STRINGS: Record<FieldVoiceMode, readonly string[]> = 
   // «Verleitung» beim Legen bewusst nicht (keine Taste, Entscheid 2026-11-25).
   lay: ['Winkel links', 'Winkel rechts', 'Spitzwinkel links', 'Spitzwinkel rechts', 'Gegenstand', 'Ende', 'Ja', 'Nein'],
   search: ['Gegenstand gefunden', 'Liegt', 'Sitzt', 'Steht', 'Aufgenommen', 'Ende', 'Ja', 'Nein', 'Rückgängig'],
+  run: ['Pause', 'Weiter', 'Wie weit', 'Stopp', 'Ja', 'Nein'],
+  trail: ['Ende', 'Ja', 'Nein'],
+};
+
+/** Befehle, die die Schalter-Karte vor dem Start zeigt (i18n-Schlüssel, Reihenfolge = Anzeige). */
+export const FIELD_COMMAND_HINT_KEYS: Record<FieldVoiceMode, readonly string[]> = {
+  lay: ['voiceCmd.cornerLeft', 'voiceCmd.cornerRight', 'voiceCmd.article', 'voiceCmd.end'],
+  search: ['voiceCmd.found', 'voiceCmd.indication', 'voiceCmd.end'],
+  run: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.status', 'voiceCmd.stop'],
+  trail: ['voiceCmd.end'],
 };

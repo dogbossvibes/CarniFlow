@@ -35,6 +35,7 @@ import { useFieldVoiceControl } from '@/features/voice/hooks/useFieldVoiceContro
 import { useVoiceControlPreference } from '@/features/voice/hooks/useVoiceControlPreference';
 import { searchVoiceStep } from '@/features/voice/services/searchVoiceBridge';
 import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { VoiceControlCard, VoiceEndConfirm } from '@/features/voice/components/FieldVoiceUi';
 import { offTrackTransitionFeedback, offTrackBanner } from '@/features/tracking/utils/offTrackFeedback';
 import type { OffTrackState } from '@/features/tracking/utils/offTrack';
 import { useTrackHapticGuidance, type GuidanceObject } from '@/features/tracking/hooks/useTrackHapticGuidance';
@@ -1305,9 +1306,13 @@ export default function TrackRunScreen() {
       priority: 4, onceKey: `search-voice-control:${Date.now()}:${++voiceSeqRef.current}`, phase: 'search' });
   }, [t]);
   const markObject = s.markObject;
+  // Rückfrage nach «Ende» sichtbar: «Ja» sagen oder normal antippen (12.12.2026).
+  const [voiceAskingEnd, setVoiceAskingEnd] = useState(false);
   const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
     const gate = voiceGateRef.current;
     if (!gate.recording || gate.finishing) return;
+    if (effect.kind === 'ask_end') setVoiceAskingEnd(!gate.arming);
+    else if (effect.kind === 'end_cancelled' || effect.kind === 'end_confirmed') setVoiceAskingEnd(false);
     const step = searchVoiceStep(effect);
     if (step.run === 'found') {
       // Gleiche Sperre wie die Taste: nicht während der Anfahrt, nicht wenn alle gefunden.
@@ -1494,6 +1499,8 @@ export default function TrackRunScreen() {
         <View pointerEvents="box-none" className="absolute left-0 right-0 flex-row items-center gap-1.5 px-2.5"
           style={{ top: insets.top + 4, height: LIVE_TOP_BAR_H - 8, zIndex: 40 }}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
             className="w-9 h-9 rounded-full overflow-hidden items-center justify-center"
             onPress={arming
               ? () => router.replace((effectiveId ? `/track/liegen?id=${effectiveId}${dogId ? `&dogId=${dogId}` : ''}` : dogId ? `/track/liegen?dogId=${dogId}` : '/track') as never)
@@ -1533,6 +1540,8 @@ export default function TrackRunScreen() {
           )}
           {/* Sprachausgabe an/aus */}
           <Pressable onPress={() => setVoiceOverride(!voiceOn)} hitSlop={8}
+            accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}
+            accessibilityLabel={t(voiceOn ? 'track.announceOff' : 'track.announceOn')}
             className="w-9 h-9 rounded-full overflow-hidden items-center justify-center">
             <GlassFill radius={18} tint={voiceOn ? 'rgba(0,255,204,0.3)' : undefined} />
             <Ionicons name={voiceOn ? 'volume-high' : 'volume-mute'} size={17} color={voiceOn ? FT.acc : FT.muted} />
@@ -1697,6 +1706,10 @@ export default function TrackRunScreen() {
               >
               <FirstTrackGuideCard guide={searchGuide} steps={FIRST_SEARCH_GUIDE} counterKey="help.firstSearchCounter"
                 style={{ alignSelf: 'stretch', marginBottom: 16 }} />
+              <View style={{ alignSelf: 'stretch', marginBottom: 16 }}>
+                <VoiceControlCard mode="search" value={voicePref.wanted === true} onChange={voicePref.save} offline={voiceControl.offline}
+                  available={voiceControl.available} testID="search-voice-card" />
+              </View>
               <View className="items-center gap-2">
                 <View className="w-[62px] h-[62px] rounded-full items-center justify-center border-2 border-[rgba(0,255,204,0.4)] bg-ft-acc-dim mb-1">
                   <Ionicons name="locate" size={26} color={FT.acc} />
@@ -1887,6 +1900,9 @@ export default function TrackRunScreen() {
         )}
       </View>
 
+      <VoiceEndConfirm visible={voiceAskingEnd && s.recording && !finishing} title={t('voiceEnd.title.search')}
+        onConfirm={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); finishRef.current(); }}
+        onCancel={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); }} />
       <PocketLockOverlay
         visible={pocketLock && !arming && s.recording}
         duration={fmtClock(s.elapsedS)}

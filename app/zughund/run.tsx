@@ -48,6 +48,12 @@ import { startLiveStatus, stopLiveStatus, updateLiveStatus, zughundLiveContent }
 import { HarnessInfoSheet } from '@/features/zughund/HarnessInfo';
 import { MusicButton } from '@/features/zughund/MusicButton';
 import { getDuckMusic, setDuckMusic, speakAnnouncement } from '@/features/zughund/music';
+import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
+import { runVoiceStep } from '@/features/voice/services/runVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
+import { speakVoiceFeedback, statusParts } from '@/features/voice/services/voiceFeedback';
+import type { TranslationKey } from '@/i18n';
 
 let Speech: typeof import('expo-speech') | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -189,12 +195,6 @@ export default function ZughundRunScreen() {
     return () => clearInterval(id);
   }, [phase]);
 
-  // Bildschirm wach halten, wenn kein Hintergrund-Standort läuft.
-  useEffect(() => {
-    if (phase !== 'live' || background) return;
-    void activateKeepAwakeAsync('zughund').catch(() => {});
-    return () => { deactivateKeepAwake('zughund'); };
-  }, [phase, background]);
 
   usePreventRemove(phase === 'live' || phase === 'saving', useCallback(() => {
     Alert.alert(t('holdToEnd'), t('noBackground'), [{ text: tc('common.ok'), style: 'cancel' }]);
@@ -211,6 +211,8 @@ export default function ZughundRunScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.points, finished, now]);
   const elapsedS = run ? Math.max(0, (now - run.startedAt - pausedMsAt(run, now)) / 1000) : 0;
+  const statsRef = useRef<{ distanceM: number; elapsedS: number }>({ distanceM: 0, elapsedS: 0 });
+  useEffect(() => { statsRef.current = { distanceM: stats?.distanceM ?? 0, elapsedS }; });
 
   // Kilometer-Moment: Vibration, Banner und (falls gewünscht) Ansage mit Vergleich zum km davor.
   useEffect(() => {
@@ -389,6 +391,60 @@ export default function ZughundRunScreen() {
     ]);
   }, [t, router]);
 
+  // ── Sprachsteuerung (12.12.2026): «Pause», «Weiter», «Wie weit?», «Stopp» + «Ja». ──
+  // Jeder Befehl ruft dieselbe Funktion wie die Taste (setPaused, stop). Nur im Vordergrund;
+  // erkannter Text wird nicht gespeichert. «Stopp» beendet nie sofort (Rückfrage).
+  const speakFeedback = useCallback((text: string) => {
+    speakVoiceFeedback(text, speechLanguage(locale));
+  }, [locale]);
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    const r = getActiveRun();
+    if (!r) return;
+    const step = runVoiceStep(effect);
+    switch (step.run) {
+      case 'pause':
+        if (r.pausedAt == null) { hapticTap(); void setPaused(true); }
+        speakFeedback(tc(step.speakKey as TranslationKey));
+        return;
+      case 'resume':
+        if (r.pausedAt != null) { hapticTap(); void setPaused(false); }
+        speakFeedback(tc(step.speakKey as TranslationKey));
+        return;
+      case 'status': {
+        const p = statusParts(statsRef.current.distanceM, statsRef.current.elapsedS);
+        speakFeedback(tc('voiceField.statusRun', { km: comma ? p.km.replace('.', ',') : p.km, min: p.min }));
+        return;
+      }
+      case 'ask_end': setAskingEndRef.current(true); hapticMarker(); speakFeedback(tc(step.speakKey as TranslationKey)); return;
+      case 'end_cancelled': setAskingEndRef.current(false); speakFeedback(tc(step.speakKey as TranslationKey)); return;
+      case 'finish': setAskingEndRef.current(false); hapticSuccess(); void stop(); return;
+      default: return;
+    }
+  }, [speakFeedback, tc, comma, stop]);
+  const voiceSession = useVoiceSession('run', phase === 'live', onVoiceEffect);
+  const setAskingEndRef = useRef(voiceSession.setAskingEnd);
+  useEffect(() => { setAskingEndRef.current = voiceSession.setAskingEnd; });
+  const { toggle: toggleVoice, listening: voiceListening, available: voiceAvailable } = voiceSession;
+  // Bildschirm wach halten, wenn kein Hintergrund-Standort läuft oder die Sprachsteuerung zuhört
+  // (bei gesperrtem Bildschirm hört sie nicht zu).
+  useEffect(() => {
+    if (phase !== 'live' || (background && !voiceListening)) return;
+    void activateKeepAwakeAsync('zughund').catch(() => {});
+    return () => { deactivateKeepAwake('zughund'); };
+  }, [phase, background, voiceListening]);
+  // Stabil halten (Karte zeichnet sonst jede Sekunde neu): Musik + Mikrofon in der Knopfspalte.
+  const mapControls = useMemo(() => (
+    <View style={{ gap: 10 }}>
+      {musicControl}
+      {voiceAvailable ? <VoiceMicButton listening={voiceListening} onPress={() => { hapticTap(); toggleVoice(); }} /> : null}
+    </View>
+  ), [musicControl, voiceAvailable, voiceListening, toggleVoice]);
+  useEffect(() => {
+    if (voiceSession.status === 'denied') Alert.alert(tc('voiceField.denied'));
+    else if (voiceSession.status === 'error' && voiceSession.wanted) Alert.alert(tc('voiceField.failed'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Wechsel des Status melden
+  }, [voiceSession.status]);
+
   const dogName = useCallback((id: string) => dogs.find(d => d.id === id)?.name ?? '—', [dogs]);
 
   const save = useCallback(async (force = false) => {
@@ -492,7 +548,7 @@ export default function ZughundRunScreen() {
       <View style={st.liveRoot}>
         <StatusBar style="light" />
         <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} paused={paused}
-          extraControl={musicControl} />
+          extraControl={mapControls} />
         <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
           <View style={st.topPill}>
             <View style={[st.dot, paused && { backgroundColor: C.warning }]} />
@@ -501,7 +557,11 @@ export default function ZughundRunScreen() {
           <View style={st.topPill}>
             <Text style={st.topPillText}>{run.lastAccuracy != null ? t('gpsAccuracy', { m: run.lastAccuracy }) : t('gpsWaiting')}</Text>
           </View>
+          {voiceSession.status === 'listening' ? <VoiceListeningPill offline={voiceSession.offline} /> : null}
         </View>
+        <VoiceEndConfirm visible={voiceSession.askingEnd} title={tc('voiceEnd.title.run')}
+          onConfirm={() => { voiceSession.closeEndAsk(); hapticSuccess(); void stop(); }}
+          onCancel={voiceSession.closeEndAsk} />
         {moment && (
           <MomentBanner key={moment.km} testID="zughund-km-banner" top={insets.top + 6} title={mode === 'trek' ? t('kmBannerTrek', { km: moment.km, time: formatClock(elapsedS) }) : t('kmBannerTitle', { km: moment.km, split: `${formatPace(moment.splitS)} /km` })}
             detail={mode === 'trek' ? null : momentDetail} onDone={() => setDismissedKm(doneKm)} />
@@ -609,6 +669,8 @@ export default function ZughundRunScreen() {
         <HeatBanner level={level} title={heatTitle}
           detail={heat.status === 'ok' ? t('heatDetail', { temp: Math.round(heat.tempC), hum: heat.humidity != null ? Math.round(heat.humidity) : '–' }) : null}
           hint={t('heatHint', { good: limits.goodBelowC, hot: limits.hotFromC })} />
+        <VoiceControlCard mode="run" value={voiceSession.wanted} onChange={voiceSession.setWanted} offline={voiceSession.offline}
+          available={voiceSession.available} testID="zughund-voice-card" />
 
         <Text style={st.label}>{t('discipline')}</Text>
         <View style={st.chips}>
