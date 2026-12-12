@@ -87,6 +87,12 @@ describe('buildFeed — GPS-Fährten genau einmal (keine Duplikate)', () => {
     expect(feed[0].exercises?.[0]?.discipline).toBe('Alltagstraining');
   });
 
+  it('Agility-Läufe (type="agility") erscheinen nicht als eigenes Training, Zughund weiterhin schon', () => {
+    const a = session({ id: 'ag1', type: 'agility', title: 'Agility', category: 'Alltagstraining' });
+    const z = session({ id: 'z1', type: 'zughund', title: 'Canicross', category: 'Alltagstraining' });
+    expect(buildFeed([], [a, z], []).map(i => i.id)).toEqual(['z1']);
+  });
+
   it('kombiniert Units, Sessions und Fährten in EINER Zeitleiste (absteigend)', () => {
     const u = unit({ id: 'u1', session_date: '2026-08-03' });
     const s = session({ id: 's1', type: null, session_date: '2026-08-01' });
