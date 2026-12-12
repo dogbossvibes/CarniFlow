@@ -7,7 +7,12 @@ export const GROUP_CHAT_MAX = 2000;
 
 export type GroupChatState = 'visible' | 'hidden' | 'withdrawn';
 export type GroupChatRole = 'leader' | 'member';
-export type GroupChatSendError = 'no_access' | 'closed' | 'invalid' | 'rate_limited' | 'failed';
+export type GroupChatSendError = 'no_access' | 'closed' | 'invalid' | 'rate_limited' | 'images_off' | 'failed';
+/** Bilder pro Nachricht (Server: 20261222120000_group_chat_images.sql). */
+export const GROUP_CHAT_IMAGES_MAX = 4;
+
+/** Bild einer Nachricht: Pfad im privaten Bucket group-chat-images, Grösse in Pixeln. */
+export interface GroupChatImage { path: string; w: number; h: number }
 export type GroupChatKind = 'text' | 'announcement' | 'poll';
 export const POLL_QUESTION_MAX = 200;
 export const POLL_OPTION_MAX = 60;
@@ -53,6 +58,10 @@ export interface GroupChatMessage {
   readerTotal: number | null;
   /** Nur bei kind 'poll' und sichtbarer Nachricht. */
   poll: GroupChatPoll | null;
+  /** Bilder, nur solange sichtbar (ältere Server: leer). */
+  images: GroupChatImage[];
+  /** Nachricht hatte Bilder (auch wenn zurückgezogen/ausgeblendet). */
+  hasImages: boolean;
 }
 
 export interface GroupChatPage {
@@ -127,7 +136,33 @@ export function parseGroupChatMessage(raw: unknown): GroupChatMessage | null {
     readCount: count(r.read_count),
     readerTotal: count(r.reader_total),
     poll: state === 'visible' && r.kind === 'poll' ? parseGroupChatPoll(r.poll) : null,
+    images: state === 'visible' ? parseGroupChatImages(r.images) : [],
+    hasImages: r.has_images === true,
   };
+}
+
+const IMAGE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/;
+
+/** Nur gültige Einträge, höchstens 4. Unbekannte Felder werden ignoriert. */
+export function parseGroupChatImages(raw: unknown): GroupChatImage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GroupChatImage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const x = item as Record<string, unknown>;
+    const path = typeof x.path === 'string' && IMAGE_PATH.test(x.path) ? x.path : null;
+    const w = count(x.w); const h = count(x.h);
+    if (path && w && h) out.push({ path, w, h });
+    if (out.length === GROUP_CHAT_IMAGES_MAX) break;
+  }
+  return out;
+}
+
+/** Vorschau der letzten Nachricht: Text, sonst «Bild» bei reinen Bildnachrichten. */
+export function previewBody(m: Pick<GroupChatMessage, 'body' | 'images'>, imageLabel: string): string | null {
+  const text = m.body?.trim();
+  if (text) return m.body;
+  return m.images.length > 0 ? imageLabel : null;
 }
 
 /** Server liefert neueste zuerst; die Anzeige braucht älteste zuerst. */
@@ -174,7 +209,7 @@ export function nameColor(senderId: string | null): string {
 }
 
 export function isSendError(v: unknown): v is Exclude<GroupChatSendError, 'failed'> {
-  return v === 'no_access' || v === 'closed' || v === 'invalid' || v === 'rate_limited';
+  return v === 'no_access' || v === 'closed' || v === 'invalid' || v === 'rate_limited' || v === 'images_off';
 }
 
 /** Name für die Anzeige; gelöschte Konten bekommen den übergebenen Text. */

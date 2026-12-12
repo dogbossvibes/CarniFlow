@@ -7,6 +7,7 @@ const mockUploadVideo = jest.fn();
 const mockLaunch = jest.fn();
 const mockPermission = jest.fn();
 const mockInfo = jest.fn();
+const mockGetMessages = jest.fn(async () => [] as unknown[]);
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'conn-1', name: 'Mia' }),
@@ -42,7 +43,7 @@ jest.mock('@/services/mediaService', () => ({
 }));
 jest.mock('@/lib/mediaUrl', () => ({ signMediaUrl: async (u: string) => u }));
 jest.mock('@/services/chatService', () => ({
-  getOrCreateChat: async () => 'chat-1', findContactPairChat: async () => null, getMessages: async () => [],
+  getOrCreateChat: async () => 'chat-1', findContactPairChat: async () => null, getMessages: () => mockGetMessages(),
   markRead: jest.fn(), mergeChatMessages: (a: unknown[], b: unknown[]) => [...a, ...b], subscribeChat: () => () => {},
   sendMessage: (...a: unknown[]) => mockSend(...a),
 }));
@@ -127,5 +128,26 @@ describe('1:1-Chat: Bild und Video', () => {
     expect(mockInfo).toHaveBeenCalledWith('file:///v.mp4');
     expect(mockUploadVideo).toHaveBeenCalledWith('file:///v.mp4');
     expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'video' }));
+  });
+});
+
+describe('1:1-Chat: Bild gross ansehen', () => {
+  it('Bild der anderen Person antippen → Vollansicht mit Teilen und Melden', async () => {
+    mockGetMessages.mockResolvedValueOnce([msg({ id: 'img1', sender_id: 'other', message_type: 'image', content: 'https://media/x.jpg' })]);
+    await act(async () => { tree = TestRenderer.create(<ChatThreadScreen />); });
+    await flush();
+    await press('chat-image-open');
+    expect(tree.root.findAll(n => n.props.testID === 'chat-image-viewer').length).toBeGreaterThan(0);
+    expect(tree.root.findAll(n => n.props.testID === 'chat-image-viewer-share').length).toBeGreaterThan(0);
+    expect(tree.root.findAll(n => n.props.testID === 'chat-image-viewer-report').length).toBeGreaterThan(0);
+  });
+
+  it('eigenes Bild: Vollansicht ohne Melden', async () => {
+    mockGetMessages.mockResolvedValueOnce([msg({ id: 'img2', sender_id: 'me', message_type: 'image', content: 'https://media/y.jpg' })]);
+    await act(async () => { tree = TestRenderer.create(<ChatThreadScreen />); });
+    await flush();
+    await press('chat-image-open');
+    expect(tree.root.findAll(n => n.props.testID === 'chat-image-viewer').length).toBeGreaterThan(0);
+    expect(tree.root.findAll(n => n.props.testID === 'chat-image-viewer-report')).toHaveLength(0);
   });
 });

@@ -6,7 +6,7 @@ import { C } from '@/constants/colors';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { getGroupChatSummary } from '@/services/groupChatService';
 import { useCommunityT } from './i18n';
-import { senderLabel, type GroupChatSummary } from './groupChatModel';
+import { previewBody, senderLabel, type GroupChatSummary } from './groupChatModel';
 
 // Karte «Gruppenchat» in der Gruppe: letzte Nachricht und Anzahl ungelesen.
 export function GroupChatCard({ groupId, groupTitle }: { groupId: string; groupTitle: string }) {
@@ -22,7 +22,8 @@ export function GroupChatCard({ groupId, groupTitle }: { groupId: string; groupT
   }, [groupId]));
 
   const last = summary?.last;
-  const preview = last?.body ? `${last.mine ? t('gcYou') : senderLabel(last, t('gcDeletedAccount'))}: ${last.body}` : t('gcCardEmpty');
+  const lastText = last ? previewBody(last, t('cxImage')) : null;
+  const preview = last && lastText ? `${last.mine ? t('gcYou') : senderLabel(last, t('gcDeletedAccount'))}: ${lastText}` : t('gcCardEmpty');
   const unread = summary?.unread ?? 0;
 
   return (

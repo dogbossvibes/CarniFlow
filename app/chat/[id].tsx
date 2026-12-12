@@ -33,6 +33,7 @@ import { canSendInChat } from '@/services/communityService';
 import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
 import { CHAT_VIDEO_MAX_BYTES, megabytes } from '@/lib/mediaLimits';
+import { ChatImageViewer } from '@/components/ui/ChatImageViewer';
 
 // Dateigrösse in Bytes: zuerst die Angabe der Auswahl, sonst vom Dateisystem.
 // null = unbekannt (dann wird nicht blockiert, der Server prüft selbst).
@@ -74,6 +75,8 @@ export default function ChatThreadScreen() {
   const [blocked, setBlocked]   = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<ChatMessage | null>(null);
+  // Bild im Vollbild (antippen im Verlauf).
+  const [viewer, setViewer] = useState<{ message: ChatMessage; url: string } | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const timerRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const recorder  = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -279,6 +282,7 @@ export default function ChatThreadScreen() {
             {messages.length === 0 && <Text style={s.emptyTxt}>{t('chat.noMessagesFirst')}</Text>}
             {messages.map(m => (
               <Bubble key={m.id} m={m} mine={m.sender_id === meId} selected={selected?.id === m.id}
+                onOpenImage={url => setViewer({ message: m, url })}
                 onLongPress={m.sender_id !== meId && counterpartId ? () => { haptic.light(); setSelected(m); setMenuOpen(true); } : undefined} />
             ))}
           </ScrollView>
@@ -326,12 +330,29 @@ export default function ChatThreadScreen() {
         </View>
         )}
       </KeyboardAvoidingView>
+      {viewer ? (
+        <ChatImageViewer key={viewer.message.id} visible images={[{ key: viewer.message.id, url: viewer.url }]}
+          title={viewer.message.sender_id === meId ? tc('gcYou') : otherName}
+          subtitle={fmtTime(viewer.message.created_at)}
+          onClose={() => setViewer(null)}
+          onReport={viewer.message.sender_id !== meId && counterpartId ? () => {
+            const m = viewer.message; setViewer(null);
+            router.push({ pathname: '/community/report', params: {
+              userId: counterpartId, name: name ?? '', messageId: m.id,
+              excerpt: messageExcerpt(m.message_type, m.content, labels) } } as never);
+          } : undefined}
+          labels={{
+            close: tc('gcImageClose'), share: tc('gcImageShare'), report: tc('gcImageReport'),
+            shareFailed: tc('gcImageShareFailed'), loadFailed: tc('gcImageLoadFailed'),
+            position: (n, total) => tc('gcImagePosition', { n, total }),
+          }} />
+      ) : null}
     </SafeAreaView>
   );
 }
 
-function Bubble({ m, mine, selected, onLongPress }: {
-  m: ChatMessage; mine: boolean; selected?: boolean; onLongPress?: () => void;
+function Bubble({ m, mine, selected, onLongPress, onOpenImage }: {
+  m: ChatMessage; mine: boolean; selected?: boolean; onLongPress?: () => void; onOpenImage?: (url: string) => void;
 }) {
   const url = m.content ?? '';
   return (
@@ -341,7 +362,7 @@ function Bubble({ m, mine, selected, onLongPress }: {
       <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, selected && s.bubbleSelected]}>
         {m.message_type === 'text'  && <Text style={[s.bubbleTxt, mine && { color: C.accentText }]}>{m.content}</Text>}
         {m.message_type === 'voice' && <AudioBubble url={url} mine={mine} />}
-        {m.message_type === 'image' && <ImageBubble url={url} />}
+        {m.message_type === 'image' && <ImageBubble url={url} onOpen={onOpenImage} />}
         {m.message_type === 'video' && <VideoBubble url={url} />}
         <Text style={[s.bubbleTime, mine ? { color: 'rgba(6,6,6,0.5)' } : { color: C.subtle }]}>{fmtTime(m.created_at)}</Text>
       </View>
@@ -387,11 +408,18 @@ function AudioBubble({ url, mine }: { url: string; mine: boolean }) {
   );
 }
 
-function ImageBubble({ url }: { url: string }) {
+function ImageBubble({ url, onOpen }: { url: string; onOpen?: (signedUrl: string) => void }) {
+  const tc = useCommunityT();
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => { let on = true; signMediaUrl(url).then(u => { if (on) setUri(u); }); return () => { on = false; }; }, [url]);
   if (!uri) return <View style={s.imageLoading}><ActivityIndicator color={C.accent} /></View>;
-  return <Image source={{ uri }} style={s.image} resizeMode="cover" />;
+  // Antippen öffnet das Bild gross (mit Speichern/Teilen).
+  return (
+    <TouchableOpacity onPress={() => onOpen?.(uri)} disabled={!onOpen} activeOpacity={0.85}
+      accessibilityRole="imagebutton" accessibilityLabel={tc('gcImageOpen')} testID="chat-image-open">
+      <Image source={{ uri }} style={s.image} resizeMode="cover" />
+    </TouchableOpacity>
+  );
 }
 
 function VideoBubble({ url }: { url: string }) {
