@@ -1946,6 +1946,11 @@ export const deCH = {
   'appLock.unlock': 'Entsperren',
   'date.chooseDate': 'Datum wählen',
   'date.chooseTime': 'Zeit wählen',
+  'date.dayBefore': 'Vorgestern',
+  'date.other': 'Anderes …',
+  'date.previous': 'Zurück',
+  'date.next': 'Weiter',
+  'date.pickMonthYear': 'Monat und Jahr wählen',
 
   // Terminumfrage (Trainer) — Erstellformular
   'poll.title': 'Terminumfrage',

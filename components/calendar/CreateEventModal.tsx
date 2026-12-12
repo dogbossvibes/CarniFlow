@@ -139,7 +139,7 @@ function EventForm({ visible, event, onClose, onCreated, ownerId }: Props & { ow
             <Text style={[s.label, { marginTop: 18 }]}>{t('calendar.eventTitleUpper')}</Text>
             <TextInput style={s.input} accessibilityLabel={t('calendar.eventTitleUpper')} returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} value={title} onChangeText={setTitle} placeholder={t('calendar.titlePlaceholder')} placeholderTextColor={C.subtle} />
 
-            <DateField label={t('calendar.dateUpper')} mode="date" value={date} onChange={setDate} placeholder={t('calendar.datePlaceholder')} style={{ marginTop: 18 }} />
+            <DateField label={t('calendar.dateUpper')} mode="date" quick="future" value={date} onChange={setDate} placeholder={t('calendar.datePlaceholder')} style={{ marginTop: 18 }} />
             <View style={s.timeRow}>
               <DateField label={t('calendar.startUpper')} mode="time" value={startTime} onChange={setStartTime} placeholder={t('calendar.timePlaceholder')} style={{ width: '100%' }} />
               <DateField label={t('calendar.endUpper')} mode="time" value={endTime} onChange={setEndTime} onClear={() => setEndTime(null)} placeholder={t('calendar.timePlaceholder')} style={{ width: '100%' }} />

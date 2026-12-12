@@ -143,7 +143,7 @@ export default function ExamPlanEditScreen() {
           <Chips items={def.levels.map(l => ({ key: l.key, label: l.label }))} value={form.exam_level} onChange={k => set('exam_level', form.exam_level === k ? null : k)} />
         </> : null}
 
-        <DateField label={t('date')} value={fromIsoDate(form.exam_date)} onChange={d => set('exam_date', isoDay(d))} />
+        <DateField label={t('date')} quick="future" value={fromIsoDate(form.exam_date)} onChange={d => set('exam_date', isoDay(d))} />
         {err('date', 'invalidDate')}
         <Field label={t('club')} value={form.club ?? ''} onChange={v => set('club', v)} max={PLAN_LIMITS.text} />
         <Field label={t('location')} value={form.location ?? ''} onChange={v => set('location', v)} max={PLAN_LIMITS.text} />
