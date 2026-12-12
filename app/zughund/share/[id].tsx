@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, PixelRatio, Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,7 +17,7 @@ import { discLabelKey, displayElevationGain, dogLoad } from '@/features/zughund/
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, formatPace, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 import {
-  fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
+  exportPlan, fitBounds, homeZoneFog, joinNames, mapEdgePadding, mapFitCoords, mercatorProjector, outsideHomeZones, SHARE_TEMPLATES, shareRoute, shareSize, shareStats,
   type ShareFormat, type ShareTemplate,
 } from '@/features/zughund/share/model';
 import { MapSnapshot, type MapShot } from '@/features/zughund/share/MapSnapshot';
@@ -63,6 +63,8 @@ export default function ZughundShareScreen() {
   const [cropFor, setCropFor] = useState<Record<string, PhotoCrop>>({});
   const [editing, setEditing] = useState(false);
   const canvasRef = useRef<Svg>(null);
+  // Unsichtbare zweite Leinwand in voller Bildgrösse nur für den Export (siehe exportPlan).
+  const exportRef = useRef<Svg>(null);
 
   useEffect(() => {
     if (!uid || !runId) return;
@@ -163,14 +165,14 @@ export default function ZughundShareScreen() {
   };
 
   const shareImage = async () => {
-    const svg = canvasRef.current as unknown as { toDataURL?: (cb: (b64: string) => void, o?: { width: number; height: number }) => void } | null;
+    const svg = exportRef.current as unknown as { toDataURL?: (cb: (b64: string) => void, o?: { width: number; height: number }) => void } | null;
     if (!svg?.toDataURL || !FileSystem.cacheDirectory) { Alert.alert(t('shareUnavailable')); return; }
     setBusy(true);
     try {
       if (!(await Sharing.isAvailableAsync())) { Alert.alert(t('shareUnavailable')); return; }
       const b64 = await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('timeout')), 15_000);
-        svg.toDataURL!(data => { clearTimeout(timer); resolve(data); }, { width: W, height: H });
+        svg.toDataURL!(data => { clearTimeout(timer); resolve(data); }, exportPlan(W, H, Platform.OS, PixelRatio.get()).dataUrlSize);
       });
       const dir = `${FileSystem.cacheDirectory}zughund-share/`;
       await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
@@ -225,6 +227,11 @@ export default function ZughundShareScreen() {
               )}
               <ShareCanvas ref={canvasRef} template={template} width={W} height={H} previewWidth={previewW}
                 content={content} route={route ?? { lines: [], start: null, end: null }} routeBox={box} map={wantsMap ? mapLayer : null} />
+              {/* Export: gleiche Zeichnung, aber so gross, dass das PNG genau W × H Pixel hat. */}
+              <View style={s.exportHost} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                <ShareCanvas ref={exportRef} template={template} width={W} height={H} previewWidth={exportPlan(W, H, Platform.OS, PixelRatio.get()).viewWidth}
+                  content={content} route={route ?? { lines: [], start: null, end: null }} routeBox={box} map={wantsMap ? mapLayer : null} />
+              </View>
               {isEditing && (template === 'photo' || template === 'dog') && (
                 <PhotoCropOverlay testID="zughund-share-crop-area" frame={photoFrameFor(template, W, H)} scale={previewW / W} img={photoSize}
                   crop={crop} onChange={setCrop} round={template === 'dog'} hint={t('sharePhotoAdjustHint')} />
@@ -316,6 +323,8 @@ export default function ZughundShareScreen() {
 }
 
 const s = StyleSheet.create({
+  // Hält die Export-Leinwand unsichtbar im Layout (gezeichnet wird sie trotzdem in voller Grösse).
+  exportHost: { position: 'absolute', left: 0, top: 0, width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   safe: { flex: 1, backgroundColor: C.bg },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   title: { color: C.white, fontSize: 17, fontWeight: '800' },

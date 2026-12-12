@@ -192,9 +192,13 @@ export default function DogHubRoute() {
   };
 
   const openDocument = async (doc: DogDocument) => {
-    if (!doc.fileUrl) return;
-    const url = await getDogDocumentUrl(doc.fileUrl);
-    if (url) Linking.openURL(url).catch(() => {});
+    // Scheitert das Öffnen (kein Netz, Link nicht erzeugt), eine Meldung zeigen statt nichts.
+    try {
+      if (!doc.fileUrl) throw new Error('missing');
+      const url = await getDogDocumentUrl(doc.fileUrl);
+      if (!url) throw new Error('missing');
+      await Linking.openURL(url);
+    } catch { showToast(t('health.uxDocumentOpenFailed')); }
   };
 
   const deleteDocument = (doc: DogDocument) => {

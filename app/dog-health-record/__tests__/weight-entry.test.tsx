@@ -112,6 +112,9 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+// Handy-Anordnung (drei Reiter). Der Jest-Standard für Dimensions ist 750 pt breit
+// und gälte sonst als breiter Bildschirm (Übersicht + Verlauf nebeneinander).
+jest.mock('@/hooks/useWideLayout', () => ({ ...jest.requireActual('@/hooks/useWideLayout'), useWideLayout: () => ({ wide: false, width: 393, height: 852 }) }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return {

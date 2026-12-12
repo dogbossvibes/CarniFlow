@@ -156,7 +156,7 @@ describe('NEWBIE Gesundheit erlaubt, Läufigkeit (Heat) gesperrt', () => {
 });
 
 describe('Founder 11 JEMALS — FOUNDER_SLOT_LIFECYCLE_SETUP.sql', () => {
-  const sql = readFileSync('FOUNDER_SLOT_LIFECYCLE_SETUP.sql', 'utf8').toLowerCase();
+  const sql = readFileSync('supabase/setup/FOUNDER_SLOT_LIFECYCLE_SETUP.sql', 'utf8').toLowerCase();
   it('gibt Slots NICHT frei (kein DELETE auf founder_slots)', () => {
     expect(sql).not.toMatch(/delete\s+from\s+(public\.)?founder_slots/);
   });

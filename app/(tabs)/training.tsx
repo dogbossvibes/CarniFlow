@@ -10,6 +10,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ContinueTrainingSection } from '@/components/training/ContinueTrainingSection';
 import { SpartenList } from '@/components/training/SpartenList';
 import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
+import { useWideLayout } from '@/hooks/useWideLayout';
 
 
 // Training-Hub: fokussiert auf Timer + Fährten-Tool (+ nachträglich
@@ -22,6 +23,9 @@ export default function TrainingScreen() {
   const { t } = useT();
   // Während eine Sparte am Griff gezogen wird, darf die Seite nicht scrollen.
   const [scrollEnabled, setScrollEnabled] = useState(true);
+  // Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): Starten/Dokumentieren
+  // links, Sparten rechts. Handy: eine Spalte wie bisher (Wrapper ohne eigenen Stil).
+  const { wide } = useWideLayout();
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -36,6 +40,8 @@ export default function TrainingScreen() {
           </TouchableOpacity>
         </View>
 
+        <View style={wide ? s.spalten : undefined}>
+        <View style={wide ? s.spalte : undefined}>
         {/* T-184 Etappe 2: Weitermachen (nur lesend) */}
         <ContinueTrainingSection />
 
@@ -75,9 +81,13 @@ export default function TrainingScreen() {
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </AnimatedPressable>
 
+        </View>
+        <View style={wide ? s.spalte : undefined}>
         {/* Sparten (Fährte, Mantrailing und Profil-Sparten) als farbige Liste mit
             Griff zum Umsortieren – ersetzt die früheren Einzelkarten Fährten/Mantrailing. */}
         <SpartenList onDragChange={d => setScrollEnabled(!d)} />
+        </View>
+        </View>
 
         <View style={{ height: bottomInset }} />
       </ScrollView>
@@ -89,6 +99,8 @@ const s = StyleSheet.create({
   safe:    { flex: 1, backgroundColor: C.bg },
   scroll:  { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 8 },
+  spalten: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
+  spalte:  { flex: 1, minWidth: 0 },
 
   header:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingBottom: 16 },
   eyebrow: { fontSize: 9, color: C.muted, fontWeight: '700', letterSpacing: 2, marginBottom: 2 },

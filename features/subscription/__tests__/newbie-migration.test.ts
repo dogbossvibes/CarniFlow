@@ -9,7 +9,7 @@ import {
 // die Normalisierung als reine Funktion.
 
 describe('SUBSCRIPTION_NEWBIE_MIGRATION.sql — Garantien', () => {
-  const sql = readFileSync(join(process.cwd(), 'SUBSCRIPTION_NEWBIE_MIGRATION.sql'), 'utf8').toLowerCase();
+  const sql = readFileSync(join(process.cwd(), 'supabase/setup/SUBSCRIPTION_NEWBIE_MIGRATION.sql'), 'utf8').toLowerCase();
 
   it('ist transaktional (begin/commit)', () => {
     expect(sql).toContain('begin;');

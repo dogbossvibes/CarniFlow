@@ -32,6 +32,18 @@ import { useProfilePhoto } from '@/features/community/useProfilePhotos';
 import { canSendInChat } from '@/services/communityService';
 import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
+import { CHAT_VIDEO_MAX_BYTES, megabytes } from '@/lib/mediaLimits';
+import { ChatImageViewer } from '@/components/ui/ChatImageViewer';
+
+// Dateigrösse in Bytes: zuerst die Angabe der Auswahl, sonst vom Dateisystem.
+// null = unbekannt (dann wird nicht blockiert, der Server prüft selbst).
+async function localFileSize(uri: string, known?: number | null): Promise<number | null> {
+  if (typeof known === 'number' && known > 0) return known;
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && typeof info.size === 'number' ? info.size : null;
+  } catch { return null; }
+}
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -63,6 +75,8 @@ export default function ChatThreadScreen() {
   const [blocked, setBlocked]   = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<ChatMessage | null>(null);
+  // Bild im Vollbild (antippen im Verlauf).
+  const [viewer, setViewer] = useState<{ message: ChatMessage; url: string } | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const timerRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const recorder  = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -119,19 +133,22 @@ export default function ChatThreadScreen() {
 
   const push = (m: ChatMessage) => setMessages(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
 
-  const doSend = async (type: ChatMessageType, content: string) => {
-    if (!meId || !chatId || !counterpartId) return;
+  // Gibt true zurück, wenn die Nachricht gespeichert ist.
+  const doSend = async (type: ChatMessageType, content: string): Promise<boolean> => {
+    if (!meId || !chatId || !counterpartId) return false;
     setSending(true);
     const { data, error } = await sendMessage({ chatId, senderId: meId, recipientId: counterpartId, senderName, type, content });
     setSending(false);
     if (error || !data) {
       haptic.error();
       const ok = await canSendInChat(chatId);
-      if (!ok) { setBlocked(true); return; }
-      Alert.alert(t('common.error'), error ?? t('comments.sendFailed'));
-      return;
+      if (!ok) { setBlocked(true); return false; }
+      // Verständliche Meldung statt der technischen Server-Meldung (oft Englisch).
+      Alert.alert(t('common.error'), t(type === 'text' ? 'chat.sendFailedKept' : 'media.sendFailed'));
+      return false;
     }
     push(data);
+    return true;
   };
 
   const sendText = async () => {
@@ -139,7 +156,9 @@ export default function ChatThreadScreen() {
     if (!trimmed) return;
     haptic.light();   // Senden = leichtes Klickfeedback, kein Success pro Nachricht
     setText('');
-    await doSend('text', trimmed);
+    // Scheitert das Senden (z. B. kein Netz), kommt der Text zurück ins Feld,
+    // ausser es wurde inzwischen schon Neues getippt.
+    if (!(await doSend('text', trimmed))) setText(current => (current ? current : trimmed));
   };
 
   // ── Sprachnachricht ──
@@ -173,19 +192,31 @@ export default function ChatThreadScreen() {
   // ── Bild / Video ──
   const pickMedia = async (kind: 'image' | 'video') => {
     try {
-      // Android: System Photo Picker (kein READ_MEDIA nötig). iOS: bestehender Flow.
-      if (Platform.OS !== 'android') {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) { Alert.alert(t('media.permissionRequired'), t('media.libraryPermission')); return; }
-      }
+      // Android und iOS 14+ nutzen die System-Fotoauswahl: Sie braucht keine
+      // Fotos-Berechtigung. Früher blockierte eine abgelehnte Berechtigung auf
+      // dem iPhone das Senden ganz, obwohl die Auswahl auch ohne sie geht.
+      setSending(true);   // iOS rechnet Videos nach der Auswahl um, das dauert kurz
       const res = await ImagePicker.launchImageLibraryAsync(
         kind === 'image'
           ? { mediaTypes: ['images'], quality: 0.8 }
-          : { mediaTypes: ['videos'], quality: 0.7, videoMaxDuration: 120 },
+          : {
+              mediaTypes: ['videos'], quality: 0.7, videoMaxDuration: 120,
+              // iOS: als MP4 (H.264, 960×540) ausgeben statt als Original-.mov (oft HEVC/4K).
+              // Spielt so auch auf Android-Geräten und die Datei wird viel kleiner.
+              videoExportPreset: ImagePicker.VideoExportPreset.H264_960x540,
+            },
       );
-      if (res.canceled || !res.assets[0]) return;
-      setSending(true);
-      const { url } = kind === 'image' ? await uploadImage(res.assets[0].uri) : await uploadVideo(res.assets[0].uri);
+      const asset = res.canceled ? undefined : res.assets[0];
+      if (!asset) return;
+      if (kind === 'video') {
+        const size = await localFileSize(asset.uri, asset.fileSize);
+        if (size != null && size > CHAT_VIDEO_MAX_BYTES) {
+          haptic.error();
+          Alert.alert(t('share.notReadyTitle'), t('media.videoTooLarge', { mb: megabytes(CHAT_VIDEO_MAX_BYTES) }));
+          return;
+        }
+      }
+      const { url } = kind === 'image' ? await uploadImage(asset.uri) : await uploadVideo(asset.uri);
       await doSend(kind, url);
     } catch { Alert.alert(t('share.notReadyTitle'), t('media.sendFailed')); }
     finally { setSending(false); }
@@ -251,6 +282,7 @@ export default function ChatThreadScreen() {
             {messages.length === 0 && <Text style={s.emptyTxt}>{t('chat.noMessagesFirst')}</Text>}
             {messages.map(m => (
               <Bubble key={m.id} m={m} mine={m.sender_id === meId} selected={selected?.id === m.id}
+                onOpenImage={url => setViewer({ message: m, url })}
                 onLongPress={m.sender_id !== meId && counterpartId ? () => { haptic.light(); setSelected(m); setMenuOpen(true); } : undefined} />
             ))}
           </ScrollView>
@@ -274,10 +306,12 @@ export default function ChatThreadScreen() {
             </View>
           ) : (
             <>
-              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('image')} disabled={sending} hitSlop={6}>
+              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('image')} disabled={sending} hitSlop={6}
+                accessibilityRole="button" accessibilityLabel={tc('imageMessage')} testID="chat-pick-image">
                 <Ionicons name="image-outline" size={22} color={C.muted} />
               </TouchableOpacity>
-              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('video')} disabled={sending} hitSlop={6}>
+              <TouchableOpacity style={s.iconBtn} onPress={() => pickMedia('video')} disabled={sending} hitSlop={6}
+                accessibilityRole="button" accessibilityLabel={tc('videoMessage')} testID="chat-pick-video">
                 <Ionicons name="videocam-outline" size={22} color={C.muted} />
               </TouchableOpacity>
               <TouchableOpacity style={s.iconBtn} onPress={() => { tapHaptic(); startRec(); }} disabled={sending} hitSlop={6}>
@@ -287,7 +321,8 @@ export default function ChatThreadScreen() {
                 style={s.input} value={text} onChangeText={setText}
                 placeholder={t('chat.messagePlaceholder')} placeholderTextColor={C.subtle} multiline
               />
-              <TouchableOpacity style={[s.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]} onPress={sendText} disabled={!text.trim() || sending}>
+              <TouchableOpacity style={[s.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]} onPress={sendText} disabled={!text.trim() || sending}
+                accessibilityRole="button" accessibilityLabel={t('chat.send')} testID="chat-send">
                 {sending ? <ActivityIndicator color={C.accentText} size="small" /> : <Ionicons name="arrow-up" size={20} color={C.accentText} />}
               </TouchableOpacity>
             </>
@@ -295,12 +330,29 @@ export default function ChatThreadScreen() {
         </View>
         )}
       </KeyboardAvoidingView>
+      {viewer ? (
+        <ChatImageViewer key={viewer.message.id} visible images={[{ key: viewer.message.id, url: viewer.url }]}
+          title={viewer.message.sender_id === meId ? tc('gcYou') : otherName}
+          subtitle={fmtTime(viewer.message.created_at)}
+          onClose={() => setViewer(null)}
+          onReport={viewer.message.sender_id !== meId && counterpartId ? () => {
+            const m = viewer.message; setViewer(null);
+            router.push({ pathname: '/community/report', params: {
+              userId: counterpartId, name: name ?? '', messageId: m.id,
+              excerpt: messageExcerpt(m.message_type, m.content, labels) } } as never);
+          } : undefined}
+          labels={{
+            close: tc('gcImageClose'), share: tc('gcImageShare'), report: tc('gcImageReport'),
+            shareFailed: tc('gcImageShareFailed'), loadFailed: tc('gcImageLoadFailed'),
+            position: (n, total) => tc('gcImagePosition', { n, total }),
+          }} />
+      ) : null}
     </SafeAreaView>
   );
 }
 
-function Bubble({ m, mine, selected, onLongPress }: {
-  m: ChatMessage; mine: boolean; selected?: boolean; onLongPress?: () => void;
+function Bubble({ m, mine, selected, onLongPress, onOpenImage }: {
+  m: ChatMessage; mine: boolean; selected?: boolean; onLongPress?: () => void; onOpenImage?: (url: string) => void;
 }) {
   const url = m.content ?? '';
   return (
@@ -310,7 +362,7 @@ function Bubble({ m, mine, selected, onLongPress }: {
       <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, selected && s.bubbleSelected]}>
         {m.message_type === 'text'  && <Text style={[s.bubbleTxt, mine && { color: C.accentText }]}>{m.content}</Text>}
         {m.message_type === 'voice' && <AudioBubble url={url} mine={mine} />}
-        {m.message_type === 'image' && <ImageBubble url={url} />}
+        {m.message_type === 'image' && <ImageBubble url={url} onOpen={onOpenImage} />}
         {m.message_type === 'video' && <VideoBubble url={url} />}
         <Text style={[s.bubbleTime, mine ? { color: 'rgba(6,6,6,0.5)' } : { color: C.subtle }]}>{fmtTime(m.created_at)}</Text>
       </View>
@@ -356,11 +408,18 @@ function AudioBubble({ url, mine }: { url: string; mine: boolean }) {
   );
 }
 
-function ImageBubble({ url }: { url: string }) {
+function ImageBubble({ url, onOpen }: { url: string; onOpen?: (signedUrl: string) => void }) {
+  const tc = useCommunityT();
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => { let on = true; signMediaUrl(url).then(u => { if (on) setUri(u); }); return () => { on = false; }; }, [url]);
   if (!uri) return <View style={s.imageLoading}><ActivityIndicator color={C.accent} /></View>;
-  return <Image source={{ uri }} style={s.image} resizeMode="cover" />;
+  // Antippen öffnet das Bild gross (mit Speichern/Teilen).
+  return (
+    <TouchableOpacity onPress={() => onOpen?.(uri)} disabled={!onOpen} activeOpacity={0.85}
+      accessibilityRole="imagebutton" accessibilityLabel={tc('gcImageOpen')} testID="chat-image-open">
+      <Image source={{ uri }} style={s.image} resizeMode="cover" />
+    </TouchableOpacity>
+  );
 }
 
 function VideoBubble({ url }: { url: string }) {

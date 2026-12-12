@@ -1,6 +1,7 @@
 import { invalidateGpsCaptures } from '@/features/tracking/storage/gpsCaptureScope';
 import type * as SQLiteTypes from 'expo-sqlite';
 import { MIGRATIONS } from '@/lib/localDb/migrations';
+import { captureError } from '@/lib/monitoring';
 
 // Lokale SQLite-DB (primäre Quelle der App-UI im Offline-First-Modell).
 // expo-sqlite lädt das native Modul beim Import → defensiv dynamisch laden,
@@ -43,6 +44,8 @@ async function runMigrations(db: DB) {
       });
     } catch (e) {
       console.error(`[localDb] Migration ${m.version} (${m.name}) fehlgeschlagen`, e);
+      // Lokale DB = Kundendaten (Offline-Einträge): ein Migrationsfehler muss sichtbar werden.
+      captureError(e, { scope: `local-db-migration:${m.version}` });
       throw e;
     }
   }
