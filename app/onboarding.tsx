@@ -29,23 +29,55 @@ import { supabase } from '@/lib/supabase';
 import { addDog } from '@/services/dogs';
 import { markHelpSeen, useHelpSeen } from '@/stores/helpSeen';
 import { completeOnboarding } from '@/stores/onboarding';
+import { lifestyleNeedsSparten, setDogLifestyle, type DogLifestyle } from '@/stores/dogLifestyle';
+import { setHomeScreenConfig, useHomeScreenConfig } from '@/stores/homeScreenConfig';
+import { applyLifestyleToHomeConfig } from '@/features/home/lifestyleHome';
 
-// Einführung beim ersten Start (4 Bildschirme, jeder Schritt überspringbar):
-//   0 Willkommen · 1 Hund anlegen · 2 Sparten · 3 Mitteilungen + erster Schritt
+// Einführung beim ersten Start (5 Bildschirme, jeder Schritt überspringbar):
+//   0 Willkommen · 1 Hund anlegen · 2 «Wie lebst du mit deinem Hund?» ·
+//   3 Sparten (entfällt bei «Alltag») · 4 Mitteilungen + erster Schritt
 // Einstieg ausschliesslich über das Gate im Tab-Layout (nur Konten ohne Hund).
 // Datenwirkung: legt höchstens EINEN neuen Hund an und setzt
-// profiles.aktive_sparten — nichts wird gelöscht oder überschrieben.
+// profiles.aktive_sparten — nichts wird gelöscht oder überschrieben. Die Wahl
+// in Schritt 2 wird nur lokal gespeichert (stores/dogLifestyle.ts) und blendet
+// bei «Alltag» reine Trainings-Widgets der Startseite aus (wieder einschaltbar).
 
-type Step = 0 | 1 | 2 | 3;
+type Step = 0 | 1 | 2 | 3 | 4;
 type Geschlecht = 'male' | 'female' | null;
 type PushAnswer = 'open' | 'allowed' | 'declined';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const FIRST_STEPS: { key: 'Track' | 'Timer' | 'Document'; route: string; icon: IconName; color: string }[] = [
-  { key: 'Track',    route: '/track',         icon: 'navigate',       color: C.trackPrimary },
-  { key: 'Timer',    route: '/unit/timer',    icon: 'timer-outline',  color: C.sparteUnterordnung },
-  { key: 'Document', route: '/unit/document', icon: 'create-outline', color: C.sparteObedience },
+type FirstStepKey = 'Track' | 'Timer' | 'Document' | 'Vaccination' | 'Emergency' | 'Weight' | 'AddDog';
+type FirstStep = { key: FirstStepKey; route: (dogId: string | null) => string; icon: IconName; color: string; needsDog?: boolean };
+
+const SPORT_STEPS: FirstStep[] = [
+  { key: 'Track',    route: () => '/track',         icon: 'navigate',       color: C.trackPrimary },
+  { key: 'Timer',    route: () => '/unit/timer',    icon: 'timer-outline',  color: C.sparteUnterordnung },
+  { key: 'Document', route: () => '/unit/document', icon: 'create-outline', color: C.sparteObedience },
 ];
+const EVERYDAY_STEPS: FirstStep[] = [
+  { key: 'Vaccination', route: id => `/dog-health-record/${id}`, icon: 'medkit-outline',     color: C.trackPrimary, needsDog: true },
+  { key: 'Emergency',   route: id => `/dog-emergency-card/${id}`, icon: 'alert-circle-outline', color: C.warning,   needsDog: true },
+  { key: 'Weight',      route: id => `/dog-weight/${id}`,        icon: 'scale-outline',      color: C.sparteObedience, needsDog: true },
+];
+const ADD_DOG_STEP: FirstStep = { key: 'AddDog', route: () => '/add-dog', icon: 'paw-outline', color: C.trackPrimary };
+const LIFESTYLE_OPTIONS: { key: DogLifestyle; icon: IconName; title: TranslationKey; sub: TranslationKey }[] = [
+  { key: 'alltag',  icon: 'home-outline',    title: 'lifestyle.alltag',  sub: 'lifestyle.alltagSub' },
+  { key: 'sport',   icon: 'trophy-outline',  title: 'lifestyle.sport',   sub: 'lifestyle.sportSub' },
+  { key: 'beides',  icon: 'sparkles-outline', title: 'lifestyle.beides', sub: 'lifestyle.beidesSub' },
+  { key: 'trainer', icon: 'school-outline',  title: 'lifestyle.trainer', sub: 'lifestyle.trainerSub' },
+];
+
+// Erster Schritt passend zur Wahl: «Alltag» → Gesundheit; «Beides» → je einer
+// aus beiden; sonst wie bisher (Fährte, Timer, Training). Ohne gespeicherten
+// Hund nur Schritte, die keinen Hund brauchen (bei «Alltag»: Hund anlegen).
+export function firstStepsFor(lifestyle: DogLifestyle | null, hasDog: boolean): FirstStep[] {
+  const list = lifestyle === 'alltag' ? EVERYDAY_STEPS
+    : lifestyle === 'beides' ? [EVERYDAY_STEPS[0], EVERYDAY_STEPS[1], SPORT_STEPS[0], SPORT_STEPS[2]]
+    : SPORT_STEPS;
+  const usable = list.filter(o => hasDog || !o.needsDog);
+  return usable.length ? usable : [ADD_DOG_STEP];
+}
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -68,15 +100,27 @@ export default function OnboardingScreen() {
   const [dogError, setDogError]     = useState<string | null>(null);
   const [saving, setSaving]         = useState(false);
 
-  // Schritt 2 — Sparten (Vorbelegung = bisheriger App-Standard)
+  const [savedDogId, setSavedDogId] = useState<string | null>(null);
+
+  // Schritt 2 — Wie lebst du mit deinem Hund?
+  const [lifestyle, setLifestyle] = useState<DogLifestyle | null>(null);
+  // Hydriert die Startseiten-Einstellung dieses Kontos, damit eine Anpassung
+  // bei «Alltag» unter dem richtigen Konto gespeichert wird.
+  const homeConfig = useHomeScreenConfig(uid);
+
+  // Schritt 3 — Sparten (Vorbelegung = bisheriger App-Standard)
   const [sparten, setSparten] = useState<string[]>(DEFAULT_SPARTEN);
 
-  // Schritt 3 — Mitteilungen
+  // Schritt 4 — Mitteilungen
   const [push, setPush] = useState<PushAnswer>('open');
 
+  // Zurück: bei «Alltag» wurde der Sparten-Schritt übersprungen.
   const back = useCallback(() => {
-    setStep(prev => (prev > 0 ? ((prev - 1) as Step) : prev));
-  }, []);
+    setStep(prev => {
+      if (prev === 4 && !lifestyleNeedsSparten(lifestyle)) return 2;
+      return prev > 0 ? ((prev - 1) as Step) : prev;
+    });
+  }, [lifestyle]);
 
   // Android-Zurück: einen Schritt zurück statt die Einführung zu verlassen.
   useEffect(() => {
@@ -105,7 +149,7 @@ export default function OnboardingScreen() {
     setSaving(true);
     setDogError(null);
     try {
-      const { error } = await addDog(uid, {
+      const { data, error } = await addDog(uid, {
         name:       name.trim(),
         breed:      rasse.trim() || null,
         gender:     geschlecht,
@@ -135,6 +179,7 @@ export default function OnboardingScreen() {
       }
       haptic.success();
       setSavedDogName(name.trim());
+      setSavedDogId(data?.id ?? null);
       setStep(2);
     } catch (e) {
       haptic.error();
@@ -144,6 +189,16 @@ export default function OnboardingScreen() {
     }
   };
 
+  // Wahl speichern (lokal). Bei «Alltag» reine Trainings-Widgets ausblenden;
+  // die Sparten-Frage entfällt dann.
+  const saveLifestyle = () => {
+    if (uid && lifestyle) {
+      setDogLifestyle(uid, lifestyle);
+      if (lifestyle === 'alltag') setHomeScreenConfig(applyLifestyleToHomeConfig(homeConfig, lifestyle));
+    }
+    setStep(lifestyleNeedsSparten(lifestyle) ? 3 : 4);
+  };
+
   const toggleSparte = (id: string) => {
     setSparten(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
@@ -151,7 +206,7 @@ export default function OnboardingScreen() {
   // Best-effort wie im Profil („Meine Sparten"); ein Fehler hält die Einführung
   // nicht auf — die Auswahl lässt sich im Profil jederzeit nachholen.
   const saveSparten = async () => {
-    setStep(3);
+    setStep(4);
     if (!uid || sparten.length === 0) return;
     try {
       await supabase.from('profiles').update({ aktive_sparten: sparten }).eq('id', uid);
@@ -205,10 +260,11 @@ export default function OnboardingScreen() {
     );
   }
 
-  // ── 1–3 · Schritte ──────────────────────────────────────────────────────
+  // ── 1–4 · Schritte ──────────────────────────────────────────────────────
   const titel =
     step === 1 ? t('onboarding.dogTitle') :
-    step === 2 ? t('onboarding.spartenTitle') :
+    step === 2 ? (savedDogName ? t('lifestyle.titleDog', { name: savedDogName }) : t('lifestyle.title')) :
+    step === 3 ? t('onboarding.spartenTitle') :
     savedDogName ? t('onboarding.readyTitleDog', { name: savedDogName }) : t('onboarding.readyTitle');
 
   return (
@@ -230,9 +286,9 @@ export default function OnboardingScreen() {
             accessible
             accessibilityRole="progressbar"
             accessibilityLabel={t('onboarding.stepOf', { n: step })}
-            accessibilityValue={{ min: 0, max: 3, now: step }}
+            accessibilityValue={{ min: 0, max: 4, now: step }}
           >
-            {[1, 2, 3].map(i => <View key={i} style={[s.balken, i <= step && s.balkenAn]} />)}
+            {[1, 2, 3, 4].map(i => <View key={i} style={[s.balken, i <= step && s.balkenAn]} />)}
           </View>
         </View>
 
@@ -311,6 +367,36 @@ export default function OnboardingScreen() {
 
           {step === 2 && (
             <>
+              <Text style={s.hinweis}>{t('lifestyle.hint')}</Text>
+              {LIFESTYLE_OPTIONS.map(o => {
+                const an = lifestyle === o.key;
+                return (
+                  <TouchableOpacity
+                    key={o.key}
+                    style={[s.karte, s.option, an && s.optionAn]}
+                    onPress={() => { haptic.light(); setLifestyle(o.key); }}
+                    activeOpacity={0.85}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: an }}
+                    accessibilityLabel={t(o.title)}
+                    accessibilityHint={t(o.sub)}
+                  >
+                    <View style={[s.optIcon, { backgroundColor: `${C.trackPrimary}26` }]}>
+                      <Ionicons name={o.icon} size={20} color={C.trackPrimary} />
+                    </View>
+                    <View style={s.flex}>
+                      <Text style={s.karteTitel}>{t(o.title)}</Text>
+                      <Text style={s.optSub}>{t(o.sub)}</Text>
+                    </View>
+                    <View style={[s.radio, an && s.radioAn]} />
+                  </TouchableOpacity>
+                );
+              })}
+            </>
+          )}
+
+          {step === 3 && (
+            <>
               <Text style={s.hinweis}>{t('onboarding.spartenHint')}</Text>
               <View style={s.chips}>
                 {ALLE_SPARTEN.map(sp => {
@@ -333,7 +419,7 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <>
               <View style={s.karte}>
                 <Text style={s.karteTitel}>{t('onboarding.pushTitle')}</Text>
@@ -351,11 +437,11 @@ export default function OnboardingScreen() {
               </View>
 
               <Text style={s.augenbraue}>{t('onboarding.firstStep')}</Text>
-              {FIRST_STEPS.map(o => (
+              {firstStepsFor(lifestyle, !!savedDogId).map(o => (
                 <TouchableOpacity
                   key={o.key}
                   style={[s.karte, s.option]}
-                  onPress={() => { haptic.light(); finish(o.route); }}
+                  onPress={() => { haptic.light(); finish(o.route(savedDogId)); }}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel={t(`onboarding.opt${o.key}` as TranslationKey)}
@@ -379,17 +465,20 @@ export default function OnboardingScreen() {
               <AnyvoButton label={t('common.next')} onPress={saveDog} loading={saving} big />
             )}
             {step === 2 && (
+              <AnyvoButton label={t('common.next')} onPress={saveLifestyle} disabled={!lifestyle} big />
+            )}
+            {step === 3 && (
               <AnyvoButton label={t('common.next')} onPress={saveSparten} big />
             )}
             <TouchableOpacity
               style={s.textBtn}
-              onPress={() => (step === 3 ? finish() : setStep((step + 1) as Step))}
+              onPress={() => (step === 4 ? finish() : setStep((step + 1) as Step))}
               disabled={saving}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel={t(step === 3 ? 'onboarding.lookAround' : 'onboarding.skip')}
+              accessibilityLabel={t(step === 4 ? 'onboarding.lookAround' : 'onboarding.skip')}
             >
-              <Text style={s.textBtnTxt}>{t(step === 3 ? 'onboarding.lookAround' : 'onboarding.skip')}</Text>
+              <Text style={s.textBtnTxt}>{t(step === 4 ? 'onboarding.lookAround' : 'onboarding.skip')}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -441,6 +530,9 @@ const s = StyleSheet.create({
   option:     { flexDirection: 'row', alignItems: 'center', gap: 12 },
   optIcon:    { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   optSub:     { fontSize: 13, color: C.trackTextSec, marginTop: 2 },
+  optionAn:   { borderColor: C.trackPrimary, backgroundColor: 'rgba(0,255,204,0.07)' },
+  radio:      { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.trackTextMut },
+  radioAn:    { borderWidth: 7, borderColor: C.trackPrimary },
 
   fuss:           { marginTop: 'auto', paddingTop: 12, gap: 4 },
   textBtn:        { minHeight: 48, alignItems: 'center', justifyContent: 'center' },

@@ -37,6 +37,16 @@ jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
 jest.mock('@/components/ui/DateField', () => ({ DateField: () => null }));
 jest.mock('@/stores/helpSeen', () => ({ useHelpSeen: () => [], markHelpSeen: (...a: unknown[]) => mockMarkHelpSeen(...a) }));
 jest.mock('@/stores/onboarding', () => ({ completeOnboarding: (...a: unknown[]) => mockComplete(...a) }));
+const mockSetLifestyle = jest.fn();
+const mockSetHomeConfig = jest.fn();
+jest.mock('@/stores/dogLifestyle', () => ({
+  ...jest.requireActual('@/stores/dogLifestyle'),
+  setDogLifestyle: (...a: unknown[]) => mockSetLifestyle(...a),
+}));
+jest.mock('@/stores/homeScreenConfig', () => ({
+  useHomeScreenConfig: () => ({ widgetOrder: ['week', 'dogs'], hiddenWidgets: ['connect'] }),
+  setHomeScreenConfig: (...a: unknown[]) => mockSetHomeConfig(...a),
+}));
 
 type Node = { props: { onPress?: () => void | Promise<void>; children?: unknown }; findAllByType: (t: unknown) => Node[] };
 
@@ -92,7 +102,10 @@ describe('Einführung beim ersten Start', () => {
     expect(mockAddDog).not.toHaveBeenCalled();
     expect(hasText(node, 'dog.nameRequired')).toBe(true);
     await press(node, 'onboarding.skip');
+    expect(hasText(node, 'lifestyle.title')).toBe(true);
+    await press(node, 'onboarding.skip');
     expect(hasText(node, 'onboarding.spartenTitle')).toBe(true);
+    expect(mockSetLifestyle).not.toHaveBeenCalled();
   });
 
   it('legt genau einen Hund an, speichert Sparten und startet den gewählten ersten Schritt', async () => {
@@ -103,6 +116,13 @@ describe('Einführung beim ersten Start', () => {
     expect(mockAddDog).toHaveBeenCalledTimes(1);
     expect(mockAddDog.mock.calls[0][0]).toBe('owner-1');
     expect(mockAddDog.mock.calls[0][1]).toMatchObject({ name: 'Yam', breed: null, photo_url: null, is_favorite: false });
+
+    expect(hasText(node, 'lifestyle.titleDog')).toBe(true);
+    await press(node, 'lifestyle.sport');
+    await press(node, 'common.next');
+    expect(mockSetLifestyle).toHaveBeenCalledWith('owner-1', 'sport');
+    // Hundesport ändert die Startseite nicht.
+    expect(mockSetHomeConfig).not.toHaveBeenCalled();
 
     await press(node, 'Mantrailing');
     await press(node, 'common.next');
@@ -128,6 +148,48 @@ describe('Einführung beim ersten Start', () => {
     expect(hasText(node, 'dog.saveError')).toBe(true);
     expect(hasText(node, 'onboarding.dogTitle')).toBe(true);
     await press(node, 'onboarding.skip');
-    expect(hasText(node, 'onboarding.spartenTitle')).toBe(true);
+    expect(hasText(node, 'lifestyle.title')).toBe(true);
+  });
+
+  it('«Alltag mit Hund»: keine Sparten-Frage, Trainings-Widgets ausgeblendet, erster Schritt Gesundheit', async () => {
+    const node = render();
+    await press(node, 'onboarding.start');
+    typeName(node, 'Malu');
+    await press(node, 'common.next');
+    await press(node, 'lifestyle.alltag');
+    await press(node, 'common.next');
+    expect(mockSetLifestyle).toHaveBeenCalledWith('owner-1', 'alltag');
+    // Bestehende Auswahl bleibt, Trainings-Widgets kommen dazu (nichts gelöscht).
+    const cfg = mockSetHomeConfig.mock.calls[0][0] as { widgetOrder: string[]; hiddenWidgets: string[] };
+    expect(cfg.widgetOrder).toEqual(['week', 'dogs']);
+    expect(cfg.hiddenWidgets).toEqual(expect.arrayContaining(['connect', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges']));
+    expect(cfg.hiddenWidgets).not.toContain('dogs');
+    // Sparten übersprungen, direkt zum letzten Schritt.
+    expect(hasText(node, 'onboarding.spartenTitle')).toBe(false);
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expect(hasText(node, 'onboarding.optTrack')).toBe(false);
+    await press(node, 'onboarding.optVaccination');
+    act(() => { jest.runAllTimers(); });
+    expect(mockPush).toHaveBeenCalledWith('/dog-health-record/dog-1');
+  });
+
+  it('«Alltag» ohne angelegten Hund bietet «Hund anlegen» an', async () => {
+    const node = render();
+    await press(node, 'onboarding.start');
+    await press(node, 'onboarding.skip');
+    await press(node, 'lifestyle.alltag');
+    await press(node, 'common.next');
+    expect(hasText(node, 'onboarding.optVaccination')).toBe(false);
+    await press(node, 'onboarding.optAddDog');
+    act(() => { jest.runAllTimers(); });
+    expect(mockPush).toHaveBeenCalledWith('/add-dog');
+  });
+
+  it('«Weiter» bleibt ohne Wahl gesperrt', async () => {
+    const node = render();
+    await press(node, 'onboarding.start');
+    await press(node, 'onboarding.skip');
+    const next = pressable(node, 'common.next') as unknown as { props: { disabled?: boolean; accessibilityState?: { disabled?: boolean } } } | undefined;
+    expect(next?.props.disabled ?? next?.props.accessibilityState?.disabled).toBe(true);
   });
 });
