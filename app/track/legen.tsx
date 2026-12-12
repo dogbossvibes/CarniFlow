@@ -92,6 +92,7 @@ import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceContr
 import { VoiceControlCard, VoiceEndConfirm } from '@/features/voice/components/FieldVoiceUi';
 import { useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { rememberLayingGroupTrack } from '@/features/training-groups/groupTrackLocal';
+import { trackUsage } from '@/lib/usageStats';
 
 const NO_REFERENCE_OVERLAYS: TrackReferenceOverlay[] = [];
 
@@ -492,6 +493,7 @@ export default function LegenScreen() {
     // im Konfliktdialog wieder hierher zurück (Endlosschleife).
     const routeSessionId = typeof params.id === 'string' ? params.id : null;
     if (dId && entry && (resumeFailedRef.current || !isResumeOfActiveFaehrte(entry, dId, routeSessionId))) { showConflict(dId, entry); return; }   // KEINE zweite Fährte
+    void trackUsage('feature_used', 'track_lay', { oncePerDay: true });   // Nutzungsstatistik, nur mit Einwilligung
     proceedToStart();
   }, [activeDog?.id, showConflict, proceedToStart, rec, params.id]);
 

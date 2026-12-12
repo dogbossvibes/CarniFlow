@@ -20,6 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { initMonitoring, captureError } from '@/lib/monitoring';
+import { startUsageStats } from '@/lib/usageStats';
 import { SyncProvider } from '@/features/sync/components/SyncProvider';
 import { AppLockGate } from '@/components/AppLockGate';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
@@ -47,6 +48,10 @@ void initMonitoring();
 // Die Selbstheilung aus Pending-Puffern läuft NICHT hier, sondern erst mit bekannter
 // Session + Hunden (ActiveFaehrtenSelfHeal im SessionProvider).
 if (!IS_WEB) void useActiveFaehrten.getState().hydrate();
+
+// Nutzungsstatistik: «App geöffnet» höchstens 1× pro Tag, Senden beim Wechsel in den
+// Hintergrund. Ohne Einwilligung passiert nichts (lib/usageStats.ts).
+if (!IS_WEB) startUsageStats();
 
 // Ersten App-Start merken (Bewertungsabfrage frühestens 7 Tage danach). Rein lokal.
 if (!IS_WEB) void noteFirstLaunch();
