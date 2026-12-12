@@ -31,3 +31,12 @@ it('Fährte und Mantrail: ein zufälliger zughund-Schlüssel wird NICHT übernom
   await createRemoteTrainingSession(local({ type: 'mantrail', category: 'Mantrailing' }, { zughund, mantrail: { version: 1 } }));
   expect(last().track_data).toEqual({ mantrail: { version: 1 } });
 });
+
+it('Agility: track_data.agility nur bei type = agility', async () => {
+  const agility = { v: 1, dogId: 'd', startedAt: 's', endedAt: null, runs: [] };
+  await createRemoteTrainingSession(local({ type: 'agility', category: 'Agility', title: 'Agility' }, { agility }));
+  expect(last()).toMatchObject({ type: 'agility', category: 'Agility' });
+  expect(last().track_data).toEqual({ agility });
+  await createRemoteTrainingSession(local({}, { agility }));
+  expect(last().track_data).toBeUndefined();
+});
