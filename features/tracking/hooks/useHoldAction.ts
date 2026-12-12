@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { confirmHoldAlternative, holdAccessibilityProps, useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
+import { confirmHoldAlternative, HOLD_ACCESSIBILITY_ACTIONS, useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 
 export const HOLD_ACTION_DELAY_MS = 1800;
 
@@ -62,5 +62,11 @@ export function useHoldAction(action: () => void, delayMs = HOLD_ACTION_DELAY_MS
 
   const onPress = useCallback(() => { if (tapInstead && !triggeredRef.current) askInstead(); }, [tapInstead, askInstead]);
 
-  return { onPress, onPressIn, onPressOut, ...holdAccessibilityProps(askInstead) };
+  // Eigener Callback statt holdAccessibilityProps(askInstead) im Render: askInstead liest Refs,
+  // und ein Aufruf mit diesem Callback während des Renderns verletzt react-hooks/refs (React Compiler).
+  const onAccessibilityAction = useCallback((e: { nativeEvent: { actionName: string } }) => {
+    if (e.nativeEvent.actionName === 'activate') askInstead();
+  }, [askInstead]);
+
+  return { onPress, onPressIn, onPressOut, accessibilityActions: HOLD_ACCESSIBILITY_ACTIONS, onAccessibilityAction };
 }
