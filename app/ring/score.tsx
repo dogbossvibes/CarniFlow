@@ -93,7 +93,13 @@ export default function RingScoreScreen() {
   const remove = async (ex: RingExercise) => {
     if (busy.current) return;
     busy.current = true;
-    try { await clearResult(uid, sport, ex.id); setDraft(null); } finally { busy.current = false; }
+    try {
+      const ok = await clearResult(uid, sport, ex.id);
+      if (ok === false) { haptic.error(); Alert.alert(tc('common.error'), t('saveError')); return; }
+      setDraft(null);
+    } catch {
+      haptic.error(); Alert.alert(tc('common.error'), t('saveError'));
+    } finally { busy.current = false; }
   };
 
   const finish = async () => {
