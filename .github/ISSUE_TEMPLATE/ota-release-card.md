@@ -26,6 +26,7 @@ labels: []
 ## Prüfungen
 - Publish je Ziel genau einmal über den Production-Wrapper (`--environment production`)
 - Nachkontrolle (Channel, Branch, Environment, Platform, Runtime, IDs, gitCommitHash, Message):
+- Sentry-Sourcemaps je Ziel (Wrapper-Ausgabe übernehmen): hochgeladen / Warnung: … / übersprungen: …
 - Testweg: Vorher / Nachher
 - Gerätetest: offen / bestanden am …
 

@@ -49,6 +49,8 @@ export interface RawGroupInboxItem {
   groupId: string;
   title: string | null;
   lastText: string | null;
+  /** Letzte Nachricht hat Bilder (Text kann dann leer sein). */
+  lastImage?: boolean;
   lastSender: string | null;
   lastMine: boolean;
   lastAt: string | null;
@@ -131,7 +133,8 @@ export function buildConversations(args: {
   for (const g of groups) {
     out.push({
       key: `group:${g.groupId}`, kind: 'group', title: g.title, groupId: g.groupId,
-      lastText: g.lastText, lastSender: g.lastSender, lastMine: g.lastMine, lastAt: g.lastAt, unread: g.unread,
+      // Nur Bilder ohne Text: «Bild» wie im 1:1-Chat.
+      lastText: g.lastText ?? (g.lastImage ? labels.image : null), lastSender: g.lastSender, lastMine: g.lastMine, lastAt: g.lastAt, unread: g.unread,
     });
   }
   return sortConversations(out);
@@ -171,7 +174,8 @@ export function parseGroupInbox(raw: unknown): RawGroupInboxItem[] {
     out.push({
       groupId: r.group_id,
       title: typeof r.title === 'string' ? r.title : null,
-      lastText: last && typeof last.body === 'string' ? last.body : null,
+      lastText: last && typeof last.body === 'string' && last.body.trim() ? last.body : null,
+      lastImage: last?.has_images === true,
       lastSender: last ? (deleted ? null : typeof last.sender_name === 'string' ? last.sender_name : null) : null,
       lastMine: last?.mine === true,
       lastAt: last && typeof last.created_at === 'string' ? last.created_at : null,

@@ -7,6 +7,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
+import { ChatImageViewer } from '@/components/ui/ChatImageViewer';
 import { C } from '@/constants/colors';
 import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
@@ -23,9 +25,15 @@ import {
 import { useTrainerHubT } from '@/features/trainer-hub/i18n';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { PollCard } from './PollCard';
+import { GroupChatImageComposer } from './GroupChatImageComposer';
+import { GRID_WIDTH, GroupChatImageGrid } from './GroupChatImageGrid';
+import {
+  groupChatImageSettings, sendGroupChatImages, signGroupChatImages, uploadGroupChatImages,
+  type GroupChatImageSettings, type PickedImage,
+} from './groupChatImages';
 import { useCommunityT } from './i18n';
 import {
-  GROUP_CHAT_MAX, isNewDay, isPinned, mergeMessages, nameColor, senderLabel, type GroupChatMessage, type GroupChatRole,
+  GROUP_CHAT_IMAGES_MAX, GROUP_CHAT_MAX, isNewDay, isPinned, mergeMessages, nameColor, senderLabel, type GroupChatImage, type GroupChatMessage, type GroupChatRole,
 } from './groupChatModel';
 import { messageExcerpt } from './model';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -71,6 +79,13 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   const [selected, setSelected] = useState<GroupChatMessage | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notify, setNotify] = useState<boolean | null>(null);
+  // Bilder (20261222120000_group_chat_images.sql). null = unbekannt/ältere Datenbank → kein Bild-Knopf.
+  const [imageSettings, setImageSettings] = useState<GroupChatImageSettings | null>(null);
+  const [imageUrls, setImageUrls] = useState<ReadonlyMap<string, string>>(new Map());
+  const [draft, setDraft] = useState<{ images: PickedImage[]; caption: string; progress: number | null; error: string | null } | null>(null);
+  // Bereits hochgeladene Bilder des Entwurfs: ein zweiter Versuch lädt sie nicht nochmals hoch.
+  const uploaded = useRef(new Map<string, GroupChatImage>());
+  const [viewer, setViewer] = useState<{ message: GroupChatMessage; index: number } | null>(null);
   // Profilbilder der Mitglieder (gemeinsame Gruppe; der Server prüft Sichtbarkeit).
   const photos = useProfilePhotos(messages.map(m => (m.mine ? null : m.senderId)));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -108,6 +123,21 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   }); }, [reloadTick, groupId]);
 
   useEffect(() => { void groupChatNotifySetting().then(v => { if (alive.current) setNotify(v); }); }, []);
+  useFocusEffect(useCallback(() => {
+    void groupChatImageSettings(groupId).then(v => { if (alive.current) setImageSettings(v); });
+  }, [groupId]));
+
+  // Signierte Links für sichtbare Bilder holen, die noch fehlen.
+  const imagePaths = messages.flatMap(m => (m.state === 'visible' ? m.images.map(i => i.path) : [])).join('|');
+  useEffect(() => {
+    const missing = imagePaths ? imagePaths.split('|').filter(p => !imageUrls.has(p)) : [];
+    if (missing.length === 0) return;
+    void signGroupChatImages(missing).then(found => {
+      if (!alive.current || found.size === 0) return;
+      setImageUrls(prev => { const next = new Map(prev); found.forEach((url, path) => next.set(path, url)); return next; });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei neuen Pfaden
+  }, [imagePaths]);
 
   const loadOlder = async () => {
     const oldest = messages[0];
@@ -142,6 +172,66 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     Alert.alert(error === 'rate_limited' ? t('gcRateLimited') : t('gcSendFailed'));
   };
 
+  // ── Bilder senden ──
+  const pickImages = async (current: PickedImage[]) => {
+    const room = GROUP_CHAT_IMAGES_MAX - current.length;
+    if (room <= 0) { showToast(t('gcImagesMax')); return; }
+    try {
+      // System-Fotoauswahl: braucht keine Fotos-Berechtigung.
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, orderedSelection: true, quality: 1, exif: false,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const added = res.assets.slice(0, room).map(a => ({ uri: a.uri, width: a.width, height: a.height }));
+      if (res.assets.length > room) showToast(t('gcImagesMax'));
+      setDraft(d => ({ images: [...(d?.images ?? current), ...added], caption: d?.caption ?? '', progress: null, error: null }));
+    } catch {
+      showToast(t('gcImagePickFailed'));
+    }
+  };
+
+  const sendImages = async () => {
+    if (!draft || draft.progress !== null || draft.images.length === 0) return;
+    const { images, caption } = draft;
+    setDraft(d => (d ? { ...d, progress: 0, error: null } : d));
+    try {
+      const todo = images.filter(i => !uploaded.current.has(i.uri));
+      const done = images.length - todo.length;
+      const fresh = await uploadGroupChatImages(groupId, todo, f => {
+        if (alive.current) setDraft(d => (d ? { ...d, progress: Math.min(0.95, (done + f * todo.length) / images.length) } : d));
+      });
+      todo.forEach((img, i) => { if (fresh[i]) uploaded.current.set(img.uri, fresh[i]); });
+      const list = images.map(i => uploaded.current.get(i.uri)).filter((x): x is GroupChatImage => !!x);
+      const { message, error } = await sendGroupChatImages(groupId, caption.trim(), list);
+      if (!alive.current) return;
+      if (message) {
+        haptic.success();
+        uploaded.current.clear();
+        setDraft(null);
+        stickToEnd.current = true;
+        setMessages(prev => mergeMessages(prev, [message]));
+        return;
+      }
+      haptic.error();
+      if (error === 'images_off') setImageSettings(v => (v ? { ...v, enabled: false } : v));
+      if (error === 'closed') setCanWrite(false);
+      setDraft(d => (d ? { ...d, progress: null, error: error === 'images_off' ? t('gcImagesOff')
+        : error === 'rate_limited' ? t('gcRateLimited') : t('gcImageSendFailed') } : d));
+    } catch {
+      if (!alive.current) return;
+      haptic.error();
+      setDraft(d => (d ? { ...d, progress: null, error: t('gcImageSendFailed') } : d));
+    }
+  };
+
+  const toggleImages = async () => {
+    if (!imageSettings?.canChange) return;
+    const next = await groupChatImageSettings(groupId, !imageSettings.enabled);
+    if (!next) { showToast(t('gcActionFailed')); return; }
+    setImageSettings(next);
+    showToast(next.enabled ? t('gcImagesOnToast') : t('gcImagesOffToast'));
+  };
+
   const replaceMessage = (id: string, patch: Partial<GroupChatMessage>) => {
     setMessages(prev => prev.map(m => (m.id === id ? { ...m, ...patch } : m)));
     if (patch.state && patch.state !== 'visible' || patch.pinnedUntil === null) setPinned(prev => prev.filter(m => m.id !== id));
@@ -151,7 +241,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     { text: tApp('common.cancel'), style: 'cancel' },
     { text: t('gcWithdraw'), style: 'destructive', onPress: () => {
       void withdrawGroupChatMessage(m.id).then(ok => {
-        if (ok) replaceMessage(m.id, { state: 'withdrawn', body: null }); else showToast(t('gcActionFailed'));
+        if (ok) replaceMessage(m.id, { state: 'withdrawn', body: null, images: [] }); else showToast(t('gcActionFailed'));
       });
     } },
   ]);
@@ -160,7 +250,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     { text: tApp('common.cancel'), style: 'cancel' },
     { text: t('gcHide'), style: 'destructive', onPress: () => {
       void hideGroupChatMessage(m.id, true).then(ok => {
-        if (ok) replaceMessage(m.id, { state: 'hidden', body: null }); else showToast(t('gcActionFailed'));
+        if (ok) replaceMessage(m.id, { state: 'hidden', body: null, images: [] }); else showToast(t('gcActionFailed'));
       });
     } },
   ]);
@@ -199,10 +289,24 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
     label: notify ? t('gcNotifyTurnOff') : t('gcNotifyTurnOn'), onPress: () => { void toggleNotify(); },
   };
 
+  const imagesAction: AnyvoMenuAction | null = imageSettings?.canChange ? {
+    key: 'images', icon: imageSettings.enabled ? 'images-outline' : 'image-outline',
+    label: imageSettings.enabled ? t('gcImagesTurnOff') : t('gcImagesTurnOn'), onPress: () => { void toggleImages(); },
+  } : null;
+  const excerptOf = (m: GroupChatMessage) => messageExcerpt(m.images.length > 0 && !m.body ? 'image' : 'text', m.body, labels);
+  const reportMessage = (m: GroupChatMessage) => {
+    if (!m.senderId) return;
+    router.push({ pathname: '/community/report', params: {
+      userId: m.senderId, name: m.senderName, groupMessageId: m.id, excerpt: excerptOf(m) } } as never);
+  };
+
   const menuActions: AnyvoMenuAction[] = (() => {
-    if (!selected) return notifyAction ? [notifyAction] : [];
+    if (!selected) return [notifyAction, imagesAction].filter((a): a is AnyvoMenuAction => a !== null);
     const m = selected;
     const actions: AnyvoMenuAction[] = [];
+    if (m.state === 'visible' && m.images.length > 0) {
+      actions.push({ key: 'open-image', icon: 'expand-outline', label: t('gcImageOpen'), onPress: () => setViewer({ message: m, index: 0 }) });
+    }
     if (m.state === 'visible' && m.body) {
       actions.push({ key: 'copy', icon: 'copy-outline', label: t('gcCopy'),
         onPress: () => { void Clipboard.setStringAsync(m.body ?? '').then(() => showToast(t('gcCopied'))); } });
@@ -213,9 +317,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
         onPress: () => router.push({ pathname: '/community/profile/[userId]', params: { userId: senderId, name: m.senderName } } as never) });
       if (m.state === 'visible') {
         actions.push({ key: 'report', icon: 'flag-outline', label: t('menuReportMessage'), destructive: true,
-          onPress: () => router.push({ pathname: '/community/report', params: {
-            userId: senderId, name: m.senderName, groupMessageId: m.id,
-            excerpt: messageExcerpt('text', m.body, labels) } } as never) });
+          onPress: () => reportMessage(m) });
       }
     }
     if (isPinned(m) && (m.mine || canAnnounce)) {
@@ -269,7 +371,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
         </TouchableOpacity>
       </View>
       <AnyvoActionMenu visible={menuOpen} onClose={() => { setMenuOpen(false); setSelected(null); }}
-        title={selected ? (selected.body ? messageExcerpt('text', selected.body, labels) : senderLabel(selected, t('gcDeletedAccount')))
+        title={selected ? (selected.body || selected.images.length ? excerptOf(selected) : senderLabel(selected, t('gcDeletedAccount')))
           : `${t('gcNotify')}: ${notify ? t('gcNotifyOn') : t('gcNotifyOff')}`}
         actions={menuActions} />
 
@@ -359,10 +461,18 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
                       </View>
                     ) : (
                     <View style={[s.bubble, m.mine ? s.bubbleMine : s.bubbleOther, muted && s.bubbleMuted,
+                      !muted && m.images.length > 0 && s.bubbleImages,
                       selected?.id === m.id && menuOpen && s.bubbleSelected]}>
-                      <Text style={[s.body, m.mine && !muted && s.bodyMine, muted && s.bodyMuted]}>
-                        {m.state === 'hidden' ? t('gcHidden') : m.state === 'withdrawn' ? t('gcWithdrawn') : m.body}
-                      </Text>
+                      {!muted && m.images.length > 0 ? (
+                        <GroupChatImageGrid images={m.images} urls={imageUrls}
+                          onOpen={index => setViewer({ message: m, index })}
+                          label={(n, total) => t('gcImageView', { n, total })} />
+                      ) : null}
+                      {muted || m.body ? (
+                        <Text style={[s.body, m.mine && !muted && s.bodyMine, muted && s.bodyMuted, !muted && m.images.length > 0 && s.caption]}>
+                          {m.state === 'hidden' ? t('gcHidden') : m.state === 'withdrawn' ? t('gcWithdrawn') : m.body}
+                        </Text>
+                      ) : null}
                       <Text style={[s.time, m.mine && !muted ? s.timeMine : null]}>{formatTime(new Date(m.createdAt))}</Text>
                     </View>
                     )}
@@ -376,6 +486,12 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
 
         {state === 'ready' ? (canWrite ? (
           <View style={s.inputBar}>
+            {imageSettings?.enabled && Platform.OS !== 'web' ? (
+              <TouchableOpacity style={s.pickBtn} onPress={() => { void pickImages([]); }} disabled={sending || draft !== null}
+                accessibilityRole="button" accessibilityLabel={t('gcImageButton')} testID="group-chat-pick-image">
+                <Ionicons name="image-outline" size={23} color={C.muted} />
+              </TouchableOpacity>
+            ) : null}
             <TextInput style={s.input} value={text} onChangeText={v => setText(v.slice(0, GROUP_CHAT_MAX))}
               placeholder={t('gcPlaceholder')} placeholderTextColor={C.subtle} multiline maxLength={GROUP_CHAT_MAX}
               accessibilityLabel={t('gcPlaceholder')} />
@@ -391,6 +507,36 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
           </View>
         )) : null}
       </KeyboardAvoidingView>
+      <GroupChatImageComposer visible={draft !== null} images={draft?.images ?? []} caption={draft?.caption ?? ''}
+        onCaption={v => setDraft(d => (d ? { ...d, caption: v } : d))}
+        onRemove={i => setDraft(d => {
+          if (!d) return d;
+          const images = d.images.filter((_, j) => j !== i);
+          return images.length ? { ...d, images, error: null } : null;
+        })}
+        onAdd={() => { void pickImages(draft?.images ?? []); }}
+        onSend={() => { void sendImages(); }}
+        onClose={() => { uploaded.current.clear(); setDraft(null); }}
+        progress={draft?.progress ?? null} error={draft?.error ?? null}
+        labels={{
+          title: groupTitle ? t('gcImagesTo', { name: groupTitle }) : t('gcImagesToGroup'),
+          subtitle: n => (n === 1 ? t('gcImagesOne') : t('gcImagesMany', { count: n })),
+          close: t('gcImageClose'), remove: t('gcImageRemove'), add: t('gcImageAdd'), caption: t('gcImageCaption'),
+          privacy: t('gcImagePrivacy'), send: t('gcImageSend'), sending: percent => t('gcImageSending', { percent }),
+        }} />
+      {viewer ? <ChatImageViewer key={`${viewer.message.id}:${viewer.index}`} visible
+        images={(viewer?.message.images ?? []).map(img => ({ key: img.path, url: imageUrls.get(img.path) ?? null, w: img.w, h: img.h }))}
+        startIndex={viewer?.index ?? 0}
+        title={viewer ? (viewer.message.mine ? t('gcYou') : senderLabel(viewer.message, t('gcDeletedAccount'))) : undefined}
+        subtitle={viewer ? `${dayLabel(viewer.message.createdAt, t('gcToday'))}, ${formatTime(new Date(viewer.message.createdAt))}${groupTitle ? ` · ${groupTitle}` : ''}` : undefined}
+        caption={viewer?.message.body}
+        onClose={() => setViewer(null)}
+        onReport={viewer && !viewer.message.mine && viewer.message.senderId ? () => { const m = viewer.message; setViewer(null); reportMessage(m); } : undefined}
+        labels={{
+          close: t('gcImageClose'), share: t('gcImageShare'), report: t('gcImageReport'),
+          shareFailed: t('gcImageShareFailed'), loadFailed: t('gcImageLoadFailed'),
+          position: (n, total) => t('gcImagePosition', { n, total }),
+        }} /> : null}
       {toast}
     </SafeAreaView>
   );
@@ -430,6 +576,10 @@ const s = StyleSheet.create({
   bodyMuted: { color: C.textMuted, fontStyle: 'italic', fontSize: 14 },
   time: { fontSize: 10, marginTop: 3, alignSelf: 'flex-end', color: C.textMuted },
   timeMine: { color: 'rgba(6,6,6,0.55)' },
+  // Feste Breite = Bildraster: ein langer Bildtext bricht um, statt die Blase breiter als die Bilder zu machen.
+  bubbleImages: { width: GRID_WIDTH + 8, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
+  caption: { paddingHorizontal: 8, paddingTop: 6 },
+  pickBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg },
   input: { flex: 1, maxHeight: 120, minHeight: 44, backgroundColor: C.input, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 11, color: C.white, fontSize: 15 },
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },

@@ -14,6 +14,7 @@ import { DateField } from '@/components/ui/DateField';
 import { DOC_CATEGORIES, HEALTH_DOC_SUBTYPES } from '@/features/dogs/documentCategories';
 import { useT } from '@/i18n';
 import { haptic } from '@/lib/haptics';
+import { DOG_DOCUMENT_MAX_BYTES, dogDocumentMime, dogDocumentProblem, megabytes } from '@/lib/mediaLimits';
 
 type PickedFile = { uri: string; name: string; mime: string };
 
@@ -37,7 +38,18 @@ export default function DogDocumentEditor() {
     const res = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    setFile({ uri: a.uri, name: a.name ?? 'dokument', mime: a.mimeType ?? 'application/octet-stream' });
+    const mime = dogDocumentMime(a.mimeType, a.name);
+    // Gleiche Regeln wie der Speicher (max. 10 MB, PDF/JPG/PNG/HEIC/WebP): sofort
+    // eine klare Meldung statt erst nach dem Hochladen «fehlgeschlagen».
+    const problem = dogDocumentProblem({ mime, size: a.size });
+    if (problem) {
+      haptic.error();
+      showToast(problem === 'too_large'
+        ? t('dog.documentTooLarge', { mb: megabytes(DOG_DOCUMENT_MAX_BYTES) })
+        : t('dog.documentTypeUnsupported'));
+      return;
+    }
+    setFile({ uri: a.uri, name: a.name ?? 'dokument', mime });
     if (!title.trim() && a.name) setTitle(a.name.replace(/\.[^.]+$/, ''));
   };
 
