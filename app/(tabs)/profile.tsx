@@ -29,6 +29,8 @@ import { useVolumeKeyArticleSetting } from "@/hooks/useVolumeKeyArticleSetting";
 import { useTrackWeatherSetting } from "@/features/track-weather/setting";
 import { useStepLengthSetting } from "@/hooks/useStepLengthSetting";
 import { useCrashReporting } from "@/hooks/useCrashReporting";
+import { useUsageStats } from "@/hooks/useUsageStats";
+import { useUsageStatsAccess } from "@/hooks/useUsageStatsAccess";
 import { useProfile } from "@/hooks/useProfile";
 import { useSession } from "@/hooks/useSession";
 import { useTrainingSessions } from "@/hooks/useTrainingSessions";
@@ -222,6 +224,8 @@ export default function ProfilScreen() {
 
   const benachrichtigungen = useNotificationSetting(user?.id);
   const crashReporting = useCrashReporting();
+  const usageStats = useUsageStats();
+  const zahlenZugang = useUsageStatsAccess(user?.id);
   const winkelErkennung = useAutoDetectSetting();
   const volumeKeyArticle = useVolumeKeyArticleSetting();
   const trackWeather = useTrackWeatherSetting();
@@ -673,7 +677,7 @@ export default function ProfilScreen() {
             id="konto"
             titel={t('profile.groupAccount')}
             sub={t('profile.groupAccountSub')}
-            anzahl={9}
+            anzahl={zahlenZugang ? 11 : 10}
             offen={offeneGruppe === 'konto'}
             onToggle={() => gruppeUmschalten('konto')}
             testID="profile-group-konto"
@@ -762,6 +766,36 @@ export default function ProfilScreen() {
               thumbColor={C.white}
             />
           </View>
+          <View style={s.trenner} />
+          <View style={s.zeile}>
+            <View style={s.zeileIcon}>
+              <Ionicons name="stats-chart-outline" size={17} color={C.muted} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.zeileLabel}>{t('profile.usageStats')}</Text>
+              <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{t('profile.usageStatsSub')}</Text>
+            </View>
+            <Switch
+              value={usageStats.enabled}
+              onValueChange={usageStats.answer}
+              disabled={!usageStats.loaded}
+              accessibilityLabel={t('profile.usageStats')}
+              trackColor={{ false: C.cardAlt, true: C.accent }}
+              thumbColor={C.white}
+              testID="profile-usage-stats"
+            />
+          </View>
+          {zahlenZugang && (
+            <>
+              <View style={s.trenner} />
+              <EinstellungZeile
+                icon="bar-chart-outline"
+                label={t('zahlen.title')}
+                sub={t('profile.zahlenSub')}
+                onPress={() => router.push('/zahlen' as never)}
+              />
+            </>
+          )}
           </EinstellungGruppe>
           <EinstellungGruppe
             id="track"
