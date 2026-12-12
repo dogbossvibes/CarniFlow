@@ -80,10 +80,10 @@ export default function LifestyleScreen() {
           })}
         </View>
 
-        {lifestyle === 'alltag' && (
+        {(lifestyle === 'alltag' || lifestyle === 'beides') && (
           <View style={s.apply}>
             <AnyvoButton label={t('lifestyle.applyHome')} onPress={applyHome} variant="secondary" disabled={applied} />
-            <Text style={s.note} accessibilityLiveRegion="polite">{applied ? t('lifestyle.applyHomeDone') : t('lifestyle.applyHomeHint')}</Text>
+            <Text style={s.note} accessibilityLiveRegion="polite">{applied ? t('lifestyle.applyHomeDone') : t(lifestyle === 'beides' ? 'lifestyle.applyHomeHintBoth' : 'lifestyle.applyHomeHint')}</Text>
           </View>
         )}
 

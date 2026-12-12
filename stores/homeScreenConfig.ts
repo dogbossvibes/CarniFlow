@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n';
 // ──────────────────────────────────────────────────────────────────────────
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
-export type HomeWidgetId      = 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
+export type HomeWidgetId      = 'heat' | 'caring' | 'due' | 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
 export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
@@ -78,7 +78,11 @@ export interface HomeScreenConfig {
 }
 
 export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact'];
-export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'];
+// «Läufigkeit» (heat) und «Du betreust …» (caring) standen bis 12.12.2026 fest
+// über den Widgets. Sie stehen bewusst am Ende dieser Liste: beim Ergänzen für
+// bestehende Nutzer:innen werden sie nach allen anderen eingesetzt und landen
+// trotzdem ganz oben (siehe sanitizeHomeScreenConfig), also wie bisher.
+export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack', 'heat', 'caring', 'due'];
 // «Fährte legen» (lay_track) ist kein eigener Schnellzugriff mehr (Nutzerin 2026-12-11:
 // doppelt neben «Fährten»). Die Fährten-Übersicht (/track) hat «Fährte legen» als
 // Hauptknopf, es geht also kein Weg verloren. Gespeicherte Configs mit lay_track
@@ -159,6 +163,9 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 };
 
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
+  heat:            { label: 'Läufigkeit',       icon: 'flower-outline',   description: 'Nächste Läufigkeit deiner Hündinnen' },
+  caring:          { label: 'Betreuung',        icon: 'heart-outline',    description: 'Hunde, die du gerade betreust' },
+  due:             { label: 'Als Nächstes',     icon: 'medkit-outline',   description: 'Fällige Impfungen, Entwurmungen und Tierarzttermine aller Hunde' },
   connect:         { label: 'Anyvis',           icon: 'chatbubbles-outline', description: 'Neueste Nachrichten von Kontakten, Trainer:innen und Gruppen' },
   club:            { label: 'Vereinshub',       icon: 'business-outline', description: 'Dein Verein: nächster Trainingstag und nächste Prüfung' },
   trainings:       { label: 'Meine Trainings',  icon: 'calendar-number-outline', description: 'Nächstes Training aus deinen Gruppen, Anmeldungen und offene Terminumfragen' },
@@ -177,8 +184,10 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
   quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience'],
-  widgetOrder:   ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
-  hiddenWidgets: [],
+  widgetOrder:   ['heat', 'caring', 'due', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
+  // «Als Nächstes» (12.12.2026) ist für Hundesport standardmässig aus; die Wahl
+  // «Alltag»/«Beides» im Onboarding schaltet es ein, sonst über «+ Karte hinzufügen».
+  hiddenWidgets: ['due'],
   widgetConfigs: [],
   fabActionId:   DEFAULT_FAB_ACTION,
   fabVisible:    true,
@@ -260,8 +269,18 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
   const limitedQuickActions = quickActions.slice(0, MAX_QUICK_ACTIONS);
 
   const widgetOrder = dedupeValid<HomeWidgetId>(r.widgetOrder, ALL_HOME_WIDGETS);
+  // Widgets, die beim erstmaligen Einsetzen ausgeblendet starten (bestehende
+  // Startseiten sehen dadurch nichts Neues, bis die Nutzer:in es hinzufügt).
+  const newlyHidden: HomeWidgetId[] = [];
   for (const w of ALL_HOME_WIDGETS) {
     if (widgetOrder.includes(w)) continue;
+    // «Als Nächstes» einmalig nach Betreuung/Läufigkeit einsetzen, ausgeblendet.
+    if (w === 'due') {
+      const anchor = Math.max(widgetOrder.indexOf('caring'), widgetOrder.indexOf('heat'));
+      widgetOrder.splice(anchor + 1, 0, w);
+      newlyHidden.push(w);
+      continue;
+    }
     // Fährtenwetter einmalig gleich nach «Woche» einsetzen (sichtbar, nicht ganz unten);
     // danach gilt die eigene Reihenfolge der Nutzer:in.
     // Abzeichen einmalig nach «Letzte Einheiten» einsetzen.
@@ -272,12 +291,17 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
       : w === 'club' ? widgetOrder.indexOf('connect')
       // «Meine Trainings» einmalig nach dem Vereinshub (ohne Trainings unsichtbar).
       : w === 'trainings' ? Math.max(widgetOrder.indexOf('club'), widgetOrder.indexOf('connect')) : -1;
+    // Läufigkeit und Betreuung standen früher fest oben: einmalig wieder dort
+    // einsetzen (Läufigkeit zuerst, Betreuung direkt danach).
+    if (w === 'heat') { widgetOrder.unshift(w); continue; }
+    if (w === 'caring') { widgetOrder.splice(widgetOrder.indexOf('heat') + 1, 0, w); continue; }
     if (w === 'connect') widgetOrder.unshift(w);
     else if (after >= 0) widgetOrder.splice(after + 1, 0, w);
     else widgetOrder.push(w);   // neue Widgets ergänzen
   }
 
   const hiddenWidgets = dedupeValid<HomeWidgetId>(r.hiddenWidgets, ALL_HOME_WIDGETS);
+  for (const w of newlyHidden) if (!hiddenWidgets.includes(w)) hiddenWidgets.push(w);
 
   const widgetConfigs: HomeWidgetConfig[] = [];
   const rawWidgetConfigs = (r as Partial<HomeScreenConfig>).widgetConfigs;
@@ -523,6 +547,42 @@ export function setWidgetVisible(cfg: HomeScreenConfig, id: HomeWidgetId, visibl
   return { ...cfg, hiddenWidgets: visible ? hidden : [...hidden, id] };
 }
 
+// Sichtbares Widget an eine neue Stelle unter den SICHTBAREN setzen (Ziehen im
+// Bearbeiten-Modus der Startseite). Ausgeblendete behalten ihren Platz in der
+// Gesamtreihenfolge; ungültige Ziele werden auf den gültigen Bereich geklemmt.
+export function moveVisibleWidgetTo(cfg: HomeScreenConfig, id: HomeWidgetId, toVisibleIndex: number): HomeScreenConfig {
+  const visible = visibleWidgets(cfg);
+  const from = visible.indexOf(id);
+  if (from < 0) return cfg;
+  const to = Math.max(0, Math.min(visible.length - 1, Math.round(toVisibleIndex)));
+  if (to === from) return cfg;
+  const nextVisible = visible.filter(w => w !== id);
+  nextVisible.splice(to, 0, id);
+  // Sichtbare Plätze in der Gesamtreihenfolge der Reihe nach neu belegen.
+  let k = 0;
+  const widgetOrder = cfg.widgetOrder.map(w => (cfg.hiddenWidgets.includes(w) ? w : nextVisible[k++]));
+  return { ...cfg, widgetOrder };
+}
+
+// Sichtbares Widget um eine Stelle unter den sichtbaren verschieben (Pfeile,
+// Bedienungshilfe-Aktionen).
+export function moveVisibleWidget(cfg: HomeScreenConfig, id: HomeWidgetId, dir: -1 | 1): HomeScreenConfig {
+  const from = visibleWidgets(cfg).indexOf(id);
+  if (from < 0) return cfg;
+  return moveVisibleWidgetTo(cfg, id, from + dir);
+}
+
+// Ausgeblendetes Widget wieder zeigen und ans Ende der Startseite setzen
+// («+ Karte hinzufügen»).
+export function restoreWidgetAtEnd(cfg: HomeScreenConfig, id: HomeWidgetId): HomeScreenConfig {
+  if (!cfg.hiddenWidgets.includes(id)) return cfg;
+  return {
+    ...cfg,
+    widgetOrder: [...cfg.widgetOrder.filter(w => w !== id), id],
+    hiddenWidgets: cfg.hiddenWidgets.filter(w => w !== id),
+  };
+}
+
 // Sichtbare Widgets in Reihenfolge (für den Renderer).
 export function visibleWidgets(cfg: HomeScreenConfig): HomeWidgetId[] {
   return cfg.widgetOrder.filter(w => !cfg.hiddenWidgets.includes(w));
@@ -551,6 +611,25 @@ export function setHomeScreenConfig(next: HomeScreenConfig) {
   state = sanitizeHomeScreenConfig(next);
   emit();
   AsyncStorage.setItem(keyForUser(currentUserId), JSON.stringify(state)).catch(() => { /* best-effort */ });
+}
+
+// Erste Startseite setzen (12.12.2026, Onboarding-Frage «Wie lebst du mit deinem
+// Hund?»): wirkt NUR, wenn für dieses Konto noch keine eigene Anordnung
+// gespeichert ist. Eine gespeicherte Startseite wird nie überschrieben.
+export async function setInitialHomeScreenConfig(
+  userId: string,
+  make: (base: HomeScreenConfig) => HomeScreenConfig,
+): Promise<boolean> {
+  const key = keyForUser(userId);
+  try {
+    if ((await AsyncStorage.getItem(key)) != null) return false;
+    const next = sanitizeHomeScreenConfig(make(sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG })));
+    await AsyncStorage.setItem(key, JSON.stringify(next));
+    if (currentUserId === userId) { state = next; emit(); }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function resetHomeScreenConfig() {

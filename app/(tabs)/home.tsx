@@ -37,7 +37,10 @@ import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
 import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
 import { HomeDueCard } from "@/components/home/HomeDueCard";
 import { useHomeDue } from "@/features/home/useHomeDue";
-import { lifestyleShowsEveryday, useDogLifestyle } from "@/stores/dogLifestyle";
+import { useDogLifestyle } from "@/stores/dogLifestyle";
+import { HomeEditMode } from "@/components/home/HomeEditMode";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { haptic } from "@/lib/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -106,13 +109,13 @@ export default function HomeScreen() {
   const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
-  // «Wie lebst du mit deinem Hund?» (12.12.2026): Alltag/Beides zeigen
-  // «Als Nächstes» und Alltags-Zahlen oben; sonst alles wie bisher.
+  // «Wie lebst du mit deinem Hund?» (12.12.2026). «Als Nächstes» ist ein normales
+  // Widget ('due'); abgefragt wird nur, wenn es sichtbar ist.
   const { lifestyle } = useDogLifestyle(user?.id);
-  const everyday = lifestyleShowsEveryday(lifestyle);
+  const dueVisible = visibleWidgets(config).includes("due");
   // Nur reine Alltags-Halter: Fällig-Zahlen und «Dein Hund. Dein Alltag.» oben; «Beides» behält Trainingszahlen und englischen Slogan.
   const everydayStats = lifestyle === "alltag";
-  const due = useHomeDue(dogs, everyday);
+  const due = useHomeDue(dogs, dueVisible);
   const refetchDue = due.refetch;
   // Anyvis: eine Abfrage für Zahl oben rechts und Widget.
   const { overview: connect } = useConnectOverview();
@@ -121,8 +124,8 @@ export default function HomeScreen() {
     useCallback(() => {
       refreshDogs();
       refreshFeed();
-      if (everyday) void refetchDue();
-    }, [refreshDogs, refreshFeed, everyday, refetchDue]),
+      if (dueVisible) void refetchDue();
+    }, [refreshDogs, refreshFeed, dueVisible, refetchDue]),
   );
 
   const openFeedItem = (item: FeedItem) => {
@@ -175,6 +178,12 @@ export default function HomeScreen() {
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
+      case "heat":
+        return <HomeHeatCard key={id} onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />;
+      case "caring":
+        return <CaringDogsCard key={id} />;
+      case "due":
+        return <HomeDueCard key={id} items={due.items} loading={due.loading || hundeLoading} firstDogId={dogs[0]?.id ?? null} />;
       case "connect":
         return <ConnectHomeWidget key={id} overview={connect} />;
       case "club":
@@ -318,6 +327,35 @@ export default function HomeScreen() {
     }
   };
 
+  // Bearbeiten-Modus (Variante A, 12.12.2026): lange auf eine Karte drücken.
+  // «Letzte Einheiten» behält sein eigenes Schnellmenü beim langen Drücken und
+  // startet den Modus darum nicht; dorthin führt jede andere Karte oder der
+  // Regler-Knopf (Bedienungshilfe-Aktion «Startseite bearbeiten»).
+  const [editing, setEditing] = useState(false);
+  const startEditing = useCallback(() => {
+    haptic.medium();
+    setMenuOpen(false);
+    setEditing(true);
+  }, []);
+  const stopEditing = useCallback(() => setEditing(false), []);
+  const longPress = useMemo(
+    () => Gesture.LongPress().minDuration(450).runOnJS(true).onStart(startEditing),
+    [startEditing],
+  );
+  const renderEditable = (id: HomeWidgetId) => {
+    const node = renderWidget(id);
+    if (!node || id === "recent_sessions") return node;
+    return (
+      <GestureDetector key={id} gesture={longPress}>
+        <View collapsable={false}>{node}</View>
+      </GestureDetector>
+    );
+  };
+
+  if (editing) {
+    return <HomeEditMode config={config} onDone={stopEditing} bottomInset={bottomInset} />;
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView
@@ -399,10 +437,13 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={s.anpassenBtn}
                 onPress={() => router.push("/home-customize")}
+                onLongPress={startEditing}
                 activeOpacity={0.7}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessibilityRole="button"
                 accessibilityLabel={t("home.customizeTitle")}
+                accessibilityActions={[{ name: "editHome", label: t("home.editTitle") }]}
+                onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "editHome") startEditing(); }}
               >
                 <Ionicons name="options-outline" size={20} color={C.white} />
               </TouchableOpacity>
@@ -479,14 +520,8 @@ export default function HomeScreen() {
         {/* Einmaliger Hinweis «Neu: Active jährlich» nur für Active monatlich (09.12.2026). */}
         <YearlyOfferCard />
 
-        {/* ── LÄUFIGKEIT IM BLICK (kontextueller Hinweis, immer sichtbar) ── */}
-        <HomeHeatCard onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />
-
-        {/* Betreuung (11.12.2026): «Du betreust …» auch auf dem Start; verschwindet mit Ende der Freigabe. */}
-        <CaringDogsCard />
-
-        {/* «Als Nächstes» (12.12.2026): fällige Impfungen, Entwurmungen, Tierarzt — nur bei Alltag/Beides. */}
-        {everyday && <HomeDueCard items={due.items} loading={due.loading || hundeLoading} firstDogId={dogs[0]?.id ?? null} />}
+        {/* Läufigkeit und «Du betreust …» sind seit 12.12.2026 normale Widgets
+            (heat/caring): standardmässig ganz oben, aber verschieb- und ausblendbar. */}
 
         {/* ── KONFIGURIERBARE WIDGETS (Reihenfolge/Sichtbarkeit aus der Config) ── */}
         {/* Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): zwei
@@ -494,11 +529,11 @@ export default function HomeScreen() {
         {wide ? (
           <View style={s.spalten}>
             {splitIntoColumns(visibleWidgets(config)).map((ids, i) => (
-              <View key={i} style={s.spalte}>{ids.map(renderWidget)}</View>
+              <View key={i} style={s.spalte}>{ids.map(renderEditable)}</View>
             ))}
           </View>
         ) : (
-          visibleWidgets(config).map(renderWidget)
+          visibleWidgets(config).map(renderEditable)
         )}
 
         <View style={{ height: bottomInset }} />

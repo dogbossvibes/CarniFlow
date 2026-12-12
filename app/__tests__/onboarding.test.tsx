@@ -44,8 +44,9 @@ jest.mock('@/stores/dogLifestyle', () => ({
   setDogLifestyle: (...a: unknown[]) => mockSetLifestyle(...a),
 }));
 jest.mock('@/stores/homeScreenConfig', () => ({
-  useHomeScreenConfig: () => ({ widgetOrder: ['week', 'dogs'], hiddenWidgets: ['connect'] }),
-  setHomeScreenConfig: (...a: unknown[]) => mockSetHomeConfig(...a),
+  // Erste Startseite: der Test prüft, was aus dem Standard gemacht würde.
+  setInitialHomeScreenConfig: (uid: string, make: (b: unknown) => unknown) =>
+    mockSetHomeConfig(uid, make({ widgetOrder: ['week', 'dogs'], hiddenWidgets: ['connect', 'due'] })),
 }));
 
 type Node = { props: { onPress?: () => void | Promise<void>; children?: unknown }; findAllByType: (t: unknown) => Node[] };
@@ -159,11 +160,13 @@ describe('Einführung beim ersten Start', () => {
     await press(node, 'lifestyle.alltag');
     await press(node, 'common.next');
     expect(mockSetLifestyle).toHaveBeenCalledWith('owner-1', 'alltag');
-    // Bestehende Auswahl bleibt, Trainings-Widgets kommen dazu (nichts gelöscht).
-    const cfg = mockSetHomeConfig.mock.calls[0][0] as { widgetOrder: string[]; hiddenWidgets: string[] };
+    // Nur die erste Startseite: Trainings-Widgets aus, «Als Nächstes» an (nichts gelöscht).
+    expect(mockSetHomeConfig.mock.calls[0][0]).toBe('owner-1');
+    const cfg = mockSetHomeConfig.mock.calls[0][1] as { widgetOrder: string[]; hiddenWidgets: string[] };
     expect(cfg.widgetOrder).toEqual(['week', 'dogs']);
     expect(cfg.hiddenWidgets).toEqual(expect.arrayContaining(['connect', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges']));
     expect(cfg.hiddenWidgets).not.toContain('dogs');
+    expect(cfg.hiddenWidgets).not.toContain('due');
     // Sparten übersprungen, direkt zum letzten Schritt.
     expect(hasText(node, 'onboarding.spartenTitle')).toBe(false);
     expect(mockProfileUpdate).not.toHaveBeenCalled();

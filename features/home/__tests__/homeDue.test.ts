@@ -61,18 +61,25 @@ describe('«Als Nächstes» – Fälligkeiten über alle Hunde', () => {
   });
 });
 
-describe('Startseite bei «Alltag mit Hund»', () => {
-  it('blendet nur Trainings-Widgets aus, behält Reihenfolge und eigene Auswahl', () => {
-    const cfg = { ...DEFAULT_HOME_CONFIG, hiddenWidgets: ['connect' as const] };
+describe('Startseite je nach Lebensweise', () => {
+  it('Alltag: blendet Trainings-Widgets aus, zeigt «Als Nächstes», behält Reihenfolge und eigene Auswahl', () => {
+    const cfg = { ...DEFAULT_HOME_CONFIG, hiddenWidgets: ['connect' as const, 'due' as const] };
     const next = applyLifestyleToHomeConfig(cfg, 'alltag');
     expect(next.widgetOrder).toEqual(cfg.widgetOrder);
     expect(next.hiddenWidgets).toEqual(['connect', ...EVERYDAY_HIDDEN_WIDGETS]);
     expect(next.hiddenWidgets).not.toContain('dogs');
+    expect(next.hiddenWidgets).not.toContain('due');
     expect(applyLifestyleToHomeConfig(next, 'alltag').hiddenWidgets).toEqual(next.hiddenWidgets);
   });
 
-  it('ändert bei Hundesport, Beides, Trainer und ohne Wahl nichts', () => {
-    for (const value of ['sport', 'beides', 'trainer', null] as const) {
+  it('Beides: zeigt nur zusätzlich «Als Nächstes»', () => {
+    const next = applyLifestyleToHomeConfig(DEFAULT_HOME_CONFIG, 'beides');
+    expect(next.hiddenWidgets).toEqual(DEFAULT_HOME_CONFIG.hiddenWidgets.filter((w) => w !== 'due'));
+    expect(next.widgetOrder).toEqual(DEFAULT_HOME_CONFIG.widgetOrder);
+  });
+
+  it('ändert bei Hundesport, Trainer und ohne Wahl nichts', () => {
+    for (const value of ['sport', 'trainer', null] as const) {
       expect(applyLifestyleToHomeConfig(DEFAULT_HOME_CONFIG, value)).toBe(DEFAULT_HOME_CONFIG);
     }
   });

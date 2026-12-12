@@ -30,7 +30,7 @@ import { addDog } from '@/services/dogs';
 import { markHelpSeen, useHelpSeen } from '@/stores/helpSeen';
 import { completeOnboarding } from '@/stores/onboarding';
 import { lifestyleNeedsSparten, setDogLifestyle, type DogLifestyle } from '@/stores/dogLifestyle';
-import { setHomeScreenConfig, useHomeScreenConfig } from '@/stores/homeScreenConfig';
+import { setInitialHomeScreenConfig } from '@/stores/homeScreenConfig';
 import { applyLifestyleToHomeConfig } from '@/features/home/lifestyleHome';
 
 // Einführung beim ersten Start (5 Bildschirme, jeder Schritt überspringbar):
@@ -104,9 +104,6 @@ export default function OnboardingScreen() {
 
   // Schritt 2 — Wie lebst du mit deinem Hund?
   const [lifestyle, setLifestyle] = useState<DogLifestyle | null>(null);
-  // Hydriert die Startseiten-Einstellung dieses Kontos, damit eine Anpassung
-  // bei «Alltag» unter dem richtigen Konto gespeichert wird.
-  const homeConfig = useHomeScreenConfig(uid);
 
   // Schritt 3 — Sparten (Vorbelegung = bisheriger App-Standard)
   const [sparten, setSparten] = useState<string[]>(DEFAULT_SPARTEN);
@@ -194,7 +191,11 @@ export default function OnboardingScreen() {
   const saveLifestyle = () => {
     if (uid && lifestyle) {
       setDogLifestyle(uid, lifestyle);
-      if (lifestyle === 'alltag') setHomeScreenConfig(applyLifestyleToHomeConfig(homeConfig, lifestyle));
+      // Nur Alltag/Beides legen eine erste Startseite fest (Hundesport bleibt beim
+      // Standard, damit nichts unnötig gespeichert wird); eine eigene Anordnung bleibt unberührt.
+      if (lifestyle === 'alltag' || lifestyle === 'beides') {
+        void setInitialHomeScreenConfig(uid, (base) => applyLifestyleToHomeConfig(base, lifestyle));
+      }
     }
     setStep(lifestyleNeedsSparten(lifestyle) ? 3 : 4);
   };
