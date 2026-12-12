@@ -6,6 +6,15 @@
 export type QuickMode = 'past' | 'future' | 'none';
 export type QuickKey = 'today' | 'yesterday' | 'dayBefore' | 'tomorrow';
 
+/**
+ * Ungültige Daten (z. B. aus beschädigten oder sehr alten Einträgen) wie «leer» behandeln.
+ * Intl wirft bei `new Date(NaN)` einen RangeError; das Feld darf daran nie abstürzen.
+ * Der gespeicherte Wert bleibt unangetastet – es wird nur nichts Falsches angezeigt.
+ */
+export function validDateOrNull(d: Date | null | undefined): Date | null {
+  return d instanceof Date && !Number.isNaN(d.getTime()) ? d : null;
+}
+
 export function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
