@@ -44,6 +44,8 @@ export function webGate(input: { signedIn: boolean; sessionLoading: boolean; pat
   if (isPublicWebPath(input.pathname)) return 'app';
   if (input.sessionLoading) return 'checking';
   if (!input.signedIn) return input.pathname === '/' || input.pathname === '' ? 'app' : 'login';
+  // Datenexport (DSGVO Art. 15/20) steht jedem angemeldeten Konto offen, auch ohne Vereinszugang.
+  if (input.pathname === '/meine-daten') return 'app';
   if (input.access === 'loading') return 'checking';
   if (input.access === 'error') return 'error';
   return input.access.club || input.access.trainer ? 'app' : 'clubOnly';

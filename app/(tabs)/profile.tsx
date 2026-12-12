@@ -5,6 +5,7 @@ import { badgeText } from "@/features/anyvo-connect/connectModel";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useCommunityT } from "@/features/community/i18n";
 import { HOME_ZONE_NS } from "@/features/home-zone/i18n";
+import { DATA_EXPORT_NS } from "@/features/data-export/i18n";
 import { OFFLINE_MAPS_NS } from "@/features/offline-maps/i18n";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { Glass, isGlass } from "@/components/ui/Glass";
@@ -206,6 +207,7 @@ export default function ProfilScreen() {
   const { t, locale } = useT();
   const tClub = useClubHubT();
   const { t: homeZoneText } = useTranslation(HOME_ZONE_NS);
+  const { t: dataExportText } = useTranslation(DATA_EXPORT_NS);
   const { t: offlineMapsText } = useTranslation(OFFLINE_MAPS_NS);
   const storeUpdateStatus = useSyncExternalStore(subscribeStoreUpdateStatus, getStoreUpdateStatus, getStoreUpdateStatus);
   const spracheLabel = NATIVE_NAME[locale];
@@ -355,9 +357,10 @@ export default function ProfilScreen() {
   const handleKontoLoeschen = () => {
     Alert.alert(
       t('profile.deleteTitle'),
-      t('profile.deleteBody'),
+      `${t('profile.deleteBody')}\n\n${dataExportText('deleteHint')}`,
       [
         { text: t('profile.deleteBack'), style: "cancel" },
+        { text: dataExportText('deleteHintButton'), onPress: () => router.push('/meine-daten' as never) },
         {
           text: t('profile.deleteConfirm'),
           style: "destructive",
@@ -946,6 +949,13 @@ export default function ProfilScreen() {
             icon="shield-checkmark-outline"
             label={t('profile.privacy')}
             onPress={() => router.push('/privacy')}
+          />
+          <View style={s.trenner} />
+          <EinstellungZeile
+            icon="download-outline"
+            label={dataExportText('profileRow')}
+            sub={dataExportText('profileRowHint')}
+            onPress={() => router.push('/meine-daten' as never)}
           />
           </EinstellungGruppe>
         </View>

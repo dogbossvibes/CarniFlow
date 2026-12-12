@@ -61,7 +61,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '9. Deine Rechte',
-    body:  'Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenherausgabe/-portabilität sowie Widerruf erteilter Einwilligungen. In der App kannst du einzelne Hunde löschen sowie dein Konto inkl. aller Daten dauerhaft entfernen (Profil → „Konto löschen"). Beschwerden kannst du an die zuständige Aufsichtsbehörde richten — in der Schweiz an den EDÖB, in der EU an deine Datenschutzbehörde.\n\nKontakt für Anfragen: ' + CONTACT_EMAIL,
+    body:  'Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenherausgabe/-portabilität sowie Widerruf erteilter Einwilligungen. Eine Kopie deiner Daten (Konto, Hunde, Trainings, Fährten auch als GPX, Gesundheitsakte, Prüfungsbuch, Gruppen, eigene Nachrichten, Fotos, Videos und Dokumente) lädst du jederzeit selbst als ZIP-Datei herunter: in der App unter Profil → «Meine Daten herunterladen», in der Browser-Version über «Meine Daten». Die Datei entsteht auf deinem Gerät bzw. in deinem Browser; ANYVO legt davon keine Kopie auf einem Server ab. In der App bleibt sie höchstens 24 Stunden im Zwischenspeicher der App und wird danach gelöscht. Daten anderer Personen (z. B. deren Nachrichten oder Namen) sind darin nicht enthalten. Weitere Auskünfte erhältst du auf Anfrage per E-Mail. In der App kannst du einzelne Hunde löschen sowie dein Konto inkl. aller Daten dauerhaft entfernen (Profil → „Konto löschen"). Beschwerden kannst du an die zuständige Aufsichtsbehörde richten — in der Schweiz an den EDÖB, in der EU an deine Datenschutzbehörde.\n\nKontakt für Anfragen: ' + CONTACT_EMAIL,
   },
   {
     title: '10. Datensicherheit',

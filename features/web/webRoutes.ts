@@ -1,6 +1,7 @@
 // Bereiche, die es im Browser gibt. Vereins-Planer (Gruppen mit Prüfungs- und Geländeplaner) für
 // Vereine, Trainer Hub für Leitung und Trainer:innen, dazu Anmeldung und Rechtliches.
-const COMMON = ['/login', '/auth/', '/web-only', '/terms', '/privacy'];
+// /meine-daten: «Meine Daten herunterladen» (Datenexport), für jedes angemeldete Konto.
+const COMMON = ['/login', '/auth/', '/web-only', '/terms', '/privacy', '/meine-daten'];
 const CLUB = ['/groups'];
 // Trainer Hub: eigener Bildschirm; Trainingstage anlegen/ansehen und Anwesenheit nutzen die
 // bestehenden Seiten (der Server prüft die Rechte).

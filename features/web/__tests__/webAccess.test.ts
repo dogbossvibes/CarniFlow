@@ -23,6 +23,12 @@ describe('Browser nur für Vereine und Trainer:innen', () => {
     expect(isPublicWebPath('/groups')).toBe(false);
     expect(isPublicWebPath('/loginx')).toBe(false);
   });
+  it('Datenexport für jedes angemeldete Konto, auch ohne Vereinszugang', () => {
+    expect(webGate({ ...base, pathname: '/meine-daten', access: NONE })).toBe('app');
+    expect(webGate({ ...base, pathname: '/meine-daten', access: 'loading' })).toBe('app');
+    expect(webGate({ ...base, signedIn: false, pathname: '/meine-daten', access: 'loading' })).toBe('login');
+    expect(webGate({ ...base, pathname: '/meine-datenx', access: NONE })).toBe('clubOnly');
+  });
   it('ohne Zugang auch Startseite und Hinweisseite gesperrt', () => {
     expect(webGate({ ...base, pathname: '/', access: NONE })).toBe('clubOnly');
     expect(webGate({ ...base, pathname: '/web-only', access: NONE })).toBe('clubOnly');
