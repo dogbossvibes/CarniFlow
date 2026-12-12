@@ -206,4 +206,3 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
 });
-
