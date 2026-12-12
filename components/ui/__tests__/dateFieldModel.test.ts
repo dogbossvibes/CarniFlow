@@ -1,10 +1,19 @@
 import {
-  initialMonth, isDayAllowed, monthAllowed, monthWeeks, quickDays, resolveQuickMode, withDay, yearPageStart,
+  initialMonth, isDayAllowed, monthAllowed, monthWeeks, quickDays, resolveQuickMode, validDateOrNull, withDay, yearPageStart,
 } from '../dateFieldModel';
 
 const NOW = new Date(2026, 11, 12, 18, 30);
 
 describe('dateFieldModel', () => {
+  it('validDateOrNull: ungültige Daten gelten als leer, gültige bleiben unverändert', () => {
+    expect(validDateOrNull(new Date(Number.NaN))).toBeNull();
+    expect(validDateOrNull(new Date('kein Datum'))).toBeNull();
+    expect(validDateOrNull(null)).toBeNull();
+    expect(validDateOrNull(undefined)).toBeNull();
+    const d = new Date(2026, 11, 12, 7, 45);
+    expect(validDateOrNull(d)).toBe(d);
+  });
+
   it('Grenzen gelten als ganzer Tag (maximumDate = jetzt erlaubt den ganzen heutigen Tag)', () => {
     const max = new Date(2026, 11, 12, 8, 0);
     expect(isDayAllowed(new Date(2026, 11, 12, 23, 59), undefined, max)).toBe(true);
