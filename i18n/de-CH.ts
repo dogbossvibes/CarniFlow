@@ -1123,7 +1123,7 @@ export const deCH = {
   'home.layoutCompact': 'Kompakt',
   'home.actionAddDog': 'Hund hinzufügen',
   'home.actionStartTimer': 'Timer starten',
-  'home.actionTrackGps': 'Fährten GPS',
+  'home.actionTrackGps': 'Fährten',
   'home.actionLayTrack': 'Fährte legen',
   'home.actionDocumentTraining': 'Dokumentieren',
   'home.actionStartObedience': 'Unterordnung',
