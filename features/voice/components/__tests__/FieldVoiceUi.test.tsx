@@ -1,23 +1,20 @@
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { VoiceControlCard, VoiceEndConfirm } from '../FieldVoiceUi';
 
-type Pressable = { props: { onPress: () => void } };
-const byId = (tree: ReactTestRenderer, id: string) => (tree.root as unknown as { findByProps: (p: object) => Pressable }).findByProps({ testID: id });
 
 describe('Sprachsteuerung: Anzeige', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it('Rückfrage: nach 5 s ohne Antwort geht es weiter (onCancel), Antippen beendet', () => {
+  it('Rückfrage: nach 5 s ohne Antwort geht es weiter (onCancel), Aufnahme wird nicht beendet', () => {
     const onConfirm = jest.fn(), onCancel = jest.fn();
     let tree!: ReactTestRenderer;
     act(() => { tree = TestRenderer.create(<VoiceEndConfirm visible title="Lauf beenden?" onConfirm={onConfirm} onCancel={onCancel} />); });
-    act(() => byId(tree, 'voice-end-confirm-yes').props.onPress());
-    expect(onConfirm).toHaveBeenCalledTimes(1);
     act(() => jest.advanceTimersByTime(4999));
     expect(onCancel).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(1));
     expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
     act(() => tree.unmount());
   });
 

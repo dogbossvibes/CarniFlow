@@ -2,16 +2,19 @@ const mockActive = jest.fn(async (_on: boolean) => undefined);
 const mockMode = jest.fn(async (_m: unknown) => undefined);
 jest.mock('expo-audio', () => ({ setIsAudioActiveAsync: (on: boolean) => mockActive(on) }));
 jest.mock('@/lib/greetingAudioSafety', () => ({ setAppAudioModeAsync: (m: unknown) => mockMode(m) }));
+const mockMarks: boolean[] = [];
+jest.mock('@/features/tracking/utils/voiceEvents', () => ({ markExternalSpeech: (speaking: boolean) => mockMarks.push(speaking) }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
-import { __musicTest, getDuckMusic, getMusicApp, openMusicApp, setDuckMusic, setMusicApp, speakAnnouncement } from '../music';
+import { __musicTest, ANNOUNCEMENT_SAFETY_MS, getDuckMusic, getMusicApp, openMusicApp, setDuckMusic, setMusicApp, speakAnnouncement } from '../music';
 
 const modes = () => mockMode.mock.calls.map(c => (c[0] as { interruptionMode: string }).interruptionMode);
 
 beforeEach(async () => {
   jest.clearAllMocks();
   __musicTest.reset();
+  mockMarks.length = 0;
   await AsyncStorage.clear();
   Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'ios' });
 });
@@ -72,7 +75,7 @@ describe('Musik bei Ansagen leiser', () => {
   });
 
   it('ohne Schalter oder auf Android: keine Audio-Sitzung anfassen', async () => {
-    const speak = jest.fn();
+    const speak = jest.fn((_t: string, o: { onDone?: () => void }) => o.onDone?.());
     await speakAnnouncement(speak, 'a', 'de', false);
     Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'android' });
     await speakAnnouncement(speak, 'b', 'de', true);
@@ -97,6 +100,35 @@ describe('Musik bei Ansagen leiser', () => {
       jest.advanceTimersByTime(20_000);
       await __musicTest.settled();
       expect(modes()).toEqual(['duckOthers', 'mixWithOthers']);
+    } finally { jest.useRealTimers(); }
+  });
+});
+
+describe('Echo-Schutz: Kilometer-Ansage löst keinen Sprachbefehl aus (Review #560)', () => {
+  // markExternalSpeech(true) → Sprachsteuerung hört nicht zu; (false) → Nachlauf ECHO_GRACE_MS ab Ende.
+  it.each([['iOS mit leiser Musik', 'ios', true], ['ohne Leiser-Schalter', 'ios', false], ['Android', 'android', true]] as const)(
+    '%s: Beginn vor dem Sprechen gemeldet, Ende genau einmal', async (_n, os, duck) => {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
+      let done: (() => void) | undefined;
+      const speak = jest.fn((_t: string, o: { onDone?: () => void }) => { expect(mockMarks).toEqual([true]); done = o.onDone; });
+      await speakAnnouncement(speak, 'Kilometer 3, Pause', 'de-CH', duck);
+      expect(speak).toHaveBeenCalledTimes(1);
+      expect(mockMarks).toEqual([true]);
+      done!();
+      done!();   // doppelt gemeldet: zählt einmal, Zähler bleibt nicht hängen
+      expect(mockMarks).toEqual([true, false]);
+      await __musicTest.settled();
+    });
+
+  it('Ansage schlägt fehl oder meldet kein Ende: nie dauerhaft stumm', async () => {
+    await speakAnnouncement(() => { throw new Error('tts'); }, 'a', 'de', false);
+    expect(mockMarks).toEqual([true, false]);
+    jest.useFakeTimers();
+    try {
+      await speakAnnouncement(() => {}, 'b', 'de', false);
+      expect(mockMarks).toEqual([true, false, true]);
+      jest.advanceTimersByTime(ANNOUNCEMENT_SAFETY_MS);
+      expect(mockMarks).toEqual([true, false, true, false]);
     } finally { jest.useRealTimers(); }
   });
 });
