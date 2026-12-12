@@ -11,8 +11,10 @@ import { fromISODate } from '@/features/dogs/dateInput';
 import { BODY_CONDITION_GROUPS, bodyConditionGroup, parseComfortRange, sortedScores, type BodyConditionGroup } from '@/features/dogs/bodyCondition';
 import {
   createBodyConditionScore, deleteBodyConditionScore, loadTrainingMinutes, loadWeightBody, saveWeightSettings, updateBodyConditionScore,
-  type BodyConditionScore, type WeightBodyData,
+  ADULT_SIZE_CLASSES, type AdultSizeClass, type BodyConditionScore, type WeightBodyData,
 } from '@/services/weightBodyService';
+import { PUPPY_SIZE_RANGES } from '@/features/dogs/puppyGrowth';
+import { formatNumber } from '@/i18n/format';
 
 // Gewichtsverlauf Teil 2 (12.12.2026): Körperzustand und Wohlfühlbereich.
 // Eigene Blätter (nicht das Sammelformular der Gesundheitsakte), damit bestehende
@@ -165,6 +167,49 @@ function ComfortRangeForm({ dogId, data, onClose, onSaved }: { dogId: string; da
   </>;
 }
 
+export function PuppySizeSheet({ visible, dogId, dogName, data, onClose, onSaved }: { visible: boolean; dogId: string; dogName: string; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
+  return <AnyvoBottomSheet closeButton visible={visible} onClose={onClose}>
+    {visible ? <PuppySizeForm dogId={dogId} dogName={dogName} data={data} onClose={onClose} onSaved={onSaved} /> : null}
+  </AnyvoBottomSheet>;
+}
+
+function PuppySizeForm({ dogId, dogName, data, onClose, onSaved }: { dogId: string; dogName: string; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
+  const { t, locale } = useT();
+  const { showToast } = useToast();
+  const [size, setSize] = useState<AdultSizeClass | null>(data.settings?.adult_size_class ?? null);
+  const [saving, setSaving] = useState(false);
+  const kg = (value: number) => formatNumber(value, { maximumFractionDigits: 1 }, locale);
+  const label = (value: AdultSizeClass) => {
+    const range = PUPPY_SIZE_RANGES[value];
+    return range.min === null ? t('weightJournal.growth.sizeUnder', { max: kg(range.max!) }) : range.max === null ? t('weightJournal.growth.sizeOver', { min: kg(range.min) }) : t('weightJournal.growth.sizeBetween', { min: kg(range.min), max: kg(range.max) });
+  };
+  const persist = async (next: AdultSizeClass | null) => {
+    setSaving(true);
+    try {
+      // Wohlfühlbereich bleibt beim Ändern der Endgrösse erhalten.
+      const result = await saveWeightSettings(dogId, { comfort_min_kg: data.settings?.comfort_min_kg ?? null, comfort_max_kg: data.settings?.comfort_max_kg ?? null, adult_size_class: next });
+      if (result.error) throw new Error(result.error.message);
+      showToast(t('health.recordSaved')); onSaved(); onClose();
+    } catch { showToast(t('health.uxSaveFailed')); }
+    finally { setSaving(false); }
+  };
+  return <>
+    <Text accessibilityRole="header" style={s.title}>{t('weightJournal.growth.title')}</Text>
+    <Text style={s.muted}>{t('weightJournal.growth.help', { name: dogName })}</Text>
+    <View style={s.groups} accessibilityRole="radiogroup">
+      {ADULT_SIZE_CLASSES.map(value => <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ selected: size === value }} onPress={() => setSize(value)} style={[s.sizeRow, size === value && s.groupActive]}>
+        <Text style={s.groupTitle}>{label(value)}</Text>
+        {value === 'xxl' ? <Text style={s.muted}>{t('weightJournal.growth.noCurveShort')}</Text> : null}
+      </TouchableOpacity>)}
+    </View>
+    <Text style={[s.muted, s.source]}>{t('weightJournal.growth.sheetSource')}</Text>
+    <View style={s.footer}>
+      <AnyvoButton label={t('backpack.save')} icon="checkmark" onPress={() => void persist(size)} loading={saving} disabled={!size} />
+      {data.settings?.adult_size_class ? <AnyvoButton label={t('weightJournal.growth.remove')} variant="secondary" onPress={() => void persist(null)} /> : null}
+    </View>
+  </>;
+}
+
 /** Lädt Wohlfühlbereich, Körperzustand und (nur Besitzer:in) Trainingsminuten. Fehler blenden nur die neuen Bereiche aus. */
 export function useWeightBody(dogId: string, isOwner: boolean) {
   const [data, setData] = useState<WeightBodyData>({ available: false, settings: null, scores: [] });
@@ -192,6 +237,7 @@ const s = StyleSheet.create({
   group: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, minHeight: 64 },
   groupActive: { borderColor: C.trackPrimary, backgroundColor: 'rgba(0,255,204,0.06)' },
   groupCopy: { flex: 1, gap: 2 },
+  sizeRow: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, minHeight: 48, justifyContent: 'center', gap: 2 },
   groupTitle: { color: C.trackText, fontSize: 15, fontWeight: '800' },
   label: { color: C.trackTextMut, fontSize: 10, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6, marginTop: 14 },
   scale: { flexDirection: 'row', gap: 5 },

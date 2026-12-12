@@ -21,7 +21,7 @@ import type { DogDocument } from '@/components/dogs/types';
 import { isFemaleDog } from '@/components/dogs/types';
 import { WeightJournal } from '@/components/dogs/WeightJournal';
 import { WeightLossNotice } from '@/components/dogs/WeightLossNotice';
-import { BodyConditionSheet, ComfortRangeSheet, useWeightBody } from '@/components/dogs/WeightBody';
+import { BodyConditionSheet, ComfortRangeSheet, PuppySizeSheet, useWeightBody } from '@/components/dogs/WeightBody';
 import type { BodyConditionScore } from '@/services/weightBodyService';
 import { journalMeasurements, sparkline, sparklineSeries, strongWeightLoss, weightPeriodChange } from '@/features/dogs/weightJournal';
 import { getWeightLossPlanned, setWeightLossPlanned } from '@/features/dogs/weightLossPlanned';
@@ -215,6 +215,7 @@ function DogHealthRecordContent({ weightJournalOnly = false }: { weightJournalOn
   const weightBody = useWeightBody(weightJournalOnly && dogId ? dogId : '', isOwner);
   const [bcsSheet, setBcsSheet] = useState<{ editing: BodyConditionScore | null } | null>(null);
   const [comfortOpen, setComfortOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
   const changeLossPlanned = (planned: boolean) => {
     if (lossKey) setLossPlannedState({ key: lossKey, planned });
     if (userId && dogId) setWeightLossPlanned(userId, dogId, planned).catch(() => showToast(healthT('health.uxSaveFailed')));
@@ -483,7 +484,7 @@ function DogHealthRecordContent({ weightJournalOnly = false }: { weightJournalOn
           {Object.keys(data.sectionErrors ?? {}).length > 0 || heatFailed ? <View style={s.warning} accessibilityRole="alert"><Ionicons name="warning-outline" size={17} color={C.trackWarning} /><View style={s.flex}><Text style={s.warningText}>{t('health.recordPartialLoad')}</Text><AnyvoButton label={t('health.uxRetry')} variant="secondary" onPress={reload} loading={refreshing} /></View></View> : null}
           {healthHasLimitedData(data) ? <View style={s.warning} accessibilityRole="alert"><Text style={s.warningText}>{t('health.uxLimitedData', { limit: HEALTH_SECTION_LIMIT })}</Text></View> : null}
           {isOwner && reminderNotice?.reference.dogId === dogId ? <AnyvoCard><Text style={s.muted} accessibilityLiveRegion="polite">{t(reminderNotice.status === 'failed' ? 'health.uxReminderFailed' : reminderNotice.status === 'synced' ? 'health.uxCalendarOnly' : 'health.uxReminderNotNeeded')}</Text>{reminderNotice.status === 'failed' ? <AnyvoButton label={t('health.uxReminderRetry')} variant="secondary" onPress={retryReminder} loading={retryingReminder} /> : null}</AnyvoCard> : null}
-          {weightJournalOnly ? <WeightJournal key={dog.id} entries={data.entries} profileWeight={dog.weight_kg} isOwner={isOwner} dogName={dog.name} lossPlanned={lossPlanned} onLossPlanned={changeLossPlanned} onVet={() => openSheet('vet')} body={weightBody.data} training={weightBody.training} onComfort={() => setComfortOpen(true)} onAddScore={() => setBcsSheet({ editing: null })} onEditScore={score => setBcsSheet({ editing: score })} onAdd={() => openSheet('weight')} onEdit={entry => { if (isOwner) openEdit({ id: `weight:${entry.id}`, kind: 'weight', title: t('health.recordWeight'), date: entry.entry_date, detail: null }); }} /> : null}
+          {weightJournalOnly ? <WeightJournal key={dog.id} entries={data.entries} profileWeight={dog.weight_kg} isOwner={isOwner} dogName={dog.name} lossPlanned={lossPlanned} onLossPlanned={changeLossPlanned} onVet={() => openSheet('vet')} body={weightBody.data} training={weightBody.training} onComfort={() => setComfortOpen(true)} onAddScore={() => setBcsSheet({ editing: null })} onEditScore={score => setBcsSheet({ editing: score })} birthDate={dog.birth_date} sex={dog.gender} onSizeClass={() => setSizeOpen(true)} onAdd={() => openSheet('weight')} onEdit={entry => { if (isOwner) openEdit({ id: `weight:${entry.id}`, kind: 'weight', title: t('health.recordWeight'), date: entry.entry_date, detail: null }); }} /> : null}
           {!weightJournalOnly && wide && tab !== 'documents' && <View style={s.wideRow}><View style={s.wideCol}><Overview dog={dog} status={status} due={due} data={data} measurements={measurements} trend={trend} onAction={openSheet} onTimeline={() => setTab('timeline')} onOpenWeight={() => router.push({ pathname: '/dog-weight/[id]', params: { id: dogId } } as never)} lossPlanned={lossPlanned} onLossPlanned={changeLossPlanned} onDetail={openHealthDetail} isOwner={isOwner} lastLoadedAt={lastLoadedAt} isFemale={isFemale} heatCycles={heatCycles} heatPrediction={heatPrediction} onOpenHeat={() => router.push(`/dog-heat-overview/${dogId}` as never)} onAddHeat={openHeatQuickAction} /></View><View style={s.wideCol}><Timeline items={filteredTimeline} filter={filter} onFilter={setFilter} onDetail={openHealthDetail} onDelete={deleteItem} isOwner={isOwner} isFemale={isFemale} /></View></View>}
           {!weightJournalOnly && !wide && tab === 'overview' && <Overview dog={dog} status={status} due={due} data={data} measurements={measurements} trend={trend} onAction={openSheet} onTimeline={() => setTab('timeline')} onOpenWeight={() => router.push({ pathname: '/dog-weight/[id]', params: { id: dogId } } as never)} lossPlanned={lossPlanned} onLossPlanned={changeLossPlanned} onDetail={openHealthDetail} isOwner={isOwner} lastLoadedAt={lastLoadedAt} isFemale={isFemale} heatCycles={heatCycles} heatPrediction={heatPrediction} onOpenHeat={() => router.push(`/dog-heat-overview/${dogId}` as never)} onAddHeat={openHeatQuickAction} />}
           {!weightJournalOnly && !wide && tab === 'timeline' && <Timeline items={filteredTimeline} filter={filter} onFilter={setFilter} onDetail={openHealthDetail} onDelete={deleteItem} isOwner={isOwner} isFemale={isFemale} />}
@@ -553,6 +554,7 @@ function DogHealthRecordContent({ weightJournalOnly = false }: { weightJournalOn
       {weightJournalOnly && isOwner && dogId ? <>
         <BodyConditionSheet visible={bcsSheet !== null} dogId={dogId} dogName={dog.name} editing={bcsSheet?.editing ?? null} onClose={() => setBcsSheet(null)} onSaved={weightBody.reload} />
         <ComfortRangeSheet visible={comfortOpen} dogId={dogId} data={weightBody.data} onClose={() => setComfortOpen(false)} onSaved={weightBody.reload} />
+        <PuppySizeSheet visible={sizeOpen} dogId={dogId} dogName={dog.name} data={weightBody.data} onClose={() => setSizeOpen(false)} onSaved={weightBody.reload} />
       </> : null}
       <AnyvoBottomSheet keyboardAware closeButton visible={sheet !== null} onClose={() => { setSheet(null); setEditId(null); }} title={sheetTitle(sheet)}>
         {sheet === 'emergency' ? (
