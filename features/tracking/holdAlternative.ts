@@ -49,10 +49,13 @@ export function confirmHoldAlternative(action: () => void, title?: string) {
   ]);
 }
 
+/** Bedienungshilfen-Aktion «aktivieren» (stabil, damit Pressables nicht neu rendern). */
+export const HOLD_ACCESSIBILITY_ACTIONS: { name: 'activate' }[] = [{ name: 'activate' }];
+
 /** Für Bedienungshilfen: «aktivieren» öffnet die Rückfrage. Zum Ausbreiten auf einen Pressable. */
 export function holdAccessibilityProps(onActivate: () => void) {
   return {
-    accessibilityActions: [{ name: 'activate' as const }],
+    accessibilityActions: HOLD_ACCESSIBILITY_ACTIONS,
     onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { if (e.nativeEvent.actionName === 'activate') onActivate(); },
   };
 }

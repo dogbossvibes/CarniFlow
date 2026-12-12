@@ -34,13 +34,15 @@ export function weightSeries(entries: WeightMeasurement[], period: WeightPeriod,
 }
 
 /** Kilogram axis and elapsed calendar time, without score limits or smoothing. */
-export function weightChart(series: ReturnType<typeof weightSeries>, width: number, height: number, fontScale = 1, band?: { min: number | null; max: number | null } | null) {
+export function weightChart(series: ReturnType<typeof weightSeries>, width: number, height: number, fontScale = 1, band?: { min: number | null; max: number | null } | null, growth?: { day: number; low: number; mid: number; high: number }[] | null) {
   const left = Math.min(width * 0.3, 42 * fontScale), right = 14;
   const top = 18, bottom = height - 30 * fontScale;
   if (!series.length || !Number.isFinite(width) || width < 80 || height <= 60) return null;
   // Wohlfühlbereich (falls gesetzt) gehört in die Skala, damit das Band sichtbar bleibt.
   const bandValues = [band?.min, band?.max].filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0);
-  const values = [...series.map(point => point.entry.weight_kg), ...bandValues];
+  // Welpen-Wachstumsband (G): nur der Teil im sichtbaren Zeitraum zählt für die Skala.
+  const growthPoints = (growth ?? []).filter(point => series.length > 1 && series[series.length - 1].day > series[0].day && point.day >= series[0].day && point.day <= series[series.length - 1].day && point.low > 0 && point.high >= point.low);
+  const values = [...series.map(point => point.entry.weight_kg), ...bandValues, ...growthPoints.flatMap(point => [point.low, point.high])];
   const min = Math.min(...values), max = Math.max(...values);
   const padding = Math.max((max - min) * 0.15, Math.abs(max) * 0.005, 0.05);
   const step = 10 ** Math.floor(Math.log10(Math.max(max - min, 0.1)));
@@ -62,6 +64,18 @@ export function weightChart(series: ReturnType<typeof weightSeries>, width: numb
     /** x-Position eines Kalendertags (UTC-ms) auf derselben Zeitachse wie die Punkte. */
     xOfDay: (day: number) => left + (last === first ? 0.5 : (day - first) / (last - first)) * (width - left - right),
     firstDay: first, lastDay: last,
+    /** Wachstumsband als Fläche (9.–91. Perzentil) und Mittellinie (Median), sonst null. */
+    growth: growthPoints.length > 1 ? (() => {
+      const x = (day: number) => left + (day - first) / (last - first) * (width - left - right);
+      const upperEdge = growthPoints.map((point, index) => `${index ? 'L' : 'M'}${x(point.day).toFixed(2)},${y(point.high).toFixed(2)}`).join(' ');
+      const lowerEdge = growthPoints.slice().reverse().map(point => `L${x(point.day).toFixed(2)},${y(point.low).toFixed(2)}`).join(' ');
+      return {
+        area: `${upperEdge} ${lowerEdge} Z`,
+        median: growthPoints.map((point, index) => `${index ? 'L' : 'M'}${x(point.day).toFixed(2)},${y(point.mid).toFixed(2)}`).join(' '),
+        upper: upperEdge,
+        lower: growthPoints.map((point, index) => `${index ? 'L' : 'M'}${x(point.day).toFixed(2)},${y(point.low).toFixed(2)}`).join(' '),
+      };
+    })() : null,
     ticks: [lower, (lower + upper) / 2, upper].map(value => ({ value, y: y(value) })),
     path: points.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' '),
   };

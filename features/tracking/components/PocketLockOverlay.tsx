@@ -50,14 +50,14 @@ export function PocketLockOverlay({
   const hold = useHoldAction(complete, POCKET_UNLOCK_HOLD_MS);
 
   const onPressIn = useCallback(() => {
-    progress.value = withTiming(1, { duration: POCKET_UNLOCK_HOLD_MS, easing: Easing.linear });
+    progress.set(withTiming(1, { duration: POCKET_UNLOCK_HOLD_MS, easing: Easing.linear }));
     hold.onPressIn();
   }, [hold, progress]);
 
   const onPressOut = useCallback(() => {
     // Weicher Reset auf 0 — bei bereits erfolgtem Unlock verschwindet das Overlay
     // ohnehin sofort (visible wird false), die Reset-Animation ist dann irrelevant.
-    progress.value = withTiming(0, { duration: 150 });
+    progress.set(withTiming(0, { duration: 150 }));
     hold.onPressOut();
   }, [hold, progress]);
 
