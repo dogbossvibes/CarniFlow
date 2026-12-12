@@ -14,7 +14,7 @@ import { ShareCard } from './ShareCard';
  * mit «Nicht mehr teilen» im Menü, dazu der Schalter für die
  * Pfoten-Sammelmitteilung (Standard aus, E3).
  */
-export function MySharedSuccesses({ refreshKey = 0 }: { refreshKey?: number }) {
+export function MySharedSuccesses({ refreshKey = 0, hideTitle = false }: { refreshKey?: number; hideTitle?: boolean }) {
   const t = useShareT();
   const [items, setItems] = useState<SharedItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,7 +44,7 @@ export function MySharedSuccesses({ refreshKey = 0 }: { refreshKey?: number }) {
 
   return (
     <View style={s.wrap} testID="my-shared-successes">
-      <Text style={s.label}>{t('mySharesTitle')}{items ? ` · ${items.length}` : ''}</Text>
+      {hideTitle ? null : <Text style={s.label}>{t('mySharesTitle')}{items ? ` · ${items.length}` : ''}</Text>}
       {items === null ? <ActivityIndicator color={C.accent} />
         : failed ? <AnyvoCard><Text style={s.muted}>{t('mySharesLoadFailed')}</Text><AnyvoButton label={t('retry')} onPress={load} /></AnyvoCard>
         : items.length === 0 ? <AnyvoCard><Text style={s.muted}>{t('mySharesEmpty')}</Text></AnyvoCard>
