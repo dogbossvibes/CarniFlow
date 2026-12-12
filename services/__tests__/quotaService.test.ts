@@ -88,7 +88,7 @@ describe('handleQuotaBlock — UX', () => {
 });
 
 describe('SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql — Struktur', () => {
-  const sql = readFileSync('SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql', 'utf8').toLowerCase();
+  const sql = readFileSync('supabase/setup/SUBSCRIPTION_NEWBIE_QUOTAS_SETUP.sql', 'utf8').toLowerCase();
   it('Limits: dog=1, training=2, track=1 (NEWBIE: 2 Trainings/Monat, 1 Fährte/Monat)', () => {
     expect(sql).toMatch(/'dog' then 1/);
     expect(sql).toMatch(/'training' then 2/);
