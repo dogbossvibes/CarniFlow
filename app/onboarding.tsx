@@ -297,6 +297,7 @@ export default function OnboardingScreen() {
                 </View>
                 <DateField
                   label={t('dog.birthDate')}
+                  quick="none"
                   value={birth}
                   onChange={setBirth}
                   onClear={() => setBirth(null)}

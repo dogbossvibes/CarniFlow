@@ -101,7 +101,7 @@ export default function GroupExamFormScreen() {
           <Text style={cs.hint}>{t('title')}</Text>
           <TextInput style={cs.input} value={title} onChangeText={setTitle} maxLength={80} accessibilityLabel={t('title')}
             placeholder={t('titlePlaceholder')} placeholderTextColor={C.trackTextMut} testID="exam-title" />
-          <DateField label={t('date')} value={dayFromIso(examDate)} onChange={d => setExamDate(isoDay(d))} minimumDate={examId ? undefined : new Date()} />
+          <DateField label={t('date')} quick="future" value={dayFromIso(examDate)} onChange={d => setExamDate(isoDay(d))} minimumDate={examId ? undefined : new Date()} />
 
           <Text style={cs.hint}>{t('kindOfExam')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6, marginBottom: 6 }}>
@@ -117,7 +117,7 @@ export default function GroupExamFormScreen() {
           <TextInput style={cs.input} value={location} onChangeText={setLocation} maxLength={120} accessibilityLabel={t('location')} placeholderTextColor={C.trackTextMut} />
           <Text style={cs.hint}>{t('judge')}</Text>
           <TextInput style={cs.input} value={judge} onChangeText={setJudge} maxLength={120} accessibilityLabel={t('judge')} placeholderTextColor={C.trackTextMut} />
-          <DateField label={t('deadline')} placeholder={t('deadlineSet')} value={dayFromIso(deadline)} onChange={d => setDeadline(isoDay(d))}
+          <DateField label={t('deadline')} quick="future" placeholder={t('deadlineSet')} value={dayFromIso(deadline)} onChange={d => setDeadline(isoDay(d))}
             maximumDate={dayFromIso(examDate) ?? undefined} onClear={deadline ? () => setDeadline(null) : undefined} />
           <Text style={cs.hint}>{t('maxStarters')}</Text>
           <TextInput style={cs.input} value={maxText} onChangeText={v => setMaxText(v.replace(/[^0-9]/g, ''))} maxLength={2} keyboardType="number-pad"
