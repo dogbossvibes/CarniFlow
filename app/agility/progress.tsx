@@ -1,0 +1,95 @@
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { C } from '@/constants/colors';
+import { useT } from '@/i18n';
+import { useSession } from '@/hooks/useSession';
+import { useDogs } from '@/hooks/useDogs';
+import { useAgilityT } from '@/features/agility/i18n';
+import { bestPerWeek, formatRunTime, runsSince, statsFor } from '@/features/agility/model';
+import { listAgilitySessions, type AgilitySession } from '@/features/agility/repository';
+import { HotspotBars, KpiRow, WeekChart, agilityStyles } from '@/features/agility/ui';
+
+// Fortschritt eines Hundes: Läufe, Anteil fehlerfrei, Bestzeit (30 Tage), Bestzeit je
+// Woche und wo die Fehler passieren. Von dort direkt gezielt das Problemgerät üben.
+export default function AgilityProgressScreen() {
+  const t = useAgilityT();
+  const { t: tc, locale } = useT();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { dogId } = useLocalSearchParams<{ dogId?: string }>();
+  const { session } = useSession();
+  const uid = session?.user?.id ?? null;
+  const { dogs } = useDogs();
+  const dog = dogs.find(d => d.id === dogId);
+  const [sessions, setSessions] = useState<AgilitySession[] | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    if (!uid || !dogId) return;
+    let alive = true;
+    void listAgilitySessions(uid, dogId).then(l => { if (alive) setSessions(l); }).catch(() => { if (alive) setSessions([]); });
+    return () => { alive = false; };
+  }, [uid, dogId]));
+
+  const runs = useMemo(() => (sessions ?? []).flatMap(s => s.data.runs), [sessions]);
+  const recent = useMemo(() => runsSince(runs, 30), [runs]);
+  const stats = useMemo(() => statsFor(recent), [recent]);
+  const weeks = useMemo(() => bestPerWeek(runs, 6), [runs]);
+  const top = stats.hotspots[0];
+  const loc = locale ?? 'de';
+
+  return (
+    <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
+      <View style={s.header}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tc('common.back')} onPress={() => router.back()} style={s.iconBtn}>
+          <Ionicons name="chevron-back" size={22} color={C.white} />
+        </TouchableOpacity>
+        <View style={s.iconBtn} />
+      </View>
+      <ScrollView contentContainerStyle={s.content}>
+        <Text style={s.eyebrow}>{`${dog?.name ?? ''} · ${t('progressTitle')}`}</Text>
+        <Text style={s.h1} accessibilityRole="header">{t('progress30')}</Text>
+        {sessions == null ? <ActivityIndicator color={C.accent} /> : runs.length === 0 ? (
+          <View style={agilityStyles.card}><Text style={agilityStyles.muted}>{t('noRunsYet')}</Text></View>
+        ) : (
+          <>
+            <KpiRow items={[
+              { value: String(stats.runs), label: t('kpiRuns') },
+              { value: stats.cleanPct != null ? `${stats.cleanPct} %` : '–', label: t('kpiClean'), accent: true },
+              { value: stats.bestTimeMs != null ? `${formatRunTime(stats.bestTimeMs, loc)} ${t('sec')}` : '–', label: t('kpiBest') },
+            ]} />
+            {weeks.length > 0 && (
+              <View style={agilityStyles.card} testID="agility-week-chart">
+                <Text style={agilityStyles.cardTitle}>{t('bestPerWeek')}</Text>
+                <View style={{ marginTop: 8 }}><WeekChart weeks={weeks} locale={loc} width={Math.min(width, 520) - 70} /></View>
+              </View>
+            )}
+            <View style={agilityStyles.card} testID="agility-hotspots">
+              <Text style={agilityStyles.cardTitle}>{t('whereFaults')}</Text>
+              {stats.hotspots.length ? <HotspotBars hotspots={stats.hotspots} /> : <Text style={[agilityStyles.muted, { marginTop: 6 }]}>{t('whereFaultsEmpty')}</Text>}
+            </View>
+            {top && (
+              <TouchableOpacity accessibilityRole="button" style={s.goal}
+                onPress={() => router.push({ pathname: '/agility', params: { dogId: dogId ?? '', mode: 'obstacle' } } as never)}>
+                <Text style={s.goalTxt}>{`+ ${t('goalFrom', { spot: t(`spot.${top.spot}`) })}`}</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.bg },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 4 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: 20, paddingBottom: 40 },
+  eyebrow: { color: C.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase' },
+  h1: { color: C.white, fontSize: 24, fontWeight: '800', marginTop: 4, marginBottom: 14 },
+  goal: { minHeight: 52, borderRadius: 999, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  goalTxt: { color: C.accent, fontSize: 15, fontWeight: '800' },
+});
