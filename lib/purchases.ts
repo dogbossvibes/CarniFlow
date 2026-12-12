@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { createPurchaseAccountAdapter } from './purchaseAccountAdapter';
+import { trackUsage } from '@/lib/usageStats';
 import { PRODUCT_IDS, type SubscriptionPlan } from '@/features/subscription/plans';
 import type { StoreTrialOffer } from '@/features/subscription/activeTrial';
 import { CLUB_ENTITLEMENT, CLUB_OFFERING, clubProductInfo, clubRank, isClubStoreProduct, type ClubPeriod, type ClubTier } from '@/features/subscription/clubProducts';
@@ -257,7 +258,10 @@ export async function buyPackage(
       : Purchases.purchasePackage(pkg.raw)) as { customerInfo: unknown };
     return fromInfo(customerInfo);
   } catch (e: any) {
-    if (e?.userCancelled) return { ok: false, tier: null, plan: null, expiration: null, cancelled: true };
+    if (e?.userCancelled) {
+      void trackUsage('purchase_cancelled', 'active');
+      return { ok: false, tier: null, plan: null, expiration: null, cancelled: true };
+    }
     if (__DEV__) {
       console.warn('[RevenueCat] purchase failed', {
         platform: Platform.OS,
@@ -479,7 +483,10 @@ export async function buyClubPackage(pkg: ClubPackage, opts: { userId: string; g
     });
     return { ok: true };
   } catch (e: any) {
-    if (e?.userCancelled) return { ok: false, cancelled: true };
+    if (e?.userCancelled) {
+      void trackUsage('purchase_cancelled', 'club');
+      return { ok: false, cancelled: true };
+    }
     if (__DEV__) console.warn('[RevenueCat] club purchase failed', { platform: Platform.OS, product: pkg.productId, code: e?.code ?? null });
     return { ok: false, error: e?.message ?? 'PURCHASE_FAILED' };
   }

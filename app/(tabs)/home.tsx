@@ -34,6 +34,7 @@ import { HomeTimelineCard } from "@/components/calendar/HomeTimelineCard";
 import { AiCoachCard } from "@/features/ai/components/AiCoachCard";
 import { HomeHeatCard } from "@/components/dogs/HomeHeatCard";
 import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
+import { UsageConsentCard } from "@/components/UsageConsentCard";
 import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
 import { HomeEditMode } from "@/components/home/HomeEditMode";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -471,6 +472,9 @@ export default function HomeScreen() {
         </View>
 
         <OfflineBanner />
+
+        {/* Einmalige Frage «Nutzungsstatistik teilen?» für bisherige Nutzer:innen (12.12.2026). */}
+        <UsageConsentCard variant="home" />
 
         {/* Einmaliger Hinweis «Neu: Active jährlich» nur für Active monatlich (09.12.2026). */}
         <YearlyOfferCard />

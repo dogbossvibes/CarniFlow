@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs, useRouter } from 'expo-router';
+import { trackUsage } from '@/lib/usageStats';
 import * as Notifications from 'expo-notifications';
 import { BlurView } from 'expo-blur';
 import { GlassView } from 'expo-glass-effect';
@@ -168,6 +169,9 @@ export default function TabLayout() {
   return (
     <BottomTabBarHeightContext.Provider value={tabBarHeight}>
       <Tabs
+        // Nutzungsstatistik: welcher Bereich geöffnet wird, höchstens 1× pro Tag und Bereich
+        // (nur mit Einwilligung; lib/usageStats.ts prüft Name und Einwilligung).
+        screenListeners={({ route }) => ({ focus: () => { void trackUsage('area_opened', route.name, { oncePerDay: true }); } })}
         screenOptions={{
           headerShown: false,
           tabBarButton: (props) => <HapticTab {...props} />,

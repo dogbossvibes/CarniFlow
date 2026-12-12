@@ -1,3 +1,4 @@
+import { trackUsage } from '@/lib/usageStats';
 import { isScoredObject } from '@/features/tracking/utils/objectMarkers';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
 import { countLaidCorners } from '@/features/tracking/utils/specialAngleGeometry';
@@ -262,6 +263,7 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
     // Sperre: Absuche nicht parallel zu einem Zughund-Lauf aufzeichnen (rein lesend).
     if (await isZughundRunActive()) { alertZughundBusy(router); return; }
     setStarting(true);
+    void trackUsage('feature_used', 'track_search', { oncePerDay: true });   // Nutzungsstatistik, nur mit Einwilligung
     void endLiegezeitNotification(activityIdentity());   // Liegezeit-Anzeige DIESER Fährte entfernen (Übergang → Absuche)
     void cancelLayReminder(dogId);
     const minutes = Math.max(0, Math.round((Date.now() - startMs) / 60000));

@@ -26,6 +26,8 @@ import { haptic } from '@/lib/haptics';
 import { registerForPush } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
+import { getUsageConsent, setUsageConsent, trackUsage } from '@/lib/usageStats';
+import { UsageConsentCard } from '@/components/UsageConsentCard';
 import { addDog } from '@/services/dogs';
 import { markHelpSeen, useHelpSeen } from '@/stores/helpSeen';
 import { completeOnboarding } from '@/stores/onboarding';
@@ -87,12 +89,23 @@ export default function OnboardingScreen() {
     return () => sub.remove();
   }, [step, back]);
 
+  // Nutzungsstatistik: Schritte zählen. Vor der Antwort in Schritt 3 bleibt das nur
+  // im Arbeitsspeicher (lib/usageStats.ts), gesendet wird erst nach «Ja».
+  useEffect(() => {
+    if (step > 0) void trackUsage('onboarding_step', String(step));
+  }, [step]);
+
   // Abschluss: Merker setzen, Hilfe-Hinweis der Startseite nicht direkt danach
   // automatisch öffnen, dann auf Start (und optional in den gewählten Bereich).
   const finish = (route?: string) => {
     // Ohne ausdrückliches „Erlauben" gilt „Nicht jetzt" — die System-Abfrage
     // erscheint nie ohne Erklärung. Später einschaltbar im Profil.
     completeOnboarding({ pushDeclined: push !== 'allowed' });
+    // Nutzungsstatistik: ohne Antwort gilt «Nein» (Gesammeltes wird verworfen).
+    void (async () => {
+      await trackUsage('onboarding_done', savedDogName ? 'with_dog' : 'without_dog');
+      if ((await getUsageConsent()) === null) await setUsageConsent(false);
+    })();
     markHelpSeen('home');
     router.replace('/(tabs)/home');
     if (route) setTimeout(() => router.push(route as never), 0);
@@ -349,6 +362,8 @@ export default function OnboardingScreen() {
                   <Text style={s.hinweis}>{t(push === 'allowed' ? 'onboarding.pushDone' : 'onboarding.pushLater')}</Text>
                 )}
               </View>
+
+              <UsageConsentCard variant="onboarding" />
 
               <Text style={s.augenbraue}>{t('onboarding.firstStep')}</Text>
               {FIRST_STEPS.map(o => (
