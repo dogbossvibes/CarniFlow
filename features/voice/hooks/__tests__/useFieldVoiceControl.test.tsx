@@ -221,3 +221,25 @@ describe('Review #295 – H4 Fehlerzähler', () => {
     expect(probe.api!.status).toBe('error');
   });
 });
+
+describe('Review #560 – Sperre blockiert das Sprach-Ende', () => {
+  it('bei Sperre: «Ende» nur Hinweis, «Ja» wirkungslos; Sperre gilt auch nach Aus-/Einschalten', async () => {
+    await mount();
+    act(() => probe.api!.setEndBlocked(true));
+    emit('result', { isFinal: true, results: [{ transcript: 'Ende' }] });
+    await advance(1500);
+    emit('result', { isFinal: true, results: [{ transcript: 'Ja' }] });
+    expect(effects.map(e => e.kind)).toEqual(['end_blocked']);
+    act(() => probe.api!.disable());
+    await act(async () => { await probe.api!.enable(); });
+    await advance(1500);
+    emit('result', { isFinal: true, results: [{ transcript: 'Fertig' }] });
+    expect(effects.map(e => e.kind)).toEqual(['end_blocked', 'end_blocked']);
+    act(() => probe.api!.setEndBlocked(false));
+    await advance(1500);
+    emit('result', { isFinal: true, results: [{ transcript: 'Ende' }] });
+    await advance(1500);
+    emit('result', { isFinal: true, results: [{ transcript: 'Ja' }] });
+    expect(effects.map(e => e.kind)).toEqual(['end_blocked', 'end_blocked', 'ask_end', 'end_confirmed']);
+  });
+});

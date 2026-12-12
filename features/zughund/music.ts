@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
 import { setIsAudioActiveAsync } from 'expo-audio';
 import { setAppAudioModeAsync } from '@/lib/greetingAudioSafety';
+import { markExternalSpeech } from '@/features/tracking/utils/voiceEvents';
 
 // Musik beim Lauf (Stufe 1, gewählt 11.12.): ein Knopf öffnet die Musik-App, und die
 // Musik wird während einer Ansage kurz leiser. Keine Wiedergabe in ANYVO selbst (das
@@ -77,26 +78,37 @@ export function endDuck(): Promise<void> {
 
 type SpeakFn = (text: string, opts: { language?: string; onDone?: () => void; onStopped?: () => void; onError?: () => void }) => void;
 
-/** Spricht eine Ansage; mit `duck` wird Musik anderer Apps dabei leiser. */
+/** Spätestens dann gilt eine Ansage als beendet (Musik wieder laut, Sprachsteuerung hört wieder zu). */
+export const ANNOUNCEMENT_SAFETY_MS = 20_000;
+
+/**
+ * Spricht eine Ansage; mit `duck` wird Musik anderer Apps dabei leiser.
+ * Echo-Schutz (Review #560): Beginn und Ende gehen an markExternalSpeech, damit die
+ * Sprachsteuerung die eigene Kilometer-Ansage nicht als Befehl («… Pause …») hört.
+ */
 export async function speakAnnouncement(speak: SpeakFn, text: string, language: string, duck: boolean): Promise<void> {
-  if (!duck || Platform.OS !== 'ios') { speak(text, { language }); return; }
-  await beginDuck();
   let ended = false;
+  let ducked = false;
   let safety: ReturnType<typeof setTimeout> | undefined;
   const end = () => {
     if (ended) return;
     ended = true;
     if (safety) clearTimeout(safety);
-    void endDuck();
+    markExternalSpeech(false);
+    if (ducked) void endDuck();
   };
+  markExternalSpeech(true);
+  // Sicherheitsnetz: nie dauerhaft leiser bzw. stumm geschaltet, falls kein Ende gemeldet wird.
+  safety = setTimeout(end, ANNOUNCEMENT_SAFETY_MS);
+  if (duck && Platform.OS === 'ios') {
+    ducked = true;   // beginDuck zählt sofort hoch; endDuck gehört dazu
+    try { await beginDuck(); } catch { /* Audio-Sitzung optional */ }
+  }
   try {
     speak(text, { language, onDone: end, onStopped: end, onError: end });
   } catch {
     end(); // Ansage fehlgeschlagen: Musik sofort wieder laut, Aufnahme läuft weiter.
-    return;
   }
-  // Sicherheitsnetz: nie dauerhaft leiser, falls kein Ende gemeldet wird.
-  if (!ended) safety = setTimeout(end, 20_000);
 }
 
 /** Nur für Tests. */

@@ -10,6 +10,8 @@ import { parseFieldCommand, type FieldCommand, type FieldVoiceMode } from './fie
 //     Jeder andere Befehl (oder «Nein») bricht die Rückfrage ab.
 //   • «Rückgängig» gilt nur für die letzte Sprachaktion und nur so lange wie
 //     der bekannte «Erledigt · Rückgängig»-Hinweis (UNDO_TOAST_DURATION_MS).
+//   • Taschen-Sperre / Regenmodus (setEndBlocked): «Ende» öffnet KEINE Rückfrage und ein
+//     «Ja» beendet nie – «Fertig … Ja!» fällt im Training ständig. Beenden nur nach Entsperren.
 //   • Doppelte Erkennung derselben Äusserung kurz hintereinander (Erkenner
 //     liefert manchmal zweimal) zählt nur einmal.
 
@@ -25,6 +27,8 @@ export type FieldVoiceEffect =
   /** Zughund-Lauf: Pause/Weiter/Stand. Kein Rückgängig (die Taste daneben macht es rückgängig). */
   | { kind: 'control'; command: ControlCommand }
   | { kind: 'ask_end' }
+  /** «Ende» bei aktiver Sperre: keine Rückfrage, nur Hinweis. */
+  | { kind: 'end_blocked' }
   | { kind: 'end_confirmed' }
   | { kind: 'end_cancelled' }
   | { kind: 'undo'; command: ActionCommand }
@@ -38,6 +42,8 @@ export interface FieldVoiceController {
   noteManualAction(): void;
   /** Rückfrage per Antippen beantwortet: ein späteres «Ja» beendet nicht mehr. */
   cancelEnd(): void;
+  /** Taschen-Sperre/Regenmodus an: «Ende» fragt nicht nach, «Ja» beendet nicht. Hebt eine offene Rückfrage auf. */
+  setEndBlocked(blocked: boolean): void;
   reset(): void;
 }
 
@@ -47,6 +53,7 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
   let endAskedAt: number | null = null;
   let lastAction: { command: ActionCommand; at: number } | null = null;
   let lastHeard: { key: string; at: number } | null = null;
+  let endBlocked = false;
 
   const isAction = (c: FieldCommand): c is ActionCommand =>
     c.type === 'CORNER' || c.type === 'ARTICLE' || c.type === 'DISTRACTION' || c.type === 'ARTICLE_FOUND' || c.type === 'INDICATION';
@@ -65,10 +72,11 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
 
       switch (command.type) {
         case 'END':
+          if (endBlocked) { endAskedAt = null; return { kind: 'end_blocked' }; }
           endAskedAt = now;
           return { kind: 'ask_end' };
         case 'CONFIRM':
-          if (!endPending) return { kind: 'ignored' };
+          if (!endPending || endBlocked) { endAskedAt = null; return { kind: 'ignored' }; }
           endAskedAt = null; lastAction = null;
           return { kind: 'end_confirmed' };
         case 'CANCEL':
@@ -101,6 +109,8 @@ export function createFieldVoiceController(mode: FieldVoiceMode, options: { undo
     },
     noteManualAction() { lastAction = null; },
     cancelEnd() { endAskedAt = null; },
+    setEndBlocked(blocked) { endBlocked = blocked; if (blocked) endAskedAt = null; },
+    // Die Sperre gehört dem Screen und überdauert ein Aus-/Einschalten der Sprachsteuerung.
     reset() { endAskedAt = null; lastAction = null; lastHeard = null; },
   };
 }
@@ -113,6 +123,7 @@ export function confirmationKey(effect: FieldVoiceEffect): { key: string; params
     case 'undo': return { key: 'voiceField.undone' };
     case 'nothing_to_undo': return { key: 'voiceField.nothingToUndo' };
     case 'ask_end': return { key: 'voiceField.askEnd' };
+    case 'end_blocked': return { key: 'voiceField.endLocked' };
     case 'end_confirmed': return { key: 'voiceField.ended' };
     case 'end_cancelled': return { key: 'voiceField.continue' };
     case 'direction_missing': return { key: 'voiceField.directionMissing' };
