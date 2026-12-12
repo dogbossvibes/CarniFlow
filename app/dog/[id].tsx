@@ -1,6 +1,7 @@
 import { DogTrackingPanel } from '@/features/tracking/components/DogTrackingPanel';
 import { DogCoachWeekPanel } from '@/features/ai/components/DogCoachWeekPanel';
 import { DogAgilityCard } from '@/features/agility/DogAgilityCard';
+import { DogRingCard } from '@/features/ring-sport/DogRingCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -345,6 +346,7 @@ export default function DogHubRoute() {
       ) : undefined}
       coachPanel={dog && dog.owner_id === userId ? <DogCoachWeekPanel key={`coach:${userId}:${id}`} dog={dog} isPro={isPremium} onUpgrade={() => router.push('/premium' as never)} /> : undefined}
       agilityPanel={dog && userId && dog.owner_id === userId ? <DogAgilityCard key={`agility:${userId}:${id}`} userId={userId} dogId={id} /> : undefined}
+      ringPanel={dog && userId && dog.owner_id === userId ? <DogRingCard key={`ring:${userId}:${id}`} userId={userId} dogId={id} /> : undefined}
       trackingPanel={dog?.owner_id === userId ? ({ expanded, onToggle }) => <DogTrackingPanel key={`${userId}:${id}`} userId={userId} dogId={id} dogName={dog?.name ?? ''} lastTrackId={lastFaehrteId} expanded={expanded} onToggle={onToggle} /> : undefined}
       activeFaehrte={activeFaehrte}
       onOpenFaehrte={activeFaehrte ? () => router.push(reopenTarget(activeFaehrte) as never) : undefined}

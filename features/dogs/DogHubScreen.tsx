@@ -78,7 +78,7 @@ const TABS: { key: TabKey; labelKey: TranslationKey }[] = [
   { key: 'trainer',  labelKey: 'doghub.tab.trainer' },
 ];
 
-export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel, agilityPanel, carePanel }: { agilityPanel?: React.ReactNode; carePanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
+export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack, exams, appointments, activeFaehrte, onOpenFaehrte, lastFaehrteId, onOpenLastFaehrte, trackingPanel, coachPanel, agilityPanel, ringPanel, carePanel }: { agilityPanel?: React.ReactNode; ringPanel?: React.ReactNode; carePanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); trackingPanel?: React.ReactNode | ((section: { expanded: boolean; onToggle: () => void }) => React.ReactNode); coachPanel?: React.ReactNode; vm: DogHubVM; actions: DogHubActions; aiUnlocked: boolean; heat?: DogHeatProps; commands?: DogCommandsProps; backpack?: DogBackpackProps; exams?: DogExamsProps; appointments?: DogAppointmentsProps; activeFaehrte?: ActiveFaehrte | null; onOpenFaehrte?: () => void; lastFaehrteId?: string | null; onOpenLastFaehrte?: () => void }) {
   const { t, locale } = useT();
   const intlLocale = locale === 'fr' ? 'fr-CH' : locale === 'it' ? 'it-CH' : locale === 'en' ? 'en-GB' : 'de-CH';
   const [tab, setTab] = useState<TabKey>('overview');
@@ -450,6 +450,9 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
 
                   {/* Agility-Fortschritt (nur eigene Hunde mit gemessenen Läufen) */}
                   {agilityPanel}
+
+                  {/* Obedience-/Mondioring-Stand (nur eigene Hunde mit bewerteten Trainings) */}
+                  {ringPanel}
 
                   {/* 7) Smart Analyse (deterministisch, Premium-Gate unverändert) */}
                   {!aiTipHidden && (

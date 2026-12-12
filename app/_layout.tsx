@@ -145,6 +145,9 @@ function NativeRoot() {
         <Stack.Screen name="agility/run" options={{ gestureEnabled: false }} />
         <Stack.Screen name="agility/progress" />
         <Stack.Screen name="agility/[id]" />
+        <Stack.Screen name="ring/index" />
+        <Stack.Screen name="ring/score" />
+        <Stack.Screen name="ring/progress" />
         <Stack.Screen name="sync" />
         <Stack.Screen name="erfolge" />
         {/* ANYVO CONNECT — Stack-Routen. Die Route-Dateien laden ihren Screen nur
