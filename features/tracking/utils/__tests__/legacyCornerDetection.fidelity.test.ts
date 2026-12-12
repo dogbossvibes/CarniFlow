@@ -19,6 +19,30 @@ function historicalSource(): string {
   });
 }
 
+// Cloud-Sitzungen arbeiten mit einer gekürzten Git-Kopie (shallow clone), in der
+// Commit 82bd17c fehlt. Dort würden die Treue-Tests falsch rot melden. Ausserhalb
+// der CI werden sie dann übersprungen; in der CI (fetch-depth: 0) bleiben sie Pflicht
+// und schlagen bei fehlendem Commit weiterhin fehl.
+function historicalCommitAvailable(): boolean {
+  try {
+    execSync(`git cat-file -e ${HISTORICAL_COMMIT}^{commit}`, {
+      cwd: process.cwd(), stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+const IS_CI = process.env.CI === 'true' || process.env.CI === '1';
+const HISTORY_AVAILABLE = historicalCommitAvailable();
+if (!HISTORY_AVAILABLE && !IS_CI) {
+  console.warn(
+    `legacyCornerDetection.fidelity: Commit ${HISTORICAL_COMMIT} fehlt (gekürzte Git-Kopie). ` +
+      'Treue-Tests übersprungen; mit `git fetch --unshallow` vollständig prüfen.',
+  );
+}
+const describeFidelity = HISTORY_AVAILABLE || IS_CI ? describe : describe.skip;
+
 function extractConstNumber(src: string, name: string): number {
   const m = src.match(new RegExp(`const ${name}\\s*=\\s*([\\d.]+)`));
   if (!m) throw new Error(`Konstante ${name} nicht im historischen Quelltext gefunden`);
@@ -30,7 +54,7 @@ function extractConstBool(src: string, name: string): boolean {
   return m[1] === 'true';
 }
 
-describe('legacyCornerDetection — Treue zu Commit 82bd17c (Build 40)', () => {
+describeFidelity('legacyCornerDetection — Treue zu Commit 82bd17c (Build 40)', () => {
   let src: string;
   beforeAll(() => { src = historicalSource(); });
 
