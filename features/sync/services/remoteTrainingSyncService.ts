@@ -54,9 +54,11 @@ export async function createRemoteTrainingSession(local: LocalTrainingSession): 
       } : {}),
       // Mantrailing (Spec 02): Angaben nur bei type = 'mantrail' übernehmen; IGP-Fährten unverändert.
       // Zughundesport: ebenso nur bei type = 'zughund' (track_data.zughund).
-      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack || (local.type === 'mantrail' && summary.mantrail) || (local.type === 'zughund' && summary.zughund)) ? { track_data: {
+      // Agility: ebenso nur bei type = 'agility' (track_data.agility, Läufe mit Zeiten/Fehlern).
+      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack || (local.type === 'mantrail' && summary.mantrail) || (local.type === 'zughund' && summary.zughund) || (local.type === 'agility' && summary.agility)) ? { track_data: {
         ...(local.type === 'mantrail' && summary.mantrail ? { mantrail: summary.mantrail } : {}),
         ...(local.type === 'zughund' && summary.zughund ? { zughund: summary.zughund } : {}),
+        ...(local.type === 'agility' && summary.agility ? { agility: summary.agility } : {}),
         // Übernommene Gruppenfährte (fremd gelegt): Markierung mitnehmen, damit Teilen und Export die gelegte
         // Linie auch nach dem Laden vom Server weglassen (foreignLaidLine.ts). Rein additiv; ältere Zeilen bleiben lesbar.
         ...(summary.groupTrack ? { groupTrack: summary.groupTrack } : {}),

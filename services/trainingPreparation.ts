@@ -22,7 +22,8 @@ export async function loadTrainingPreparation(owner: string, dog: string, discip
   const normalized: PreparationUnit[] = [
     ...((units.data ?? []) as TrainingUnit[]).map(unit => ({ ...unit, historySource: 'unit' as const, originalId: unit.id })),
     ...((sessions.data ?? []) as (TrainingSession & { type?: string })[])
-      .filter(session => session.type !== 'track')
+      // Agility-Läufe gehören zum Training aus der Doku, nicht als eigenes Training zählen.
+      .filter(session => session.type !== 'track' && session.type !== 'agility')
       .map(session => {
         const item = sessionToFeedItem(session);
         return { ...item, id: `legacy-session:${session.id}`, historySource: 'session' as const, originalId: session.id,

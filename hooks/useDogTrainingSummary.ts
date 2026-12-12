@@ -25,7 +25,8 @@ export async function loadDogTrainingData(owner: string, dog: string, unitLimit 
   ]);
   if (units.error || sessions.error) throw units.error || sessions.error;
   const legacy = ((sessions.data ?? []) as (TrainingSession & { type?: string })[])
-    .filter(session => session.type !== 'track')
+    // Agility-Läufe gehören zum Training aus der Doku, nicht als eigenes Training zählen.
+    .filter(session => session.type !== 'track' && session.type !== 'agility')
     .map(session => ({ ...sessionToFeedItem(session), source: 'session' as const }));
   const merged: SummaryUnit[] = [
     ...((units.data ?? []) as TrainingUnit[]).filter(u => u.owner_id === owner && u.dog_id === dog).map(u => ({ ...u, source: 'unit' as const })),

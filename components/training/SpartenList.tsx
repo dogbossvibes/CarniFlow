@@ -99,6 +99,7 @@ export function SpartenList({ onDragChange }: { onDragChange?: (dragging: boolea
     if (it.key === 'faehrte') { router.push('/track' as never); return; }
     if (it.key === 'mantrailing') { router.push('/mantrail' as never); return; }
     if (it.key === 'zughund') { router.push('/zughund' as never); return; }
+    if (it.key === 'agility') { router.push('/agility' as never); return; }
     start(it);
   }, [router, start]);
 
