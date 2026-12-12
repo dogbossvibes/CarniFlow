@@ -53,22 +53,29 @@ type Node = { type: string; children: (Node | string)[] | null };
 const kids = (n: Node): Node[] => (n.children ?? []).filter((v): v is Node => typeof v !== 'string');
 const all = (n: Node): Node[] => [n, ...kids(n).flatMap(all)];
 const parentOf = (root: Node, type: string) => all(root).find(n => kids(n).some(c => c.type === type))!;
+// Jedes Widget steckt seit dem Bearbeiten-Modus (12.12.2026) in einer Hülle für
+// das lange Drücken: die Spalte ist darum die Hülle der Hülle.
+const columnOf = (root: Node, type: string) => {
+  const wrapper = parentOf(root, type);
+  return all(root).find(n => kids(n).includes(wrapper))!;
+};
+const widgetTypes = (col: Node) => kids(col).map(w => (w.type === 'View' ? kids(w)[0]?.type : w.type));
 
 it('Handy: Widgets in einer Spalte wie bisher', () => {
   mockWide = false;
   act(() => { tree = renderer.create(<HomeScreen />); });
   const root = tree.toJSON() as Node;
-  const p = parentOf(root, 'ClubHomeWidget');
-  expect(kids(p).map(n => n.type)).toEqual(expect.arrayContaining(['ClubHomeWidget', 'TrainingsHomeWidget', 'ConnectHomeWidget']));
+  const p = columnOf(root, 'ClubHomeWidget');
+  expect(widgetTypes(p)).toEqual(expect.arrayContaining(['ClubHomeWidget', 'TrainingsHomeWidget', 'ConnectHomeWidget']));
 });
 
 it('Breiter Bildschirm: zwei Spalten, Reihenfolge bleibt', () => {
   mockWide = true;
   act(() => { tree = renderer.create(<HomeScreen />); });
   const root = tree.toJSON() as Node;
-  const left = parentOf(root, 'ClubHomeWidget');
-  const right = parentOf(root, 'ConnectHomeWidget');
+  const left = columnOf(root, 'ClubHomeWidget');
+  const right = columnOf(root, 'ConnectHomeWidget');
   expect(left).not.toBe(right);
-  expect(kids(left).map(n => n.type)).toEqual(['ClubHomeWidget', 'TrainingsHomeWidget']);
-  expect(kids(right).map(n => n.type)).toEqual(['ConnectHomeWidget']);
+  expect(widgetTypes(left)).toEqual(['ClubHomeWidget', 'TrainingsHomeWidget']);
+  expect(widgetTypes(right)).toEqual(['ConnectHomeWidget']);
 });
