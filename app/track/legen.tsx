@@ -401,6 +401,12 @@ export default function LegenScreen() {
     if (step.speakKey && !alreadySpoken) speakVoiceControl(step.speakKey);
   }, [placeWinkel, quickAddArticle, showToast, speakVoiceControl, t]);
   const voiceControl = useFieldVoiceControl('lay', onVoiceEffect);
+  // Taschen-Sperre / Regenmodus: «Ende» per Sprache öffnet keine Rückfrage, nichts beendet per Tipp.
+  const voiceEndBlocked = pocketLock || rainMode;
+  const { setEndBlocked: setVoiceEndBlocked } = voiceControl;
+  useEffect(() => { setVoiceEndBlocked(voiceEndBlocked); }, [voiceEndBlocked, setVoiceEndBlocked]);
+  // Offene Rückfrage beim Sperren verwerfen (taucht nach dem Entsperren nicht wieder auf).
+  if (voiceEndBlocked && voiceAskingEnd) setVoiceAskingEnd(false);
   const voicePref = useVoiceControlPreference('lay');
   const voiceListening = voiceControl.status === 'listening' || voiceControl.status === 'starting';
   useTrackVoiceAudioSession(layVoice.enabled || voiceListening);
@@ -1554,7 +1560,7 @@ export default function LegenScreen() {
         stopLabel={t('track.stopLaying')}
       />
 
-      <VoiceEndConfirm visible={voiceAskingEnd && phase === 'recording'} title={t('voiceEnd.title.lay')}
+      <VoiceEndConfirm visible={voiceAskingEnd && phase === 'recording' && !voiceEndBlocked} title={t('voiceEnd.title.lay')}
         onConfirm={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); finishTrackRef.current(); }}
         onCancel={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); }} />
       <PocketLockOverlay

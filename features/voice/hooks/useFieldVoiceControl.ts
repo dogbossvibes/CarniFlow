@@ -40,7 +40,11 @@ export function useFieldVoiceControl(mode: FieldVoiceMode, onEffect: (effect: Fi
   const gateRef = useRef(createSessionGate());
   const scheduleRef = useRef<() => void>(() => undefined);
   useEffect(() => { onEffectRef.current = onEffect; }, [onEffect]);
-  useEffect(() => { controller.current = createFieldVoiceController(mode); }, [mode]);
+  const endBlockedRef = useRef(false);
+  useEffect(() => {
+    controller.current = createFieldVoiceController(mode);
+    controller.current.setEndBlocked(endBlockedRef.current);
+  }, [mode]);
 
   const clearTimer = () => { const r = runRef.current; if (r.timer) { clearTimeout(r.timer); r.timer = null; } };
 
@@ -184,6 +188,11 @@ export function useFieldVoiceControl(mode: FieldVoiceMode, onEffect: (effect: Fi
   const noteManualAction = useCallback(() => controller.current.noteManualAction(), []);
   /** Ende-Rückfrage wurde per Antippen beantwortet (Beenden oder Weitermachen). */
   const cancelPendingEnd = useCallback(() => controller.current.cancelEnd(), []);
+  /** Taschen-Sperre / Regenmodus: «Ende» fragt nicht nach und «Ja» beendet nie (siehe Controller). */
+  const setEndBlocked = useCallback((blocked: boolean) => {
+    endBlockedRef.current = blocked;
+    controller.current.setEndBlocked(blocked);
+  }, []);
 
   // Screen verlassen: hart stoppen – auch wenn enable() noch auf Rechte/Sprachen wartet.
   useEffect(() => {
@@ -200,5 +209,5 @@ export function useFieldVoiceControl(mode: FieldVoiceMode, onEffect: (effect: Fi
     };
   }, []);
 
-  return { status, offline: setup?.onDevice ?? null, enable, disable, noteManualAction, cancelPendingEnd, available: SPEECH_RECOGNITION_AVAILABLE };
+  return { status, offline: setup?.onDevice ?? null, enable, disable, noteManualAction, cancelPendingEnd, setEndBlocked, available: SPEECH_RECOGNITION_AVAILABLE };
 }

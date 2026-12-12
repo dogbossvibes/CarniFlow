@@ -29,6 +29,7 @@ export function searchVoiceStep(effect: FieldVoiceEffect): SearchVoiceStep {
     case 'end_confirmed':
       return { run: 'finish', speakKey: 'voiceField.ended' };
     case 'ask_end':
+    case 'end_blocked':
     case 'end_cancelled':
       return { run: 'none', speakKey: confirmationKey(effect)!.key };
     default:

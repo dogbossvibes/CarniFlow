@@ -1327,6 +1327,11 @@ export default function TrackRunScreen() {
     if (step.speakKey) speakVoiceControl(step.speakKey);
   }, [markObject, speakVoiceControl]);
   const voiceControl = useFieldVoiceControl('search', onVoiceEffect);
+  // Taschen-Sperre: «Ende» per Sprache öffnet keine Rückfrage, nichts beendet per Tipp.
+  const { setEndBlocked: setVoiceEndBlocked } = voiceControl;
+  useEffect(() => { setVoiceEndBlocked(pocketLock); }, [pocketLock, setVoiceEndBlocked]);
+  // Offene Rückfrage beim Sperren verwerfen (taucht nach dem Entsperren nicht wieder auf).
+  if (pocketLock && voiceAskingEnd) setVoiceAskingEnd(false);
   const voicePref = useVoiceControlPreference('search');
   const voiceListening = voiceControl.status === 'listening' || voiceControl.status === 'starting';
   useTrackVoiceAudioSession(voiceOn || voiceListening);
@@ -1900,7 +1905,7 @@ export default function TrackRunScreen() {
         )}
       </View>
 
-      <VoiceEndConfirm visible={voiceAskingEnd && s.recording && !finishing} title={t('voiceEnd.title.search')}
+      <VoiceEndConfirm visible={voiceAskingEnd && s.recording && !finishing && !pocketLock} title={t('voiceEnd.title.search')}
         onConfirm={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); finishRef.current(); }}
         onCancel={() => { setVoiceAskingEnd(false); voiceControl.cancelPendingEnd(); }} />
       <PocketLockOverlay

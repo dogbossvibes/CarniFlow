@@ -5,10 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useT, type TranslationKey } from '@/i18n';
 import { FIELD_COMMAND_HINT_KEYS, type FieldVoiceMode } from '@/features/voice/services/fieldVoiceCommands';
 import { END_CONFIRM_MS } from '@/features/voice/services/fieldVoiceController';
+import { HoldToConfirmPill } from '@/components/ui/HoldToConfirmPill';
 
 // Gemeinsame Anzeige der Sprachsteuerung (Mockup sprachsteuerung/mockup.png, 12.12.2026):
 //   • VoiceControlCard – Schalter vor dem Start, mit den Befehlen für genau diese Aufnahme.
-//   • VoiceEndConfirm  – Rückfrage nach «Ende»/«Stopp»: «Ja» sagen ODER normal antippen.
+//   • VoiceEndConfirm  – Rückfrage nach «Ende»/«Stopp»: «Ja» sagen ODER «Beenden» HALTEN (Review #560:
+//     ein einzelner Tipp darf nie beenden; mit «Tippen statt Halten»/Bedienungshilfe gilt die
+//     bestehende Bestätigungs-Rückfrage von useHoldAction). Bei Taschen-Sperre/Regenmodus zeigen
+//     die Screens die Rückfrage gar nicht (setEndBlocked).
 //   • VoiceMicButton   – runder Mikrofon-Knopf während der Aufnahme (an/aus).
 // Reine Anzeige: geschaltet und beendet wird vom Screen mit denselben Funktionen wie die Tasten.
 
@@ -58,6 +62,11 @@ export function VoiceEndConfirm({ visible, title, onConfirm, onCancel, durationM
   const progress = useSharedValue(1);
   const cancelRef = useRef(onCancel);
   useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
+  // Nur auslösen, solange die Rückfrage offen ist (z. B. Bestätigungsdialog von «Tippen statt Halten»
+  // erst nach Ablauf der 5 s bestätigt): sonst läuft die Aufnahme weiter.
+  const visibleRef = useRef(visible);
+  useEffect(() => { visibleRef.current = visible; }, [visible]);
+  const confirm = () => { if (visibleRef.current) onConfirm(); };
   useEffect(() => {
     if (!visible) return;
     progress.value = 1;
@@ -74,9 +83,9 @@ export function VoiceEndConfirm({ visible, title, onConfirm, onCancel, durationM
           <Text style={s.dTitle} accessibilityRole="header">{title}</Text>
           <Text style={s.dBody}>{t('voiceEnd.body')}</Text>
           <View style={s.track}><Animated.View style={[s.fill, bar]} /></View>
-          <TouchableOpacity accessibilityRole="button" testID="voice-end-confirm-yes" style={s.primary} onPress={onConfirm}>
-            <Text style={s.primaryText}>{t('voiceEnd.confirm')}</Text>
-          </TouchableOpacity>
+          <View style={s.holdRow}>
+            <HoldToConfirmPill label={t('voiceEnd.confirm')} onConfirm={confirm} testID="voice-end-confirm-yes" />
+          </View>
           <TouchableOpacity accessibilityRole="button" testID="voice-end-confirm-no" style={s.secondary} onPress={onCancel}>
             <Text style={s.secondaryText}>{t('voiceEnd.cancel')}</Text>
           </TouchableOpacity>
@@ -126,8 +135,7 @@ const s = StyleSheet.create({
   dBody: { color: '#b8c8c3', fontSize: 14, lineHeight: 20, marginBottom: 16 },
   track: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.12)', marginBottom: 18, overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3, backgroundColor: ACC },
-  primary: { minHeight: 54, borderRadius: 16, backgroundColor: ACC, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  primaryText: { color: '#04110F', fontSize: 16, fontWeight: '800' },
+  holdRow: { flexDirection: 'row', marginBottom: 10 },
   secondary: { minHeight: 54, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.09)', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   mic: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
