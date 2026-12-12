@@ -1,4 +1,4 @@
-import { journalMeasurements, weightChart, weightDay, weightSeries } from '../weightJournal';
+import { journalMeasurements, previousMeasurements, sparkline, sparklineSeries, strongWeightLoss, weightChart, weightDay, weightPeriodChange, weightSeries, weightTrendLine } from '../weightJournal';
 import type { DogHealthEntryRow } from '@/services/dogHub';
 
 function row(id: string, entry_date: string, weight_kg: number | null): DogHealthEntryRow {
@@ -63,4 +63,68 @@ it('uses readable rounded kilogram ticks instead of arbitrary thousandths', () =
   const entries = journalMeasurements([row('a', '2026-10-01', 31.6), row('b', '2026-10-31', 32.4)]);
   const chart = weightChart(weightSeries(entries, 'all'), 320, 200)!;
   expect(chart.ticks.map(tick => Number(tick.value.toFixed(3)))).toEqual([31.4, 32, 32.6]);
+});
+
+describe('Gewichtsverlauf-Auswertung (12.12.2026)', () => {
+  const malu = journalMeasurements([
+    row('a', '2026-09-26', 24.4), row('b', '2026-10-10', 24.55), row('c', '2026-10-24', 24.7),
+    row('d', '2026-11-07', 24.95), row('e', '2026-11-21', 24.85), row('f', '2026-12-05', 24.9), row('g', '2026-12-12', 25.01),
+  ]);
+
+  it('rechnet die Veränderung im gewählten Zeitraum von erster bis letzter Messung, mit Prozent und pro Monat', () => {
+    const change = weightPeriodChange(weightSeries(malu, 'quarter', new Date(2026, 11, 12)))!;
+    expect(change.from.id).toBe('a');
+    expect(change.to.id).toBe('g');
+    expect(change.delta).toBeCloseTo(0.61);
+    expect(change.percent).toBeCloseTo(2.5, 1);
+    expect(change.days).toBe(77);
+    expect(change.perMonth).toBeCloseTo(0.61 / (77 / 30.4375));
+  });
+
+  it('liefert keine Veränderung bei nur einem Messtag und kein «pro Monat» unter 4 Wochen', () => {
+    expect(weightPeriodChange(weightSeries(malu.slice(-1), 'all'))).toBeNull();
+    expect(weightPeriodChange(weightSeries(journalMeasurements([row('x', '2026-10-01', 20), row('y', '2026-10-01', 21)]), 'all'))).toBeNull();
+    expect(weightPeriodChange(weightSeries(malu.slice(-2), 'all'))!.perMonth).toBeNull();
+  });
+
+  it('zeichnet eine Trendlinie erst ab drei Messtagen und ohne ungültige Koordinaten', () => {
+    const chart = weightChart(weightSeries(malu, 'all'), 320, 200)!;
+    const line = weightTrendLine(chart.points)!;
+    expect(line.x1).toBe(chart.points[0].x);
+    expect(line.y2).toBeLessThan(line.y1); // Gewicht steigt → Linie geht nach oben
+    expect(weightTrendLine(weightChart(weightSeries(malu.slice(0, 2), 'all'), 320, 200)!.points)).toBeNull();
+  });
+
+  it('findet zu jeder Messung die vorherige Messung, die erste hat keine', () => {
+    const previous = previousMeasurements(malu);
+    expect(previous.get('a')).toBeUndefined();
+    expect(previous.get('e')?.id).toBe('d');
+  });
+
+  it('Mini-Kurve: 3 Monate, sonst die letzten Messungen; ohne zwei Punkte keine Kurve', () => {
+    expect(sparklineSeries(malu, new Date(2026, 11, 12)).period).toBe('quarter');
+    const old = journalMeasurements([row('o1', '2025-01-01', 20), row('o2', '2025-06-01', 21)]);
+    expect(sparklineSeries(old, new Date(2026, 11, 12))).toMatchObject({ period: 'all' });
+    expect(sparklineSeries(old, new Date(2026, 11, 12)).series).toHaveLength(2);
+    const shape = sparkline(weightSeries(malu, 'all'), 112, 44)!;
+    expect(shape.line).not.toMatch(/NaN|Infinity/);
+    expect(sparkline(weightSeries(malu.slice(0, 1), 'all'), 112, 44)).toBeNull();
+    const flat = sparkline(weightSeries(journalMeasurements([row('f1', '2026-10-01', 20), row('f2', '2026-11-01', 20)]), 'all'), 112, 44)!;
+    expect(flat.line).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('meldet deutliche Abnahme erst über 10 % unter dem Höchstwert der letzten 3 Monate, Zunahme nie', () => {
+    const losing = journalMeasurements([row('l1', '2026-10-15', 25), row('l2', '2026-11-12', 24), row('l3', '2026-12-10', 22.3)]);
+    const loss = strongWeightLoss(losing)!;
+    expect(loss.from.id).toBe('l1');
+    expect(loss.percent).toBeCloseTo(10.8, 1);
+    expect(strongWeightLoss(journalMeasurements([row('m1', '2026-10-15', 25), row('m2', '2026-12-10', 22.5)]))).toBeNull(); // genau 10 %
+    expect(strongWeightLoss(malu)).toBeNull();
+    // Höchstwert älter als 3 Monate zählt nicht
+    expect(strongWeightLoss(journalMeasurements([row('n1', '2026-06-01', 30), row('n2', '2026-11-01', 26), row('n3', '2026-12-10', 25.5)]))).toBeNull();
+    // Messungen ohne gültiges Datum werden ignoriert, nicht entfernt
+    const legacy = journalMeasurements([row('z', 'legacy date', 40), row('l4', '2026-12-10', 22.3)]);
+    expect(strongWeightLoss(legacy)).toBeNull();
+    expect(legacy).toHaveLength(2);
+  });
 });
