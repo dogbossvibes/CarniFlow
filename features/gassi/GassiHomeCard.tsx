@@ -196,7 +196,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true }: { dogs: readonl
       ) : (
         <>
           <View style={s.btnRow}>
-            <TouchableOpacity style={[s.startBtn, { flex: 1 }]} onPress={() => go(startDogs)} onLongPress={() => setPicker(true)}
+            <TouchableOpacity style={[s.startBtn, { flex: 1 }]} onPress={() => go(startDogs)}
               accessibilityRole="button" accessibilityHint={t('withDogs', { names: startDogs.map(dogName).join(' + ') })} testID="gassi-home-start">
               <Text style={s.startText}>{`🐾  ${t('start')}`}</Text>
             </TouchableOpacity>
