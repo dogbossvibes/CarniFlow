@@ -32,6 +32,7 @@ export function layVoiceStep(effect: FieldVoiceEffect): LayVoiceStep {
     case 'end_confirmed':
       return { run: 'finish', speakKey: 'voiceField.ended' };
     case 'ask_end':
+    case 'end_blocked':
     case 'end_cancelled':
     case 'direction_missing':
       return { run: 'none', speakKey: confirmationKey(effect)!.key };
