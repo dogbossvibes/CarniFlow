@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -169,7 +170,7 @@ export default function GassiGoalScreen() {
           <Ionicons name="chevron-back" size={24} color={C.white} />
         </TouchableOpacity>
         <Text style={s.title} accessibilityRole="header" numberOfLines={1}>{t('goalTitle', { name: dog.name })}</Text>
-        <View style={s.iconBtn} />
+        <View style={s.iconBtn}><HelpButton topicId="activity_rings" autoShow tint={C.white} /></View>
       </View>
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.card}>

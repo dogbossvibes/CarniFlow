@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -167,7 +168,7 @@ export default function AgilityScreen() {
   const topFault = stats30.hotspots[0];
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      <Header title="" onBack={back} backLabel={tc('common.back')} />
+      <Header title="" onBack={back} backLabel={tc('common.back')} help />
       <ScrollView contentContainerStyle={s.content}>
         <SparteHero title={t('title')} subtitle={t('subtitle')} />
 
@@ -238,14 +239,14 @@ export default function AgilityScreen() {
   );
 }
 
-function Header({ title, onBack, backLabel }: { title: string; onBack: () => void; backLabel: string }) {
+function Header({ title, onBack, backLabel, help = false }: { title: string; onBack: () => void; backLabel: string; help?: boolean }) {
   return (
     <View style={s.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={s.iconBtn}>
         <Ionicons name="chevron-back" size={22} color={C.white} />
       </TouchableOpacity>
       <Text style={s.title}>{title}</Text>
-      <View style={s.iconBtn} />
+      <View style={s.iconBtn}>{help && <HelpButton topicId="agility" autoShow tint={C.white} />}</View>
     </View>
   );
 }

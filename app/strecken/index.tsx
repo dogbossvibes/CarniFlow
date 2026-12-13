@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -168,7 +169,7 @@ export default function RoutePlansScreen() {
           <Text style={st.title}>{t('title')}</Text>
           <Text style={st.sub}>{t('listSub')}</Text>
         </View>
-        <View style={st.iconBtn} />
+        <View style={st.iconBtn}><HelpButton topicId="route_plans" autoShow tint={C.white} /></View>
       </View>
       <ScrollView contentContainerStyle={st.content}>
         <TouchableOpacity testID="route-new" accessibilityRole="button" style={st.primary} onPress={openNew}>

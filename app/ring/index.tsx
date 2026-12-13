@@ -190,7 +190,7 @@ export default function RingSportScreen() {
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-      <Header title="" onBack={back} backLabel={tc('common.back')} />
+      <Header title="" onBack={back} backLabel={tc('common.back')} help />
       <ScrollView contentContainerStyle={s.content}>
         <SparteHero title={t(`${p}.title`)} subtitle={t(`${p}.subtitle`)} color={HERO_COLOR[sport]} />
 
