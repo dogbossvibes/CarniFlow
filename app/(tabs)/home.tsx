@@ -48,7 +48,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTabScrollToTop } from "@/hooks/useTabScrollToTop";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -96,6 +96,21 @@ function hatEinheitAnTag(
   d.setDate(heute.getDate() - (heuteIdx - offset));
   const key = toISODate(d);
   return sessions.some((s) => s.session_date === key);
+}
+
+// Jede Karte bekommt ihre eigene Geste: react-native-gesture-handler erlaubt
+// eine Gesten-Instanz nur an genau einem GestureDetector. Eine gemeinsame Instanz
+// für alle Karten konnte das lange Drücken verlieren, sobald eine Karte verschwand.
+function LongPressCard({ onLongPress, children }: { onLongPress: () => void; children: ReactNode }) {
+  const gesture = useMemo(
+    () => Gesture.LongPress().minDuration(450).runOnJS(true).onStart(onLongPress),
+    [onLongPress],
+  );
+  return (
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false}>{children}</View>
+    </GestureDetector>
+  );
 }
 
 export default function HomeScreen() {
@@ -343,17 +358,11 @@ export default function HomeScreen() {
     setEditing(true);
   }, []);
   const stopEditing = useCallback(() => setEditing(false), []);
-  const longPress = useMemo(
-    () => Gesture.LongPress().minDuration(450).runOnJS(true).onStart(startEditing),
-    [startEditing],
-  );
   const renderEditable = (id: HomeWidgetId) => {
     const node = renderWidget(id);
     if (!node || id === "recent_sessions") return node;
     return (
-      <GestureDetector key={id} gesture={longPress}>
-        <View collapsable={false}>{node}</View>
-      </GestureDetector>
+      <LongPressCard key={id} onLongPress={startEditing}>{node}</LongPressCard>
     );
   };
 
