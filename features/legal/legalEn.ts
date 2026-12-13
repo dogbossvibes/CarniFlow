@@ -48,7 +48,7 @@ export const PRIVACY_EN: LegalSection[] = [
   },
   {
     title: '9. Your rights',
-    body: 'You have the right to access, rectification, erasure, restriction, data release/portability and to withdraw any consent given. In the app you can delete individual dogs and permanently remove your account including all data (Profile → «Delete account»). You can lodge complaints with the competent supervisory authority — in Switzerland the FDPIC, in the EU your data protection authority.\n\nContact for requests: ' + LEGAL_CONTACT_EMAIL,
+    body: 'You have the right to access, rectification, erasure, restriction, data release/portability and to withdraw any consent given. You can download a copy of your data yourself at any time as a ZIP file (account, dogs, trainings, tracks also as GPX, health record, exam book, groups, your own messages, photos, videos and documents): in the app under Profile → «Download my data», in the browser version via «My data». The file is created on your device or in your browser; ANYVO does not keep a copy of it on a server. In the app it stays in the app’s temporary storage for at most 24 hours and is then deleted. Other people’s data (e.g. their messages or names) is not included. Further information is available on request by email. In the app you can delete individual dogs and permanently remove your account including all data (Profile → «Delete account»). You can lodge complaints with the competent supervisory authority — in Switzerland the FDPIC, in the EU your data protection authority.\n\nContact for requests: ' + LEGAL_CONTACT_EMAIL,
   },
   {
     title: '10. Data security',

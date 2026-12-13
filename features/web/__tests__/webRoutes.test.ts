@@ -6,7 +6,7 @@ const BOTH = { club: true, trainer: true };
 
 describe('isWebAllowed', () => {
   it('lässt Planer, Anmeldung und Rechtliches zu (Verein)', () => {
-    for (const p of ['/', '/groups', '/groups/abc', '/groups/exam/ground', '/groups/plan/1', '/groups/join', '/login', '/auth/callback', '/web-only', '/terms', '/privacy']) {
+    for (const p of ['/', '/groups', '/groups/abc', '/groups/exam/ground', '/groups/plan/1', '/groups/join', '/login', '/auth/callback', '/web-only', '/terms', '/privacy', '/meine-daten']) {
       expect(isWebAllowed(p)).toBe(true);
       expect(isWebAllowed(p, CLUB)).toBe(true);
     }
