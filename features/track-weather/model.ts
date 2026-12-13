@@ -34,7 +34,9 @@ export type ReasonKey =
   | 'tHeavyRain' | 'tRain' | 'tWind' | 'tGusts' | 'tSun' | 'tMild' | 'tDry'
   // Mantrailing (trainingModel.ts)
   | 'mWindStrong' | 'mWindDrift' | 'mWarm' | 'mCool' | 'mHotAsphalt' | 'mHeavyRain' | 'mDrizzle'
-  | 'mDryAir' | 'mHumid' | 'mThermal';
+  | 'mDryAir' | 'mHumid' | 'mThermal'
+  // Zughundesport (trainingModel.ts, Werte aus features/zughund/model.ts)
+  | 'pCool' | 'pWarm' | 'pHot' | 'pHumid';
 
 export interface Reason {
   key: ReasonKey;
@@ -110,7 +112,7 @@ export const MIN_WINDOW_HOURS = 2;
 const HARD = 10;
 
 /** Gründe, die für die Fährte bzw. das Training sprechen. */
-export const HELPFUL_REASONS: ReadonlySet<ReasonKey> = new Set<ReasonKey>(['calm', 'wetGround', 'humid', 'mild', 'tMild', 'tDry', 'mWindDrift', 'mCool', 'mDrizzle', 'mHumid']);
+export const HELPFUL_REASONS: ReadonlySet<ReasonKey> = new Set<ReasonKey>(['calm', 'wetGround', 'humid', 'mild', 'tMild', 'tDry', 'mWindDrift', 'mCool', 'mDrizzle', 'mHumid', 'pCool']);
 
 export const LEVEL_RANK: Record<TrackWeatherLevel, number> = { good: 0, medium: 1, hard: 2 };
 

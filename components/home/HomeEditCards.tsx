@@ -172,7 +172,10 @@ type ItemProps = {
 
 function CardItem(p: ItemProps) {
   const { t } = useT();
-  const { index, active, hover, translation, startScroll, scrollY, fingerY, viewTop, heights, tops, scrollRef, updateHover } = p;
+  // onDragStart/onDragEnd einzeln herausnehmen: Die Gesten-Worklets dürfen nicht das ganze
+  // Props-Objekt `p` einfangen, sonst wird es samt `children` (echte Karte mit ihren Daten)
+  // bei jedem Rendern auf den UI-Thread kopiert.
+  const { index, active, hover, translation, startScroll, scrollY, fingerY, viewTop, heights, tops, scrollRef, updateHover, onDragStart, onDragEnd } = p;
   const [empty, setEmpty] = useState(false);
   const wiggle = useSharedValue(0);
 
@@ -197,7 +200,7 @@ function CardItem(p: ItemProps) {
       translation.set(0);
       startScroll.set(scrollY.get());
       fingerY.set(e.absoluteY);
-      runOnJS(p.onDragStart)();
+      runOnJS(onDragStart)();
     })
     .onUpdate(e => {
       translation.set(e.translationY);
@@ -206,7 +209,7 @@ function CardItem(p: ItemProps) {
     })
     .onFinalize((_e, success) => {
       if (active.get() !== index) return;
-      runOnJS(p.onDragEnd)(success ? hover.get() : index);
+      runOnJS(onDragEnd)(success ? hover.get() : index);
     });
 
   const style = useAnimatedStyle(() => {

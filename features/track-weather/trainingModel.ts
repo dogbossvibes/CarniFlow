@@ -12,6 +12,7 @@ import {
   DAYS_AHEAD, HOUR_MS, WINDOW_LOOKAHEAD_HOURS, isDaylightHour, isThunder, levelFromPoints, outlookDays, pickReasons, findBestWindow,
   type DayOutlook, type HourRating, type Reason, type ReasonKey, type TrackWeatherLevel, type TrackWeatherWindow, type WeatherHour,
 } from './model';
+import { HUMID_PERCENT, heatLevel } from '@/features/zughund/model';
 
 const HARD = 10;
 
@@ -168,4 +169,40 @@ export function rateMantrailWeather(
   hours: WeatherHour[], nowMs: number, coords: { lat: number; lng: number }, timeZoneOffsetMin: number,
 ): TrainingWeatherRating | null {
   return rateWith(rateMantrailHour, hours, nowMs, coords, timeZoneOffsetMin);
+}
+
+/**
+ * Zughundesport (Canicross, Bikejöring, Scooter …): dieselbe Hitzeampel wie beim
+ * Start eines Zughund-Laufs (features/zughund/model.ts, IFSS-Rennregeln 2022–2024).
+ * Bewertet mit den strengeren Werten der übrigen Klassen (unter 16 °C gut, ab 22 °C
+ * zu warm); die Canicross-Werte (18/25 °C) stehen im Hinweistext. Schwüle Luft macht
+ * eine Stufe strenger. Nur ein Hinweis, nie eine Sperre.
+ */
+export function ratePullHour(h: WeatherHour, ctx: { localHour: number; daylight: boolean }): HourRating {
+  const reasons: Reason[] = [];
+  const add = (key: ReasonKey, weight: number, values: Record<string, number> = {}) => reasons.push({ key, weight, values });
+  const r = Math.round;
+
+  if (isThunder(h)) add('tThunder', HARD);
+  if (h.windGust != null && h.windGust > 60) add('tStorm', HARD, { gust: r(h.windGust) });
+
+  const level = heatLevel(h.temperature, h.humidity, 'bikejoring');
+  if (level != null && h.temperature != null) {
+    const temp = r(h.temperature);
+    if (level === 'hot') add('pHot', HARD, { temp });
+    else if (level === 'caution') add('pWarm', 2, { temp });
+    else add('pCool', 0, { temp });
+    if (h.humidity != null && h.humidity >= HUMID_PERCENT && h.temperature >= 10) add('pHumid', 0.5, { rh: r(h.humidity) });
+  }
+
+  const hard = reasons.some(x => x.weight >= HARD);
+  const points = Math.max(0, reasons.filter(x => x.weight < HARD).reduce((s, x) => s + x.weight, 0));
+  return { timeMs: h.timeMs, points: Math.round(points * 100) / 100, level: levelFromPoints(points, hard), daylight: ctx.daylight, reasons };
+}
+
+/** Gesamtbewertung für den Zughundesport. */
+export function ratePullWeather(
+  hours: WeatherHour[], nowMs: number, coords: { lat: number; lng: number }, timeZoneOffsetMin: number,
+): TrainingWeatherRating | null {
+  return rateWith(ratePullHour, hours, nowMs, coords, timeZoneOffsetMin);
 }

@@ -60,7 +60,13 @@ export default function GassiGoalScreen() {
   const [now] = useState(() => Date.now());
 
   const stored = dogId ? week.goals[dogId] : undefined;
-  const [draft, setDraft] = useState<WalkGoal | null>(null);
+  const [draftState, setDraftState] = useState<WalkGoal | null>(null);
+  // Erst ändern und speichern, wenn der Stand aus dem Konto gelesen ist. Sonst würde ein
+  // Entwurf auf Basis der Startwerte die im Konto gesetzten Zusatzziele (Bewegungstyp,
+  // Training, Zughund) mit «automatisch» überschreiben, z. B. auf einem zweiten Gerät.
+  const ready = week.loaded;
+  const draft = ready ? draftState : null;
+  const setDraft = (next: WalkGoal | null) => { if (ready || next === null) setDraftState(next); };
   const birth = dog?.birth_date ?? null;
   const goal = draft ?? resolveGoal(week.goals, dogId ?? '', birth, now);
   const [saving, setSaving] = useState(false);
@@ -123,7 +129,7 @@ export default function GassiGoalScreen() {
   };
 
   const save = async () => {
-    if (!uid || !dogId) return;
+    if (!uid || !dogId || !ready) return;
     setSaving(true);
     const clean = clampGoal(goal);
     const ok = await saveGoal(uid, dogId, clean).catch(() => false);
@@ -331,7 +337,7 @@ export default function GassiGoalScreen() {
         </View>
 
         {offline && <Text style={[s.muted, { marginTop: 4 }]}>{t('savedOffline')}</Text>}
-        <TouchableOpacity style={[s.saveBtn, (!changed || saving) && { opacity: 0.5 }]} disabled={!changed || saving}
+        <TouchableOpacity style={[s.saveBtn, (!changed || saving) && { opacity: 0.5 }]} disabled={!changed || saving || !ready}
           onPress={() => { void save().catch(() => { setSaving(false); Alert.alert(t('saveFailed')); }); }}
           accessibilityRole="button" testID="gassi-goal-save">
           {saving ? <ActivityIndicator color={C.accentText} /> : <Text style={s.saveText}>{t('save')}</Text>}
