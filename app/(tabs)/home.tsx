@@ -23,7 +23,7 @@ import { TrainingsHomeWidget } from "@/features/trainings/TrainingsHomeWidget";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
 import { TrackWeatherCard } from "@/features/track-weather/components";
-import { weatherSports } from "@/features/track-weather/weatherSports";
+import { weatherSportsForHome } from "@/features/track-weather/weatherSports";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
@@ -184,8 +184,8 @@ export default function HomeScreen() {
   // Vereinheitlichte Zeitleiste (alt + neu) als Aktivitätsbasis.
   const serie = berechneSerie(feed);
   // Sparten-Teile der Wetter-Karte nur für Sparten, die unter «Meine Sparten» aktiv sind.
-  // Solange das Profil lädt, keine Teile (sonst blitzt der Standard kurz auf).
-  const weatherSportList = homeProfile ? weatherSports(homeProfile.aktive_sparten) : [];
+  // Solange das Profil lädt, keine Teile; ohne ladbares Profil der Standard (siehe weatherSportsForHome).
+  const weatherSportList = weatherSportsForHome(homeProfile, profileLoading);
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
   const dueSoon = due.soonCount;
   const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
