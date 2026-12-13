@@ -109,17 +109,17 @@ describe('add-dog', () => {
     expect(mockAddDog).toHaveBeenCalledWith('owner-1', expect.objectContaining({ photo_url: null }));
   });
 
-  it('Rasse: neuer Hund ist mit «Mischling» vorbelegt, eigene Eingabe wird unverändert gespeichert', async () => {
+  it('Rasse: neuer Hund startet leer (nichts vorbelegt), eigene Eingabe wird unverändert gespeichert', async () => {
     const breedInput = (node: ReactTestRenderer) => (node.root as unknown as {
       findAllByType: (t: unknown) => { props: { placeholder?: string; value?: string; onChangeText: (v: string) => void } }[];
     }).findAllByType(TextInput).find((i) => i.props.placeholder === 'dog.breedPlaceholder')!;
     mockAddDog.mockResolvedValue({ error: null, data: { id: 'dog-1' } });
 
     const first = render();
-    expect(breedInput(first).props.value).toBe('Mischling');
+    expect(breedInput(first).props.value).toBe('');
     act(() => { nameInput(first).props.onChangeText('Rex'); });
     await act(async () => { await findSave(first).props.onPress(); });
-    expect(mockAddDog).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ breed: 'Mischling' }));
+    expect(mockAddDog).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ breed: null }));
     act(() => first.unmount());
 
     const second = render();

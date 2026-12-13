@@ -116,7 +116,7 @@ describe('Einführung beim ersten Start', () => {
     await press(node, 'common.next');
     expect(mockAddDog).toHaveBeenCalledTimes(1);
     expect(mockAddDog.mock.calls[0][0]).toBe('owner-1');
-    expect(mockAddDog.mock.calls[0][1]).toMatchObject({ name: 'Yam', breed: 'Mischling', photo_url: null, is_favorite: false });
+    expect(mockAddDog.mock.calls[0][1]).toMatchObject({ name: 'Yam', breed: null, photo_url: null, is_favorite: false });
 
     expect(hasText(node, 'lifestyle.titleDog')).toBe(true);
     await press(node, 'lifestyle.sport');
