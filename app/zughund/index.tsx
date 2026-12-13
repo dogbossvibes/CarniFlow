@@ -13,6 +13,7 @@ import { AnyvoSwipeRow, type AnyvoSwipeAction } from '@/components/ui/AnyvoSwipe
 import { AnyvoActionMenu } from '@/components/ui/AnyvoActionMenu';
 import { discLabelKey, dogLoad } from '@/features/zughund/model';
 import { getActiveRun, loadStoredRun, type ActiveRun } from '@/features/zughund/recorder';
+import { useRoutePlansT } from '@/features/route-plans/i18n';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { formatClock, formatKm, formatOneDecimal, ZUGHUND_ACCENT as ACCENT } from '@/features/zughund/ui';
 
@@ -21,6 +22,7 @@ import { formatClock, formatKm, formatOneDecimal, ZUGHUND_ACCENT as ACCENT } fro
 // oder langem Drücken teilen oder (nach Rückfrage) löschen.
 export default function ZughundOverviewScreen() {
   const t = useZughundT();
+  const tp = useRoutePlansT();
   const { locale } = useT();
   const comma = locale !== 'en';
   const router = useRouter();
@@ -100,6 +102,11 @@ export default function ZughundOverviewScreen() {
             <Text style={s.primaryText}>{t('startRun')}</Text>
           </TouchableOpacity>
         )}
+        <TouchableOpacity accessibilityRole="button" testID="zughund-overview-routes" style={[s.secondary, { flex: 0, marginTop: 10, flexDirection: 'row', gap: 8 }]}
+          onPress={() => router.push('/strecken' as never)}>
+          <Ionicons name="map-outline" size={17} color={C.accent} />
+          <Text style={s.secondaryText}>{tp('entry')}</Text>
+        </TouchableOpacity>
 
         {loads.length > 0 && (
           <>

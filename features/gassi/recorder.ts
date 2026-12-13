@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
 import {
   GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, ROUTE_MODES,
   type Fix, type MarkKind, type RouteMode, type WalkMark,
@@ -39,9 +40,11 @@ export interface ActiveWalk {
   pausedMs: number;
   lastAccuracy: number | null;
   jumpCandidates: Fix[];
+  /** Freiwillig gewählte geplante Strecke (Kopie, nur Anzeige). Ältere Puffer: fehlt. Nie gespeichert. */
+  routePlan?: RoutePlanSnapshot | null;
 }
 
-export type NewWalk = Pick<ActiveWalk, 'walkId' | 'userId' | 'dogIds' | 'routeMode' | 'tempC' | 'startedAt'>;
+export type NewWalk = Pick<ActiveWalk, 'walkId' | 'userId' | 'dogIds' | 'routeMode' | 'tempC' | 'startedAt' | 'routePlan'>;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const fixList = (v: unknown, max: number): Fix[] => (Array.isArray(v) ? v.flatMap(p => {
@@ -71,6 +74,7 @@ export function parseActiveWalk(raw: unknown): ActiveWalk | null {
     pausedMs: finite(r.pausedMs) && r.pausedMs >= 0 ? r.pausedMs : 0,
     lastAccuracy: finite(r.lastAccuracy) ? r.lastAccuracy : null,
     jumpCandidates: fixList(r.jumpCandidates, 20),
+    routePlan: parseSnapshot(r.routePlan),
   };
 }
 

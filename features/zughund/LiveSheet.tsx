@@ -33,7 +33,7 @@ export interface LiveSheetLabels {
 }
 
 export function LiveSheet({
-  detent, onDetent, values, labels, splits, nextKm, info, warning, paused, onTogglePause, onEnd, bottomInset, onHeight,
+  detent, onDetent, values, labels, splits, nextKm, info, plan, warning, paused, onTogglePause, onEnd, bottomInset, onHeight,
 }: {
   detent: SheetDetent;
   onDetent: (d: SheetDetent) => void;
@@ -42,6 +42,8 @@ export function LiveSheet({
   splits: readonly { km: number; text: string; share: number; best: boolean }[];
   nextKm: number;
   info: string | null;
+  /** Freiwillig geplante Strecke: Balken + «Plan 4,34 km · noch ≈ 1,2 km». */
+  plan?: { share: number; planText: string; leftText: string | null } | null;
   warning: string | null;
   paused: boolean;
   onTogglePause: () => void;
@@ -75,6 +77,15 @@ export function LiveSheet({
               <Text style={s.clock}>{values.clock}</Text>
             </View>
           </View>
+          {plan ? (
+            <View testID="zughund-plan-progress" accessible accessibilityLabel={[plan.planText, plan.leftText].filter(Boolean).join(', ')}>
+              <View style={s.planTrack}><View style={[s.planFill, { width: `${Math.round(plan.share * 100)}%` }]} /></View>
+              <View style={s.planRow}>
+                <Text style={s.planText} numberOfLines={1}>{plan.planText}</Text>
+                {plan.leftText ? <Text style={s.planLeft} numberOfLines={1}>{plan.leftText}</Text> : null}
+              </View>
+            </View>
+          ) : null}
           <View style={s.tiles}>
             {values.tiles.map(tile => <Tile key={tile.label} label={tile.label} value={tile.value} unit={tile.unit} />)}
           </View>
@@ -164,6 +175,11 @@ const s = StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendText: { color: '#a9bbb6', fontSize: 12, marginLeft: 4, flex: 1 },
   info: { color: '#cfe0db', fontSize: 13, marginTop: 10, lineHeight: 18 },
+  planTrack: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.10)', overflow: 'hidden', marginTop: 8 },
+  planFill: { height: '100%', borderRadius: 4, backgroundColor: '#00FFCC' },
+  planRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 5, marginBottom: 2 },
+  planText: { color: '#8fa29d', fontSize: 12.5, flexShrink: 1 },
+  planLeft: { color: '#00FFCC', fontSize: 12.5, fontWeight: '800', flexShrink: 1, textAlign: 'right' },
   warn: { color: '#FFB800', fontSize: 12.5, marginTop: 10, lineHeight: 17 },
   controls: { flexDirection: 'row', gap: 10, marginTop: 14 },
   pause: { backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },

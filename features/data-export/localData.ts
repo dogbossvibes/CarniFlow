@@ -7,6 +7,7 @@ import { getLocalDb, SQLITE_AVAILABLE } from '@/lib/localDb/client';
 import type { Row } from './collect';
 import type { FileSource, LocalExport } from './build';
 import { safeSegment } from './media';
+import { listRoutePlans } from '@/features/route-plans/storage';
 
 const CHUNK = 1024 * 1024;
 
@@ -52,6 +53,9 @@ export async function readLocalExport(userId: string): Promise<LocalExport> {
   }
   await all('local_exam_results', `select * from local_exam_results where owner_id = ? and state <> 'synced'`, userId);
   await all('local_training_unit_tracks', `select * from local_training_unit_tracks where owner_id = ? and state <> 'synced'`, userId);
+  // Geplante Strecken (nur auf dem Gerät, AsyncStorage). Heimzone wird beim Export wie überall ausgeschnitten.
+  const routePlans = await listRoutePlans(userId).catch(() => []);
+  if (routePlans.length) rows.geplante_strecken = routePlans as unknown as Row[];
   // Teil-Tabellen (#0, #200 …) zu einer Liste je Tabelle zusammenführen.
   const merged: Record<string, Row[]> = {};
   for (const [key, list] of Object.entries(rows)) { const name = key.split('#')[0]; merged[name] = [...(merged[name] ?? []), ...list]; }

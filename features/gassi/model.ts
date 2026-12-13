@@ -1,4 +1,5 @@
 import { chordCrossesZone, distanceM, insideHomeZone, type HomeZone } from '@/features/home-zone/zones';
+import { parsePlannedSummary, type PlannedSummary } from '@/features/route-plans/model';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Gassi-Modus (12.12.2026): Spaziergang mit einem Tipp, Wochenziel je Hund.
@@ -72,6 +73,8 @@ export interface GassiData {
   homeCut: boolean;
   marks: WalkMark[];
   note: string | null;
+  /** Freiwillig vorher geplante Strecke: nur Name und Länge (13.12.); ohne/ältere: null. */
+  plannedRoute?: PlannedSummary | null;
 }
 
 // ── GPS ──────────────────────────────────────────────────────────────────────
@@ -253,6 +256,8 @@ export function parseGassiData(raw: unknown): GassiData | null {
     homeCut: raw.homeCut === true,
     marks: parseMarks(raw.marks),
     note,
+    // Nur vorhanden, wenn der Lauf eine gültige geplante Strecke hat (ältere Daten bleiben unverändert).
+    ...(() => { const planned = parsePlannedSummary(raw.plannedRoute); return planned ? { plannedRoute: planned } : {}; })(),
   };
 }
 

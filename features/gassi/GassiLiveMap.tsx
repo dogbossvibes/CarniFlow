@@ -8,6 +8,7 @@ import { useSmartTrackCamera } from '@/features/tracking/hooks/useSmartTrackCame
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import type { HomeZone } from '@/features/home-zone/zones';
 import type { Fix, WalkMark } from './model';
+import type { LatLng } from '@/features/route-plans/model';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Karte des Spaziergangs: flach von oben, Norden oben (Gehtempo braucht kein 3D).
@@ -20,8 +21,10 @@ const ACCENT = '#00FFCC';
 const OUTLINE = 'rgba(4,17,15,0.55)';
 const FALLBACK = { lat: 47.3769, lng: 8.5417 };
 
-export const GassiLiveMap = memo(function GassiLiveMap({ points, marks, zones, topInset, bottomInset, labels, extraControl }: {
+export const GassiLiveMap = memo(function GassiLiveMap({ points, marks, zones, topInset, bottomInset, labels, extraControl, plannedPath }: {
   points: readonly Fix[];
+  /** Freiwillig geplante Strecke: weisse gestrichelte Linie (nur Orientierung). */
+  plannedPath?: readonly LatLng[] | null;
   marks: readonly WalkMark[];
   zones: readonly HomeZone[];
   topInset: number;
@@ -76,6 +79,9 @@ export const GassiLiveMap = memo(function GassiLiveMap({ points, marks, zones, t
           <Circle key={z.id} center={{ latitude: z.lat, longitude: z.lng }} radius={z.radiusM}
             fillColor="rgba(29,38,41,0.55)" strokeColor="rgba(255,255,255,0.6)" strokeWidth={1.5} zIndex={1} />
         ))}
+        {plannedPath && plannedPath.length > 1 && (
+          <Polyline testID="gassi-planned-route" coordinates={[...plannedPath]} strokeColor="rgba(255,255,255,0.85)" strokeWidth={4} lineDashPattern={[2, 10]} lineCap="round" zIndex={1} />
+        )}
         {coords.length > 1 && <Polyline coordinates={coords} strokeColor={OUTLINE} strokeWidth={9} lineCap="round" lineJoin="round" zIndex={2} />}
         {coords.length > 1 && <Polyline testID="gassi-route" coordinates={coords} strokeColor={ACCENT} strokeWidth={5} lineCap="round" lineJoin="round" zIndex={3} />}
         {placed.map((m, i) => <MarkPin key={`${m.kind}-${m.t}-${i}`} mark={m} />)}

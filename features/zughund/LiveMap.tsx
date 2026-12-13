@@ -11,6 +11,7 @@ import {
   headingCone, headingDeg, kmMarkers, PACE_BAND_COLORS, paceBandLines, POSITION_RING_COLOR, POSITION_RING_PAUSED, PULSE_MS, pulseRings,
 } from './live';
 import type { Fix } from './model';
+import type { LatLng } from '@/features/route-plans/model';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Vollbild-Karte des Zughund-Laufs.
@@ -31,8 +32,10 @@ import type { Fix } from './model';
 const FALLBACK = { latitude: 47.3769, longitude: 8.5417 };
 const OUTLINE = 'rgba(4,17,15,0.55)';
 
-export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels, paused = false, extraControl }: {
+export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, bottomInset, labels, paused = false, extraControl, plannedPath }: {
   points: readonly Fix[];
+  /** Freiwillig geplante Strecke: weisse gestrichelte Linie unter der echten Spur (nur Orientierung). */
+  plannedPath?: readonly LatLng[] | null;
   paused?: boolean;
   /** Zusätzlicher runder Knopf unten in der Knopfspalte (z. B. Musik). */
   extraControl?: ReactNode;
@@ -106,6 +109,9 @@ export const ZughundLiveMap = memo(function ZughundLiveMap({ points, topInset, b
         initialRegion={{ latitude: initial.lat, longitude: initial.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }}
       >
         <OfflineTileLayers UrlTile={RNMaps.UrlTile} sources={offlineSources} online={isOnline} />
+        {plannedPath && plannedPath.length > 1 && (
+          <Polyline testID="zughund-planned-route" coordinates={[...plannedPath]} strokeColor="rgba(255,255,255,0.85)" strokeWidth={4} lineDashPattern={[2, 10]} lineCap="round" zIndex={0} />
+        )}
         {/* Apple Maps ordnet Linien nach Reihenfolge: zuerst alle Konturen, dann die Farben. */}
         {lines.map((l, i) => (
           <Polyline key={`o${i}`} coordinates={l.coords} strokeColor={OUTLINE} strokeWidth={9} lineCap="round" lineJoin="round" zIndex={1} />
