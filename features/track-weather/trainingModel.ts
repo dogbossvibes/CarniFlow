@@ -204,5 +204,9 @@ export function ratePullHour(h: WeatherHour, ctx: { localHour: number; daylight:
 export function ratePullWeather(
   hours: WeatherHour[], nowMs: number, coords: { lat: number; lng: number }, timeZoneOffsetMin: number,
 ): TrainingWeatherRating | null {
-  return rateWith(ratePullHour, hours, nowMs, coords, timeZoneOffsetMin);
+  const rating = rateWith(ratePullHour, hours, nowMs, coords, timeZoneOffsetMin);
+  // Die Hitzeampel braucht die Temperatur. Fehlt sie für die laufende Stunde, gibt es keine
+  // Aussage (kein Zughund-Teil) statt eines grünen «Gut» ohne Grundlage.
+  if (!rating || rating.current.temperature == null || !Number.isFinite(rating.current.temperature)) return null;
+  return rating;
 }
