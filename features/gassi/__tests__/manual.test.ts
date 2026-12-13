@@ -24,6 +24,9 @@ describe('Gassi: nachtragen', () => {
     expect(buildManualWalk({ ...base, dogIds: [] }, NOW)).toEqual({ ok: false, error: 'noDog' });
     expect(buildManualWalk({ ...base, startMs: NOW + 3_600_000 }, NOW)).toEqual({ ok: false, error: 'future' });
     expect(buildManualWalk({ ...base, startMs: NOW - 400 * 86_400_000 }, NOW)).toEqual({ ok: false, error: 'tooOld' });
+    // Start vor 10 Minuten, Dauer 45 Minuten: das Ende läge in der Zukunft.
+    expect(buildManualWalk({ ...base, startMs: NOW - 10 * 60_000 }, NOW)).toEqual({ ok: false, error: 'endFuture' });
+    expect(buildManualWalk({ ...base, startMs: NOW - 45 * 60_000 }, NOW).ok).toBe(true);
     expect(buildManualWalk({ ...base, durationMin: 2 }, NOW)).toEqual({ ok: false, error: 'duration' });
     expect(buildManualWalk({ ...base, durationMin: 601 }, NOW)).toEqual({ ok: false, error: 'duration' });
     expect(buildManualWalk({ ...base, km: NaN }, NOW)).toEqual({ ok: false, error: 'km' });
