@@ -23,7 +23,7 @@ import { TrainingsHomeWidget } from "@/features/trainings/TrainingsHomeWidget";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
 import { TrackWeatherCard } from "@/features/track-weather/components";
-import { doesMantrailing, doesTracking } from "@/features/track-weather/trackingDogs";
+import { weatherSports } from "@/features/track-weather/weatherSports";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
@@ -123,7 +123,6 @@ export default function HomeScreen() {
   const { profile: homeProfile, loading: profileLoading } = useProfile();
   const { dogs, loading: hundeLoading, refresh: refreshDogs } = useDogs();
   const { feed, loading: feedLoading, refresh: refreshFeed } = useTrainingFeed();
-  const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
   // «Wie lebst du mit deinem Hund?» (12.12.2026). «Als Nächstes» ist ein normales
@@ -184,9 +183,9 @@ export default function HomeScreen() {
   const letzteHunde = dogs.slice(0, 3);
   // Vereinheitlichte Zeitleiste (alt + neu) als Aktivitätsbasis.
   const serie = berechneSerie(feed);
-  // Fährten- bzw. Mantrailing-Teil im Trainingswetter nur, wenn ein Hund die Sparte macht.
-  const showTrackWeather = doesTracking(dogs, feed, mountedAtMs);
-  const showMantrailWeather = doesMantrailing(dogs, feed, mountedAtMs);
+  // Sparten-Teile der Wetter-Karte nur für Sparten, die unter «Meine Sparten» aktiv sind.
+  // Solange das Profil lädt, keine Teile (sonst blitzt der Standard kurz auf).
+  const weatherSportList = homeProfile ? weatherSports(homeProfile.aktive_sparten) : [];
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
   const dueSoon = due.soonCount;
   const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
@@ -219,10 +218,11 @@ export default function HomeScreen() {
         return (
           <TrackWeatherCard
             key={id}
-            showTrack={showTrackWeather}
-            showMantrail={showMantrailWeather}
+            sports={weatherSportList}
             onOpen={() => router.push("/track")}
             onOpenMantrail={() => router.push("/mantrail" as never)}
+            onOpenPull={() => router.push("/zughund" as never)}
+            onOpenInfo={() => router.push({ pathname: "/help", params: { open: "pullHeat" } } as never)}
             onHide={() => setHomeScreenConfig(setWidgetVisible(config, "track_weather", false))}
           />
         );

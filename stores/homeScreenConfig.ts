@@ -171,7 +171,7 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
   club:            { label: 'Vereinshub',       icon: 'business-outline', description: 'Dein Verein: nächster Trainingstag und nächste Prüfung' },
   trainings:       { label: 'Meine Trainings',  icon: 'calendar-number-outline', description: 'Nächstes Training aus deinen Gruppen, Anmeldungen und offene Terminumfragen' },
   week:            { label: 'Wochenübersicht',  icon: 'calendar-outline', description: 'Trainingstage dieser Woche' },
-  track_weather:   { label: 'Trainingswetter',  icon: 'partly-sunny-outline', description: 'Ampel fürs Training, je nach Sparte auch für Fährte und Mantrailing' },
+  track_weather:   { label: 'Wetter',           icon: 'partly-sunny-outline', description: 'Ampel für draussen, dazu Teile für deine Sparten' },
   smart_analysis:  { label: 'Smart Analyse',    icon: 'sparkles-outline', description: 'Coach & deterministische Hinweise' },
   quick_actions:   { label: 'Schnell starten',  icon: 'flash-outline',    description: 'Deine Schnellzugriffe' },
   recent_sessions: { label: 'Letzte Einheiten', icon: 'time-outline',     description: 'Zuletzt erfasste Einheiten' },
