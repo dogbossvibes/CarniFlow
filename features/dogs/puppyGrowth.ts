@@ -40,6 +40,15 @@ export const PUPPY_SIZE_RANGES: Record<AdultSizeClass, { min: number | null; max
   xs: { min: null, max: 6.5 }, s: { min: 6.5, max: 9 }, m: { min: 9, max: 15 }, l: { min: 15, max: 30 }, xl: { min: 30, max: 40 }, xxl: { min: 40, max: null },
 };
 
+/**
+ * Tatsächliches Erwachsenengewicht der Rassen, die in der Studie in einer Klasse stecken
+ * (Mittel je Rasse, aus den Rohdaten). Klasse l enthält z. B. nur Rassen um 23–28 kg,
+ * zwischen 15 und 22 kg gibt es keine. Wird in der App offen genannt.
+ */
+export const PUPPY_STUDY_BREED_KG: Record<PuppySizeClass, { min: number; max: number }> = {
+  xs: { min: 3.5, max: 6.4 }, s: { min: 6.7, max: 8.4 }, m: { min: 9, max: 14 }, l: { min: 23, max: 28 }, xl: { min: 34, max: 36 },
+};
+
 export type PuppySex = 'male' | 'female' | null;
 export type PuppyCentiles = { p2: number; p9: number; p50: number; p91: number; p98: number };
 
