@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -127,6 +128,8 @@ export default function MantrailRunScreen() {
       lockCheckRef.current = true;
       const busy = await isZughundRunActive().finally(() => { lockCheckRef.current = false; });
       if (busy) { alertZughundBusy(router); return; }
+      // Ebenso nicht parallel zu einem Spaziergang (Gassi-Modus).
+      if (await isGassiWalkActive()) { alertGassiBusy(router); return; }
     }
     hapticSuccess();
     const startedAt = resume?.startedAtMs ?? clock();

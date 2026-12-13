@@ -35,6 +35,7 @@ import {
   type QuickActionId,
 } from '@/stores/homeScreenConfig';
 import { ActionListModal } from '@/components/home/ActionListModal';
+import { WIDGET_DESC_KEY, WIDGET_LABEL_KEY } from '@/components/home/HomeEditMode';
 import { DogAvatar } from '@/components/dogs/DogAvatar';
 import { useDogs } from '@/hooks/useDogs';
 import { Ionicons } from '@expo/vector-icons';
@@ -67,34 +68,6 @@ const QUICK_ACTION_LABEL_KEY: Record<HomeQuickActionId, TranslationKey> = {
   show_analysis: 'home.actionShowAnalysis',
   training_journal: 'home.actionTrainingJournal',
   dog_backpack: 'home.actionDogBackpack',
-};
-
-const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
-  connect: 'home.widgetConnect',
-  club: 'home.widgetClub',
-  trainings: 'home.widgetTrainings',
-  week: 'home.widgetWeek',
-  track_weather: 'home.widgetTrackWeather',
-  smart_analysis: 'home.widgetSmartAnalysis',
-  quick_actions: 'home.widgetQuickActions',
-  recent_sessions: 'home.widgetRecentSessions',
-  badges: 'home.widgetBadges',
-  dogs: 'home.widgetDogs',
-  dog_backpack: 'home.widgetDogBackpack',
-};
-
-const WIDGET_DESC_KEY: Record<HomeWidgetId, TranslationKey> = {
-  connect: 'home.widgetConnectDesc',
-  club: 'home.widgetClubDesc',
-  trainings: 'home.widgetTrainingsDesc',
-  week: 'home.widgetWeekDesc',
-  track_weather: 'home.widgetTrackWeatherDesc',
-  smart_analysis: 'home.widgetSmartAnalysisDesc',
-  quick_actions: 'home.widgetQuickActionsDesc',
-  recent_sessions: 'home.widgetRecentSessionsDesc',
-  badges: 'home.widgetBadgesDesc',
-  dogs: 'home.widgetDogsDesc',
-  dog_backpack: 'home.widgetDogBackpackDesc',
 };
 
 export default function HomeCustomizeScreen() {

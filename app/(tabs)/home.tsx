@@ -25,6 +25,7 @@ import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScree
 import { TrackWeatherCard } from "@/features/track-weather/components";
 import { doesMantrailing, doesTracking } from "@/features/track-weather/trackingDogs";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
+import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
 import { DogBackpackWidget } from "@/components/home/DogBackpackWidget";
 import { HelpButton } from "@/components/help/HelpButton";
@@ -34,7 +35,11 @@ import { HomeTimelineCard } from "@/components/calendar/HomeTimelineCard";
 import { AiCoachCard } from "@/features/ai/components/AiCoachCard";
 import { HomeHeatCard } from "@/components/dogs/HomeHeatCard";
 import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
+import { UsageConsentCard } from "@/components/UsageConsentCard";
 import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
+import { HomeEditMode } from "@/components/home/HomeEditMode";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { haptic } from "@/lib/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -161,6 +166,12 @@ export default function HomeScreen() {
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
+      case "gassi":
+        return <GassiHomeCard key={id} dogs={dogs} />;
+      case "heat":
+        return <HomeHeatCard key={id} onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />;
+      case "caring":
+        return <CaringDogsCard key={id} />;
       case "connect":
         return <ConnectHomeWidget key={id} overview={connect} />;
       case "club":
@@ -225,6 +236,7 @@ export default function HomeScreen() {
             key={id}
             feed={feed}
             dogIds={dogIds}
+            dogs={dogs}
             onOpen={() => router.push("/erfolge" as never)}
           />
         );
@@ -303,6 +315,35 @@ export default function HomeScreen() {
         return null; // unbekannte/veraltete Widget-ID → still überspringen
     }
   };
+
+  // Bearbeiten-Modus (Variante A, 12.12.2026): lange auf eine Karte drücken.
+  // «Letzte Einheiten» behält sein eigenes Schnellmenü beim langen Drücken und
+  // startet den Modus darum nicht; dorthin führt jede andere Karte oder der
+  // Regler-Knopf (Bedienungshilfe-Aktion «Startseite bearbeiten»).
+  const [editing, setEditing] = useState(false);
+  const startEditing = useCallback(() => {
+    haptic.medium();
+    setMenuOpen(false);
+    setEditing(true);
+  }, []);
+  const stopEditing = useCallback(() => setEditing(false), []);
+  const longPress = useMemo(
+    () => Gesture.LongPress().minDuration(450).runOnJS(true).onStart(startEditing),
+    [startEditing],
+  );
+  const renderEditable = (id: HomeWidgetId) => {
+    const node = renderWidget(id);
+    if (!node || id === "recent_sessions") return node;
+    return (
+      <GestureDetector key={id} gesture={longPress}>
+        <View collapsable={false}>{node}</View>
+      </GestureDetector>
+    );
+  };
+
+  if (editing) {
+    return <HomeEditMode config={config} onDone={stopEditing} bottomInset={bottomInset} />;
+  }
 
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
@@ -385,10 +426,13 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={s.anpassenBtn}
                 onPress={() => router.push("/home-customize")}
+                onLongPress={startEditing}
                 activeOpacity={0.7}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessibilityRole="button"
                 accessibilityLabel={t("home.customizeTitle")}
+                accessibilityActions={[{ name: "editHome", label: t("home.editTitle") }]}
+                onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "editHome") startEditing(); }}
               >
                 <Ionicons name="options-outline" size={20} color={C.white} />
               </TouchableOpacity>
@@ -433,14 +477,14 @@ export default function HomeScreen() {
 
         <OfflineBanner />
 
+        {/* Einmalige Frage «Nutzungsstatistik teilen?» für bisherige Nutzer:innen (12.12.2026). */}
+        <UsageConsentCard variant="home" />
+
         {/* Einmaliger Hinweis «Neu: Active jährlich» nur für Active monatlich (09.12.2026). */}
         <YearlyOfferCard />
 
-        {/* ── LÄUFIGKEIT IM BLICK (kontextueller Hinweis, immer sichtbar) ── */}
-        <HomeHeatCard onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />
-
-        {/* Betreuung (11.12.2026): «Du betreust …» auch auf dem Start; verschwindet mit Ende der Freigabe. */}
-        <CaringDogsCard />
+        {/* Läufigkeit und «Du betreust …» sind seit 12.12.2026 normale Widgets
+            (heat/caring): standardmässig ganz oben, aber verschieb- und ausblendbar. */}
 
         {/* ── KONFIGURIERBARE WIDGETS (Reihenfolge/Sichtbarkeit aus der Config) ── */}
         {/* Breiter Bildschirm (Falthandy offen, iPhone Duo innen, Tablet): zwei
@@ -448,11 +492,11 @@ export default function HomeScreen() {
         {wide ? (
           <View style={s.spalten}>
             {splitIntoColumns(visibleWidgets(config)).map((ids, i) => (
-              <View key={i} style={s.spalte}>{ids.map(renderWidget)}</View>
+              <View key={i} style={s.spalte}>{ids.map(renderEditable)}</View>
             ))}
           </View>
         ) : (
-          visibleWidgets(config).map(renderWidget)
+          visibleWidgets(config).map(renderEditable)
         )}
 
         <View style={{ height: bottomInset }} />

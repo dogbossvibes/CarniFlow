@@ -2,7 +2,7 @@
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/services/connectionService', () => ({ listConnections: jest.fn() }));
 
-import { groupMyShares } from '@/services/myShares';
+import { groupExpiredShares, groupMyShares } from '@/services/myShares';
 
 const now = new Date('2026-12-03T12:00:00Z');
 const row = (over: Record<string, unknown>) => ({ id: 'g', dog_id: 'd1', grantee_user_id: 'u1', role_preset: 'caregiver', starts_at: '2026-12-01T00:00:00Z', expires_at: null, revoked_at: null, dogs: { name: 'Malu' }, ...over }) as never;
@@ -21,6 +21,20 @@ describe('my shares overview', () => {
     expect(dogs[0].grants[0].personName).toBe('Sandra');
     expect(dogs[0].grants[1].personName).toBeNull();
     expect(dogs[1].grants[0].status).toBe('future');
+  });
+
+  it('lists expired grants and cards of the last 30 days, newest first, never revoked ones', () => {
+    const expired = groupExpiredShares([
+      row({ id: 'old', expires_at: '2026-10-01T00:00:00Z' }),
+      row({ id: 'recent', expires_at: '2026-12-02T00:00:00Z' }),
+      row({ id: 'revoked', expires_at: '2026-12-02T00:00:00Z', revoked_at: '2026-12-01T00:00:00Z' }),
+      row({ id: 'running', expires_at: '2026-12-19T00:00:00Z' }),
+    ], new Map([['u1', 'Sandra']]), now, [
+      { dog_id: 'd2', expires_at: '2026-12-03T08:00:00Z', revoked_at: null, dogs: { name: 'Yam' } },
+      { dog_id: 'd3', expires_at: null, revoked_at: null, dogs: { name: 'Lumo' } },
+    ]);
+    expect(expired.map(e => [e.kind, e.dogName])).toEqual([['card', 'Yam'], ['grant', 'Malu']]);
+    expect(expired[1].personName).toBe('Sandra');
   });
 
   it('returns nothing when no grant is running', () => {

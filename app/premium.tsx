@@ -10,6 +10,7 @@ import { C } from '@/constants/colors';
 import { haptic } from '@/lib/haptics';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { supabase } from '@/lib/supabase';
+import { trackUsage } from '@/lib/usageStats';
 import { queryClient } from '@/lib/queryClient';
 import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
 import {
@@ -62,6 +63,8 @@ const MONTH_MS = 30 * 86400000;
 export default function PremiumScreen() {
   const router = useRouter();
   const { t } = useT();
+  // Nutzungsstatistik: Abo-Seite gesehen (nur mit Einwilligung, 1× pro Tag).
+  useEffect(() => { void trackUsage('paywall_viewed', 'active', { oncePerDay: true }); }, []);
   const [laden, setLaden] = useState<SubscriptionPlan | null>(null);
   const [packages, setPackages] = useState<PurchasePackage[]>([]);
   const [slots, setSlots] = useState<{ used: number; remaining: number }>({ used: 0, remaining: FOUNDER_SLOT_LIMIT });

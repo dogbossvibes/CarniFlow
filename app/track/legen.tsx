@@ -5,6 +5,7 @@ import { countLaidCorners, projectAngleMarkers, type SpecialGeometry } from '@/f
 import { mapBottomOverlayLayout } from '@/features/tracking/utils/mapScaleBar';
 import { loadLayRecovery } from '@/features/tracking/services/trackRecoveryService';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import { useDogTrackColor } from '@/features/tracking/hooks/useDogTrackColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
@@ -91,6 +92,7 @@ import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceContr
 import { VoiceControlCard, VoiceEndConfirm } from '@/features/voice/components/FieldVoiceUi';
 import { useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { rememberLayingGroupTrack } from '@/features/training-groups/groupTrackLocal';
+import { trackUsage } from '@/lib/usageStats';
 
 const NO_REFERENCE_OVERLAYS: TrackReferenceOverlay[] = [];
 
@@ -491,6 +493,7 @@ export default function LegenScreen() {
     // im Konfliktdialog wieder hierher zurück (Endlosschleife).
     const routeSessionId = typeof params.id === 'string' ? params.id : null;
     if (dId && entry && (resumeFailedRef.current || !isResumeOfActiveFaehrte(entry, dId, routeSessionId))) { showConflict(dId, entry); return; }   // KEINE zweite Fährte
+    void trackUsage('feature_used', 'track_lay', { oncePerDay: true });   // Nutzungsstatistik, nur mit Einwilligung
     proceedToStart();
   }, [activeDog?.id, showConflict, proceedToStart, rec, params.id]);
 
@@ -586,6 +589,13 @@ export default function LegenScreen() {
       beganRef.current = false;
       hapticWarning();
       alertZughundBusy(router);
+      return;
+    }
+    // Ebenso keine neue Fährte während eines Spaziergangs (Gassi-Modus).
+    if (!resumed && await isGassiWalkActive()) {
+      beganRef.current = false;
+      hapticWarning();
+      alertGassiBusy(router);
       return;
     }
 

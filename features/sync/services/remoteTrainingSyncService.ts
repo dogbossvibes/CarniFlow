@@ -56,9 +56,11 @@ export async function createRemoteTrainingSession(local: LocalTrainingSession): 
       // Zughundesport: ebenso nur bei type = 'zughund' (track_data.zughund).
       // Agility: ebenso nur bei type = 'agility' (track_data.agility, Läufe mit Zeiten/Fehlern).
       // Obedience/Mondioring: nur bei gleichem type (track_data.obedience bzw. .mondioring, Bewertungen je Übung).
-      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack || (local.type === 'mantrail' && summary.mantrail) || (local.type === 'zughund' && summary.zughund) || (local.type === 'agility' && summary.agility) || (local.type === 'obedience' && summary.obedience) || (local.type === 'mondioring' && summary.mondioring)) ? { track_data: {
+      ...((summary.manualAngleGeometry || summary.layContinuity || summary.segments || summary.run || summary.legs || summary.score != null || summary.evaluated_at || summary.groupTrack || (local.type === 'mantrail' && summary.mantrail) || (local.type === 'zughund' && summary.zughund) || (local.type === 'gassi' && summary.gassi) || (local.type === 'agility' && summary.agility) || (local.type === 'obedience' && summary.obedience) || (local.type === 'mondioring' && summary.mondioring)) ? { track_data: {
         ...(local.type === 'mantrail' && summary.mantrail ? { mantrail: summary.mantrail } : {}),
         ...(local.type === 'zughund' && summary.zughund ? { zughund: summary.zughund } : {}),
+        // Gassi-Modus: Spaziergang (Route ohne Heimzone, Pipi/Kot, Hunde) nur bei type = 'gassi'.
+        ...(local.type === 'gassi' && summary.gassi ? { gassi: summary.gassi } : {}),
         ...(local.type === 'agility' && summary.agility ? { agility: summary.agility } : {}),
         ...(local.type === 'obedience' && summary.obedience ? { obedience: summary.obedience } : {}),
         ...(local.type === 'mondioring' && summary.mondioring ? { mondioring: summary.mondioring } : {}),

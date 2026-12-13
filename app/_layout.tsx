@@ -5,6 +5,7 @@ import 'react-native-url-polyfill/auto';        // patches URL constructor
 import '@/lib/crypto-polyfill';                 // patches crypto.subtle.digest via expo-crypto
 import '@/features/tracking/native/backgroundLocationTask';  // registriert den Fährten-Hintergrund-Task
 import '@/features/zughund/recorder';  // registriert den eigenen Hintergrund-Task für Zughund-Läufe
+import '@/features/gassi/recorder';    // registriert den eigenen Hintergrund-Task für Spaziergänge (Gassi)
 import '@/features/tracking/native/searchKeepalive';         // T-209: Android-Absuche-Wachhalter (iOS: nichts)
 import '../global.css';                         // NativeWind (Tailwind) — Theme/Tokens
 
@@ -19,6 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { initMonitoring, captureError } from '@/lib/monitoring';
+import { startUsageStats } from '@/lib/usageStats';
 import { SyncProvider } from '@/features/sync/components/SyncProvider';
 import { AppLockGate } from '@/components/AppLockGate';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
@@ -46,6 +48,10 @@ void initMonitoring();
 // Die Selbstheilung aus Pending-Puffern läuft NICHT hier, sondern erst mit bekannter
 // Session + Hunden (ActiveFaehrtenSelfHeal im SessionProvider).
 if (!IS_WEB) void useActiveFaehrten.getState().hydrate();
+
+// Nutzungsstatistik: «App geöffnet» höchstens 1× pro Tag, Senden beim Wechsel in den
+// Hintergrund. Ohne Einwilligung passiert nichts (lib/usageStats.ts).
+if (!IS_WEB) startUsageStats();
 
 // Ersten App-Start merken (Bewertungsabfrage frühestens 7 Tage danach). Rein lokal.
 if (!IS_WEB) void noteFirstLaunch();
@@ -141,6 +147,9 @@ function NativeRoot() {
         <Stack.Screen name="zughund/index" />
         <Stack.Screen name="zughund/[id]" />
         <Stack.Screen name="zughund/share/[id]" />
+        <Stack.Screen name="gassi/run"     options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="gassi/index" />
+        <Stack.Screen name="gassi/goal/[dogId]" />
         <Stack.Screen name="agility/index" />
         <Stack.Screen name="agility/run" options={{ gestureEnabled: false }} />
         <Stack.Screen name="agility/progress" />

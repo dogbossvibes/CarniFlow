@@ -117,7 +117,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten
   it('12) fehlende Widgets werden ergänzt, vorhandene Reihenfolge bleibt', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'] });
-    expect(out.widgetOrder.slice(0, 5)).toEqual(['connect', 'club', 'trainings', 'dogs', 'week']);
+    expect(out.widgetOrder.slice(0, 8)).toEqual(['gassi', 'heat', 'caring', 'connect', 'club', 'trainings', 'dogs', 'week']);
     expect(new Set(out.widgetOrder)).toEqual(new Set(ALL_HOME_WIDGETS));
     expect(out.widgetOrder.length).toBe(ALL_HOME_WIDGETS.length);
   });
@@ -129,7 +129,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
       hiddenWidgets: ['dogs'],
     };
     const out = sanitizeHomeScreenConfig(legacy);
-    expect(out.widgetOrder).toEqual(['connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
+    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', 'connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
     expect(out.hiddenWidgets).toEqual(['dogs']);
     expect(visibleWidgets(out)).toContain('track_weather');
     // eigene spätere Reihenfolge bleibt
@@ -552,9 +552,23 @@ it('routes training quick actions to the timer or the new capture screen, never 
 test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position bleibt danach', () => {
   const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
   const out = sanitizeHomeScreenConfig(legacy);
-  expect(out.widgetOrder[0]).toBe('connect');
+  // Gassi steht ganz oben; Läufigkeit und Betreuung standen früher fest darüber und bleiben dort.
+  expect(out.widgetOrder.slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
   expect(visibleWidgets(out)).toContain('connect');
   const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'connect'), 'connect'] });
   expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('connect');
   expect(visibleWidgets(sanitizeHomeScreenConfig({ ...out, hiddenWidgets: ['connect'] }))).not.toContain('connect');
+});
+
+test('Gassi: einmalig ganz oben (auch über Anyvis), danach bleiben eigene Position und Ausblenden', () => {
+  const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['connect', 'dogs', 'week'], hiddenWidgets: [] };
+  const out = sanitizeHomeScreenConfig(legacy);
+  expect(out.widgetOrder[0]).toBe('gassi');
+  expect(visibleWidgets(out)[0]).toBe('gassi');
+  expect(DEFAULT_HOME_CONFIG.widgetOrder[0]).toBe('gassi');
+  const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'gassi'), 'gassi'] });
+  expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('gassi');
+  expect(moved.widgetOrder.filter(w => w === 'gassi')).toHaveLength(1);
+  const hidden = sanitizeHomeScreenConfig({ ...out, hiddenWidgets: ['gassi'] });
+  expect(visibleWidgets(hidden)).not.toContain('gassi');
 });
