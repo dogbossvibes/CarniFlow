@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, BackHandler, ScrollView, StyleSheet, Switch, 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import * as Crypto from 'expo-crypto';
@@ -55,6 +55,12 @@ import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceContr
 import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
 import { speakVoiceFeedback, statusParts } from '@/features/voice/services/voiceFeedback';
 import type { TranslationKey } from '@/i18n';
+import { summaryOf, toSnapshot } from '@/features/route-plans/model';
+import { takePickedRoutePlan } from '@/features/route-plans/storage';
+import { RoutePlanPicker, useRoutePlans } from '@/features/route-plans/RoutePlanPicker';
+import { useOwnPace } from '@/features/route-plans/usePace';
+import { useLivePlan } from '@/features/route-plans/useLivePlan';
+import { useRoutePlansT } from '@/features/route-plans/i18n';
 
 let Speech: typeof import('expo-speech') | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -95,6 +101,16 @@ export default function ZughundRunScreen() {
   const [surfaces, setSurfaces] = useState<PullSurface[]>([]);
   const [technique, setTechnique] = useState<SkiTechnique>('classic');
   const [voice, setVoice] = useState(true);
+  // Freiwillig vorher geplante Strecke (Standard: ohne). Nur Anzeige, die Aufnahme bleibt gleich.
+  const tp = useRoutePlansT();
+  const { plans: routePlans } = useRoutePlans(uid);
+  const ownPace = useOwnPace(uid);
+  const [planId, setPlanId] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    const picked = takePickedRoutePlan('zughund');
+    if (picked) setPlanId(picked);
+  }, []));
+  const selectedPlan = useMemo(() => routePlans.find(p => p.id === planId) ?? null, [routePlans, planId]);
   const [heat, setHeat] = useState<HeatState>({ status: 'loading' });
   const [weekKm, setWeekKm] = useState<Record<string, number>>({});
   const [showDisclosure, setShowDisclosure] = useState(false);
@@ -212,6 +228,9 @@ export default function ZughundRunScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.points, finished, now]);
   const elapsedS = run ? Math.max(0, (now - run.startedAt - pausedMsAt(run, now)) / 1000) : 0;
+  const lastFix = run?.points[run.points.length - 1] ?? null;
+  const livePlan = useLivePlan(run?.routePlan, lastFix, stats?.distanceM ?? 0, tp, comma);
+  const plannedPath = livePlan?.path ?? null;
   const statsRef = useRef<{ distanceM: number; elapsedS: number }>({ distanceM: 0, elapsedS: 0 });
   useEffect(() => { statsRef.current = { distanceM: stats?.distanceM ?? 0, elapsedS }; });
 
@@ -325,6 +344,7 @@ export default function ZughundRunScreen() {
       await beginRun({
         sessionId, userId: uid, discipline, dogMode: isFree(discipline, dogMode) ? 'free' : 'pull', dogIds, gear, surfaces,
         technique: asksTechnique(discipline) ? technique : null, heat: heatSnapshot, voice, startedAt: Date.now(),
+        routePlan: selectedPlan ? toSnapshot(selectedPlan) : null,
       });
       pendingSessionId.current = null;
       lastSpokenKm.current = 0;
@@ -343,7 +363,7 @@ export default function ZughundRunScreen() {
       beginLock.current = false;
       setStarting(false);
     }
-  }, [uid, isPro, discipline, dogMode, dogIds, gear, surfaces, technique, heatSnapshot, voice, t, tc, router]);
+  }, [uid, isPro, discipline, dogMode, dogIds, gear, surfaces, technique, heatSnapshot, voice, selectedPlan, t, tc, router]);
 
   const requestStart = useCallback(async () => {
     if (startLock.current || beginLock.current) return;
@@ -475,6 +495,8 @@ export default function ZughundRunScreen() {
       maxSpeedKmh: maxSpeedKmh(r.points),
       dogMode: isFree(r.discipline, r.dogMode) ? 'free' : 'pull',
       ...(() => { const p = pauseStats(r.points); return { pauseCount: p.count, pauseS: p.totalS }; })(),
+      // Nur Name und Länge der geplanten Strecke, nie ihre Punkte (bleiben auf dem Gerät).
+      ...(r.routePlan ? { plannedRoute: summaryOf(r.routePlan) } : {}),
     };
     let localId: string;
     try {
@@ -553,7 +575,7 @@ export default function ZughundRunScreen() {
       <View style={st.liveRoot}>
         <StatusBar style="light" />
         <ZughundLiveMap points={run.points} topInset={insets.top + 52} bottomInset={sheetH + 8} labels={mapLabels} paused={paused}
-          extraControl={mapControls} />
+          extraControl={mapControls} plannedPath={plannedPath} />
         <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
           <View style={st.topPill}>
             <View style={[st.dot, paused && { backgroundColor: C.warning }]} />
@@ -584,6 +606,7 @@ export default function ZughundRunScreen() {
           }}
           splits={splitRows} nextKm={splits.length + 1}
           info={[dogsLine, heatInfo].filter(Boolean).join(' · ') || null}
+          plan={livePlan ? { share: livePlan.share, planText: livePlan.planText, leftText: livePlan.leftText } : null}
           warning={background ? null : t('noBackground')}
           paused={paused}
           onTogglePause={() => { hapticTap(); void setPaused(!paused); }}
@@ -697,6 +720,11 @@ export default function ZughundRunScreen() {
             );
           })}
         </View>
+
+        <RoutePlanPicker plans={routePlans} selectedId={selectedPlan?.id ?? null} onSelect={setPlanId} t={tp} comma={comma}
+          paceSecPerKm={ownPace?.paceSecPerKm ?? null}
+          onNew={() => router.push('/strecken?new=1&pick=zughund' as never)}
+          onAll={() => router.push('/strecken?pick=zughund' as never)} />
 
         {asksTechnique(discipline) && (
           <View style={{ marginTop: 16 }} testID="zughund-technique">

@@ -5,6 +5,7 @@
 // Fährten (type = 'track') und Mantrails (type = 'mantrail') werden nie berührt; ihre
 // Abfragen sehen Zughund-Läufe nicht. Alle Angaben liegen in der bestehenden Spalte
 // track_data.zughund (lokal: payload_json.zughund) – keine neue Tabelle, keine Migration.
+import { parsePlannedSummary, type PlannedSummary } from '@/features/route-plans/model';
 
 export const ZUGHUND_SESSION_TYPE = 'zughund' as const;
 export const ZUGHUND_CATEGORY = 'Zughundesport' as const;      // = Sparten-Label
@@ -174,6 +175,8 @@ export interface ZughundData {
   /** Pausen (mind. 2 Minuten am selben Ort); ältere Läufe: null. */
   pauseCount: number | null;
   pauseS: number | null;
+  /** Freiwillig vorher geplante Strecke: nur Name und Länge (13.12.); ohne Plan/ältere Läufe: null. */
+  plannedRoute?: PlannedSummary | null;
 }
 
 // ── robustes Lesen ───────────────────────────────────────────────────────────
@@ -247,6 +250,8 @@ export function parseZughundData(raw: unknown): ZughundData | null {
     dogMode: oneOf(raw.dogMode, DOG_MODES) ?? 'pull',
     pauseCount: num(raw.pauseCount, 0, 10_000),
     pauseS: num(raw.pauseS, 0, 7 * 86_400),
+    // Nur vorhanden, wenn der Lauf eine gültige geplante Strecke hat (ältere Daten bleiben unverändert).
+    ...(() => { const planned = parsePlannedSummary(raw.plannedRoute); return planned ? { plannedRoute: planned } : {}; })(),
   };
 }
 

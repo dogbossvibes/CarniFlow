@@ -44,6 +44,11 @@ import { walkVoiceStep } from '@/features/gassi/voice';
 import { GassiLiveMap } from '@/features/gassi/GassiLiveMap';
 import { RouteThumb } from '@/features/gassi/RouteThumb';
 import { refreshGoalReminder, useGassiWeek } from '@/features/gassi/useGassiWeek';
+import { summaryOf, toSnapshot } from '@/features/route-plans/model';
+import { getRoutePlan } from '@/features/route-plans/storage';
+import { useLivePlan } from '@/features/route-plans/useLivePlan';
+import { useRoutePlansT } from '@/features/route-plans/i18n';
+import { PlannedVsActual } from '@/features/route-plans/PlannedVsActual';
 
 // Spaziergang: Start (ein Tipp auf der Startseite) → unterwegs → Rückblick → speichern.
 // Daten: Sitzungstyp 'gassi' (lokal zuerst, dann Sync). Fährten, Mantrails und Zughund-Läufe
@@ -62,7 +67,8 @@ export default function GassiRunScreen() {
   const t = useGassiT();
   const { t: tc, locale } = useT();
   const router = useRouter();
-  const params = useLocalSearchParams<{ start?: string; dogs?: string }>();
+  const params = useLocalSearchParams<{ start?: string; dogs?: string; plan?: string }>();
+  const tp = useRoutePlansT();
   const { session } = useSession();
   const uid = session?.user?.id ?? null;
   const { dogs } = useDogs();
@@ -102,7 +108,9 @@ export default function GassiRunScreen() {
     }
     const walkId = Crypto.randomUUID();
     const routeMode = await getRouteMode(uid);
-    await beginWalk({ walkId, userId: uid, dogIds: ids, routeMode, tempC: null, startedAt: Date.now() });
+    // Freiwillig gewählte Strecke (nur Anzeige); fehlt sie inzwischen, startet der Spaziergang ohne.
+    const plan = await getRoutePlan(uid, params.plan).catch(() => null);
+    await beginWalk({ walkId, userId: uid, dogIds: ids, routeMode, tempC: null, startedAt: Date.now(), routePlan: plan ? toSnapshot(plan) : null });
     void setLastDogs(uid, ids);
     hapticSuccess();
     setNow(Date.now());
@@ -122,7 +130,7 @@ export default function GassiRunScreen() {
         if (w && Number.isFinite(w.temperature)) await setWalkTemp(walkId, w.temperature);
       } catch { /* Wetter ist optional */ }
     })();
-  }, [uid, t, router]);
+  }, [uid, t, router, params.plan]);
 
   // Beim Öffnen: laufenden Spaziergang zeigen, unterbrochenen fortsetzen oder neu starten.
   useEffect(() => {
@@ -169,6 +177,7 @@ export default function GassiRunScreen() {
   }, [t, tc]));
 
   const distanceM = useMemo(() => walkDistanceM((finished?.walk ?? walk)?.points ?? []), [finished, walk]);
+  const livePlan = useLivePlan(walk?.routePlan, walk?.points[walk.points.length - 1] ?? null, distanceM, tp, comma);
   const elapsedS = walk ? Math.max(0, (now - walk.startedAt - pausedMsAt(walk, now)) / 1000) : 0;
   const statsRef = useRef({ distanceM: 0, elapsedS: 0 });
   useEffect(() => { statsRef.current = { distanceM, elapsedS }; });
@@ -293,6 +302,8 @@ export default function GassiRunScreen() {
       version: GASSI_DATA_VERSION, dogIds: w.dogIds, distanceM: walkDistanceM(w.points), durationS,
       tempC: w.tempC, routeMode: w.routeMode, route, homeCut, marks: marksForStorage(w.marks, w.routeMode, zonesNow),
       note: note.trim() ? note.trim().slice(0, 500) : null,
+      // Nur Name und Länge der geplanten Strecke, nie ihre Punkte (bleiben auf dem Gerät).
+      ...(w.routePlan ? { plannedRoute: summaryOf(w.routePlan) } : {}),
     };
     try {
       await saveLocalWalk({
@@ -339,7 +350,7 @@ export default function GassiRunScreen() {
       <View style={st.liveRoot}>
         <StatusBar style="light" />
         <GassiLiveMap points={walk.points} marks={walk.marks} zones={zonesLive ?? []} topInset={insets.top + 52} bottomInset={sheetH + 8}
-          labels={mapLabels} extraControl={micControl} />
+          labels={mapLabels} extraControl={micControl} plannedPath={livePlan?.path ?? null} />
         <View style={[st.topBar, { top: insets.top + 8 }]} pointerEvents="none">
           <View style={st.topPill}>
             <View style={[st.dot, paused && { backgroundColor: '#f5c542' }]} />
@@ -380,6 +391,15 @@ export default function GassiRunScreen() {
                   <Text style={st.midNum}>{formatKm(distanceM, comma)}<Text style={st.unit}> km</Text></Text>
                 </View>
               </View>
+              {livePlan ? (
+                <View testID="gassi-plan-progress" accessible accessibilityLabel={[livePlan.planText, livePlan.leftText].filter(Boolean).join(', ')}>
+                  <View style={st.planTrack}><View style={[st.planFill, { width: `${Math.round(livePlan.share * 100)}%` }]} /></View>
+                  <View style={st.planRow}>
+                    <Text style={st.planText} numberOfLines={1}>{livePlan.planText}</Text>
+                    {livePlan.leftText ? <Text style={st.planLeft} numberOfLines={1}>{livePlan.leftText}</Text> : null}
+                  </View>
+                </View>
+              ) : null}
               <View style={st.tiles}>
                 {walk.dogIds.slice(0, 4).map(id => {
                   const p = progressFor(id, extra);
@@ -485,6 +505,7 @@ export default function GassiRunScreen() {
             <View style={st.tileEnd}><Text style={st.lbl}>{t('distance')}</Text><Text style={st.endNum}>{`${formatKm(distanceM, comma)} km`}</Text></View>
             <View style={st.tileEnd}><Text style={st.lbl}>{t('marksLabel')}</Text><Text style={st.endNum}>{`${counts.pee} · ${counts.poo}`}</Text></View>
           </View>
+          {w.routePlan ? <PlannedVsActual planned={summaryOf(w.routePlan)} actualM={distanceM} comma={comma} /> : null}
           <View style={st.card}>
             {w.dogIds.map((id, i) => {
               const p = progressFor(id, extra);
@@ -559,6 +580,11 @@ const st = StyleSheet.create({
   pauseBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
   warn: { color: '#f5c542', fontSize: 12.5, lineHeight: 17 },
   info: { color: '#9fb3ad', fontSize: 12.5, lineHeight: 17 },
+  planTrack: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.10)', overflow: 'hidden', marginTop: 10 },
+  planFill: { height: '100%', borderRadius: 4, backgroundColor: ACCENT },
+  planRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 5 },
+  planText: { color: '#8fa29d', fontSize: 12.5, flexShrink: 1 },
+  planLeft: { color: ACCENT, fontSize: 12.5, fontWeight: '800', flexShrink: 1, textAlign: 'right' },
   link: { color: ACCENT, fontWeight: '700' },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

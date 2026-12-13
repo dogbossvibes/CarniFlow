@@ -1,0 +1,97 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseRoutePlan, ROUTE_LIMITS, RoutePlanError, validateRoutePlan, type RoutePlan } from './model';
+
+// Geplante Strecken: nur auf diesem Gerät, je Konto getrennt (wie die Heimzone und die
+// Gassi-Einstellungen). Kein Server, keine Migration. Schreiben läuft nacheinander, damit
+// zwei schnelle Speichervorgänge sich nicht gegenseitig überschreiben.
+
+const plansKey = (userId: string) => `anyvo.routePlans.v1.${userId}`;
+const gassiPlanKey = (userId: string) => `anyvo.routePlans.gassiChoice.v1.${userId}`;
+
+let queue: Promise<unknown> = Promise.resolve();
+function serialize<T>(fn: () => Promise<T>): Promise<T> {
+  const next = queue.then(fn, fn);
+  queue = next.catch(() => {});
+  return next;
+}
+
+async function readAll(userId: string): Promise<RoutePlan[]> {
+  const raw = await AsyncStorage.getItem(plansKey(userId));
+  if (!raw) return [];
+  let list: unknown;
+  try { list = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  return list.map(parseRoutePlan).filter((p): p is RoutePlan => !!p);
+}
+
+/** Alle Strecken, zuletzt bearbeitete zuerst. Lesefehler liefern eine leere Liste. */
+export async function listRoutePlans(userId: string | null): Promise<RoutePlan[]> {
+  if (!userId) return [];
+  try { return (await readAll(userId)).sort((a, b) => b.updatedAt - a.updatedAt); } catch { return []; }
+}
+
+export async function getRoutePlan(userId: string | null, id: string | null | undefined): Promise<RoutePlan | null> {
+  if (!userId || !id) return null;
+  return (await listRoutePlans(userId)).find(p => p.id === id) ?? null;
+}
+
+/**
+ * Speichert eine neue oder geänderte Strecke. Wirft RoutePlanError ('NAME' | 'POINTS' |
+ * 'SHORT' | 'LIMIT' | 'STORAGE'). Andere Strecken bleiben unverändert erhalten; ein
+ * unlesbarer Speicher wird nie überschrieben (STORAGE).
+ */
+export function saveRoutePlan(userId: string, plan: RoutePlan, now = Date.now()): Promise<RoutePlan> {
+  const valid = { ...validateRoutePlan(plan), updatedAt: now };
+  return serialize(async () => {
+    let raw: string | null;
+    try { raw = await AsyncStorage.getItem(plansKey(userId)); } catch { throw new RoutePlanError('STORAGE'); }
+    let list: RoutePlan[] = [];
+    if (raw) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { throw new RoutePlanError('STORAGE'); }
+      if (!Array.isArray(parsed)) throw new RoutePlanError('STORAGE');
+      list = parsed.map(parseRoutePlan).filter((p): p is RoutePlan => !!p);
+    }
+    const exists = list.some(p => p.id === valid.id);
+    if (!exists && list.length >= ROUTE_LIMITS.plans) throw new RoutePlanError('LIMIT');
+    const next = exists ? list.map(p => (p.id === valid.id ? valid : p)) : [...list, valid];
+    try { await AsyncStorage.setItem(plansKey(userId), JSON.stringify(next)); } catch { throw new RoutePlanError('STORAGE'); }
+    return valid;
+  });
+}
+
+/** Löscht nur diese eine Strecke (auf ausdrücklichen Wunsch). Gespeicherte Läufe bleiben unberührt. */
+export function removeRoutePlan(userId: string, id: string): Promise<void> {
+  return serialize(async () => {
+    const raw = await AsyncStorage.getItem(plansKey(userId));
+    if (!raw) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new RoutePlanError('STORAGE');
+    const next = parsed.filter(p => !(p && typeof p === 'object' && (p as { id?: unknown }).id === id));
+    await AsyncStorage.setItem(plansKey(userId), JSON.stringify(next));
+  });
+}
+
+/** Zuletzt im Gassi-Modus gewählte Strecke (null = ohne Strecke). */
+export async function getGassiPlanChoice(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  try { const v = await AsyncStorage.getItem(gassiPlanKey(userId)); return v && /^[a-zA-Z0-9-]{1,64}$/.test(v) ? v : null; } catch { return null; }
+}
+
+export async function setGassiPlanChoice(userId: string, id: string | null): Promise<void> {
+  try {
+    if (id) await AsyncStorage.setItem(gassiPlanKey(userId), id);
+    else await AsyncStorage.removeItem(gassiPlanKey(userId));
+  } catch { /* nur Komfort */ }
+}
+
+// Auswahl aus «Alle Strecken» bzw. nach «Neue zeichnen» an den Start-Bildschirm zurückgeben
+// (nur im Speicher, gilt für den nächsten Fokus).
+let picked: { ctx: string; id: string } | null = null;
+export function setPickedRoutePlan(ctx: string, id: string): void { picked = { ctx, id }; }
+export function takePickedRoutePlan(ctx: string): string | null {
+  if (!picked || picked.ctx !== ctx) return null;
+  const id = picked.id;
+  picked = null;
+  return id;
+}

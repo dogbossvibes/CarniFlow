@@ -1,3 +1,4 @@
+import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -58,6 +59,11 @@ export interface ActiveRun {
    * ältere Puffer haben das Feld nicht.
    */
   jumpCandidates?: Fix[];
+  /**
+   * Freiwillig gewählte geplante Strecke (Kopie, nur Anzeige unterwegs). Ältere Puffer haben
+   * das Feld nicht. Kommt nie in den gespeicherten Lauf, dort stehen nur Name und Länge.
+   */
+  routePlan?: RoutePlanSnapshot | null;
 }
 
 export type NewRun = Omit<ActiveRun, 'version' | 'points' | 'pausedAt' | 'pausedMs' | 'lastAccuracy' | 'jumpCandidates'>;
@@ -106,6 +112,7 @@ export function parseActiveRun(raw: unknown): ActiveRun | null {
       if (!o || !finite(o.lat) || !finite(o.lng) || !finite(o.t)) return [];
       return [{ lat: o.lat, lng: o.lng, t: o.t, accuracy: finite(o.accuracy) ? o.accuracy : null, altitude: finite(o.altitude) ? o.altitude : null }];
     }).slice(-MAX_JUMP_CANDIDATES) : [],
+    routePlan: parseSnapshot(r.routePlan),
   };
 }
 
