@@ -1,5 +1,5 @@
 import { rateMantrailHour, rateMantrailWeather, ratePullHour, ratePullWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
-import { weatherSports } from '../weatherSports';
+import { weatherSports, weatherSportsForHome } from '../weatherSports';
 import { heatLevel } from '@/features/zughund/model';
 import { daylightLeftToday, rateHour, type WeatherHour } from '../model';
 
@@ -173,5 +173,19 @@ describe('daylightLeftToday', () => {
 
   it('ohne Stunden: alter Text bleibt', () => {
     expect(daylightLeftToday([], 60)).toBe(true);
+  });
+});
+
+describe('weatherSportsForHome', () => {
+  it('zeigt keine Teile, solange das Profil lädt', () => {
+    expect(weatherSportsForHome(null, true)).toEqual([]);
+    expect(weatherSportsForHome({ aktive_sparten: ['Fährte'] }, true)).toEqual([]);
+  });
+  it('nimmt die gewählten Sparten, sobald das Profil da ist', () => {
+    expect(weatherSportsForHome({ aktive_sparten: ['Mantrailing'] }, false)).toEqual(['mantrail']);
+    expect(weatherSportsForHome({ aktive_sparten: [] }, false)).toEqual([]);
+  });
+  it('fällt ohne ladbares Profil (z. B. ohne Netz) auf den Standard zurück', () => {
+    expect(weatherSportsForHome(null, false)).toEqual(['track']);
   });
 });

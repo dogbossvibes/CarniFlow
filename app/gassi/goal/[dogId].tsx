@@ -19,7 +19,7 @@ import {
   clampGoal, currentStreak, dailyAmounts, defaultGoal, formatAmount, formatTarget, GOAL_LIMITS, longestStreak, resolveGoal,
   ROUTE_MODES, weekProgress, type GoalUnit, type RouteMode, type WalkGoal,
 } from '@/features/gassi/model';
-import { getRouteMode, saveGoal, setRouteMode } from '@/features/gassi/settings';
+import { getRouteMode, saveGoal, setRouteMode, untouchedExtras } from '@/features/gassi/settings';
 import { reminderEnabled, setReminderEnabled } from '@/features/gassi/reminder';
 import { refreshGoalReminder, setGoalInWeek, useGassiWeek } from '@/features/gassi/useGassiWeek';
 
@@ -132,7 +132,10 @@ export default function GassiGoalScreen() {
     if (!uid || !dogId || !ready) return;
     setSaving(true);
     const clean = clampGoal(goal);
-    const ok = await saveGoal(uid, dogId, clean).catch(() => false);
+    // Stand im Konto nicht gelesen (z. B. ohne Netz): nicht angefasste Zusatzziele nicht
+    // mitschicken, damit im Konto bleibt, was ein anderes Gerät dort gesetzt hat.
+    const keep = week.goalsSynced ? [] : untouchedExtras(clean, stored);
+    const ok = await saveGoal(uid, dogId, clean, keep).catch(() => false);
     setGoalInWeek(dogId, clean);
     setDraft(null);
     setSaving(false);
