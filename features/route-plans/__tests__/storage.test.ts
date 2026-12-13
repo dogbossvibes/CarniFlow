@@ -29,6 +29,16 @@ describe('Strecken-Speicher', () => {
     await expect(saveRoutePlan('u1', plan('a'))).rejects.toThrow('STORAGE');
     expect(await AsyncStorage.getItem('anyvo.routePlans.v1.u1')).toBe('{kaputt');
   });
+  it('behält Einträge, die diese Version nicht lesen kann, beim Speichern', async () => {
+    const fremd = { id: 'zukunft', schema: 2, pfad: 'anderes Format' };
+    await AsyncStorage.setItem('anyvo.routePlans.v1.u1', JSON.stringify([{ ...plan('a', 'A'), updatedAt: 1 }, fremd]));
+    await saveRoutePlan('u1', plan('b', 'B'), 2);
+    await saveRoutePlan('u1', plan('a', 'A2'), 3);
+    const stored = JSON.parse((await AsyncStorage.getItem('anyvo.routePlans.v1.u1')) as string);
+    expect(stored).toHaveLength(3);
+    expect(stored).toContainEqual(fremd);
+    expect((await listRoutePlans('u1')).map(p => p.name)).toEqual(['A2', 'B']);
+  });
   it('Grenze 100 Strecken', async () => {
     const many = Array.from({ length: ROUTE_LIMITS.plans }, (_, i) => ({ ...plan(`p${i}`), updatedAt: i }));
     await AsyncStorage.setItem('anyvo.routePlans.v1.u1', JSON.stringify(many));
