@@ -196,7 +196,7 @@ export default function HomeScreen() {
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
       case "gassi":
-        return <GassiHomeCard key={id} dogs={dogs} />;
+        return <GassiHomeCard key={id} dogs={dogs} style={s.gassiCard} />;
       case "heat":
         return <HomeHeatCard key={id} onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />;
       case "caring":
@@ -569,6 +569,7 @@ const s = StyleSheet.create({
   safe:   { flex: 1, backgroundColor: C.bg },
   scroll: { flex: 1 },
   inhalt: { paddingBottom: 0 },
+  gassiCard: { marginHorizontal: 20 },
   // Zwei Spalten auf breitem Bildschirm: jedes Widget bringt seine 20 pt
   // Seitenabstand selbst mit, die Spalten liegen deshalb ohne Zusatzabstand nebeneinander.
   spalten: { flexDirection: 'row', alignItems: 'flex-start' },
