@@ -19,7 +19,7 @@ describe('Englische Rechtstexte', () => {
   it('nennen dieselben Anbieter wie die deutsche Datenschutzerklärung', () => {
     const de = readFileSync('app/privacy.tsx', 'utf8');
     const en = PRIVACY_EN.map(s => s.body).join('\n');
-    for (const name of ['Supabase', 'MET Norway', 'RevenueCat', 'Sentry', 'Apple', 'Expo', 'Vercel', 'swisstopo', 'basemap.de', 'unpkg.com', 'OpenStreetMap']) {
+    for (const name of ['Supabase', 'MET Norway', 'RevenueCat', 'Sentry', 'Apple', 'Expo', 'Vercel', 'swisstopo', 'basemap.de', 'unpkg.com', 'OpenStreetMap', 'Geoapify']) {
       expect(de.includes(name)).toBe(true);
       expect(en.includes(name)).toBe(true);
     }

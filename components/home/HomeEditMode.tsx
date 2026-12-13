@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { HomeEditCards } from '@/components/home/HomeEditCards';
 import { BackHandler, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import Animated, {
@@ -73,13 +74,22 @@ type Props = {
   config: HomeScreenConfig;
   onDone: () => void;
   bottomInset?: number;
+  /** Rendert die echte Karte (Ansicht «Karten»). Fehlt er, gibt es nur die Liste. */
+  renderCard?: (id: HomeWidgetId) => ReactNode;
 };
 
-export function HomeEditMode({ config, onDone, bottomInset = 0 }: Props) {
+type EditView = 'cards' | 'list';
+// Zuletzt gewählte Ansicht, solange die App läuft (Standard: echte Karten).
+let lastView: EditView = 'cards';
+const rememberView = (next: EditView) => { lastView = next; };
+
+export function HomeEditMode({ config, onDone, bottomInset = 0, renderCard }: Props) {
   const { t } = useT();
   const showUndo = useUndoToast();
   const [addOpen, setAddOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [view, setViewState] = useState<EditView>(renderCard ? lastView : 'list');
+  const setView = (next: EditView) => { rememberView(next); setViewState(next); haptic.selection(); };
   const reduceMotion = useReduceMotion();
   // Aktueller Stand für Rückrufe, die später laufen (Rückgängig, Ziehen-Ende).
   const currentConfigRef = useRef(config);
@@ -141,6 +151,20 @@ export function HomeEditMode({ config, onDone, bottomInset = 0 }: Props) {
   };
   const startDrag = () => { setDragging(true); haptic.medium(); };
 
+  const addButton = (
+    <TouchableOpacity
+      style={s.addBtn}
+      onPress={() => setAddOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel={t('home.addCard')}
+      accessibilityHint={t('home.addCardHint')}
+    >
+      <Ionicons name="add" size={18} color={C.accent} />
+      <Text style={s.addText}>{t('home.addCard')}</Text>
+      {hidden.length > 0 && <View style={s.badge}><Text style={s.badgeText}>{hidden.length}</Text></View>}
+    </TouchableOpacity>
+  );
+
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -153,6 +177,31 @@ export function HomeEditMode({ config, onDone, bottomInset = 0 }: Props) {
           <Text style={s.doneText}>{t('home.editDone')}</Text>
         </TouchableOpacity>
       </View>
+      {renderCard && (
+        <View style={s.seg} accessibilityRole="tablist">
+          {(['cards', 'list'] as const).map(v => (
+            <TouchableOpacity key={v} style={[s.segBtn, view === v && s.segBtnOn]} onPress={() => setView(v)}
+              accessibilityRole="tab" accessibilityState={{ selected: view === v }}>
+              <Text style={[s.segText, view === v && s.segTextOn]}>{t(v === 'cards' ? 'home.editViewCards' : 'home.editViewList')}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+      {view === 'cards' && renderCard ? (
+        <HomeEditCards
+          ids={visible}
+          renderCard={renderCard}
+          label={label}
+          reduceMotion={reduceMotion}
+          bottomInset={bottomInset}
+          header={<Text style={[s.hint, s.hintCards]}>{t('home.editHintCards')}</Text>}
+          footer={<View style={s.cardsFooter}>{addButton}</View>}
+          onMove={move}
+          onHide={hide}
+          onDragStart={() => haptic.medium()}
+          onDragEnd={(id, to) => setHomeScreenConfig(moveVisibleWidgetTo(currentConfigRef.current, id, to))}
+        />
+      ) : (
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[s.content, { paddingBottom: bottomInset + 24 }]}
@@ -179,18 +228,9 @@ export function HomeEditMode({ config, onDone, bottomInset = 0 }: Props) {
             onDragEnd={to => commitDrag(id, to)}
           />
         ))}
-        <TouchableOpacity
-          style={s.addBtn}
-          onPress={() => setAddOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={t('home.addCard')}
-          accessibilityHint={t('home.addCardHint')}
-        >
-          <Ionicons name="add" size={18} color={C.accent} />
-          <Text style={s.addText}>{t('home.addCard')}</Text>
-          {hidden.length > 0 && <View style={s.badge}><Text style={s.badgeText}>{hidden.length}</Text></View>}
-        </TouchableOpacity>
+        {addButton}
       </ScrollView>
+      )}
 
       <Modal visible={addOpen} transparent animationType="slide" onRequestClose={() => setAddOpen(false)}>
         <Pressable style={s.backdrop} onPress={() => setAddOpen(false)} accessibilityRole="button" accessibilityLabel={t('common.close')} />
@@ -335,6 +375,13 @@ const s = StyleSheet.create({
   doneText: { color: C.accentText, fontWeight: '800', fontSize: 14 },
   content: { paddingHorizontal: 20, paddingTop: 4 },
   hint: { color: C.textMuted, fontSize: 13, lineHeight: 18, marginBottom: 14 },
+  hintCards: { paddingHorizontal: 20 },
+  cardsFooter: { paddingHorizontal: 20 },
+  seg: { flexDirection: 'row', marginHorizontal: 20, marginBottom: 8, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 3 },
+  segBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, minHeight: 34, borderRadius: 9 },
+  segBtnOn: { backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.borderLight },
+  segText: { color: C.textMuted, fontSize: 13, fontWeight: '700' },
+  segTextOn: { color: C.white },
   tile: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, marginBottom: TILE_GAP,
     backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 16, paddingVertical: 10, paddingRight: 10, paddingLeft: 6,

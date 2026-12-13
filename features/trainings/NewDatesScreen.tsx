@@ -25,6 +25,7 @@ import {
 } from './model';
 import { SeatStepper } from './SeatStepper';
 import { ts } from './styles';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 type Mode = 'fixed' | 'find';
 
@@ -221,7 +222,7 @@ export function NewDatesScreen({ now: nowProp }: { now?: number }) {
             </View>
 
             <Text style={ts.label}>{t('meetingPoint')}</Text>
-            <TextInput style={ts.input} value={meetingPoint} onChangeText={v => setMeetingPoint(v.slice(0, 120))} maxLength={120}
+            <AddressInput style={ts.input} value={meetingPoint} onChangeText={setMeetingPoint} maxLength={120} testID="dates-meeting-point"
               placeholder={t('meetingPlaceholder')} placeholderTextColor={C.subtle} accessibilityLabel={t('meetingPoint')} />
 
             <Text style={ts.label}>{t('settings')}</Text>

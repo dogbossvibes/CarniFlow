@@ -11,6 +11,10 @@ import { useHomeZones } from '@/features/home-zone/store';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { useGassiT, type GassiKey } from '@/features/gassi/i18n';
 import {
+  ENERGIES, energyGoal, PULL_LIMITS, suggestedEnergy, TRAINING_LIMITS, type Energy,
+} from '@/features/gassi/activity';
+import { KIND_COLORS } from '@/features/gassi/GassiHomeCard';
+import {
   clampGoal, currentStreak, dailyAmounts, defaultGoal, formatAmount, formatTarget, GOAL_LIMITS, longestStreak, resolveGoal,
   ROUTE_MODES, weekProgress, type GoalUnit, type RouteMode, type WalkGoal,
 } from '@/features/gassi/model';
@@ -25,6 +29,15 @@ import { refreshGoalReminder, setGoalInWeek, useGassiWeek } from '@/features/gas
 const UNITS: { unit: GoalUnit; key: GassiKey }[] = [
   { unit: 'min', key: 'unitMin' }, { unit: 'km', key: 'unitKm' }, { unit: 'none', key: 'unitNone' },
 ];
+const ENERGY_KEYS: Record<Energy, { label: GassiKey; hint: GassiKey }> = {
+  calm: { label: 'energyCalm', hint: 'energyCalmHint' },
+  medium: { label: 'energyMedium', hint: 'energyMediumHint' },
+  active: { label: 'energyActive', hint: 'energyActiveHint' },
+};
+type ActMode = 'auto' | 'on' | 'off';
+const ACT_MODES: { mode: ActMode; key: GassiKey }[] = [{ mode: 'auto', key: 'modeAuto' }, { mode: 'on', key: 'modeOn' }, { mode: 'off', key: 'modeOff' }];
+const modeOf = (v: number | null | undefined): ActMode => (v === 0 ? 'off' : typeof v === 'number' && v > 0 ? 'on' : 'auto');
+
 const ROUTE_KEYS: Record<RouteMode, { label: GassiKey; hint: GassiKey }> = {
   full: { label: 'routeFull', hint: 'routeFullHint' },
   noHome: { label: 'routeNoHome', hint: 'routeHint' },
@@ -54,6 +67,7 @@ export default function GassiGoalScreen() {
   const [reminder, setReminder] = useState(false);
   const [reminderDenied, setReminderDeniedState] = useState(false);
   const [routeMode, setRouteModeState] = useState<RouteMode | null>(null);
+  const [energyApplied, setEnergyApplied] = useState<string | null>(null);
 
   useEffect(() => {
     if (!uid) return;
@@ -73,15 +87,38 @@ export default function GassiGoalScreen() {
   const pickUnit = (unit: GoalUnit) => {
     hapticTap();
     if (unit === goal.unit) return;
-    if (unit === 'none') { setDraft({ unit: 'none', target: 0 }); return; }
-    // Beim Wechsel einen sinnvollen Startwert setzen (Minuten nach Alter, km 10).
-    const start = unit === 'min' ? defaultGoal(dog?.birth_date ?? null, now) : { unit: 'km' as const, target: 10 };
-    setDraft(clampGoal(start));
+    if (unit === 'none') { setDraft({ ...goal, unit: 'none', target: 0 }); return; }
+    // Beim Wechsel einen sinnvollen Startwert setzen (Minuten nach Bewegungstyp bzw. Alter, km 10).
+    const start = unit === 'min'
+      ? (goal.energy ? energyGoal(goal.energy, dog?.birth_date ?? null, now) : defaultGoal(dog?.birth_date ?? null, now))
+      : { unit: 'km' as const, target: 10 };
+    setDraft(clampGoal({ ...goal, unit: start.unit, target: start.target }));
   };
   const stepBy = (dir: 1 | -1) => {
     if (goal.unit === 'none') return;
     hapticTap();
-    setDraft(clampGoal({ unit: goal.unit, target: goal.target + dir * GOAL_LIMITS[goal.unit].step }));
+    setDraft(clampGoal({ ...goal, target: goal.target + dir * GOAL_LIMITS[goal.unit].step }));
+  };
+  // Bewegungstyp wählen: Spazier-Ziel auf den Richtwert setzen (in Minuten), danach frei änderbar.
+  const pickEnergy = (energy: Energy) => {
+    hapticTap();
+    const g = energyGoal(energy, dog?.birth_date ?? null, now);
+    setDraft(clampGoal({ ...goal, energy, unit: 'min', target: g.target }));
+    setEnergyApplied(formatTarget(g.target, 'min', comma));
+  };
+  const setAct = (field: 'training' | 'pullKm', mode: ActMode) => {
+    hapticTap();
+    const limits = field === 'training' ? TRAINING_LIMITS : PULL_LIMITS;
+    const current = goal[field];
+    const value = mode === 'off' ? 0 : mode === 'auto' ? null : (typeof current === 'number' && current > 0 ? current : limits.start);
+    setDraft(clampGoal({ ...goal, [field]: value }));
+  };
+  const stepAct = (field: 'training' | 'pullKm', dir: 1 | -1) => {
+    hapticTap();
+    const limits = field === 'training' ? TRAINING_LIMITS : PULL_LIMITS;
+    const current = goal[field];
+    const base = typeof current === 'number' && current > 0 ? current : limits.start;
+    setDraft(clampGoal({ ...goal, [field]: Math.min(limits.max, Math.max(limits.min, base + dir * limits.step)) }));
   };
 
   const save = async () => {
@@ -117,7 +154,12 @@ export default function GassiGoalScreen() {
   }
 
   const limits = goal.unit === 'none' ? null : GOAL_LIMITS[goal.unit];
-  const changed = !!draft && (draft.unit !== stored?.unit || draft.target !== stored?.target);
+  const changed = !!draft && (draft.unit !== stored?.unit || draft.target !== stored?.target
+    || (draft.energy ?? null) !== (stored?.energy ?? null) || (draft.training ?? null) !== (stored?.training ?? null)
+    || (draft.pullKm ?? null) !== (stored?.pullKm ?? null));
+  const suggested = suggestedEnergy(dog.breed, dog.gender);
+  const energyShown = goal.energy ?? null;
+
   const isDefault = !stored && !draft;
 
   return (
@@ -130,6 +172,29 @@ export default function GassiGoalScreen() {
         <View style={s.iconBtn} />
       </View>
       <ScrollView contentContainerStyle={s.content}>
+        <View style={s.card}>
+          <Text style={[s.lbl, { marginBottom: 8 }]}>{t('energyTitle', { name: dog.name })}</Text>
+          <View accessibilityRole="radiogroup">
+            {ENERGIES.map(e => {
+              const on = energyShown === e;
+              return (
+                <TouchableOpacity key={e} style={[s.energyRow, on && s.energyOn]} onPress={() => pickEnergy(e)}
+                  accessibilityRole="radio" accessibilityState={{ selected: on }} testID={`gassi-energy-${e}`}>
+                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.accent : C.textMuted} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.val}>{t(ENERGY_KEYS[e].label)}</Text>
+                    <Text style={s.muted}>{t(ENERGY_KEYS[e].hint)}</Text>
+                  </View>
+                  {!energyShown && suggested === e && <Text style={s.badge}>{t('energySuggested')}</Text>}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {energyApplied && <Text style={[s.muted, { marginTop: 6, color: C.accent }]} accessibilityLiveRegion="polite">{t('energyApplied', { value: energyApplied })}</Text>}
+          <Text style={[s.note, { marginTop: 8 }]}>{t('energyNote')}</Text>
+        </View>
+
+        <Text style={[s.lbl, s.kindLbl]}><Text style={{ color: KIND_COLORS.walk }}>● </Text>{t('walkGoalTitle')}</Text>
         <View style={s.segment} accessibilityRole="radiogroup">
           {UNITS.map(u => {
             const on = goal.unit === u.unit;
@@ -162,6 +227,48 @@ export default function GassiGoalScreen() {
         ) : (
           <View style={s.card}><Text style={s.muted}>{t('noGoalHint')}</Text></View>
         )}
+
+        {([
+          { field: 'training' as const, title: 'trainingTitle' as GassiKey, color: KIND_COLORS.training, limits: TRAINING_LIMITS },
+          { field: 'pullKm' as const, title: 'pullTitle' as GassiKey, color: KIND_COLORS.pull, limits: PULL_LIMITS },
+        ]).map(a => {
+          const mode = modeOf(goal[a.field]);
+          const value = typeof goal[a.field] === 'number' && (goal[a.field] as number) > 0 ? goal[a.field] as number : a.limits.start;
+          const fmt = (n: number) => (a.field === 'training' ? (n === 1 ? t('sessionsOne') : t('sessions', { n })) : t('kmValue', { n }));
+          return (
+            <View key={a.field} style={s.card}>
+              <Text style={[s.lbl, { marginBottom: 8 }]}><Text style={{ color: a.color }}>● </Text>{t(a.title)}</Text>
+              <View style={s.segment} accessibilityRole="radiogroup">
+                {ACT_MODES.map(m => {
+                  const on = mode === m.mode;
+                  return (
+                    <TouchableOpacity key={m.mode} style={[s.segBtn, on && s.segOn]} onPress={() => setAct(a.field, m.mode)}
+                      accessibilityRole="radio" accessibilityState={{ selected: on }} testID={`gassi-${a.field}-${m.mode}`}>
+                      <Text style={[s.segText, on && s.segTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t(m.key)}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {mode === 'on' ? (
+                <View style={s.stepRow}>
+                  <TouchableOpacity style={[s.stepBtn, value <= a.limits.min && { opacity: 0.4 }]} disabled={value <= a.limits.min}
+                    onPress={() => stepAct(a.field, -1)} accessibilityRole="button" accessibilityLabel={t('less')}>
+                    <Ionicons name="remove" size={26} color={C.white} />
+                  </TouchableOpacity>
+                  <Text style={s.mid} accessibilityLiveRegion="polite" testID={`gassi-${a.field}-value`}>{fmt(value)}</Text>
+                  <TouchableOpacity style={[s.stepBtn, value >= a.limits.max && { opacity: 0.4 }]} disabled={value >= a.limits.max}
+                    onPress={() => stepAct(a.field, 1)} accessibilityRole="button" accessibilityLabel={t('more')}>
+                    <Ionicons name="add" size={26} color={C.white} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={[s.muted, { marginTop: 8 }]}>
+                  {mode === 'off' ? t('offHint') : t('autoHint', { name: dog.name, value: fmt(a.limits.start) })}
+                </Text>
+              )}
+            </View>
+          );
+        })}
 
         <View style={s.card}>
           <View style={s.rowBetween}>
@@ -262,6 +369,12 @@ const s = StyleSheet.create({
   barTrack: { flex: 1, width: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.07)', justifyContent: 'flex-end', overflow: 'hidden' },
   barFill: { width: 14, borderRadius: 7, backgroundColor: 'rgba(0,255,204,0.55)' },
   day: { color: C.textMuted, fontSize: 11, marginTop: 4 },
+  energyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: 'transparent' },
+  energyOn: { borderColor: C.accent, backgroundColor: 'rgba(0,255,204,0.06)' },
+  badge: { color: C.accent, fontSize: 11, fontWeight: '800', maxWidth: 90, textAlign: 'right' },
+  note: { color: C.textMuted, fontSize: 11.5, lineHeight: 16 },
+  kindLbl: { marginTop: 6, marginBottom: -4, paddingHorizontal: 4 },
+  mid: { color: C.white, fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'] },
   saveBtn: { marginTop: 6, minHeight: 54, borderRadius: 27, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   saveText: { color: C.accentText, fontSize: 17, fontWeight: '800' },
 });
