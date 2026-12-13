@@ -147,4 +147,3 @@ export const TABLES: readonly TableSpec[] = [
   // Eigene Meldungen ohne die Kopie fremder Nachrichten (context).
   { key: 'eigene_meldungen', table: 'community_reports', section: 'nachrichten', filter: me('reporter_id'), omit: ['context'] },
 ];
-
