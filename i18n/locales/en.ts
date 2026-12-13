@@ -1719,7 +1719,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "help.gassiTitle": "Walk mode",
   "help.gassiShort": "On your home screen, tap «Start walk». ANYVO measures time and distance for up to 4 dogs. Use «Dogs ▾» to choose who comes along; your choice is kept for next time.",
   "help.gassiBody1": "On the way you can mark pee and poo if you like. Press and hold removes the last mark. To finish, press and hold «Hold to finish».",
-  "help.gassiBody2": "Walks do not count as training and do not use up any quota.",
+  "help.gassiBody2": "Walks do not count as training and do not use up any quota. Forgot to record a walk? In the walk overview, tap «Add a past walk» and enter dogs, day, start and duration, and optionally distance, pee/poo and a note. It counts toward the weekly goal, but not toward the walk km badges. Tap it in the list to edit it.",
   "help.gassiBody3": "Under «Goals» › «Save route» you choose «Full», «Without home zone» or «Time + km only». With «Without home zone» (the default) ANYVO removes the points inside your home zone on your phone.",
   "help.ringsTitle": "Activity rings and goals",
   "help.ringsShort": "On the walk card every dog has rings for this week: walking, training and pulling sports. Tap a dog for details and «Goals» to change them.",

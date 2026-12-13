@@ -45,6 +45,68 @@ export async function saveLocalWalk(input: SaveWalkInput): Promise<string> {
 }
 
 /**
+ * Nachgetragenen Spaziergang anlegen oder ändern (idempotent je localId) und zum Upload
+ * vormerken. Schutz: ändert nur eigene Zeilen mit type = 'gassi', die selbst nachgetragen
+ * sind. Aufgezeichnete Spaziergänge (mit GPS) und alle anderen Sitzungen bleiben unberührt.
+ * Eine Zeile, die nur auf dem Server liegt (anderes Gerät), wird lokal unter derselben id
+ * angelegt; der Upload ist ein Upsert auf dieselbe Zeile.
+ */
+export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
+  const data = parseGassiData(input.data);
+  if (!data || !data.manual) throw new Error('GASSI_INVALID_DATA');
+  const db = await getLocalDb();
+  const existing = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null }>(
+    'select type, user_id, deleted_at, payload_json from local_training_sessions where local_id = ?', input.localId);
+  if (existing) {
+    const old = parseGassiData(parseJson(existing.payload_json).gassi);
+    if (existing.type !== GASSI_SESSION_TYPE || existing.user_id !== input.userId || existing.deleted_at || !old?.manual) {
+      throw new Error('GASSI_NOT_EDITABLE');
+    }
+  } else {
+    await createLocalTrainingSession({
+      local_id: input.localId, user_id: input.userId, dog_id: data.dogIds[0] ?? null,
+      type: GASSI_SESSION_TYPE, category: GASSI_CATEGORY, title: input.title.slice(0, 80), status: 'completed',
+      started_at: input.startedAt, ended_at: input.endedAt, duration_seconds: data.durationS, notes: data.note,
+    });
+  }
+  const res = await db.runAsync(
+    `update local_training_sessions
+       set dog_id = ?, title = ?, started_at = ?, ended_at = ?, duration_seconds = ?, notes = ?,
+           payload_json = json_set(json_set(coalesce(payload_json, '{}'), '$.gassi', json(?)), '$.distanceMeters', ?),
+           sync_status = 'pending', updated_at = ?
+     where local_id = ? and type = ? and user_id = ? and deleted_at is null`,
+    data.dogIds[0] ?? null, input.title.slice(0, 80), input.startedAt, input.endedAt, data.durationS, data.note,
+    JSON.stringify(data), data.distanceM, new Date().toISOString(), input.localId, GASSI_SESSION_TYPE, input.userId,
+  );
+  if (!res.changes) throw new Error('GASSI_NOT_EDITABLE');
+  // Upload als idempotenter Upsert der ganzen Zeile (gleicher Weg wie beim Anlegen).
+  await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: input.localId, operation: 'create', priority: 1 });
+  return input.localId;
+}
+
+export interface ManualWalkForEdit { data: GassiData; startedAt: string }
+
+/** Nachgetragenen Spaziergang zum Bearbeiten laden (lokal, sonst vom Server). Nur lesend, nur eigene. */
+export async function loadManualWalk(localId: string, userId: string): Promise<ManualWalkForEdit | null> {
+  if (!localId || !userId) return null;
+  const db = await getLocalDb();
+  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null; started_at: string | null }>(
+    'select type, user_id, deleted_at, payload_json, started_at from local_training_sessions where local_id = ?', localId);
+  if (row) {
+    if (row.type !== GASSI_SESSION_TYPE || row.user_id !== userId || row.deleted_at || !row.started_at) return null;
+    const data = parseGassiData(parseJson(row.payload_json).gassi);
+    return data?.manual ? { data, startedAt: row.started_at } : null;
+  }
+  const { data: remote, error } = await supabase.from('training_sessions')
+    .select('id, type, started_at, gassi:track_data->gassi')
+    .eq('id', localId).eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).maybeSingle();
+  if (error || !remote) return null;
+  const r = remote as unknown as Obj;
+  const data = parseGassiData(r.gassi);
+  return data?.manual && typeof r.started_at === 'string' ? { data, startedAt: r.started_at } : null;
+}
+
+/**
  * Spaziergang auf ausdrücklichen Wunsch löschen. Nur eigene Zeilen mit type = 'gassi'.
  * Wie bei den übrigen Sitzungen weich (deleted_at), Löschung beim Server vormerken.
  */
@@ -91,6 +153,7 @@ export function summarizeLocalWalk(row: { local_id: string; dog_id: string | nul
     id: row.local_id, startedAt: row.started_at ?? row.created_at ?? null, source: 'local',
     dogIds: d?.dogIds.length ? d.dogIds : row.dog_id ? [row.dog_id] : [],
     distanceM: d?.distanceM ?? 0, durationS: d?.durationS ?? 0, marks: countMarks(d?.marks ?? []),
+    ...(d?.manual ? { manual: true } : {}),
   };
 }
 
@@ -103,6 +166,7 @@ export function summarizeRemoteWalk(row: Obj): WalkSummary | null {
     startedAt: typeof row.started_at === 'string' ? row.started_at : typeof row.created_at === 'string' ? row.created_at : null,
     dogIds: dogIds.length ? dogIds : typeof row.dog_id === 'string' ? [row.dog_id] : [],
     distanceM: num(row.distance_meters), durationS: num(row.duration_seconds), marks: countMarks(parseMarks(row.marks)),
+    ...(row.manual === true ? { manual: true } : {}),
   };
 }
 
@@ -130,7 +194,7 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   try {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const { data, error } = await supabase.from('training_sessions')
-      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks')
+      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks, manual:track_data->gassi->manual')
       .eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).gte('started_at', since)
       .order('started_at', { ascending: false }).limit(1000);
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteWalk(r as unknown as Obj)).filter((s): s is WalkSummary => !!s);

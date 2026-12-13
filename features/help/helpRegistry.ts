@@ -291,7 +291,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       'Auf der Startseite tippst du auf «Gassi starten». ANYVO misst Zeit und Strecke für bis zu 4 Hunde. Über «Hunde ▾» wählst du, wer mitkommt; die Wahl gilt auch fürs nächste Mal.',
     body: [
       'Unterwegs markierst du Pipi und Kot, wenn du willst. Lange drücken entfernt die letzte Markierung. Zum Beenden hältst du «Halten zum Beenden» gedrückt.',
-      'Spaziergänge zählen nicht als Training und brauchen kein Kontingent.',
+      'Spaziergänge zählen nicht als Training und brauchen kein Kontingent. Spaziergang vergessen aufzuzeichnen? In der Gassi-Übersicht tippst du auf «Spaziergang nachtragen» und gibst Hunde, Tag, Start und Dauer ein, freiwillig auch Strecke, Pipi/Kot und eine Notiz. Er zählt fürs Wochenziel, aber nicht für die Gassi-km-Abzeichen. Antippen in der Liste öffnet ihn zum Bearbeiten.',
       'Unter «Ziele» › «Route speichern» wählst du «Ganz», «Ohne Heimzone» oder «Nur Zeit + km». Mit «Ohne Heimzone» (Standard) entfernt ANYVO die Punkte in deiner Heimzone schon auf dem Handy.',
     ],
     category: 'everyday',

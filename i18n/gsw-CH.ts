@@ -1750,7 +1750,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'help.gassiTitle': "Gassi-Modus",
   'help.gassiShort': "Uf de Startsiite tippsch uf «Gassi starten». ANYVO misst Ziit und Strecki für bis zu 4 Hünd. Über «Hunde ▾» wählsch, wer mitchunnt; d Wahl gilt au fürs nächscht Mal.",
   'help.gassiBody1': "Unterwägs chasch Pipi und Kot markiere, wenn du wotsch. Lang drücke nimmt di letscht Markierig wäg. Zum Beende hebsch «Halten zum Beenden» druckt.",
-  'help.gassiBody2': "Spaziergäng zälled nöd als Training und bruuched kei Kontingent.",
+  'help.gassiBody2': "Spaziergäng zälled nöd als Training und bruuched kei Kontingent. Spaziergang vergässe ufzzeichne? I de Gassi-Übersicht tippsch uf «Spaziergang nachträge» und gisch Hünd, Tag, Start und Duur ii, freiwillig au Strecki, Pipi/Kot und e Notiz. Er zellt fürs Wuchezil, aber nöd für d Gassi-km-Abzeiche. Wenn du ihn i de Liste aatippsch, chasch ihn bearbeite.",
   'help.gassiBody3': "Unter «Ziel» › «Route speichern» wählsch «Ganz», «Ohne Heimzone» oder «Nur Zeit + km». Mit «Ohne Heimzone» (Standard) nimmt ANYVO d Pünkt i dinere Heimzone scho uf em Handy wäg.",
   'help.ringsTitle': "Aktivitätsring und Ziel",
   'help.ringsShort': "Uf de Gassi-Charte hät jede Hund Ring für die Wuche: Spaziere, Training und Zughundesport. Tipp uf en Hund für Details und uf «Ziel», zum sie ändere.",
