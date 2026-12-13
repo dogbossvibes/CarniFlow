@@ -6,6 +6,7 @@ import { C } from '@/constants/colors';
 import { LEVEL_RANK, daylightLeftToday, observedGroundFromCondition, type DayOutlook, type HourRating, type Reason, type TrackWeatherLevel, type TrackWeatherRating } from './model';
 import { TRACK_WEATHER_NS, dayKey, levelKey, nowKey, reasonKey } from './i18n';
 import { useTrackWeather } from './useTrackWeather';
+import type { WeatherSport } from './weatherSports';
 
 // Trainings- und Fährtenwetter — Anzeige. Nur Darstellung; Bewertung in model.ts und trainingModel.ts.
 
@@ -67,12 +68,14 @@ function HourBar({ hours }: { hours: HourRating[] }) {
 }
 
 /**
- * Karte auf dem Startbildschirm: oben das Trainingswetter (für jedes Training),
- * darunter je eine Unterkarte für Fährte bzw. Mantrailing – nur wenn ein Hund die
- * Sparte macht (`showTrack`, `showMantrail`). Beide haben eigene Regeln.
+ * Karte «Wetter» auf dem Startbildschirm: oben die allgemeine Ampel für draussen,
+ * darunter je eine Unterkarte für Fährte, Mantrailing und Zughundesport – nur für
+ * Sparten, die unter «Meine Sparten» aktiv sind (`sports`, siehe weatherSports.ts).
+ * Jede Sparte hat eigene Regeln.
  */
-export function TrackWeatherCard({ onOpen, onOpenMantrail, onHide, showTrack = true, showMantrail = false }: {
-  onOpen?: () => void; onOpenMantrail?: () => void; onHide?: () => void; showTrack?: boolean; showMantrail?: boolean;
+export function TrackWeatherCard({ onOpen, onOpenMantrail, onOpenPull, onOpenInfo, onHide, sports = [] }: {
+  onOpen?: () => void; onOpenMantrail?: () => void; onOpenPull?: () => void; onOpenInfo?: () => void; onHide?: () => void;
+  sports?: readonly WeatherSport[];
 }) {
   const t = useWeatherT();
   const { view, requestPermission } = useTrackWeather();
@@ -120,7 +123,7 @@ export function TrackWeatherCard({ onOpen, onOpenMantrail, onHide, showTrack = t
     );
   }
 
-  const { rating, training, mantrail } = view;
+  const { rating, training, mantrail, pull } = view;
   const temp = training.current.temperature;
   const later = betterLaterWindow(training);
   const summary = [
@@ -135,8 +138,11 @@ export function TrackWeatherCard({ onOpen, onOpenMantrail, onHide, showTrack = t
       {header(<LevelPill level={training.level} />)}
       {summary.length > 0 && <Text style={s.body}>{summary}</Text>}
       {nextDays.length > 0 && <Text style={s.muted}>{nextDays}</Text>}
-      {showTrack && <SportSection kind="track" rating={rating} onOpen={onOpen} />}
-      {showMantrail && mantrail && <SportSection kind="mantrail" rating={mantrail} onOpen={onOpenMantrail} />}
+      {sports.map(sport => {
+        if (sport === 'track') return <SportSection key={sport} kind="track" rating={rating} onOpen={onOpen} />;
+        if (sport === 'mantrail') return mantrail ? <SportSection key={sport} kind="mantrail" rating={mantrail} onOpen={onOpenMantrail} /> : null;
+        return pull ? <SportSection key={sport} kind="pull" rating={pull} onOpen={onOpenPull} onInfo={onOpenInfo} /> : null;
+      })}
       <View style={s.row}>
         <Text style={s.muted}>{view.fromCache ? t('asOf', { time: formatClock(view.fetchedAtMs) }) : t('hint')}</Text>
         <Text style={s.muted}>{t('source')}</Text>
@@ -149,16 +155,19 @@ type SportRating = Pick<TrackWeatherRating, 'level' | 'reasons' | 'bestWindow' |
 const SPORT = {
   track: { title: 'trackSection', more: 'trackMore', icon: 'leaf-outline' },
   mantrail: { title: 'mantrailSection', more: 'mantrailMore', icon: 'walk-outline' },
+  pull: { title: 'pullSection', more: 'pullMore', icon: 'bicycle-outline' },
 } as const;
 
-/** Unterkarte Fährte/Mantrailing: eigene Ampel, bestes Fenster; aufklappbar Stunden und Tage. */
-function SportSection({ kind, rating, onOpen }: { kind: keyof typeof SPORT; rating: SportRating; onOpen?: () => void }) {
+/** Unterkarte je Sparte: eigene Ampel, bestes Fenster; aufklappbar Stunden und Tage. */
+function SportSection({ kind, rating, onOpen, onInfo }: { kind: keyof typeof SPORT; rating: SportRating; onOpen?: () => void; onInfo?: () => void }) {
   const sport = SPORT[kind];
   const t = useWeatherT();
   const [open, setOpen] = useState(false);
-  const w = rating.bestWindow;
+  // Zughundesport: ein «bestes Fenster», das nur «Schwierig» ist (zu warm), wäre irreführend.
+  const usable = (win: TrackWeatherRating['bestWindow']) => (kind === 'pull' && win?.level === 'hard' ? null : win);
+  const w = usable(rating.bestWindow);
   const daylightLeft = daylightLeftToday(rating.hours, -new Date(rating.hours[0]?.timeMs ?? 0).getTimezoneOffset());
-  const daysSummary = rating.days.map(d => (d.bestWindow
+  const daysSummary = rating.days.map(d => (usable(d.bestWindow) && d.bestWindow
     ? t('dayShortWindow', { day: t(dayKey(d.offset)), from: formatClock(d.bestWindow.startMs), to: formatClock(d.bestWindow.endMs) })
     : t('dayShort', { day: t(dayKey(d.offset)), level: t(levelKey(d.level)) }))).join(' · ');
   return (
@@ -191,8 +200,17 @@ function SportSection({ kind, rating, onOpen }: { kind: keyof typeof SPORT; rati
       {open && (
         <View style={{ gap: 8 }}>
           <HourBar hours={rating.hours} />
-          <DayList days={rating.days} />
+          <DayList days={kind === 'pull' ? rating.days.map(d => ({ ...d, bestWindow: usable(d.bestWindow) })) : rating.days} />
         </View>
+      )}
+      {kind === 'pull' && (
+        <Pressable
+          accessibilityRole={onInfo ? 'button' : 'text'} accessibilityHint={onInfo ? t('pullInfoHint') : undefined}
+          onPress={onInfo} disabled={!onInfo} style={s.noteRow} hitSlop={4}
+        >
+          <Ionicons name="information-circle-outline" size={15} color={C.trackTextSec} />
+          <Text style={[s.muted, { flex: 1 }]}>{t('pullNote')}</Text>
+        </Pressable>
       )}
     </View>
   );
@@ -298,6 +316,7 @@ const s = StyleSheet.create({
   subHead: { gap: 6 },
   subTitle: { color: C.trackText, fontSize: 14, fontWeight: '700' },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, minHeight: 44, paddingBottom: 10, paddingTop: 2 },
   dayName: { flex: 1, color: C.trackText, fontSize: 14, fontWeight: '600' },
   dayBody: { gap: 4, paddingBottom: 10 },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

@@ -1,5 +1,6 @@
-import { rateMantrailHour, rateMantrailWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
-import { doesMantrailing, doesTracking } from '../trackingDogs';
+import { rateMantrailHour, rateMantrailWeather, ratePullHour, ratePullWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
+import { weatherSports } from '../weatherSports';
+import { heatLevel } from '@/features/zughund/model';
 import { daylightLeftToday, rateHour, type WeatherHour } from '../model';
 
 const H = 3_600_000;
@@ -56,18 +57,65 @@ describe('Trainingswetter: Gesamt', () => {
   });
 });
 
-describe('Fährten-Teil nur bei Fährtenhunden', () => {
-  const now = Date.UTC(2026, 10, 28);
-  it('Profil-Sparte oder Titel', () => {
-    expect(doesTracking([{ discipline: 'IGP', titles: null }], [], now)).toBe(true);
-    expect(doesTracking([{ discipline: null, titles: ['FH 2'] }], [], now)).toBe(true);
-    expect(doesTracking([{ discipline: 'Obedience', titles: ['BH'] }], [], now)).toBe(false);
+describe('Sparten-Teile nach «Meine Sparten»', () => {
+  it('nur eingeschaltete Sparten, feste Reihenfolge', () => {
+    expect(weatherSports(['Unterordnung', 'Agility'])).toEqual([]);
+    expect(weatherSports(['Fährte'])).toEqual(['track']);
+    expect(weatherSports(['Zughundesport', 'Mantrailing', 'Fährte'])).toEqual(['track', 'mantrail', 'pull']);
+    expect(weatherSports(['Zughundesport'])).toEqual(['pull']);
   });
-  it('Fährte oder Fährten-Übung in den letzten 90 Tagen', () => {
-    expect(doesTracking([], [{ source: 'track', session_date: '2026-11-01' }], now)).toBe(true);
-    expect(doesTracking([], [{ source: 'session', session_date: '2026-11-20', exercises: [{ discipline: 'Fährte' }] }], now)).toBe(true);
-    expect(doesTracking([], [{ source: 'track', session_date: '2026-05-01' }], now)).toBe(false);
-    expect(doesTracking([], [{ source: 'session', session_date: 'kaputt' }], now)).toBe(false);
+  it('IGP zählt als Fährte (Entscheid 13.12.2026)', () => {
+    expect(weatherSports(['IGP'])).toEqual(['track']);
+  });
+  it('noch nie gewählt → Standard der App (enthält Fährte), leere Wahl → nichts', () => {
+    expect(weatherSports(null)).toEqual(['track']);
+    expect(weatherSports(undefined)).toEqual(['track']);
+    expect(weatherSports([])).toEqual([]);
+  });
+});
+
+describe('Zughundesport: IFSS-Hitzeampel', () => {
+  const mk = (h: Partial<WeatherHour>) => ratePullHour({ ...base, ...h }, day);
+  const LEVEL = { good: 'good', caution: 'medium', hot: 'hard' } as const;
+  it('dieselbe Ampel wie beim Zughund-Start (übrige Klassen)', () => {
+    for (const temperature of [-5, 10, 15.4, 16, 18, 21.6, 22, 25, 30]) {
+      for (const humidity of [50, 85, 95]) {
+        const want = heatLevel(temperature, humidity, 'bikejoring');
+        expect(mk({ temperature, humidity }).level).toBe(LEVEL[want!]);
+      }
+    }
+  });
+  it('Grenzen 16 und 22 °C, Gründe', () => {
+    expect(mk({ temperature: 15, humidity: 60 }).reasons.map(r => r.key)).toEqual(['pCool']);
+    expect(mk({ temperature: 17, humidity: 60 }).reasons.map(r => r.key)).toEqual(['pWarm']);
+    expect(mk({ temperature: 17, humidity: 60 }).level).toBe('medium');
+    expect(mk({ temperature: 22, humidity: 60 }).level).toBe('hard');
+    expect(mk({ temperature: 22, humidity: 60 }).reasons.map(r => r.key)).toContain('pHot');
+  });
+  it('schwüle Luft eine Stufe strenger, mit Grund', () => {
+    const r = mk({ temperature: 14, humidity: 90 });
+    expect(r.level).toBe('medium');
+    expect(r.reasons.map(x => x.key)).toEqual(['pWarm', 'pHumid']);
+    expect(mk({ temperature: 5, humidity: 95 }).level).toBe('good');
+  });
+  it('Gewitter und Sturm hart, fehlende Temperatur bleibt unbekannt', () => {
+    expect(mk({ thunderProbability: 50 }).level).toBe('hard');
+    expect(mk({ windGust: 70 }).level).toBe('hard');
+    const r = mk({ temperature: null });
+    expect(r.level).toBe('good');
+    expect(r.reasons).toEqual([]);
+  });
+  it('Gesamtbewertung: kühles Fenster am Morgen', () => {
+    const now = Date.UTC(2026, 5, 15, 5, 10); // 07:10 Ortszeit (UTC+2)
+    const hours = Array.from({ length: 72 }, (_, i) => {
+      const local = (7 + i) % 24;
+      return { ...base, humidity: 60, timeMs: Date.UTC(2026, 5, 15, 5) + i * H, temperature: local >= 11 && local < 20 ? 19 : 12 };
+    });
+    const r = ratePullWeather(hours, now, { lat: 46.95, lng: 7.44 }, 120);
+    expect(r?.level).toBe('good');
+    expect(r?.bestWindow?.startsNow).toBe(true);
+    expect(new Date((r!.bestWindow!.endMs) + 120 * 60_000).getUTCHours()).toBe(11);
+    expect(r?.hours).toHaveLength(12);
   });
 });
 
@@ -101,13 +149,6 @@ describe('Mantrailing: eigene Regeln', () => {
     const r = rateMantrailWeather(hours, now, { lat: 46.95, lng: 7.44 }, 120);
     expect(r?.hours).toHaveLength(12);
     expect(r?.days.length).toBe(3);
-  });
-  it('Mantrailing-Hund erkennen', () => {
-    const now = Date.UTC(2026, 10, 28);
-    expect(doesMantrailing([{ discipline: 'Mantrailing', titles: null }], [], now)).toBe(true);
-    expect(doesMantrailing([], [{ source: 'session', session_date: '2026-11-20', exercises: [{ discipline: 'Mantrailing' }] }], now)).toBe(true);
-    expect(doesMantrailing([{ discipline: 'IGP', titles: ['FH 2'] }], [], now)).toBe(false);
-    expect(doesTracking([{ discipline: 'Mantrailing', titles: null }], [], now)).toBe(false);
   });
 });
 
