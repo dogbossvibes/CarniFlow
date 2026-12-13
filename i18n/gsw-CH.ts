@@ -80,6 +80,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   "weightJournal.growth.noCurveShort": "Kei Wachstumschurve verfüegbar",
   "weightJournal.growth.sheetSource": "Churve us de Date vonere Studie mit gsunde Rassehünd (Salt et al. 2017, PLoS One, CC BY 4.0).",
   "weightJournal.growth.remove": "Endgrössi entferne",
+  "weightJournal.growth.studyBreeds": "Studie: Rasse um {min}–{max} kg",
   "weightJournal.growth.suggested": "Vorschlag us em Rassestandard ({breed}). Du chasch ihn ändere.",
   "weightJournal.growth.suggestedRow": "Vorschlag us em Rassestandard",
   "weightJournal.comfort.title": "Wohlfühlbereich",

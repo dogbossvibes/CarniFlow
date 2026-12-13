@@ -1,4 +1,4 @@
-import { PUPPY_FIRST_WEEK, PUPPY_LAST_WEEK, hasPuppyCurve, puppyAgeWeeks, puppyCentilesAt, puppyCurveDogs, puppyCurveRelevant, puppyGrowthBand, puppyGrowthStatus } from '@/features/dogs/puppyGrowth';
+import { PUPPY_SIZE_RANGES, PUPPY_STUDY_BREED_KG, PUPPY_FIRST_WEEK, PUPPY_LAST_WEEK, hasPuppyCurve, puppyAgeWeeks, puppyCentilesAt, puppyCurveDogs, puppyCurveRelevant, puppyGrowthBand, puppyGrowthStatus } from '@/features/dogs/puppyGrowth';
 import { weightChart, weightDay } from '@/features/dogs/weightJournal';
 
 const day = (iso: string) => weightDay(iso)!;
@@ -81,5 +81,14 @@ describe('puppyGrowth', () => {
     // Skala umfasst das Band.
     expect(Math.min(...chart.ticks.map(tick => tick.value))).toBeLessThanOrEqual(Math.min(...band.filter(p => p.day >= series[0].day).map(p => p.low)));
     expect(weightChart(series as never, 300, 200, 1, null, [])!.growth).toBeNull();
+  });
+
+  it('Studien-Rassengewicht liegt innerhalb der Klassengrenzen', () => {
+    for (const [size, range] of Object.entries(PUPPY_STUDY_BREED_KG) as [keyof typeof PUPPY_STUDY_BREED_KG, { min: number; max: number }][]) {
+      const bounds = PUPPY_SIZE_RANGES[size];
+      expect(range.min).toBeLessThan(range.max);
+      expect(range.min).toBeGreaterThanOrEqual(bounds.min ?? 0);
+      expect(range.max).toBeLessThanOrEqual(bounds.max!);
+    }
   });
 });

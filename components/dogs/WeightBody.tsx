@@ -13,7 +13,7 @@ import {
   createBodyConditionScore, deleteBodyConditionScore, loadTrainingMinutes, loadWeightBody, saveWeightSettings, updateBodyConditionScore,
   ADULT_SIZE_CLASSES, type AdultSizeClass, type BodyConditionScore, type WeightBodyData,
 } from '@/services/weightBodyService';
-import { PUPPY_SIZE_RANGES } from '@/features/dogs/puppyGrowth';
+import { PUPPY_SIZE_RANGES, PUPPY_STUDY_BREED_KG, hasPuppyCurve } from '@/features/dogs/puppyGrowth';
 import { suggestedAdultSizeClassForBreedText } from '@/features/dogs/breeds';
 import { formatNumber } from '@/i18n/format';
 
@@ -204,7 +204,8 @@ function PuppySizeForm({ dogId, dogName, breed, sex, data, onClose, onSaved }: {
     <View style={s.groups} accessibilityRole="radiogroup">
       {ADULT_SIZE_CLASSES.map(value => <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ selected: size === value }} onPress={() => setSize(value)} style={[s.sizeRow, size === value && s.groupActive]}>
         <Text style={s.groupTitle}>{label(value)}</Text>
-        {value === suggested ? <Text style={s.muted}>{t('weightJournal.growth.suggestedRow')}</Text> : null}
+        {hasPuppyCurve(value) ? <Text style={s.muted}>{t('weightJournal.growth.studyBreeds', { min: kg(PUPPY_STUDY_BREED_KG[value].min), max: kg(PUPPY_STUDY_BREED_KG[value].max) })}</Text> : null}
+        {value === suggested ? <Text style={[s.muted, s.suggestedRow]}>{t('weightJournal.growth.suggestedRow')}</Text> : null}
         {value === 'xxl' ? <Text style={s.muted}>{t('weightJournal.growth.noCurveShort')}</Text> : null}
       </TouchableOpacity>)}
     </View>
@@ -244,6 +245,7 @@ const s = StyleSheet.create({
   groupActive: { borderColor: C.trackPrimary, backgroundColor: 'rgba(0,255,204,0.06)' },
   groupCopy: { flex: 1, gap: 2 },
   suggestion: { marginTop: 8, color: C.trackPrimary },
+  suggestedRow: { color: C.trackPrimary },
   sizeRow: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, minHeight: 48, justifyContent: 'center', gap: 2 },
   groupTitle: { color: C.trackText, fontSize: 15, fontWeight: '800' },
   label: { color: C.trackTextMut, fontSize: 10, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6, marginTop: 14 },

@@ -77,6 +77,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "weightJournal.growth.noCurveShort": "No growth curve available",
   "weightJournal.growth.sheetSource": "Curves based on study data from healthy purebred dogs (Salt et al. 2017, PLoS One, CC BY 4.0).",
   "weightJournal.growth.remove": "Remove adult size",
+  "weightJournal.growth.studyBreeds": "Study: breeds around {min}–{max} kg",
   "weightJournal.growth.suggested": "Suggested from the breed standard ({breed}). You can change it.",
   "weightJournal.growth.suggestedRow": "Suggested from the breed standard",
   "weightJournal.comfort.title": "Comfort range",
