@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
@@ -7,14 +8,14 @@ import { tapHaptic } from '@/lib/haptics';
 
 export const HERO_COLOR = { obedience: '#2a2136', mondioring: '#272b1b' } as const;
 
-export function Header({ title, onBack, backLabel }: { title: string; onBack: () => void; backLabel: string }) {
+export function Header({ title, onBack, backLabel, help = false }: { title: string; onBack: () => void; backLabel: string; help?: boolean }) {
   return (
     <View style={ringStyles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={ringStyles.iconBtn}>
         <Ionicons name="chevron-back" size={22} color={C.white} />
       </TouchableOpacity>
       <Text style={ringStyles.headerTitle} numberOfLines={1}>{title}</Text>
-      <View style={ringStyles.iconBtn} />
+      <View style={ringStyles.iconBtn}>{help && <HelpButton topicId="ring_sport" autoShow tint={C.white} />}</View>
     </View>
   );
 }

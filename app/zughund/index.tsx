@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -80,7 +81,7 @@ export default function ZughundOverviewScreen() {
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
         <Text style={s.title}>{t('overviewTitle')}</Text>
-        <View style={s.iconBtn} />
+        <View style={s.iconBtn}><HelpButton topicId="pulling_sports" tint={C.white} /></View>
       </View>
       <ScrollView contentContainerStyle={s.content}>
         {pending ? (

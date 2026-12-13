@@ -3,9 +3,10 @@ import { HelpSheet } from '@/components/help/HelpSheet';
 import { C } from '@/constants/colors';
 import {
   HELP_CATEGORY_LABEL_KEY,
-  HELP_CATEGORY_ORDER,
   FIRST_TRACK_GUIDE_ALL,
   HELP_TOPIC_TITLE_KEY,
+  guidedTourKeys,
+  helpCategoryOrder,
   topicsByCategory,
   type HelpTopic,
 } from '@/features/help/helpRegistry';
@@ -15,6 +16,7 @@ import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
 import { resetHelpSeenDeferred } from '@/stores/helpSeen';
 import { setAllGuideCardsVisible, useGuideCardsHidden } from '@/stores/guideCardsHidden';
 import { useSession } from '@/hooks/useSession';
+import { useDogLifestyle } from '@/stores/dogLifestyle';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -35,6 +37,8 @@ export default function HelpCenterScreen() {
   const tr = useRoleGuideT();
   const { session } = useSession();
   const guideCards = useGuideCardsHidden(session?.user.id);
+  // Reihenfolge der Themen und Rundgang passend zur Wahl «Alltag» / «Hundesport».
+  const { lifestyle } = useDogLifestyle(session?.user.id);
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [firstTrackOpen, setFirstTrackOpen] = useState(false);
@@ -181,7 +185,7 @@ export default function HelpCenterScreen() {
         </View>
 
         {/* ── KATEGORIEN ── */}
-        {HELP_CATEGORY_ORDER.map((cat) => {
+        {helpCategoryOrder(lifestyle).map((cat) => {
           const topics = topicsByCategory(cat);
           if (topics.length === 0) return null;
           return (
@@ -237,7 +241,7 @@ export default function HelpCenterScreen() {
       </ScrollView>
 
       <HelpSheet visible={topic != null} topic={topic} onClose={() => setTopic(null)} showDetails />
-      <GuidedTour visible={tourOpen} onClose={() => setTourOpen(false)} />
+      <GuidedTour visible={tourOpen} onClose={() => setTourOpen(false)} steps={guidedTourKeys(lifestyle)} />
       <GuidedTour visible={firstTrackOpen} onClose={() => setFirstTrackOpen(false)} steps={FIRST_TRACK_GUIDE_ALL} />
     </SafeAreaView>
   );

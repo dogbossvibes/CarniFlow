@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/help/HelpButton';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -112,7 +113,7 @@ export default function GassiOverviewScreen() {
           <Ionicons name="chevron-back" size={24} color={C.white} />
         </TouchableOpacity>
         <Text style={s.title} accessibilityRole="header">{t('overviewTitle')}</Text>
-        <View style={s.iconBtn} />
+        <View style={s.iconBtn}><HelpButton topicId="gassi_mode" autoShow tint={C.white} /></View>
       </View>
       <FlatList
         data={week.walks}
