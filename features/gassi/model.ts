@@ -264,7 +264,32 @@ export function parseGassiData(raw: unknown): GassiData | null {
 // ── Wochenziel ───────────────────────────────────────────────────────────────
 export type GoalUnit = 'min' | 'km' | 'none';
 export const GOAL_UNITS: readonly GoalUnit[] = ['min', 'km', 'none'];
-export interface WalkGoal { unit: GoalUnit; target: number }
+export interface WalkGoal {
+  unit: GoalUnit;
+  target: number;
+  /** Bewegungstyp für den Richtwert (nur Vorschlag, optional). */
+  energy?: 'calm' | 'medium' | 'active' | null;
+  /** Training: Einheiten pro Woche. null/fehlt = automatisch, 0 = aus (siehe activity.ts). */
+  training?: number | null;
+  /** Zughundesport: km pro Woche. null/fehlt = automatisch, 0 = aus. */
+  pullKm?: number | null;
+}
+
+const ENERGY_VALUES = ['calm', 'medium', 'active'] as const;
+const extraNum = (v: unknown, max: number): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n === 0 ? 0 : Math.min(max, Math.max(1, Math.round(n)));
+};
+/** Zusatzangaben (Bewegungstyp, Training, Zughund) bereinigt übernehmen; Fehlendes weglassen. */
+function goalExtras(raw: Partial<WalkGoal> | Record<string, unknown>): Pick<WalkGoal, 'energy' | 'training' | 'pullKm'> {
+  const r = raw as Record<string, unknown>;
+  const out: Pick<WalkGoal, 'energy' | 'training' | 'pullKm'> = {};
+  if (typeof r.energy === 'string' && (ENERGY_VALUES as readonly string[]).includes(r.energy)) out.energy = r.energy as WalkGoal['energy'];
+  const t = extraNum(r.training, 14); if (t != null) out.training = t;
+  const k = extraNum(r.pullKm ?? r.pull_km, 300); if (k != null) out.pullKm = k;
+  return out;
+}
 
 /** Grenzen und Schritte der Zielwahl. */
 export const GOAL_LIMITS: Record<Exclude<GoalUnit, 'none'>, { min: number; max: number; step: number }> = {
@@ -273,17 +298,18 @@ export const GOAL_LIMITS: Record<Exclude<GoalUnit, 'none'>, { min: number; max: 
 };
 
 export function clampGoal(goal: WalkGoal): WalkGoal {
-  if (goal.unit === 'none') return { unit: 'none', target: 0 };
+  const extras = goalExtras(goal);
+  if (goal.unit === 'none') return { unit: 'none', target: 0, ...extras };
   const l = GOAL_LIMITS[goal.unit];
   const t = Number.isFinite(goal.target) ? goal.target : l.min;
-  return { unit: goal.unit, target: Math.min(l.max, Math.max(l.min, Math.round(t / l.step) * l.step)) };
+  return { unit: goal.unit, target: Math.min(l.max, Math.max(l.min, Math.round(t / l.step) * l.step)), ...extras };
 }
 
 export function parseGoal(raw: unknown): WalkGoal | null {
   if (!isObj(raw) || !GOAL_UNITS.includes(raw.unit as GoalUnit)) return null;
   const target = typeof raw.target === 'number' ? raw.target : typeof raw.target === 'string' ? Number(raw.target) : NaN;
   if (raw.unit !== 'none' && !Number.isFinite(target)) return null;
-  return clampGoal({ unit: raw.unit as GoalUnit, target });
+  return clampGoal({ ...goalExtras(raw), unit: raw.unit as GoalUnit, target });
 }
 
 /**

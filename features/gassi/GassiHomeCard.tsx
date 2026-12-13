@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,13 +8,15 @@ import { useT } from '@/i18n';
 import type { AppLocale } from '@/i18n/config';
 import { formatDate } from '@/i18n/format';
 import { useSession } from '@/hooks/useSession';
+import { useTrainingFeed } from '@/hooks/useTrainingFeed';
 import type { Dog } from '@/types';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { useGassiT, type GassiT } from './i18n';
-import { formatAmount, formatClock, formatTarget, MAX_DOGS_PER_WALK, resolveGoal, weekProgress, weekStartMs } from './model';
+import { formatAmount, formatClock, formatTarget, MAX_DOGS_PER_WALK, resolveGoal, weekStartMs } from './model';
 import { getActiveWalk, loadStoredWalk, pausedMsAt, subscribeActiveWalk } from './recorder';
 import { getLastDogs, pickStartDogs, setLastDogs } from './settings';
 import { useGassiWeek } from './useGassiWeek';
+import { ringsForDog, trainingItemsFromFeed, type Ring as ActivityRing, type RingKind } from './activity';
 import { routeLengthM, type RoutePlan } from '@/features/route-plans/model';
 import { getGassiPlanChoice, listRoutePlans, setGassiPlanChoice, takePickedRoutePlan } from '@/features/route-plans/storage';
 import { RoutePlanPicker } from '@/features/route-plans/RoutePlanPicker';
@@ -22,10 +24,47 @@ import { useRoutePlansT } from '@/features/route-plans/i18n';
 import { formatKm } from '@/features/zughund/ui';
 
 // Startseiten-Karte «Gassi»: ein Tipp startet den Spaziergang mit den zuletzt gewählten
-// Hunden. Ringe zeigen das Wochenziel je Hund (Tipp öffnet das Ziel). Nur lesend; der
-// Start selbst passiert im Spaziergang-Bildschirm (dort auch die Sperre gegen zwei Aufnahmen).
+// Hunden. Aktivitätsringe je Hund (Variante A, 13.12.2026): Spazieren aussen, Training und
+// Zughundesport innen, nur wenn ein Ziel gesetzt ist oder der Hund das kürzlich gemacht hat.
+// Tipp auf einen Hund öffnet die Details mit «Ziele ändern». Nur lesend; der Start selbst
+// passiert im Spaziergang-Bildschirm (dort auch die Sperre gegen zwei Aufnahmen).
 
-const RING_COLORS = [C.accent, '#7cc7ff', '#f5c542', '#c9a6ff'] as const;
+export const KIND_COLORS: Record<RingKind, string> = { walk: C.accent, training: '#a78bfa', pull: '#ff9f43' };
+const KIND_LABEL = { walk: 'kindWalk', training: 'kindTraining', pull: 'kindPullShort' } as const;
+
+/** Bis zu drei Ringe ineinander (aussen zuerst). */
+export function MultiRing({ rings, size = 64, stroke = 6 }: { rings: readonly Pick<ActivityRing, 'kind' | 'ratio'>[]; size?: number; stroke?: number }) {
+  const c = size / 2;
+  return (
+    <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+      {rings.map((ring, i) => {
+        const r = c - stroke / 2 - i * (stroke + 2);
+        if (r <= stroke) return null;
+        const circ = 2 * Math.PI * r;
+        const shown = Math.max(0, Math.min(1, ring.ratio));
+        const color = KIND_COLORS[ring.kind];
+        return (
+          <Fragment key={ring.kind}>
+            <Circle cx={c} cy={c} r={r} stroke={color} strokeOpacity={0.18} strokeWidth={stroke} fill="none" />
+            {shown > 0 && (
+              <Circle cx={c} cy={c} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+                strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - shown)} transform={`rotate(-90 ${c} ${c})`} />
+            )}
+          </Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
+/** «4:15 h / 5 h», «1 / 3 Einh.», «9 / 10 km». */
+export function ringValue(ring: ActivityRing, t: GassiT, comma: boolean): string {
+  if (ring.kind === 'training') return t('trainingOf', { done: Math.round(ring.done), target: ring.target });
+  const unit = ring.kind === 'pull' ? 'km' : ring.unit === 'none' ? 'min' : ring.unit as 'min' | 'km';
+  const done = formatAmount(ring.done, unit, comma);
+  if (ring.target <= 0) return done;
+  return t('amountOf', { done, target: formatTarget(ring.target, unit, comma) });
+}
 
 export function weekRangeLabel(nowMs: number, locale: AppLocale): string {
   const start = new Date(weekStartMs(nowMs));
@@ -34,23 +73,6 @@ export function weekRangeLabel(nowMs: number, locale: AppLocale): string {
   // «7.–13. Dez.» bzw. «30. Nov. – 6. Dez.», wenn die Woche über einen Monatswechsel geht.
   if (start.getMonth() === end.getMonth()) return `${formatDate(start, { day: 'numeric' }, locale)}–${formatDate(end, withMonth, locale)}`;
   return `${formatDate(start, withMonth, locale)} – ${formatDate(end, withMonth, locale)}`;
-}
-
-function Ring({ ratio, color, size = 58 }: { ratio: number; color: string; size?: number }) {
-  const stroke = 6;
-  const r = (size - stroke) / 2;
-  const circ = 2 * Math.PI * r;
-  const c = size / 2;
-  const shown = Math.max(0, Math.min(1, ratio));
-  return (
-    <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Circle cx={c} cy={c} r={r} stroke="rgba(255,255,255,0.09)" strokeWidth={stroke} fill="none" />
-      {shown > 0 && (
-        <Circle cx={c} cy={c} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
-          strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - shown)} transform={`rotate(-90 ${c} ${c})`} />
-      )}
-    </Svg>
-  );
 }
 
 /** Auswahl der Hunde (bis 4). Reine Darstellung, die Wahl gibt der Aufrufer weiter. */
@@ -94,6 +116,58 @@ export function GassiDogPicker({ visible, dogs, initial, t, onClose, onGo }: {
   );
 }
 
+/** Details eines Hundes: grosse Ringe je Art mit Zahlen und «Ziele ändern». */
+export function GassiActivitySheet({ dogId, dogs, ringDogs, ringsByDog, t, comma, onPick, onClose, onEdit }: {
+  dogId: string | null; dogs: readonly Dog[]; ringDogs: readonly string[]; ringsByDog: Readonly<Record<string, ActivityRing[]>>;
+  t: GassiT; comma: boolean; onPick: (id: string) => void; onClose: () => void; onEdit: (id: string) => void;
+}) {
+  const name = (id: string) => dogs.find(d => d.id === id)?.name ?? '—';
+  const rings = dogId ? ringsByDog[dogId] ?? [] : [];
+  return (
+    <Modal visible={!!dogId} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel={t('cancel')} />
+      <View style={s.sheet}>
+        {dogId && (
+          <>
+            <Text style={s.sheetTitle} accessibilityRole="header">{t('sheetTitle', { name: name(dogId) })}</Text>
+            {ringDogs.length > 1 && (
+              <View style={s.chips} accessibilityRole="tablist">
+                {ringDogs.map(id => {
+                  const on = id === dogId;
+                  return (
+                    <TouchableOpacity key={id} style={[s.chip, on && s.chipOn]} onPress={() => { hapticTap(); onPick(id); }}
+                      accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                      <Text style={[s.chipText, on && s.chipTextOn]} numberOfLines={1}>{name(id)}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+            <View style={s.bigRow}>
+              {rings.map(r => (
+                <View key={r.kind} style={s.bigItem} accessible accessibilityLabel={`${t(r.kind === 'pull' ? 'kindPull' : KIND_LABEL[r.kind])}: ${ringValue(r, t, comma)}`}>
+                  <View style={s.bigRing}>
+                    <MultiRing rings={[r]} size={84} stroke={8} />
+                    <Text style={s.bigPct}>{r.target > 0 ? `${Math.round(r.ratio * 100)}%` : '–'}</Text>
+                  </View>
+                  <Text style={s.bigKind} numberOfLines={1}>{t(KIND_LABEL[r.kind])}</Text>
+                  <Text style={s.bigVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{ringValue(r, t, comma)}</Text>
+                </View>
+              ))}
+            </View>
+            <TouchableOpacity style={[s.startBtn, { marginTop: 16 }]} onPress={() => onEdit(dogId)} accessibilityRole="button" testID="gassi-sheet-edit">
+              <Text style={s.startText}>{`✎  ${t('editGoals')}`}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.cancelBtn} onPress={onClose} accessibilityRole="button">
+              <Text style={s.cancelText}>{t('close')}</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
 // style: Aussenabstand vom Aufrufer. Auf der Startseite bringt jede Karte ihre
 // 20 pt Seitenabstand selbst mit (siehe home.tsx), in der Gassi-Übersicht nicht.
 export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: readonly Dog[]; showOverviewLink?: boolean; style?: StyleProp<ViewStyle> }) {
@@ -108,6 +182,9 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
   const [storedActive, setStoredActive] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const { feed } = useTrainingFeed();
+  const training = useMemo(() => trainingItemsFromFeed(feed), [feed]);
   const [now, setNow] = useState(() => Date.now());
   // Freiwillig geplante Strecke (zuletzt gewählte bleibt gewählt; Standard: ohne).
   const tp = useRoutePlansT();
@@ -172,11 +249,17 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
   }
 
   const ringDogs = (running ? running.dogIds : startDogs).slice(0, MAX_DOGS_PER_WALK);
+  const ringsByDog: Record<string, ActivityRing[]> = {};
+  for (const id of ringDogs) {
+    const dog = dogs.find(d => d.id === id);
+    ringsByDog[id] = ringsForDog(id, resolveGoal(week.goals, id, dog?.birth_date ?? null, now), week.walks, training, week.pulls, now);
+  }
+  const kindsShown = (['walk', 'training', 'pull'] as const).filter(k => ringDogs.some(id => ringsByDog[id]?.some(r => r.kind === k)));
   return (
     <View style={[s.card, style]} testID="gassi-home-card">
       <View style={s.head}>
         <View style={{ flex: 1 }}>
-          <Text style={s.title}>{t('cardTitle')}</Text>
+          <Text style={s.title}>{t(kindsShown.length > 1 ? 'activityTitle' : 'cardTitle')}</Text>
           <Text style={s.muted}>{weekRangeLabel(now, locale)}</Text>
         </View>
         {showOverviewLink && (
@@ -187,28 +270,47 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
       </View>
 
       <View style={s.rings}>
-        {ringDogs.map((id, i) => {
-          const dog = dogs.find(d => d.id === id);
-          const goal = resolveGoal(week.goals, id, dog?.birth_date ?? null, now);
-          const p = weekProgress(week.walks, id, goal, now);
-          const pct = Math.round(p.ratio * 100);
-          const done = formatAmount(p.done, goal.unit === 'none' ? 'min' : goal.unit, comma);
-          const target = goal.unit === 'none' ? '' : formatTarget(goal.target, goal.unit, comma);
+        {ringDogs.map(id => {
+          const rings = ringsByDog[id] ?? [];
+          const walk = rings[0];
+          const multi = rings.length > 1;
+          const pct = (r: ActivityRing) => Math.round(r.ratio * 100);
+          const parts = rings.map(r => t('partA11y', { kind: t(KIND_LABEL[r.kind]), pct: r.target > 0 ? pct(r) : 0 })).join(', ');
           return (
-            <TouchableOpacity key={id} style={s.ringItem} onPress={() => router.push(`/gassi/goal/${id}` as never)}
-              accessibilityRole="button"
-              accessibilityLabel={goal.unit === 'none' ? t('ringNoGoalA11y', { name: dogName(id), done }) : t('ringA11y', { name: dogName(id), done, target, pct })}>
-              <View style={s.ring}>
-                <Ring ratio={p.ratio} color={RING_COLORS[i % RING_COLORS.length]} />
-                <Text style={s.ringPct}>{goal.unit === 'none' ? '–' : `${pct}%`}</Text>
+            <TouchableOpacity key={id} style={s.ringItem} onPress={() => { hapticTap(); setDetail(id); }}
+              accessibilityRole="button" accessibilityLabel={t('ringsA11y', { name: dogName(id), parts })} testID={`gassi-home-ring-${id}`}>
+              <View style={[s.ring, multi && s.ringMulti]}>
+                {walk && <MultiRing rings={rings} size={multi ? 64 : 58} />}
+                {!multi && walk && <Text style={s.ringPct}>{walk.target > 0 ? `${pct(walk)}%` : '–'}</Text>}
               </View>
-              <View style={{ flexShrink: 1 }}>
+              <View style={{ flexShrink: 1, minWidth: 0 }}>
                 <Text style={s.ringName} numberOfLines={1}>{dogName(id)}</Text>
-                <Text style={s.ringSub} numberOfLines={2}>{goal.unit === 'none' ? done : t('ringOf', { done, target })}</Text>
+                {multi ? (
+                  <Text style={s.ringSub} numberOfLines={1}>
+                    {rings.map((r, i) => (
+                      <Text key={r.kind} style={{ color: KIND_COLORS[r.kind], fontWeight: '700' }}>{`${i ? ' ' : ''}${r.target > 0 ? pct(r) : '–'}`}</Text>
+                    ))}
+                    <Text>{' %'}</Text>
+                  </Text>
+                ) : walk ? (
+                  <Text style={s.ringSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{ringValue(walk, t, comma)}</Text>
+                ) : null}
               </View>
             </TouchableOpacity>
           );
         })}
+      </View>
+      <View style={s.legend}>
+        {kindsShown.length > 1 && kindsShown.map(k => (
+          <View key={k} style={s.legendItem}>
+            <View style={[s.legendDot, { backgroundColor: KIND_COLORS[k] }]} />
+            <Text style={s.legendText}>{t(k === 'pull' ? 'kindPull' : KIND_LABEL[k])}</Text>
+          </View>
+        ))}
+        <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => { hapticTap(); setDetail(ringDogs[0] ?? null); }}
+          accessibilityRole="button" hitSlop={10} testID="gassi-home-goals">
+          <Text style={s.goalsLink}>{`✎ ${t('goalsLink')}`}</Text>
+        </TouchableOpacity>
       </View>
 
       {running || storedActive ? (
@@ -253,6 +355,9 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
           </TouchableOpacity>
         </View>
       </Modal>
+      <GassiActivitySheet dogId={detail} dogs={dogs} ringDogs={ringDogs} ringsByDog={ringsByDog} t={t} comma={comma}
+        onPick={setDetail} onClose={() => setDetail(null)}
+        onEdit={id => { setDetail(null); router.push(`/gassi/goal/${id}` as never); }} />
       <GassiDogPicker key={picker ? 'open' : 'closed'} visible={picker} dogs={dogs} initial={startDogs} t={t} onClose={() => setPicker(false)} onGo={go} />
     </View>
   );
@@ -267,6 +372,23 @@ const s = StyleSheet.create({
   rings: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginVertical: 14 },
   ringItem: { flexDirection: 'row', alignItems: 'center', gap: 10, flexBasis: '46%', flexGrow: 1, minHeight: 58 },
   ring: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
+  ringMulti: { width: 64, height: 64 },
+  legend: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: -4, marginBottom: 12, minHeight: 24 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { color: C.textMuted, fontSize: 11.5 },
+  goalsLink: { color: C.accent, fontSize: 13, fontWeight: '700' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  chip: { paddingHorizontal: 12, minHeight: 34, justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)' },
+  chipOn: { backgroundColor: C.accent },
+  chipText: { color: C.white, fontSize: 13, fontWeight: '700' },
+  chipTextOn: { color: C.accentText },
+  bigRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 18 },
+  bigItem: { alignItems: 'center', flex: 1, minWidth: 0 },
+  bigRing: { width: 84, height: 84, alignItems: 'center', justifyContent: 'center' },
+  bigPct: { color: C.white, fontSize: 16, fontWeight: '800' },
+  bigKind: { color: C.white, fontSize: 13.5, fontWeight: '800', marginTop: 8 },
+  bigVal: { color: C.textMuted, fontSize: 12.5, marginTop: 2 },
   ringPct: { color: C.white, fontSize: 13, fontWeight: '800' },
   ringName: { color: C.white, fontSize: 14.5, fontWeight: '800' },
   ringSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
