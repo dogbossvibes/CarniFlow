@@ -81,6 +81,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "weightJournal.growth.noCurveShort": "Pas de courbe de croissance",
   "weightJournal.growth.sheetSource": "Courbes issues des données d’une étude sur des chiens de race en bonne santé (Salt et al. 2017, PLoS One, CC BY 4.0).",
   "weightJournal.growth.remove": "Retirer la taille adulte",
+  "weightJournal.growth.suggested": "Suggestion d’après le standard de race ({breed}). Vous pouvez la modifier.",
+  "weightJournal.growth.suggestedRow": "Suggestion d’après le standard de race",
   "weightJournal.comfort.title": "Zone de confort",
   "weightJournal.comfort.help": "Définissez la zone vous-même, par exemple après en avoir parlé avec votre vétérinaire. ANYVO ne propose aucune valeur. Un champ vide signifie aucune limite.",
   "weightJournal.comfort.from": "De (kg)",

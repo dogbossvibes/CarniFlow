@@ -77,6 +77,8 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "weightJournal.growth.noCurveShort": "No growth curve available",
   "weightJournal.growth.sheetSource": "Curves based on study data from healthy purebred dogs (Salt et al. 2017, PLoS One, CC BY 4.0).",
   "weightJournal.growth.remove": "Remove adult size",
+  "weightJournal.growth.suggested": "Suggested from the breed standard ({breed}). You can change it.",
+  "weightJournal.growth.suggestedRow": "Suggested from the breed standard",
   "weightJournal.comfort.title": "Comfort range",
   "weightJournal.comfort.help": "Set the range yourself, for example after talking to your vet. ANYVO does not suggest a value. An empty field means no limit.",
   "weightJournal.comfort.from": "From (kg)",

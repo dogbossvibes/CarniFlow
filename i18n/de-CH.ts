@@ -80,6 +80,8 @@ export const deCH = {
   "weightJournal.growth.noCurveShort": "Keine Wachstumskurve verfügbar",
   "weightJournal.growth.sheetSource": "Kurven aus den Daten einer Studie mit gesunden Rassehunden (Salt et al. 2017, PLoS One, CC BY 4.0).",
   "weightJournal.growth.remove": "Endgrösse entfernen",
+  "weightJournal.growth.suggested": "Vorschlag aus dem Rassestandard ({breed}). Du kannst ihn ändern.",
+  "weightJournal.growth.suggestedRow": "Vorschlag aus dem Rassestandard",
   "weightJournal.comfort.title": "Wohlfühlbereich",
   "weightJournal.comfort.help": "Leg den Bereich selbst fest, z. B. nach Absprache mit deiner Tierärztin oder deinem Tierarzt. ANYVO schlägt keinen Wert vor. Ein leeres Feld bedeutet keine Grenze.",
   "weightJournal.comfort.from": "Von (kg)",

@@ -14,6 +14,7 @@ import {
   ADULT_SIZE_CLASSES, type AdultSizeClass, type BodyConditionScore, type WeightBodyData,
 } from '@/services/weightBodyService';
 import { PUPPY_SIZE_RANGES } from '@/features/dogs/puppyGrowth';
+import { suggestedAdultSizeClassForBreedText } from '@/features/dogs/breeds';
 import { formatNumber } from '@/i18n/format';
 
 // Gewichtsverlauf Teil 2 (12.12.2026): Körperzustand und Wohlfühlbereich.
@@ -167,16 +168,19 @@ function ComfortRangeForm({ dogId, data, onClose, onSaved }: { dogId: string; da
   </>;
 }
 
-export function PuppySizeSheet({ visible, dogId, dogName, data, onClose, onSaved }: { visible: boolean; dogId: string; dogName: string; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
+export function PuppySizeSheet({ visible, dogId, dogName, breed = null, sex = null, data, onClose, onSaved }: { visible: boolean; dogId: string; dogName: string; breed?: string | null; sex?: 'male' | 'female' | null; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
   return <AnyvoBottomSheet closeButton visible={visible} onClose={onClose}>
-    {visible ? <PuppySizeForm dogId={dogId} dogName={dogName} data={data} onClose={onClose} onSaved={onSaved} /> : null}
+    {visible ? <PuppySizeForm dogId={dogId} dogName={dogName} breed={breed} sex={sex} data={data} onClose={onClose} onSaved={onSaved} /> : null}
   </AnyvoBottomSheet>;
 }
 
-function PuppySizeForm({ dogId, dogName, data, onClose, onSaved }: { dogId: string; dogName: string; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
+function PuppySizeForm({ dogId, dogName, breed, sex, data, onClose, onSaved }: { dogId: string; dogName: string; breed: string | null; sex: 'male' | 'female' | null; data: WeightBodyData; onClose: () => void; onSaved: () => void }) {
   const { t, locale } = useT();
   const { showToast } = useToast();
-  const [size, setSize] = useState<AdultSizeClass | null>(data.settings?.adult_size_class ?? null);
+  // Vorschlag aus dem Rassestandard (#588): nur vorauswählen, gespeichert wird erst mit «Speichern».
+  const suggested = suggestedAdultSizeClassForBreedText(breed, sex);
+  const saved = data.settings?.adult_size_class ?? null;
+  const [size, setSize] = useState<AdultSizeClass | null>(saved ?? suggested);
   const [saving, setSaving] = useState(false);
   const kg = (value: number) => formatNumber(value, { maximumFractionDigits: 1 }, locale);
   const label = (value: AdultSizeClass) => {
@@ -196,9 +200,11 @@ function PuppySizeForm({ dogId, dogName, data, onClose, onSaved }: { dogId: stri
   return <>
     <Text accessibilityRole="header" style={s.title}>{t('weightJournal.growth.title')}</Text>
     <Text style={s.muted}>{t('weightJournal.growth.help', { name: dogName })}</Text>
+    {suggested && !saved && breed ? <Text style={[s.muted, s.suggestion]}>{t('weightJournal.growth.suggested', { breed })}</Text> : null}
     <View style={s.groups} accessibilityRole="radiogroup">
       {ADULT_SIZE_CLASSES.map(value => <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ selected: size === value }} onPress={() => setSize(value)} style={[s.sizeRow, size === value && s.groupActive]}>
         <Text style={s.groupTitle}>{label(value)}</Text>
+        {value === suggested ? <Text style={s.muted}>{t('weightJournal.growth.suggestedRow')}</Text> : null}
         {value === 'xxl' ? <Text style={s.muted}>{t('weightJournal.growth.noCurveShort')}</Text> : null}
       </TouchableOpacity>)}
     </View>
@@ -237,6 +243,7 @@ const s = StyleSheet.create({
   group: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, minHeight: 64 },
   groupActive: { borderColor: C.trackPrimary, backgroundColor: 'rgba(0,255,204,0.06)' },
   groupCopy: { flex: 1, gap: 2 },
+  suggestion: { marginTop: 8, color: C.trackPrimary },
   sizeRow: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: C.trackBorder, backgroundColor: C.trackCard, minHeight: 48, justifyContent: 'center', gap: 2 },
   groupTitle: { color: C.trackText, fontSize: 15, fontWeight: '800' },
   label: { color: C.trackTextMut, fontSize: 10, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6, marginTop: 14 },
