@@ -32,6 +32,9 @@ jest.mock('@/components/calendar/HomeTimelineCard', () => ({ HomeTimelineCard: '
 jest.mock('@/features/ai/components/AiCoachCard', () => ({ AiCoachCard: 'AiCoachCard' }));
 jest.mock('@/components/dogs/HomeHeatCard', () => ({ HomeHeatCard: 'HomeHeatCard' }));
 jest.mock('@/components/dogs/CaringDogsCard', () => ({ CaringDogsCard: 'CaringDogsCard' }));
+jest.mock('@/components/home/HomeDueCard', () => ({ HomeDueCard: 'HomeDueCard' }));
+jest.mock('@/features/home/useHomeDue', () => ({ useHomeDue: () => ({ items: [], soonCount: 0, loading: false, failed: false, refetch: jest.fn() }) }));
+jest.mock('@/stores/dogLifestyle', () => ({ useDogLifestyle: () => ({ lifestyle: null, hydrated: true }) }));
 jest.mock('@/features/sync/components/OfflineBanner', () => ({ OfflineBanner: 'OfflineBanner' }));
 jest.mock('@/features/subscription/components/YearlyOfferCard', () => ({ YearlyOfferCard: 'YearlyOfferCard' }));
 jest.mock('@/components/ui/Glass', () => ({ Glass: 'Glass', isGlass: false }));
@@ -57,7 +60,7 @@ it('keeps greeting, statistics and slogan in distinct growing flow blocks', () =
   const all = (n: Node): Node[] => [n, ...children(n).flatMap(all)];
   const nodes = all(tree.toJSON() as Node);
   const slogan = nodes.find(n => n.type === 'View' && texts(n).join('|') === 'TRAIN.|ANALYZE.|IMPROVE.')!;
-  const stats = nodes.find(n => n.type === 'View' && texts(n).join('|') === '1|HUNDE|0|EINHEITEN|0|SERIE')!;
+  const stats = nodes.find(n => n.type === 'View' && texts(n).join('|') === '1|home.statDogs|0|home.statUnits|0|home.statStreak')!;
   const hero = nodes.find(n => children(n).includes(slogan) && children(n).includes(stats))!;
   const heroStyle = StyleSheet.flatten(hero.props.style)!;
   expect(heroStyle.height).toBeUndefined();
@@ -73,5 +76,5 @@ it('keeps greeting, statistics and slogan in distinct growing flow blocks', () =
     expect(n.props.maxFontSizeMultiplier).toBeUndefined();
     expect(n.props.numberOfLines).toBeUndefined();
   }
-  expect(texts(stats)).toEqual(['1', 'HUNDE', '0', 'EINHEITEN', '0', 'SERIE']);
+  expect(texts(stats)).toEqual(['1', 'home.statDogs', '0', 'home.statUnits', '0', 'home.statStreak']);
 });

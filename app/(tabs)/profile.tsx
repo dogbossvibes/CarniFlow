@@ -1,3 +1,4 @@
+import { LIFESTYLE_LABEL, useDogLifestyle } from "@/stores/dogLifestyle";
 import { useTranslation } from "react-i18next";
 import { setTapInsteadOfHold, useTapInsteadOfHold } from '@/features/tracking/holdAlternative';
 import { useClubHubT } from "@/features/club-hub/i18n";
@@ -213,6 +214,7 @@ export default function ProfilScreen() {
   const { t: offlineMapsText } = useTranslation(OFFLINE_MAPS_NS);
   const storeUpdateStatus = useSyncExternalStore(subscribeStoreUpdateStatus, getStoreUpdateStatus, getStoreUpdateStatus);
   const spracheLabel = NATIVE_NAME[locale];
+  const { lifestyle } = useDogLifestyle(user?.id);
   // Diagnose der OTA-Startprüfung (nur lokal, letzter Eintrag); beim Öffnen des Profils neu lesen.
   const [startDiagnosis, setStartDiagnosis] = useState<StartDiagnosis | null>(null);
   useFocusEffect(useCallback(() => {
@@ -722,6 +724,13 @@ export default function ProfilScreen() {
             label={t('profile.language')}
             wert={spracheLabel}
             onPress={() => router.push('/language')}
+          />
+          <View style={s.trenner} />
+          <EinstellungZeile
+            icon="paw-outline"
+            label={t('lifestyle.settingTitle')}
+            wert={lifestyle ? t(LIFESTYLE_LABEL[lifestyle].title) : t('lifestyle.notSet')}
+            onPress={() => router.push('/lifestyle' as never)}
           />
           <View style={s.trenner} />
           <EinstellungZeile

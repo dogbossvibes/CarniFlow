@@ -26,6 +26,7 @@ import {
   dogBackpackActionId,
   dogOpenActionId,
   keyForUser,
+  setInitialHomeScreenConfig,
   moveInArray,
   moveQuickButtonAction,
   parseQuickActionId,
@@ -88,7 +89,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
     expect(HOME_LAYOUT_MODES).toContain(out.layout);
     expect(out.layout).toBe('grid'); // ungültig → Default
     expect(out.quickActions).toEqual(['add_dog']); // ungültige + Dubletten raus
-    expect(out.hiddenWidgets).toEqual([]);
+    expect(out.hiddenWidgets).toEqual(['due']); // neue Karte startet ausgeblendet
   });
 
   // 18) unbekannte/veraltete Aktion → herausgefiltert, kein Crash
@@ -117,7 +118,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten
   it('12) fehlende Widgets werden ergänzt, vorhandene Reihenfolge bleibt', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'] });
-    expect(out.widgetOrder.slice(0, 8)).toEqual(['gassi', 'heat', 'caring', 'connect', 'club', 'trainings', 'dogs', 'week']);
+    expect(out.widgetOrder.slice(0, 9)).toEqual(['gassi', 'heat', 'caring', 'due', 'connect', 'club', 'trainings', 'dogs', 'week']);
     expect(new Set(out.widgetOrder)).toEqual(new Set(ALL_HOME_WIDGETS));
     expect(out.widgetOrder.length).toBe(ALL_HOME_WIDGETS.length);
   });
@@ -129,8 +130,8 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
       hiddenWidgets: ['dogs'],
     };
     const out = sanitizeHomeScreenConfig(legacy);
-    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', 'connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
-    expect(out.hiddenWidgets).toEqual(['dogs']);
+    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', 'due', 'connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
+    expect(out.hiddenWidgets).toEqual(['dogs', 'due']);
     expect(visibleWidgets(out)).toContain('track_weather');
     // eigene spätere Reihenfolge bleibt
     const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: ['dogs', ...out.widgetOrder.filter(w => w !== 'dogs' && w !== 'track_weather'), 'track_weather'] });
@@ -183,7 +184,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
     expect(visibleWidgets(hidden)).not.toContain('dogs');
     const shown = setWidgetVisible(hidden, 'dogs', true);
     expect(shown.hiddenWidgets).not.toContain('dogs');
-    expect(visibleWidgets(shown)).toEqual(DEFAULT_HOME_CONFIG.widgetOrder);
+    expect(visibleWidgets(shown)).toEqual(DEFAULT_HOME_CONFIG.widgetOrder.filter((w) => w !== 'due'));
   });
 
   // 20) Pro-Benutzer-Isolation über den Storage-Key
@@ -553,11 +554,41 @@ test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position
   const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
   const out = sanitizeHomeScreenConfig(legacy);
   // Gassi steht ganz oben; Läufigkeit und Betreuung standen früher fest darüber und bleiben dort.
-  expect(out.widgetOrder.slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
+  // «Als Nächstes» (due) ist ausgeblendet und zählt bei den sichtbaren nicht mit.
+  expect(visibleWidgets(out).slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
   expect(visibleWidgets(out)).toContain('connect');
   const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'connect'), 'connect'] });
   expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('connect');
   expect(visibleWidgets(sanitizeHomeScreenConfig({ ...out, hiddenWidgets: ['connect'] }))).not.toContain('connect');
+});
+
+// «Als Nächstes» (12.12.2026): neue Karte, für bestehende Startseiten ausgeblendet;
+// die erste Startseite aus dem Onboarding überschreibt nie eine gespeicherte.
+describe('Als Nächstes (due) und erste Startseite', () => {
+  it('Standard: due steht nach Betreuung, ist aber ausgeblendet', () => {
+    const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG });
+    expect(out.widgetOrder.slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'due']);
+    expect(visibleWidgets(out)).not.toContain('due');
+  });
+
+  it('eingeschaltetes due bleibt eingeschaltet', () => {
+    const shown = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, hiddenWidgets: [] });
+    expect(visibleWidgets(shown)).toContain('due');
+  });
+
+  it('setInitialHomeScreenConfig wirkt nur ohne gespeicherte Startseite', async () => {
+    const store = AsyncStorage;
+    await store.removeItem(keyForUser('neu-1'));
+    const ok = await setInitialHomeScreenConfig('neu-1', (b) => ({ ...b, hiddenWidgets: [] }));
+    expect(ok).toBe(true);
+    expect(JSON.parse((await store.getItem(keyForUser('neu-1'))) ?? 'null').hiddenWidgets).toEqual([]);
+
+    const eigene = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
+    await store.setItem(keyForUser('alt-1'), JSON.stringify(eigene));
+    const nochmal = await setInitialHomeScreenConfig('alt-1', (b) => ({ ...b, hiddenWidgets: [] }));
+    expect(nochmal).toBe(false);
+    expect(JSON.parse((await store.getItem(keyForUser('alt-1'))) ?? 'null')).toEqual(eigene);
+  });
 });
 
 test('Gassi: einmalig ganz oben (auch über Anyvis), danach bleiben eigene Position und Ausblenden', () => {

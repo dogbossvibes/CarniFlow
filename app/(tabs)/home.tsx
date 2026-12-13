@@ -37,6 +37,9 @@ import { HomeHeatCard } from "@/components/dogs/HomeHeatCard";
 import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
 import { UsageConsentCard } from "@/components/UsageConsentCard";
 import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
+import { HomeDueCard } from "@/components/home/HomeDueCard";
+import { useHomeDue } from "@/features/home/useHomeDue";
+import { useDogLifestyle } from "@/stores/dogLifestyle";
 import { HomeEditMode } from "@/components/home/HomeEditMode";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { haptic } from "@/lib/haptics";
@@ -108,6 +111,14 @@ export default function HomeScreen() {
   const [mountedAtMs] = useState(() => Date.now());
   const { onDelete: deleteItem, toast } = useFeedDelete();
   const config = useHomeScreenConfig(user?.id);
+  // «Wie lebst du mit deinem Hund?» (12.12.2026). «Als Nächstes» ist ein normales
+  // Widget ('due'); abgefragt wird nur, wenn es sichtbar ist.
+  const { lifestyle } = useDogLifestyle(user?.id);
+  const dueVisible = visibleWidgets(config).includes("due");
+  // Nur reine Alltags-Halter: Fällig-Zahlen und «Dein Hund. Dein Alltag.» oben; «Beides» behält Trainingszahlen und englischen Slogan.
+  const everydayStats = lifestyle === "alltag";
+  const due = useHomeDue(dogs, dueVisible);
+  const refetchDue = due.refetch;
   // Anyvis: eine Abfrage für Zahl oben rechts und Widget.
   const { overview: connect } = useConnectOverview();
 
@@ -115,7 +126,8 @@ export default function HomeScreen() {
     useCallback(() => {
       refreshDogs();
       refreshFeed();
-    }, [refreshDogs, refreshFeed]),
+      if (dueVisible) void refetchDue();
+    }, [refreshDogs, refreshFeed, dueVisible, refetchDue]),
   );
 
   const openFeedItem = (item: FeedItem) => {
@@ -161,6 +173,8 @@ export default function HomeScreen() {
   const showTrackWeather = doesTracking(dogs, feed, mountedAtMs);
   const showMantrailWeather = doesMantrailing(dogs, feed, mountedAtMs);
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
+  const dueSoon = due.soonCount;
+  const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
 
   // Widget-Renderer: bildet eine Widget-ID auf die bestehende Komponente ab.
   // Zentrale Zuordnung statt duplizierter Switch-Blöcke; nur Darstellung.
@@ -172,6 +186,8 @@ export default function HomeScreen() {
         return <HomeHeatCard key={id} onOpen={(dogId) => router.push(`/dog-heat-overview/${dogId}` as never)} />;
       case "caring":
         return <CaringDogsCard key={id} />;
+      case "due":
+        return <HomeDueCard key={id} items={due.items} loading={due.loading || hundeLoading} firstDogId={dogs[0]?.id ?? null} />;
       case "connect":
         return <ConnectHomeWidget key={id} overview={connect} />;
       case "club":
@@ -444,34 +460,63 @@ export default function HomeScreen() {
               <Text style={s.heroStatWert}>
                 {hundeLoading ? "—" : dogs.length}
               </Text>
-              <Text style={s.heroStatLabel}>HUNDE</Text>
+              <Text style={s.heroStatLabel}>{t("home.statDogs")}</Text>
             </View>
             <View style={s.heroStatTrenner} />
-            <View style={s.heroStatElement}>
-              <Text style={s.heroStatWert}>
-                {feedLoading ? "—" : feed.length}
-              </Text>
-              <Text style={s.heroStatLabel}>EINHEITEN</Text>
-            </View>
-            <View style={s.heroStatTrenner} />
-            <View style={s.heroStatElement}>
-              <Text
-                style={[
-                  s.heroStatWert,
-                  parseInt(serie) > 0 && s.heroStatAkzent,
-                ]}
-              >
-                {serie}
-              </Text>
-              <Text style={s.heroStatLabel}>SERIE</Text>
-            </View>
+            {everydayStats ? (
+              <>
+                <View style={s.heroStatElement}>
+                  <Text style={[s.heroStatWert, dueSoon > 0 && s.heroStatAkzent]}>
+                    {due.loading ? "—" : dueSoon}
+                  </Text>
+                  <Text style={s.heroStatLabel}>{t("home.statDueSoon")}</Text>
+                </View>
+                <View style={s.heroStatTrenner} />
+                <View style={s.heroStatElement}>
+                  <Text style={s.heroStatWert}>
+                    {due.loading || nextDueDays == null ? "—" : t("home.statDaysShort", { count: nextDueDays })}
+                  </Text>
+                  <Text style={s.heroStatLabel}>{t("home.statNextDue")}</Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={s.heroStatElement}>
+                  <Text style={s.heroStatWert}>
+                    {feedLoading ? "—" : feed.length}
+                  </Text>
+                  <Text style={s.heroStatLabel}>{t("home.statUnits")}</Text>
+                </View>
+                <View style={s.heroStatTrenner} />
+                <View style={s.heroStatElement}>
+                  <Text
+                    style={[
+                      s.heroStatWert,
+                      parseInt(serie) > 0 && s.heroStatAkzent,
+                    ]}
+                  >
+                    {serie}
+                  </Text>
+                  <Text style={s.heroStatLabel}>{t("home.statStreak")}</Text>
+                </View>
+              </>
+            )}
           </View>
 
           {/* ── SLOGAN ── dezent unter den Zahlen, damit nichts über dem Hund liegt */}
           <View style={s.slogan} pointerEvents="none">
-            <Text style={s.sloganZeile}>TRAIN.</Text>
-            <Text style={[s.sloganZeile, s.sloganGrau]}>ANALYZE.</Text>
-            <Text style={[s.sloganZeile, s.sloganGold]}>IMPROVE.</Text>
+            {/* Hundesport/Beides/Trainer: englischer Slogan wie bisher; Alltag: «Dein Hund. Dein Alltag.» (Nutzerin 12.12.) */}
+            {everydayStats ? (
+              t("auth.heroTitle").split("\n").map((zeile, i) => (
+                <Text key={i} style={[s.sloganZeile, i > 0 && s.sloganGold]}>{zeile.toUpperCase()}</Text>
+              ))
+            ) : (
+              <>
+                <Text style={s.sloganZeile}>TRAIN.</Text>
+                <Text style={[s.sloganZeile, s.sloganGrau]}>ANALYZE.</Text>
+                <Text style={[s.sloganZeile, s.sloganGold]}>IMPROVE.</Text>
+              </>
+            )}
           </View>
         </View>
 

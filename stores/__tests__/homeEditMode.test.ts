@@ -27,8 +27,9 @@ describe('Läufigkeit und Betreuung als Widgets', () => {
   it('bestehende gespeicherte Anordnung: beide einmalig oben ergänzt, eigene Reihenfolge bleibt', () => {
     const old = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'connect', 'week', 'club', 'trainings', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dog_backpack'], hiddenWidgets: ['week'] };
     const out = sanitizeHomeScreenConfig(old);
-    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', ...old.widgetOrder]);
-    expect(out.hiddenWidgets).toEqual(['week']);
+    // Gassi kommt einmalig ganz oben dazu, «Als Nächstes» (due) nach Betreuung, aber ausgeblendet.
+    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', 'due', ...old.widgetOrder]);
+    expect(out.hiddenWidgets).toEqual(['week', 'due']);
   });
 
   it('einmal verschoben oder ausgeblendet bleibt es so (kein erneutes Einsetzen)', () => {
