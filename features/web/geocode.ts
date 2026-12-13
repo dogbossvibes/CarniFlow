@@ -154,22 +154,36 @@ export function mergePlaces(ch: Place[], abroad: Place[], query: string): Place[
 
 type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 export const APP_USER_AGENT = 'ANYVO-App (https://anyvo.app)';
+/** Antwortet ein Suchdienst nicht, zählt er nach dieser Zeit als «keine Treffer». */
+export const SEARCH_TIMEOUT_MS = 8000;
 let lastOsm = 0;
 
 /** Sucht Orte. full = auch ausserhalb der Schweiz (nur nach Enter, Nominatim-Regel). */
-export async function searchPlaces(q: string, opts: { full?: boolean; lang?: string; signal?: AbortSignal; fetcher?: Fetch; now?: () => number; app?: boolean; mode?: SearchMode; geoapifyKey?: string } = {}): Promise<Place[]> {
+export async function searchPlaces(q: string, opts: { full?: boolean; lang?: string; signal?: AbortSignal; fetcher?: Fetch; now?: () => number; app?: boolean; mode?: SearchMode; geoapifyKey?: string; timeoutMs?: number } = {}): Promise<Place[]> {
   const query = cleanQuery(q);
   if (query.length < MIN_QUERY) return [];
   const fetcher = opts.fetcher ?? (globalThis.fetch as unknown as Fetch);
   const now = opts.now ?? Date.now;
   const get = async (url: string, parse: (d: unknown) => Place[]) => {
-    try {
-      // In der App sendet fetch keinen Browser-Referer: Nominatim verlangt dann eine eigene Kennung
-      // der Anwendung (nur der App-Name, keine Personen- oder Gerätedaten).
-      const headers: Record<string, string> = opts.app ? { Accept: 'application/json', 'User-Agent': APP_USER_AGENT } : { Accept: 'application/json' };
-      const r = await fetcher(url, { signal: opts.signal, headers });
-      return r.ok ? parse(await r.json()) : [];
-    } catch { return []; }
+    // Eigenes Abbruchsignal je Anfrage: bricht ab, wenn die Aufruferin abbricht ODER das
+    // Zeitlimit erreicht ist. Jeder Dienst hat sein eigenes Limit, ein hängender Dienst
+    // hält die Treffer des anderen nicht auf.
+    const c = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const onAbort = () => c?.abort();
+    if (opts.signal?.aborted) c?.abort(); else opts.signal?.addEventListener?.('abort', onAbort);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<Place[]>(resolve => { timer = setTimeout(() => { c?.abort(); resolve([]); }, opts.timeoutMs ?? SEARCH_TIMEOUT_MS); });
+    const run = (async () => {
+      try {
+        // In der App sendet fetch keinen Browser-Referer: Nominatim verlangt dann eine eigene Kennung
+        // der Anwendung (nur der App-Name, keine Personen- oder Gerätedaten).
+        const headers: Record<string, string> = opts.app ? { Accept: 'application/json', 'User-Agent': APP_USER_AGENT } : { Accept: 'application/json' };
+        const r = await fetcher(url, { signal: c?.signal ?? opts.signal, headers });
+        return r.ok ? parse(await r.json()) : [];
+      } catch { return []; }
+    })();
+    try { return await Promise.race([run, timeout]); }
+    finally { if (timer) clearTimeout(timer); opts.signal?.removeEventListener?.('abort', onAbort); }
   };
   const mode = opts.mode ?? 'map';
   const key = (opts.geoapifyKey ?? GEOAPIFY_KEY).trim();

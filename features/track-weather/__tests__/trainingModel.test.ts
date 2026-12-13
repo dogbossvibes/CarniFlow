@@ -117,6 +117,11 @@ describe('Zughundesport: IFSS-Hitzeampel', () => {
     expect(new Date((r!.bestWindow!.endMs) + 120 * 60_000).getUTCHours()).toBe(11);
     expect(r?.hours).toHaveLength(12);
   });
+  it('ohne Temperatur für die laufende Stunde gibt es keine Aussage (kein grünes «Gut»)', () => {
+    const now = Date.UTC(2026, 5, 15, 5, 10);
+    const hours = Array.from({ length: 24 }, (_, i) => ({ ...base, humidity: 60, timeMs: Date.UTC(2026, 5, 15, 5) + i * H, temperature: i === 0 ? null : 12 }));
+    expect(ratePullWeather(hours, now, { lat: 46.95, lng: 7.44 }, 120)).toBeNull();
+  });
 });
 
 describe('Mantrailing: eigene Regeln', () => {
