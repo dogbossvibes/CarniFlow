@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -94,7 +94,9 @@ export function GassiDogPicker({ visible, dogs, initial, t, onClose, onGo }: {
   );
 }
 
-export function GassiHomeCard({ dogs, showOverviewLink = true }: { dogs: readonly Dog[]; showOverviewLink?: boolean }) {
+// style: Aussenabstand vom Aufrufer. Auf der Startseite bringt jede Karte ihre
+// 20 pt Seitenabstand selbst mit (siehe home.tsx), in der Gassi-Übersicht nicht.
+export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: readonly Dog[]; showOverviewLink?: boolean; style?: StyleProp<ViewStyle> }) {
   const t = useGassiT();
   const { locale } = useT();
   const router = useRouter();
@@ -159,7 +161,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true }: { dogs: readonl
 
   if (!dogs.length) {
     return (
-      <View style={s.card}>
+      <View style={[s.card, style]}>
         <Text style={s.title}>{t('cardTitle')}</Text>
         <Text style={[s.muted, { marginTop: 6 }]}>{t('noDogs')}</Text>
         <TouchableOpacity style={[s.startBtn, { marginTop: 12 }]} onPress={() => router.push('/add-dog' as never)} accessibilityRole="button">
@@ -171,7 +173,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true }: { dogs: readonl
 
   const ringDogs = (running ? running.dogIds : startDogs).slice(0, MAX_DOGS_PER_WALK);
   return (
-    <View style={s.card} testID="gassi-home-card">
+    <View style={[s.card, style]} testID="gassi-home-card">
       <View style={s.head}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>{t('cardTitle')}</Text>
