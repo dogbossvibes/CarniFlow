@@ -2,7 +2,7 @@
 // nie ändern: Der Export darf die Warteschlange und lokale Entwürfe nicht anfassen.
 // Nur Einträge des angemeldeten Kontos (falls mehrere Konten dasselbe Gerät nutzen).
 import { Platform } from 'react-native';
-import { File } from 'expo-file-system';
+import { File, FileMode } from 'expo-file-system';
 import { getLocalDb, SQLITE_AVAILABLE } from '@/lib/localDb/client';
 import type { Row } from './collect';
 import type { FileSource, LocalExport } from './build';
@@ -13,7 +13,8 @@ const CHUNK = 1024 * 1024;
 
 /** Liest eine lokale Datei in Stücken von 1 MB. */
 export async function* readFileChunks(file: File): AsyncIterable<Uint8Array> {
-  const handle = file.open();
+  // Nur lesend öffnen: der Export darf lokale Dateien nie verändern.
+  const handle = file.open(FileMode.ReadOnly);
   try {
     for (;;) {
       const bytes = handle.readBytesSync(CHUNK);
