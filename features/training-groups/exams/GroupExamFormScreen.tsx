@@ -19,6 +19,7 @@ import { Chip } from './Chip';
 import { kindLabel, validateExamInput, type ExamFormIssue } from './examLogic';
 import { dayFromIso } from './format';
 import { useClubExamT, type ClubExamKey } from './i18n';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 const ISSUE_KEY: Record<ExamFormIssue, ClubExamKey> = {
   title: 'invalidTitle', date: 'invalidDate', kinds: 'invalidKinds', deadline: 'invalidDeadline', url: 'invalidUrl', max: 'invalidMax',
@@ -114,7 +115,7 @@ export default function GroupExamFormScreen() {
           </View>
 
           <Text style={cs.hint}>{t('location')}</Text>
-          <TextInput style={cs.input} value={location} onChangeText={setLocation} maxLength={120} accessibilityLabel={t('location')} placeholderTextColor={C.trackTextMut} />
+          <AddressInput style={cs.input} value={location} onChangeText={setLocation} maxLength={120} accessibilityLabel={t('location')} placeholderTextColor={C.trackTextMut} />
           <Text style={cs.hint}>{t('judge')}</Text>
           <TextInput style={cs.input} value={judge} onChangeText={setJudge} maxLength={120} accessibilityLabel={t('judge')} placeholderTextColor={C.trackTextMut} />
           <DateField label={t('deadline')} quick="future" placeholder={t('deadlineSet')} value={dayFromIso(deadline)} onChange={d => setDeadline(isoDay(d))}

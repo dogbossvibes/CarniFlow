@@ -32,6 +32,7 @@ import {
 } from '@/features/exam-book/service';
 import { examInputFromPlan } from '@/features/exam-plan/model';
 import { getPlan, linkPlanResult } from '@/features/exam-plan/store';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 // Prüfung erfassen oder bearbeiten (Spec 01-pruefungsbuch.md).
 // Speichern wirkt sofort lokal (offline); der Upload läuft im Hintergrund.
@@ -218,7 +219,7 @@ export default function ExamEditScreen() {
           <Field label={t('exam.level')} value={form.exam_level ?? ''} onChange={v => set('exam_level', v)} max={20} />
         )}
 
-        <Field label={t('exam.location')} value={form.location ?? ''} onChange={v => set('location', v)} max={120} />
+        <Field label={t('exam.location')} value={form.location ?? ''} onChange={v => set('location', v)} max={120} address />
         <Field label={t('exam.club')} value={form.club ?? ''} onChange={v => set('club', v)} max={120} />
         <Field label={t('exam.judge')} value={form.judge ?? ''} onChange={v => set('judge', v)} max={120} />
 
@@ -363,18 +364,20 @@ function ExamLinks({ ownerId, dogId, examId, examDate, synced }: { ownerId: stri
 }
 
 // ── kleine Eingaben ─────────────────────────────────────────
-function Field({ label, value, onChange, max, multiline, keyboard, style }: {
+function Field({ label, value, onChange, max, multiline, keyboard, style, address }: {
   label: string; value: string; onChange: (v: string) => void; max: number; multiline?: boolean;
-  keyboard?: 'decimal-pad' | 'number-pad'; style?: object;
+  keyboard?: 'decimal-pad' | 'number-pad'; style?: object; address?: boolean;
 }) {
   return (
     <View style={[{ gap: 6 }, style]}>
       <Text style={s.label}>{label}</Text>
-      <TextInput
+      {address ? (
+        <AddressInput style={s.input} value={value} onChangeText={onChange} maxLength={max} accessibilityLabel={label} placeholderTextColor={C.trackTextMut} testID="exam-location" />
+      ) : <TextInput
         style={[s.input, multiline && { minHeight: 90, textAlignVertical: 'top' }]} value={value} onChangeText={onChange}
         maxLength={max} multiline={multiline} keyboardType={keyboard} accessibilityLabel={label}
         placeholderTextColor={C.trackTextMut}
-      />
+      />}
     </View>
   );
 }

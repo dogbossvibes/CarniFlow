@@ -80,7 +80,13 @@ export const REQUIRED_PRODUCTION_ENV = Object.freeze([
 // nicht den `env`-Block der Build-Profile in eas.json).
 export const RECOMMENDED_PRODUCTION_ENV = Object.freeze([
   'EXPO_PUBLIC_SENTRY_DSN',
+  // Ohne Geoapify-Schlüssel gibt es Adressvorschläge für DE/AT erst nach «Suchen» (OpenStreetMap).
+  'EXPO_PUBLIC_GEOAPIFY_KEY',
 ]);
+const RECOMMENDED_EFFECT = Object.freeze({
+  EXPO_PUBLIC_SENTRY_DSN: 'Absturz-/Fehlerberichte sind in diesem Update aus',
+  EXPO_PUBLIC_GEOAPIFY_KEY: 'Adressvorschläge für Deutschland/Österreich erst nach «Suchen»',
+});
 export const ALLOWED_PLATFORMS = Object.freeze(['ios', 'android']);
 export const PRODUCTION_CHANNEL = 'production';
 export const PRODUCTION_BRANCH = 'production';
@@ -119,7 +125,7 @@ export function checkProductionEnv(listOutput) {
   const url = values.get('EXPO_PUBLIC_SUPABASE_URL');
   if (url && !url.includes(PROD_REF)) problems.push('EXPO_PUBLIC_SUPABASE_URL zeigt nicht auf das Production-Projekt');
   const warnings = RECOMMENDED_PRODUCTION_ENV.filter(k => !values.get(k))
-    .map(k => `${k} fehlt — Absturz-/Fehlerberichte sind in diesem Update aus`);
+    .map(k => `${k} fehlt — ${RECOMMENDED_EFFECT[k] ?? 'empfohlen'}`);
   return { ok: missing.length === 0 && problems.length === 0, missing, problems, warnings, present: REQUIRED_PRODUCTION_ENV.filter(k => values.get(k)) };
 }
 

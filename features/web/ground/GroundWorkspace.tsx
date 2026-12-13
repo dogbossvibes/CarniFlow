@@ -11,6 +11,7 @@ import { groundSteps, perimeterM, type Step } from '@/features/training-groups/e
 import { formatExamDate } from '@/features/training-groups/exams/format';
 import { defaultTileSource, type TileSource } from '../leaflet';
 import { MIN_QUERY, searchPlaces, type Place } from '../geocode';
+import { useAddressSearchT } from '@/features/address-search/i18n';
 import { useWebT, type WebKey } from '../webI18n';
 
 // Arbeitsfläche Fährtengelände im Browser (Mockup web-planer/mockup-faehrtengelaende-modern.png):
@@ -79,6 +80,7 @@ function useRecentGrounds(groupId: string, examId: string, enabled: boolean): Re
 
 export function GroundWorkspace(p: Props) {
   const w = useWebT();
+  const ta = useAddressSearchT();
   const api = useRef<GroundMapApi | null>(null);
   const onReady = useCallback((a: GroundMapApi) => { api.current = a; }, []);
   const [layer, setLayer] = useState<TileSource>(() => defaultTileSource(p.outline[0] ?? p.fields[0]?.polygon[0] ?? null));
@@ -188,6 +190,7 @@ export function GroundWorkspace(p: Props) {
               <View style={s.flex}><Text style={s.resText}>{w('gsMyPlace')}</Text><Text style={s.resSub}>{w('gsMyPlaceSub')}</Text></View>
             </Pressable>
             {osmUsed ? <Text style={s.resHint}>{w('gsOsm')}</Text> : null}
+            {places.some(x => x.source === 'geoapify') ? <Text style={s.resHint}>{ta('srcGeoapify')}</Text> : null}
           </View>
         ) : null}
       </View>

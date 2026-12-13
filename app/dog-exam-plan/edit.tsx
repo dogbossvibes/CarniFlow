@@ -20,6 +20,7 @@ import { COUNTRIES, FALLBACK_ORG, orgById, orgsFor, suggestedOrg, type CountryCo
 import { getPlan, loadPlans, removePlan, restorePlan, savePlan } from '@/features/exam-plan/store';
 import { useExamPlanT, type ExamPlanKey } from '@/features/exam-plan/i18n';
 import { linkLabel, openPlanUrl } from '@/features/exam-plan/ui/PlannedExamsCard';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 // Prüfung planen oder Planung bearbeiten (Prüfungsplaner, Phase 1). Nur lokal gespeichert.
 // Die offizielle Anmeldung bleibt bei der Organisation: hier wird nur deren Seite verlinkt.
@@ -146,7 +147,7 @@ export default function ExamPlanEditScreen() {
         <DateField label={t('date')} quick="future" value={fromIsoDate(form.exam_date)} onChange={d => set('exam_date', isoDay(d))} />
         {err('date', 'invalidDate')}
         <Field label={t('club')} value={form.club ?? ''} onChange={v => set('club', v)} max={PLAN_LIMITS.text} />
-        <Field label={t('location')} value={form.location ?? ''} onChange={v => set('location', v)} max={PLAN_LIMITS.text} />
+        <Field label={t('location')} value={form.location ?? ''} onChange={v => set('location', v)} max={PLAN_LIMITS.text} address />
 
         <Text style={s.label}>{t('statusLabel')}</Text>
         <Chips items={PLAN_STATUSES.map(k => ({ key: k, label: t(`status.${k}` as ExamPlanKey) }))} value={form.status} onChange={k => set('status', k as PlanInput['status'])} />
@@ -218,17 +219,19 @@ export default function ExamPlanEditScreen() {
   );
 }
 
-function Field({ label, value, onChange, max, multiline, keyboard }: {
-  label: string; value: string; onChange: (v: string) => void; max: number; multiline?: boolean; keyboard?: 'url';
+function Field({ label, value, onChange, max, multiline, keyboard, address }: {
+  label: string; value: string; onChange: (v: string) => void; max: number; multiline?: boolean; keyboard?: 'url'; address?: boolean;
 }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput
+      {address ? (
+        <AddressInput style={s.input} value={value} onChangeText={onChange} maxLength={max} accessibilityLabel={label} placeholderTextColor={C.trackTextMut} testID="plan-location" />
+      ) : <TextInput
         style={[s.input, multiline && { minHeight: 90, textAlignVertical: 'top' }]} value={value} onChangeText={onChange}
         maxLength={max} multiline={multiline} keyboardType={keyboard} autoCapitalize={keyboard ? 'none' : 'sentences'}
         autoCorrect={!keyboard} accessibilityLabel={label} placeholderTextColor={C.trackTextMut}
-      />
+      />}
     </View>
   );
 }
