@@ -18,6 +18,7 @@ import {
 import { kmMarkers, paceBandLines, PACE_BAND_COLORS } from '@/features/zughund/live';
 import { positionAt, revealLines, routeFixes, sampleAt, speedProfile } from '@/features/zughund/replay';
 import { RunMap } from '@/features/zughund/RunMap';
+import { PlannedVsActual } from '@/features/route-plans/PlannedVsActual';
 import { SpeedProfile } from '@/features/zughund/SpeedProfile';
 import { Glass } from '@/components/ui/Glass';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
@@ -215,6 +216,7 @@ export default function ZughundDetailScreen() {
             <Metric label={t('elevation')} value={climb != null ? `+${climb}` : '–'} />
             <Metric label={t('weather')} value={d.heat?.tempC != null ? `${Math.round(d.heat.tempC)} °C` : '–'} />
           </View>
+          {d.plannedRoute ? <PlannedVsActual planned={d.plannedRoute} actualM={d.distanceM} comma={comma} /> : null}
 
           {profile.length > 3 && (
             <View style={s.card}>
