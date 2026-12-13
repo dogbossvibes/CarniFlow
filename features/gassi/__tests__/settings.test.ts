@@ -1,13 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { goalRow, loadGoalsResult, parseGoalCache, saveGoal, untouchedExtras } from '../settings';
+import { goalRow, loadGoalsResult, parseGoalCache, saveGoal, untouchedExtras, untouchedGoalParts } from '../settings';
 
 // Zusatzziele (Bewegungstyp, Training, Zughund) dürfen im Konto nicht mit «automatisch»
 // überschrieben werden, wenn ein Gerät den Stand im Konto gar nicht gelesen hat.
 
 const mockUpsert = jest.fn();
 const mockSelectEq = jest.fn();
+const mockUpdate = jest.fn();
 jest.mock('@/lib/supabase', () => ({
-  supabase: { from: () => ({ upsert: (...a: unknown[]) => mockUpsert(...a), select: () => ({ eq: (...a: unknown[]) => mockSelectEq(...a) }) }) },
+  supabase: { from: () => ({
+    upsert: (...a: unknown[]) => mockUpsert(...a),
+    select: () => ({ eq: (...a: unknown[]) => mockSelectEq(...a) }),
+    update: (patch: unknown) => ({ eq: () => ({ eq: () => ({ select: () => mockUpdate(patch) }) }) }),
+  }) },
 }));
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
@@ -29,6 +34,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockUpsert.mockReset();
   mockSelectEq.mockReset();
+  mockUpdate.mockReset();
 });
 
 describe('goalRow', () => {
@@ -128,5 +134,64 @@ describe('saveGoal und Nachreichen', () => {
     const res = await loadGoalsResult('u1');
     expect(res.fromServer).toBe(false);
     expect(res.goals.d1).toMatchObject({ unit: 'km', target: 10 });
+  });
+});
+
+// Auch das Spazier-Ziel selbst (Einheit + Wert) darf im Konto nicht mit dem blossen
+// Vorschlag überschrieben werden, wenn das Gerät den Kontostand nicht kennt.
+describe('Spazier-Ziel ohne gelesenen Kontostand', () => {
+  it('untouchedGoalParts: nennt `goal`, wenn Einheit und Wert gleich sind wie gezeigt', () => {
+    const shown = { unit: 'min' as const, target: 300 };
+    expect(untouchedGoalParts({ unit: 'min', target: 300, training: 3 }, undefined, shown)).toEqual(['energy', 'pullKm', 'goal']);
+    expect(untouchedGoalParts({ unit: 'min', target: 240 }, undefined, shown)).toEqual(['energy', 'training', 'pullKm']);
+    expect(untouchedGoalParts({ unit: 'km', target: 300 }, undefined, shown)).not.toContain('goal');
+  });
+
+  it('goalRow lässt Einheit und Wert weg, wenn `goal` ausgenommen ist', () => {
+    const row = goalRow('u1', 'd1', { unit: 'min', target: 300, training: 3 }, true, ['goal', 'energy', 'pullKm']);
+    expect('unit' in row || 'target' in row).toBe(false);
+    expect(row.training_target).toBe(3);
+  });
+
+  it('bestehende Zeile im Konto: nur die angefasste Angabe wird geändert, das Ziel bleibt', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: [{ dog_id: 'd1' }], error: null });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal'])).toBe(true);
+    const patch = mockUpdate.mock.calls[0][0] as Record<string, unknown>;
+    expect(patch).toMatchObject({ training_target: 3 });
+    for (const k of ['unit', 'target', 'energy', 'pull_km_target', 'dog_id', 'owner_id']) expect(k in patch).toBe(false);
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect((await cache()).pending).toEqual([]);
+  });
+
+  it('noch keine Zeile im Konto: legt normal mit dem Ziel an', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: [], error: null });
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal'])).toBe(true);
+    const sent = mockUpsert.mock.calls[0][0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ dog_id: 'd1', unit: 'min', target: 300, training_target: 3 });
+    expect('energy' in sent || 'pull_km_target' in sent).toBe(false);
+  });
+
+  it('ohne Netz: bleibt wartend mit `goal` in der Merkliste und wird später ohne Ziel nachgereicht', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal'])).toBe(false);
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(await cache()).toMatchObject({ pending: ['d1'], keep: { d1: ['energy', 'pullKm', 'goal'] } });
+
+    mockUpdate.mockResolvedValueOnce({ data: [{ dog_id: 'd1' }], error: null });
+    mockSelectEq.mockResolvedValueOnce({ data: [{ dog_id: 'd1', unit: 'km', target: 25, energy: 'calm', training_target: 3, pull_km_target: null }], error: null });
+    const res = await loadGoalsResult('u1');
+    const patch = mockUpdate.mock.calls[1][0] as Record<string, unknown>;
+    expect('unit' in patch || 'target' in patch).toBe(false);
+    expect(res.goals.d1).toMatchObject({ unit: 'km', target: 25, energy: 'calm', training: 3 });
+    expect((await cache()).pending).toEqual([]);
+  });
+
+  it('ältere Datenbank ohne Zusatzspalten: zweiter Versuch ohne diese Spalten', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: null, error: { code: 'PGRST204', message: 'column' } });
+    mockUpdate.mockResolvedValueOnce({ data: [{ dog_id: 'd1' }], error: null });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['goal'])).toBe(true);
+    const second = mockUpdate.mock.calls[1][0] as Record<string, unknown>;
+    expect(Object.keys(second)).toEqual(['updated_at']);
   });
 });
