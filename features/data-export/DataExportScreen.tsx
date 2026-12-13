@@ -58,10 +58,13 @@ export default function DataExportScreen() {
     setState({ kind: 'working', progress: null });
     announce(t('working'));
     await activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
-    pruneOldExports();
     const now = new Date();
-    const target = createTarget(exportRootName(now));
+    // Ziel-Datei erst im try anlegen: Wirft die Datei-Funktion des Geräts, zeigt der
+    // Bildschirm den Fehler, statt auf «wird erstellt» stehen zu bleiben.
+    let target: ReturnType<typeof createTarget> | null = null;
     try {
+      pruneOldExports();
+      target = createTarget(exportRootName(now));
       // Heimzone frisch lesen; ein Lesefehler bricht ab, statt ungeschützt zu exportieren.
       const zones = await loadHomeZones();
       const summary = await buildDataExport({
@@ -82,7 +85,7 @@ export default function DataExportScreen() {
       announce(t('doneTitle'));
       if (SHARE_KIND === 'download') await shareExport(uri, t('title'));
     } catch (error) {
-      target.abort();
+      try { target?.abort(); } catch { /* Aufräumen darf den Fehlerhinweis nicht verhindern */ }
       if (!alive.current) return;
       const message = error instanceof ExportCancelled ? t('cancelled') : t('failed');
       setState({ kind: 'error', message });
