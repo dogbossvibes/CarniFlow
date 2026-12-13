@@ -4,7 +4,7 @@ import { MIGRATIONS } from '@/lib/localDb/migrations';
 // Nachtragen mit echten lokalen Migrationen in In-Memory-SQLite (wie Agility/Zughund).
 let mockDb: DatabaseSync;
 const mockEnqueue = jest.fn(async (_op?: unknown) => undefined);
-const mockRemote: { row: unknown } = { row: null };
+const mockRemote: { row: unknown; error: unknown } = { row: null, error: null };
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000001' }));
 jest.mock('@/features/tracking/storage/gpsCaptureScope', () => ({ invalidateGpsCaptures: jest.fn() }));
 jest.mock('@/features/sync/repositories/syncQueueRepository', () => ({ enqueueSyncOperation: (op: unknown) => mockEnqueue(op) }));
@@ -12,7 +12,7 @@ jest.mock('@/lib/supabase', () => {
   const q: any = {};
   for (const k of ['select', 'eq', 'order', 'gte']) q[k] = () => q;
   q.limit = async () => ({ data: [], error: null });
-  q.maybeSingle = async () => ({ data: mockRemote.row, error: null });
+  q.maybeSingle = async () => ({ data: mockRemote.error ? null : mockRemote.row, error: mockRemote.error });
   return { supabase: { from: () => q } };
 });
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
@@ -43,6 +43,7 @@ beforeEach(() => {
     values ('igp-1','owner','dog-1','track','IGP','Fährte','{"distanceMeters":300}','synced','t','t');`);
   mockEnqueue.mockClear();
   mockRemote.row = null;
+  mockRemote.error = null;
 });
 afterEach(() => mockDb.close());
 
@@ -88,12 +89,51 @@ describe('Gassi nachtragen lokal', () => {
 
   it('nur auf dem Server vorhanden: wird geladen und unter derselben id lokal angelegt', async () => {
     const r = built();
-    mockRemote.row = { id: 'srv-1', type: 'gassi', started_at: r.startedAt, gassi: r.data };
+    mockRemote.row = { id: 'srv-1', owner_id: 'owner', type: 'gassi', started_at: r.startedAt, gassi: r.data };
     const loaded = await loadManualWalk('srv-1', 'owner');
     expect(loaded?.data.manual).toBe(true);
     await save('srv-1', built({ durationMin: 50 }));
     expect(row('srv-1')).toMatchObject({ type: 'gassi', duration_seconds: 3000, user_id: 'owner' });
     mockRemote.row = { id: 'srv-2', type: 'gassi', started_at: r.startedAt, gassi: { ...r.data, manual: undefined } };
     expect(await loadManualWalk('srv-2', 'owner')).toBeNull();
+  });
+});
+
+// Der Upload ersetzt die ganze Server-Zeile. Darum prüft die Schreibfunktion selbst, was
+// unter der id auf dem Server liegt, bevor sie lokal eine Zeile anlegt.
+describe('Gassi nachtragen: Schutz, wenn die Zeile nur auf dem Server liegt', () => {
+  it('lehnt ab, wenn dort eine Fährte liegt, und legt lokal nichts an', async () => {
+    mockRemote.row = { id: 'srv-track', owner_id: 'owner', type: 'track', gassi: null };
+    await expect(saveManualWalk({ localId: 'srv-track', userId: 'owner', title: 'x', startedAt: built().startedAt, endedAt: built().endedAt, data: built().data, edit: true }))
+      .rejects.toThrow('GASSI_NOT_EDITABLE');
+    expect(row('srv-track')).toBeUndefined();
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+  it('lehnt ab, wenn dort ein aufgezeichneter Spaziergang liegt', async () => {
+    const r = built();
+    mockRemote.row = { id: 'srv-gps', owner_id: 'owner', type: 'gassi', gassi: { ...r.data, manual: undefined } };
+    await expect(save('srv-gps')).rejects.toThrow('GASSI_NOT_EDITABLE');
+    expect(row('srv-gps')).toBeUndefined();
+  });
+  it('lehnt ab, wenn die Zeile einer anderen Person gehört', async () => {
+    const r = built();
+    mockRemote.row = { id: 'srv-other', owner_id: 'jemand-anders', type: 'gassi', gassi: r.data };
+    await expect(save('srv-other')).rejects.toThrow('GASSI_NOT_EDITABLE');
+    expect(row('srv-other')).toBeUndefined();
+  });
+  it('übernimmt einen eigenen Nachtrag vom Server zum Bearbeiten', async () => {
+    const r = built();
+    mockRemote.row = { id: 'srv-ok', owner_id: 'owner', type: 'gassi', gassi: r.data };
+    await saveManualWalk({ localId: 'srv-ok', userId: 'owner', title: 'x', startedAt: r.startedAt, endedAt: r.endedAt, data: r.data, edit: true });
+    expect(row('srv-ok')).toMatchObject({ type: 'gassi', sync_status: 'pending' });
+  });
+  it('ohne Netz: Neuanlegen geht, Bearbeiten einer nur auf dem Server liegenden Zeile nicht', async () => {
+    mockRemote.error = { message: 'offline' };
+    await save('neu-offline');
+    expect(row('neu-offline')).toMatchObject({ type: 'gassi' });
+    const r = built();
+    await expect(saveManualWalk({ localId: 'srv-offline', userId: 'owner', title: 'x', startedAt: r.startedAt, endedAt: r.endedAt, data: r.data, edit: true }))
+      .rejects.toThrow('GASSI_NOT_EDITABLE');
+    expect(row('srv-offline')).toBeUndefined();
   });
 });
