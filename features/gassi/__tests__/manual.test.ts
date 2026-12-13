@@ -1,4 +1,4 @@
-import { buildManualWalk, parseGassiData, parseKmInput, walkBadgeStats, weekProgress, MANUAL_LIMITS, type WalkLite } from '../model';
+import { buildManualWalk, missingDogIds, toggleDogSelection, parseGassiData, parseKmInput, walkBadgeStats, weekProgress, MANUAL_LIMITS, type WalkLite } from '../model';
 
 // Spaziergang nachtragen (13.12.2026): reine Prüfung und Umwandlung, Abzeichen ohne Nachträge.
 
@@ -61,5 +61,33 @@ describe('Gassi: nachtragen', () => {
     expect(weekProgress(walks, 'malus', { unit: 'km', target: 8 }, NOW).done).toBe(8);
     const stats = walkBadgeStats(walks, { malus: { unit: 'min', target: 90 } }, [{ id: 'malus' }], null, NOW);
     expect(stats).toEqual({ meters: 3000, bestStreak: 1 });
+  });
+});
+
+// Review #599, S3: Hund im Nachtrag, der nicht (mehr) in der Hundeliste ist.
+describe('Gassi nachtragen: Hund nicht mehr in der Liste', () => {
+  it('findet die fehlenden Hunde in gespeicherter Reihenfolge, ohne Doppelte', () => {
+    expect(missingDogIds(['weg', 'bella', 'fort', 'weg'], ['bella', 'rocky'])).toEqual(['weg', 'fort']);
+    expect(missingDogIds(['bella'], ['bella', 'rocky'])).toEqual([]);
+    expect(missingDogIds([], ['bella'])).toEqual([]);
+  });
+
+  it('ohne Änderung bleibt die gespeicherte Auswahl samt fehlendem Hund und Reihenfolge erhalten', () => {
+    const saved = ['weg', 'bella'];
+    const r = buildManualWalk({ ...base, dogIds: saved }, NOW);
+    expect(r.ok && r.data.dogIds).toEqual(['weg', 'bella']);
+  });
+
+  it('der fehlende Hund lässt sich abwählen und wieder anwählen', () => {
+    const off = toggleDogSelection(['weg', 'bella'], 'weg');
+    expect(off).toEqual({ ids: ['bella'], full: false });
+    expect(toggleDogSelection(off.ids, 'weg')).toEqual({ ids: ['bella', 'weg'], full: false });
+  });
+
+  it('Grenze von 4: voll mit fehlendem Hund → kein weiterer; nach dem Abwählen ist wieder Platz', () => {
+    const full = ['weg', 'a', 'b', 'c'];
+    expect(toggleDogSelection(full, 'd')).toEqual({ ids: full, full: true });
+    const freed = toggleDogSelection(full, 'weg').ids;
+    expect(toggleDogSelection(freed, 'd')).toEqual({ ids: ['a', 'b', 'c', 'd'], full: false });
   });
 });

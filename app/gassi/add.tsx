@@ -14,7 +14,7 @@ import { hapticTap } from '@/features/tracking/utils/haptics';
 import * as Crypto from 'expo-crypto';
 import { useGassiT, type GassiKey } from '@/features/gassi/i18n';
 import {
-  buildManualWalk, countMarks, formatMinutes, MANUAL_LIMITS, MAX_DOGS_PER_WALK, parseKmInput, weekStartMs, type ManualWalkError,
+  buildManualWalk, countMarks, formatMinutes, MANUAL_LIMITS, missingDogIds, parseKmInput, toggleDogSelection, weekStartMs, type ManualWalkError,
 } from '@/features/gassi/model';
 import { loadManualWalk, saveManualWalk } from '@/features/gassi/repository';
 import { refreshGassiWeek } from '@/features/gassi/useGassiWeek';
@@ -50,12 +50,13 @@ export default function GassiAddScreen() {
   const editId = typeof id === 'string' && id ? id : null;
   const { session } = useSession();
   const uid = session?.user?.id ?? null;
-  const { dogs } = useDogs();
+  const { dogs, loading: dogsLoading } = useDogs();
   const comma = locale !== 'en';
   const [now] = useState(() => Date.now());
   const [localId] = useState(() => editId ?? Crypto.randomUUID());   // = training_sessions.id (UUID), wie bei der Aufnahme
 
   const [dogIds, setDogIds] = useState<string[]>([]);
+  const [savedDogIds, setSavedDogIds] = useState<string[]>([]);   // Hunde des geladenen Nachtrags (nur Bearbeiten)
   const [day, setDay] = useState<Date>(() => defaultStart(now));
   const [time, setTime] = useState<Date>(() => defaultStart(now));
   const [durationMin, setDurationMin] = useState<number>(D.start);
@@ -85,6 +86,7 @@ export default function GassiAddScreen() {
       const start = new Date(w.startedAt);
       const m = countMarks(w.data.marks);
       setDogIds(w.data.dogIds);
+      setSavedDogIds(w.data.dogIds);
       setDay(start);
       setTime(start);
       setDurationMin(Math.min(D.max, Math.max(D.min, Math.round(w.data.durationS / 60))));
@@ -109,12 +111,17 @@ export default function GassiAddScreen() {
 
   const toggleDog = (dogId: string) => {
     hapticTap();
-    setDogIds(cur => {
-      if (cur.includes(dogId)) return cur.filter(x => x !== dogId);
-      if (cur.length >= MAX_DOGS_PER_WALK) { Alert.alert(t('pickMax')); return cur; }
-      return [...cur, dogId];
-    });
+    const next = toggleDogSelection(dogIds, dogId);
+    if (next.full) { Alert.alert(t('pickMax')); return; }
+    setDogIds(next.ids);
   };
+
+  // Hunde aus dem gespeicherten Nachtrag, die nicht mehr in der Hundeliste sind: als eigene
+  // Chips zeigen (sichtbar, abwählbar). Erst wenn die Hundeliste geladen ist, sonst gälten alle als fehlend.
+  const goneDogIds = useMemo(
+    () => (dogsLoading ? [] : missingDogIds(savedDogIds, dogs.map(d => d.id))),
+    [dogsLoading, savedDogIds, dogs],
+  );
 
   const names = dogIds.map(x => dogs.find(d => d.id === x)?.name).filter(Boolean).join(', ');
   const ws = weekStartMs(startMs);
@@ -167,7 +174,18 @@ export default function GassiAddScreen() {
                     </TouchableOpacity>
                   );
                 })}
+                {goneDogIds.map(goneId => {
+                  const on = dogIds.includes(goneId);
+                  return (
+                    <TouchableOpacity key={goneId} onPress={() => toggleDog(goneId)} style={[s.dogChip, on && s.dogChipOn]}
+                      accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={t('dogGone')} accessibilityHint={t('dogGoneHint')}>
+                      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? C.accent : C.textMuted} />
+                      <Text style={[s.dogText, s.dogGoneText, on && { color: C.white }]} numberOfLines={1}>{t('dogGone')}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
+              {goneDogIds.length ? <Text style={s.goneHint}>{t('dogGoneHint')}</Text> : null}
             </View>
 
             <View style={s.card}>
@@ -261,6 +279,8 @@ const s = StyleSheet.create({
   dogChip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: C.border, maxWidth: '100%' },
   dogChipOn: { borderColor: C.accent, backgroundColor: 'rgba(0,255,204,0.06)' },
   dogText: { color: C.textMuted, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  dogGoneText: { fontStyle: 'italic' },
+  goneHint: { color: C.textMuted, fontSize: 12.5, lineHeight: 17, marginTop: 10 },
   row2: { flexDirection: 'row', gap: 12, marginTop: 12 },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', paddingHorizontal: 4 },
   stepBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
