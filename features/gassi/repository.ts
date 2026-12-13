@@ -20,6 +20,8 @@ export interface SaveWalkInput {
   startedAt: string;
   endedAt: string;
   data: GassiData;
+  /** Nur saveManualWalk: Es wird ein bestehender Nachtrag geändert (nicht neu angelegt). */
+  edit?: boolean;
 }
 
 /** Spaziergang abgeschlossen anlegen (idempotent je localId) und zum Upload vormerken. */
@@ -49,7 +51,9 @@ export async function saveLocalWalk(input: SaveWalkInput): Promise<string> {
  * vormerken. Schutz: ändert nur eigene Zeilen mit type = 'gassi', die selbst nachgetragen
  * sind. Aufgezeichnete Spaziergänge (mit GPS) und alle anderen Sitzungen bleiben unberührt.
  * Eine Zeile, die nur auf dem Server liegt (anderes Gerät), wird lokal unter derselben id
- * angelegt; der Upload ist ein Upsert auf dieselbe Zeile.
+ * angelegt; der Upload ist ein Upsert auf dieselbe Zeile. Weil dieser Upload die ganze
+ * Server-Zeile ersetzt, prüft die Funktion vorher selbst, dass dort ein eigener,
+ * nachgetragener Spaziergang liegt (nicht nur der Bildschirm davor).
  */
 export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
   const data = parseGassiData(input.data);
@@ -63,6 +67,7 @@ export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
       throw new Error('GASSI_NOT_EDITABLE');
     }
   } else {
+    await assertRemoteManualOrAbsent(input.localId, input.userId, !!input.edit);
     await createLocalTrainingSession({
       local_id: input.localId, user_id: input.userId, dog_id: data.dogIds[0] ?? null,
       type: GASSI_SESSION_TYPE, category: GASSI_CATEGORY, title: input.title.slice(0, 80), status: 'completed',
@@ -82,6 +87,27 @@ export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
   // Upload als idempotenter Upsert der ganzen Zeile (gleicher Weg wie beim Anlegen).
   await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: input.localId, operation: 'create', priority: 1 });
   return input.localId;
+}
+
+/**
+ * Schutz vor dem lokalen Anlegen unter einer id, die es lokal nicht gibt: Liegt auf dem
+ * Server schon eine Zeile mit dieser id, muss sie ein eigener, nachgetragener Spaziergang
+ * sein. Sonst würde der Upload eine fremde oder aufgezeichnete Sitzung (Fährte, Training,
+ * Spaziergang mit GPS) samt Punkten ersetzen. Ist der Server nicht erreichbar, geht nur
+ * das Neuanlegen (frische Zufalls-id); ein Bearbeiten wird abgelehnt.
+ */
+async function assertRemoteManualOrAbsent(localId: string, userId: string, edit: boolean): Promise<void> {
+  let remote: Obj | null = null;
+  let failed = false;
+  try {
+    const res = await supabase.from('training_sessions')
+      .select('id, owner_id, type, gassi:track_data->gassi').eq('id', localId).maybeSingle();
+    if (res.error) failed = true; else remote = (res.data as unknown as Obj | null) ?? null;
+  } catch { failed = true; }
+  if (failed) { if (edit) throw new Error('GASSI_NOT_EDITABLE'); return; }
+  if (!remote) return;
+  const data = parseGassiData(remote.gassi);
+  if (remote.owner_id !== userId || remote.type !== GASSI_SESSION_TYPE || !data?.manual) throw new Error('GASSI_NOT_EDITABLE');
 }
 
 export interface ManualWalkForEdit { data: GassiData; startedAt: string }

@@ -128,7 +128,7 @@ export default function GassiAddScreen() {
     if (!built.ok) return;
     setSaving(true);
     try {
-      await saveManualWalk({ localId, userId: uid, title: t('manualTitle'), startedAt: built.startedAt, endedAt: built.endedAt, data: built.data });
+      await saveManualWalk({ localId, userId: uid, title: t('manualTitle'), startedAt: built.startedAt, endedAt: built.endedAt, data: built.data, edit: !!editId });
       void syncNow().catch(() => {});
       await refreshGassiWeek(uid, true).catch(() => null);
       router.back();
