@@ -367,7 +367,7 @@ export default function HomeScreen() {
   };
 
   if (editing) {
-    return <HomeEditMode config={config} onDone={stopEditing} bottomInset={bottomInset} />;
+    return <HomeEditMode config={config} onDone={stopEditing} bottomInset={bottomInset} renderCard={renderWidget} />;
   }
 
   return (
