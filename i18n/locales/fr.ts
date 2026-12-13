@@ -1679,6 +1679,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "home.actionDocumentTraining": "Documenter l’entraînement",
   "home.actionStartObedience": "Obéissance",
   "home.actionShowAnalysis": "Voir l’analyse",
+  "home.widgetGassi": "Promenades",
+  "home.widgetGassiDesc": "Lancer une promenade d’un geste, objectif hebdo par chien",
   "home.widgetConnect": "Anyvis",
   "home.widgetConnectDesc": "Derniers messages de tes contacts, entraîneurs et groupes",
   "home.widgetClub": "Espace club",

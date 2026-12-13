@@ -4,6 +4,8 @@ import { useFocusEffect } from 'expo-router';
 import { useSession } from '@/hooks/useSession';
 import type { FeedItem } from '@/services/trainingFeed';
 import { listExamsForDog } from '@/features/exam-book/store';
+import { walkBadgeStats } from '@/features/gassi/model';
+import { useGassiWeek } from '@/features/gassi/useGassiWeek';
 import {
   activityFromFeedItem, computeBadges, examFromResult, mergeSeen, newlyEarned, sanitizeSeen,
   type BadgeActivity, type BadgeExam, type BadgeSummary, type SeenTiers,
@@ -13,6 +15,7 @@ import {
 // Prüfungsbuch. Schreibt einzig die lokale Anzeigehilfe «schon gesehen»
 // (AsyncStorage, pro Person), nie Kundendaten.
 
+const NO_DOGS: readonly { id: string; birth_date?: string | null }[] = [];
 const seenKey = (userId: string) => `anyvo.badges.seen.v1.${userId}`;
 
 export async function readSeenTiers(userId: string): Promise<SeenTiers | null> {
@@ -30,8 +33,10 @@ async function writeSeenTiers(userId: string, seen: SeenTiers): Promise<void> {
  * Feed und Hunde kommen vom aufrufenden Bildschirm (dort ohnehin geladen),
  * damit keine zusätzlichen Abfragen entstehen.
  */
-export function useBadges({ feed, dogIds: dogIdList, dogId = null }: {
+export function useBadges({ feed, dogIds: dogIdList, dogId = null, dogs = NO_DOGS }: {
   feed: readonly FeedItem[]; dogIds: readonly string[]; dogId?: string | null;
+  /** Für das Gassi-Ziel nach Alter (Geburtsdatum); ohne Angabe gilt der Standardwert. */
+  dogs?: readonly { id: string; birth_date?: string | null }[];
 }) {
   const { user } = useSession();
   const userId = user?.id ?? null;
@@ -64,10 +69,17 @@ export function useBadges({ feed, dogIds: dogIdList, dogId = null }: {
     () => feed.map(activityFromFeedItem).filter((a): a is BadgeActivity => !!a),
     [feed],
   );
-  const summary = useMemo<BadgeSummary>(() => computeBadges(activities, exams, { dogId }), [activities, exams, dogId]);
+  // Spaziergänge (Gassi-Modus): eigener, gemeinsamer Stand, nicht Teil des Trainings-Feeds.
+  const week = useGassiWeek(userId);
+  const walkDogs = useMemo(
+    () => dogIdList.map(id => ({ id, birth_date: dogs.find(d => d.id === id)?.birth_date ?? null })), [dogIdList, dogs]);
+  const walksAll = useMemo(() => walkBadgeStats(week.walks, week.goals, walkDogs, null, week.at), [week.walks, week.goals, walkDogs, week.at]);
+  const walksDog = useMemo(
+    () => (dogId ? walkBadgeStats(week.walks, week.goals, walkDogs, dogId, week.at) : walksAll), [week.walks, week.goals, walkDogs, dogId, walksAll, week.at]);
+  const summary = useMemo<BadgeSummary>(() => computeBadges(activities, exams, { dogId }, walksDog), [activities, exams, dogId, walksDog]);
   // «Neu» immer über alle Hunde, damit ein Hundefilter nichts als gesehen markiert.
   const overall = useMemo<BadgeSummary>(
-    () => (dogId ? computeBadges(activities, exams) : summary), [activities, exams, dogId, summary]);
+    () => (dogId ? computeBadges(activities, exams, {}, walksAll) : summary), [activities, exams, dogId, summary, walksAll]);
   const fresh = useMemo(
     () => (seen === undefined ? [] : newlyEarned(overall.badges, seen)), [overall, seen]);
 
@@ -81,7 +93,7 @@ export function useBadges({ feed, dogIds: dogIdList, dogId = null }: {
   return {
     summary,
     fresh,
-    hasActivity: activities.length > 0 || exams.length > 0,
+    hasActivity: activities.length > 0 || exams.length > 0 || week.walks.length > 0,
     markSeen,
     reloadExams: loadExams,
   };

@@ -19,15 +19,15 @@ const cfg = (order: HomeScreenConfig['widgetOrder'], hidden: HomeScreenConfig['h
   ({ ...DEFAULT_HOME_CONFIG, widgetOrder: order, hiddenWidgets: hidden });
 
 describe('Läufigkeit und Betreuung als Widgets', () => {
-  it('neue Nutzer:innen: beide ganz oben, wie bisher fest eingebaut', () => {
-    expect(DEFAULT_HOME_CONFIG.widgetOrder.slice(0, 2)).toEqual(['heat', 'caring']);
-    expect(visibleWidgets(DEFAULT_HOME_CONFIG).slice(0, 3)).toEqual(['heat', 'caring', 'connect']);
+  it('neue Nutzer:innen: beide ganz oben (nur Gassi steht darüber), wie bisher fest eingebaut', () => {
+    expect(DEFAULT_HOME_CONFIG.widgetOrder.slice(0, 3)).toEqual(['gassi', 'heat', 'caring']);
+    expect(visibleWidgets(DEFAULT_HOME_CONFIG).slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
   });
 
   it('bestehende gespeicherte Anordnung: beide einmalig oben ergänzt, eigene Reihenfolge bleibt', () => {
     const old = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'connect', 'week', 'club', 'trainings', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dog_backpack'], hiddenWidgets: ['week'] };
     const out = sanitizeHomeScreenConfig(old);
-    expect(out.widgetOrder).toEqual(['heat', 'caring', ...old.widgetOrder]);
+    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', ...old.widgetOrder]);
     expect(out.hiddenWidgets).toEqual(['week']);
   });
 

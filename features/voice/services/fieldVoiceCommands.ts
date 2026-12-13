@@ -7,8 +7,9 @@ import type { AngleKind } from '@/features/tracking/store/trackingStore';
 // damit Gespräche am Platz keine Befehle auslösen. Erkannter Text wird nirgends
 // gespeichert oder geloggt; nach aussen gehen nur feste Befehlstypen.
 
-// 'run' = Zughund-Lauf, 'trail' = Mantrailing (Legen und Suchen; nur «Ende» + «Ja»).
-export type FieldVoiceMode = 'lay' | 'search' | 'run' | 'trail';
+// 'run' = Zughund-Lauf, 'trail' = Mantrailing (Legen und Suchen; nur «Ende» + «Ja»),
+// 'walk' = Spaziergang (wie 'run', dazu «Pipi» und «Kot»).
+export type FieldVoiceMode = 'lay' | 'search' | 'run' | 'trail' | 'walk';
 
 /** Anzeigeart wie in den Fährten-Einstellungen je Hund (PR #278): Liegen, Sitzen, Stehen, Aufnehmen. */
 export type VoiceIndication = 'down' | 'sit' | 'stand' | 'retrieve';
@@ -27,6 +28,8 @@ export type FieldCommand =
   | { type: 'PAUSE' }
   | { type: 'RESUME' }
   | { type: 'STATUS' }
+  /** Spaziergang: Pipi oder Kot an der aktuellen Stelle markieren. */
+  | { type: 'MARK'; mark: 'pee' | 'poo' }
   /** «Winkel» ohne Richtung: nichts setzen, nachfragen. */
   | { type: 'DIRECTION_MISSING' };
 
@@ -44,20 +47,25 @@ const RIGHT = '(rechts|rächts|rechte[sr]?)';
 
 type Rule = { match: RegExp; modes: readonly FieldVoiceMode[]; cmd: FieldCommand };
 const BOTH = ['lay', 'search'] as const;
-const ALL = ['lay', 'search', 'run', 'trail'] as const;
+const ALL = ['lay', 'search', 'run', 'trail', 'walk'] as const;
+const MOVING = ['run', 'walk'] as const;
 
 // Reihenfolge: Spezifisches vor Allgemeinem.
 const RULES: readonly Rule[] = [
   { match: /^(rückgängig|rueckgaengig|zurück|zrugg|zrüg|undo)( machen)?$/, modes: BOTH, cmd: { type: 'UNDO' } },
   { match: /^(ja|jaa|jo|joo|genau|bestätigt|bestätige|ok|okay)( ende| beenden)?$/, modes: ALL, cmd: { type: 'CONFIRM' } },
   // Zughund: «weiter» heisst weiterlaufen (bricht eine offene Ende-Rückfrage ebenfalls ab, siehe Controller).
-  { match: /^((lauf )?(weiter|weiterlaufen|fortsetzen)|lauf weiter)$/, modes: ['run'], cmd: { type: 'RESUME' } },
+  { match: /^((lauf )?(weiter|weiterlaufen|fortsetzen)|lauf weiter)$/, modes: MOVING, cmd: { type: 'RESUME' } },
   { match: /^(nein|nei|nö|abbrechen|weiter)$/, modes: ALL, cmd: { type: 'CANCEL' } },
-  { match: /^((fährte |suche |legen |lauf |trail )?(ende|beenden|fertig|schluss|stopp|stop))$/, modes: ALL, cmd: { type: 'END' } },
+  { match: /^((fährte |suche |legen |lauf |trail |gassi |spaziergang )?(ende|beenden|fertig|schluss|stopp|stop))$/, modes: ALL, cmd: { type: 'END' } },
 
   // Zughund-Lauf. Bewusst kein «Halt»/«Steh»: das sind Hundekommandos.
-  { match: /^((lauf )?(pause|pausieren|pausiere)|pause machen)$/, modes: ['run'], cmd: { type: 'PAUSE' } },
-  { match: /^(wie weit|wie weit sind wir|wie weit bin ich|wie lang|wie lange|status|stand|distanz|zwischenstand)$/, modes: ['run'], cmd: { type: 'STATUS' } },
+  { match: /^((lauf )?(pause|pausieren|pausiere)|pause machen)$/, modes: MOVING, cmd: { type: 'PAUSE' } },
+  { match: /^(wie weit|wie weit sind wir|wie weit bin ich|wie lang|wie lange|status|stand|distanz|zwischenstand)$/, modes: MOVING, cmd: { type: 'STATUS' } },
+
+  // Spaziergang: Pipi/Kot markieren (auch Mundart). Bewusst nur kurze Wörter.
+  { match: /^(pipi|pippi|bisi|bisle|biseln|pinkeln|pinkelt|pieselt|urin|hat gepinkelt|hat pipi gemacht)( markieren)?$/, modes: ['walk'], cmd: { type: 'MARK', mark: 'pee' } },
+  { match: /^(kot|kacka|kacke|gaggi|gagi|häufchen|haufen|hat gemacht|geschäft|hat sein geschäft gemacht)( markieren)?$/, modes: ['walk'], cmd: { type: 'MARK', mark: 'poo' } },
 
   // Legen
   { match: new RegExp(`^(spitz(winkel)?|spitzer winkel) (nach )?${LEFT}$`), modes: ['lay'], cmd: { type: 'CORNER', angleKind: 'spitz_links' } },
@@ -92,6 +100,7 @@ export const FIELD_CONTEXT_STRINGS: Record<FieldVoiceMode, readonly string[]> = 
   search: ['Gegenstand gefunden', 'Liegt', 'Sitzt', 'Steht', 'Aufgenommen', 'Ende', 'Ja', 'Nein', 'Rückgängig'],
   run: ['Pause', 'Weiter', 'Wie weit', 'Stopp', 'Ja', 'Nein'],
   trail: ['Ende', 'Ja', 'Nein'],
+  walk: ['Pipi', 'Kot', 'Pause', 'Weiter', 'Wie weit', 'Stopp', 'Ja', 'Nein'],
 };
 
 /** Befehle, die die Schalter-Karte vor dem Start zeigt (i18n-Schlüssel, Reihenfolge = Anzeige). */
@@ -100,4 +109,5 @@ export const FIELD_COMMAND_HINT_KEYS: Record<FieldVoiceMode, readonly string[]> 
   search: ['voiceCmd.found', 'voiceCmd.indication', 'voiceCmd.end'],
   run: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.status', 'voiceCmd.stop'],
   trail: ['voiceCmd.end'],
+  walk: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.status', 'voiceCmd.stop'],
 };

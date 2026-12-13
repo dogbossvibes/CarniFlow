@@ -134,3 +134,15 @@ describe('Abzeichen: «Neu» als lokale Anzeigehilfe', () => {
     expect(sanitizeSeen({ trainingDays: 2, spring: 9, nope: 1, winter: 1.5 })).toEqual({ trainingDays: 2 });
   });
 });
+
+describe('Gassi-Abzeichen (Spaziergänge, nicht Training)', () => {
+  it('ohne Spaziergänge 0, mit Werten Stufen wie die übrigen Abzeichen', () => {
+    const none = computeBadges([], []);
+    expect(none.badges.find(b => b.def.id === 'walkKm')?.value).toBe(0);
+    const s = computeBadges([], [], {}, { meters: 26_049, bestStreak: 12 });
+    expect(s.badges.find(b => b.def.id === 'walkKm')).toMatchObject({ value: 26, tier: 1, next: 100 });
+    expect(s.badges.find(b => b.def.id === 'walkWeeks')).toMatchObject({ value: 12, tier: 2 });
+    // Trainings-Abzeichen bleiben unberührt.
+    expect(s.badges.find(b => b.def.id === 'trainingDays')?.value).toBe(0);
+  });
+});

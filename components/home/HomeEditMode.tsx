@@ -32,6 +32,7 @@ import {
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 export const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
+  gassi: 'home.widgetGassi',
   heat: 'home.widgetHeat',
   caring: 'home.widgetCaring',
   connect: 'home.widgetConnect',
@@ -48,6 +49,7 @@ export const WIDGET_LABEL_KEY: Record<HomeWidgetId, TranslationKey> = {
 };
 
 export const WIDGET_DESC_KEY: Record<HomeWidgetId, TranslationKey> = {
+  gassi: 'home.widgetGassiDesc',
   heat: 'home.widgetHeatDesc',
   caring: 'home.widgetCaringDesc',
   connect: 'home.widgetConnectDesc',

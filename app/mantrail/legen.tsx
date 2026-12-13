@@ -30,6 +30,7 @@ import { Chip, Stat, Toggle, MANTRAIL_ACCENT as ACCENT } from '@/features/mantra
 import { createLocalMantrailSession } from '@/features/mantrailing/localRepository';
 import { loadMantrailLayResume } from '@/features/mantrailing/recovery';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import { persistMantrailDetails, readMantrailDetails, saveMantrailDraft } from '@/features/mantrailing/draft';
 import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
 import { trailVoiceStep } from '@/features/voice/services/runVoiceBridge';
@@ -122,6 +123,7 @@ export default function MantrailLayScreen() {
     if (resumeId && !resumed) { beganRef.current = false; Alert.alert(t('common.error'), t('mantrail.resumeFailed')); return; }
     // Sperre: kein neuer Mantrail, solange ein Zughund-Lauf aufzeichnet (rein lesend, Fortsetzen nie gesperrt).
     if (!resumed && await isZughundRunActive()) { beganRef.current = false; hapticWarning(); alertZughundBusy(router); return; }
+    if (!resumed && await isGassiWalkActive()) { beganRef.current = false; hapticWarning(); alertGassiBusy(router); return; }
     if (!resumed && !(await claimQuota())) { beganRef.current = false; return; }
     const localId = resumeId ?? claimRef.current ?? Crypto.randomUUID();
     const start: MantrailData = { ...data, trailSource: 'self' };

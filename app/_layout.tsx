@@ -5,6 +5,7 @@ import 'react-native-url-polyfill/auto';        // patches URL constructor
 import '@/lib/crypto-polyfill';                 // patches crypto.subtle.digest via expo-crypto
 import '@/features/tracking/native/backgroundLocationTask';  // registriert den Fährten-Hintergrund-Task
 import '@/features/zughund/recorder';  // registriert den eigenen Hintergrund-Task für Zughund-Läufe
+import '@/features/gassi/recorder';    // registriert den eigenen Hintergrund-Task für Spaziergänge (Gassi)
 import '@/features/tracking/native/searchKeepalive';         // T-209: Android-Absuche-Wachhalter (iOS: nichts)
 import '../global.css';                         // NativeWind (Tailwind) — Theme/Tokens
 
@@ -146,6 +147,9 @@ function NativeRoot() {
         <Stack.Screen name="zughund/index" />
         <Stack.Screen name="zughund/[id]" />
         <Stack.Screen name="zughund/share/[id]" />
+        <Stack.Screen name="gassi/run"     options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="gassi/index" />
+        <Stack.Screen name="gassi/goal/[dogId]" />
         <Stack.Screen name="agility/index" />
         <Stack.Screen name="agility/run" options={{ gestureEnabled: false }} />
         <Stack.Screen name="agility/progress" />

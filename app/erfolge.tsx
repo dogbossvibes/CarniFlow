@@ -34,7 +34,7 @@ export default function ErfolgeScreen() {
   const { dogs } = useDogs();
   const { feed, loading, refresh: refreshFeed } = useTrainingFeed();
   const dogIds = useMemo(() => dogs.map(d => d.id), [dogs]);
-  const { summary, fresh, hasActivity, markSeen, reloadExams } = useBadges({ feed, dogIds, dogId });
+  const { summary, fresh, hasActivity, markSeen, reloadExams } = useBadges({ feed, dogIds, dogId, dogs });
   const [refreshing, setRefreshing] = useState(false);
   const tShare = useShareT();
   const { user } = useSession();

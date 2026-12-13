@@ -18,6 +18,7 @@ import { listPendingDogIds, peekPending } from '@/features/tracking/store/trackP
 import { TRACK_LOCATION_TASK } from '@/features/tracking/native/backgroundLocationTask';
 import { SEARCH_KEEPALIVE_TASK } from '@/features/tracking/native/searchKeepalive';
 import { ZUGHUND_LOCATION_TASK } from '@/features/zughund/recorder';
+import { GASSI_LOCATION_TASK } from '@/features/gassi/model';
 import { useT } from '@/i18n';
 
 const SPLASH_BG = '#0F1115';   // = expo-splash-screen backgroundColor in app.json
@@ -84,7 +85,7 @@ async function pendingDetail(ids: readonly string[]): Promise<string> {
 }
 
 /** Standort-Aufnahmen, die beim Start noch laufen können (Fährte, Android-Absuche, Zughund-Lauf). */
-const RECORDING_TASKS = [TRACK_LOCATION_TASK, SEARCH_KEEPALIVE_TASK, ZUGHUND_LOCATION_TASK] as const;
+const RECORDING_TASKS = [TRACK_LOCATION_TASK, SEARCH_KEEPALIVE_TASK, ZUGHUND_LOCATION_TASK, GASSI_LOCATION_TASK] as const;
 
 /** Läuft einer der Standort-Tasks? Scheitert eine Abfrage, gilt das als «läuft» (im Zweifel geschützt). */
 async function anyLocationTaskStarted(): Promise<{ started: boolean; queryFailed: boolean }> {
