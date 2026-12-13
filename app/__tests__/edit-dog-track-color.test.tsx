@@ -71,6 +71,7 @@ it('Spalte noch nicht migriert → deaktivierte Auswahl mit Hinweis, Feld wird n
   await save();
   expect(mockUpdate).toHaveBeenCalledTimes(1);
   expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('track_overlay_color_key');
+  expect(mockUpdate.mock.calls[0][1].breed).toBe('Malinois'); // bestehende Rasse bleibt unverändert (keine Vorbelegung beim Bearbeiten)
   expect(mockBack).toHaveBeenCalled();
 });
 
