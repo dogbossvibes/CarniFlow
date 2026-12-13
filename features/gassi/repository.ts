@@ -112,17 +112,27 @@ async function assertRemoteManualOrAbsent(localId: string, userId: string, edit:
 
 export interface ManualWalkForEdit { data: GassiData; startedAt: string }
 
-/** Nachgetragenen Spaziergang zum Bearbeiten laden (lokal, sonst vom Server). Nur lesend, nur eigene. */
-export async function loadManualWalk(localId: string, userId: string): Promise<ManualWalkForEdit | null> {
-  if (!localId || !userId) return null;
+/**
+ * Ids der eigenen Gassi-Zeilen, bei denen lokal nichts mehr offen ist: hochgeladen
+ * (sync_status = 'synced') und kein wartender oder fehlgeschlagener Upload in der
+ * Warteschlange. Nur für diese Zeilen darf der Server-Stand den lokalen ersetzen.
+ * Nur lesend.
+ */
+async function settledWalkIds(userId: string, onlyId?: string): Promise<Set<string>> {
   const db = await getLocalDb();
-  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null; started_at: string | null }>(
-    'select type, user_id, deleted_at, payload_json, started_at from local_training_sessions where local_id = ?', localId);
-  if (row) {
-    if (row.type !== GASSI_SESSION_TYPE || row.user_id !== userId || row.deleted_at || !row.started_at) return null;
-    const data = parseGassiData(parseJson(row.payload_json).gassi);
-    return data?.manual ? { data, startedAt: row.started_at } : null;
-  }
+  const rows = await db.getAllAsync<{ local_id: string }>(
+    `select s.local_id from local_training_sessions s
+      where s.user_id = ? and s.type = ? and s.deleted_at is null and s.sync_status = 'synced'
+        and (? is null or s.local_id = ?)
+        and not exists (
+          select 1 from sync_queue q
+           where q.entity_type = 'training_session' and q.entity_local_id = s.local_id
+             and q.status in ('pending', 'processing', 'failed'))`,
+    userId, GASSI_SESSION_TYPE, onlyId ?? null, onlyId ?? null);
+  return new Set(rows.map(r => r.local_id));
+}
+
+async function loadRemoteManualWalk(localId: string, userId: string): Promise<ManualWalkForEdit | null> {
   const { data: remote, error } = await supabase.from('training_sessions')
     .select('id, type, started_at, gassi:track_data->gassi')
     .eq('id', localId).eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).maybeSingle();
@@ -130,6 +140,27 @@ export async function loadManualWalk(localId: string, userId: string): Promise<M
   const r = remote as unknown as Obj;
   const data = parseGassiData(r.gassi);
   return data?.manual && typeof r.started_at === 'string' ? { data, startedAt: r.started_at } : null;
+}
+
+/**
+ * Nachgetragenen Spaziergang zum Bearbeiten laden. Nur lesend, nur eigene.
+ * Zwei Geräte: Ist die lokale Zeile fertig hochgeladen (nichts offen), kann ein anderes
+ * Gerät sie inzwischen geändert haben. Dann wird der Server-Stand geladen, damit das
+ * Bearbeiten darauf aufbaut. Ohne Netz oder mit offenem Upload gilt der lokale Stand.
+ */
+export async function loadManualWalk(localId: string, userId: string): Promise<ManualWalkForEdit | null> {
+  if (!localId || !userId) return null;
+  const db = await getLocalDb();
+  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null; started_at: string | null }>(
+    'select type, user_id, deleted_at, payload_json, started_at from local_training_sessions where local_id = ?', localId);
+  if (!row) return loadRemoteManualWalk(localId, userId);
+  if (row.type !== GASSI_SESSION_TYPE || row.user_id !== userId || row.deleted_at || !row.started_at) return null;
+  const data = parseGassiData(parseJson(row.payload_json).gassi);
+  if (!data?.manual) return null;
+  const local: ManualWalkForEdit = { data, startedAt: row.started_at };
+  const settled = await settledWalkIds(userId, localId).then(ids => ids.has(localId)).catch(() => false);
+  if (!settled) return local;
+  return (await loadRemoteManualWalk(localId, userId).catch(() => null)) ?? local;
 }
 
 /**
@@ -196,11 +227,24 @@ export function summarizeRemoteWalk(row: Obj): WalkSummary | null {
   };
 }
 
-export function mergeWalks(local: readonly WalkSummary[], remote: readonly WalkSummary[], deletedIds: readonly string[] = []): WalkSummary[] {
+/**
+ * Lokale und Server-Liste zusammenführen. Grundsatz: die lokale Zeile gewinnt (sie kann
+ * Ungesichertes enthalten). Ausnahme nur für nachgetragene Spaziergänge, die bearbeitbar
+ * sind: Steht die id in `settledIds` (lokal nichts offen), gilt der Server-Stand, damit
+ * eine Änderung vom anderen Gerät sichtbar wird. Aufgezeichnete Spaziergänge: wie bisher.
+ */
+export function mergeWalks(
+  local: readonly WalkSummary[], remote: readonly WalkSummary[], deletedIds: readonly string[] = [],
+  settledIds: ReadonlySet<string> = new Set(),
+): WalkSummary[] {
   const byId = new Map<string, WalkSummary>();
   const gone = new Set(deletedIds);
   for (const r of remote) if (!gone.has(r.id)) byId.set(r.id, r);
-  for (const l of local) byId.set(l.id, l);
+  for (const l of local) {
+    const r = byId.get(l.id);
+    if (r?.manual && l.manual && settledIds.has(l.id)) continue;
+    byId.set(l.id, l);
+  }
   return [...byId.values()].sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 }
 
@@ -216,6 +260,8 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   if (!userId) return [];
   const local = (await getLocalTrainingSessions(userId, { type: GASSI_SESSION_TYPE }).catch(() => []))
     .map(summarizeLocalWalk).filter((s): s is WalkSummary => !!s);
+  // Vor der Server-Abfrage lesen: Was hier schon «fertig hochgeladen» ist, steht sicher in der Antwort.
+  const settled = local.some(l => l.manual) ? await settledWalkIds(userId).catch(() => new Set<string>()) : new Set<string>();
   let remote: WalkSummary[] = [];
   try {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
@@ -226,5 +272,5 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteWalk(r as unknown as Obj)).filter((s): s is WalkSummary => !!s);
   } catch { /* offline: nur lokal */ }
   const deleted = remote.length ? await deletedWalkIds(userId).catch(() => []) : [];
-  return mergeWalks(local, remote, deleted);
+  return mergeWalks(local, remote, deleted, settled);
 }
