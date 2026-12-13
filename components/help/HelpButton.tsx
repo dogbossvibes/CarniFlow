@@ -1,7 +1,8 @@
 import { HelpSheet } from '@/components/help/HelpSheet';
 import { C } from '@/constants/colors';
-import { HELP_TOPICS, type HelpTopicId } from '@/features/help/helpRegistry';
+import { HELP_TOPICS, HELP_TOPIC_TITLE_KEY, type HelpTopicId } from '@/features/help/helpRegistry';
 import { useSession } from '@/hooks/useSession';
+import { useT } from '@/i18n';
 import { markHelpSeen, useHelpSeenState } from '@/stores/helpSeen';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -27,6 +28,7 @@ export function HelpButton({
   hideButton?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useT();
   const { user } = useSession();
   const { seen, hydrated } = useHelpSeenState(user?.id);
   const [open, setOpen] = useState(false);
@@ -71,7 +73,7 @@ export function HelpButton({
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityRole="button"
-          accessibilityLabel={`Hilfe zu ${topic?.title ?? 'diesem Bereich'}`}
+          accessibilityLabel={topic ? t('help.titleA11y', { title: t(HELP_TOPIC_TITLE_KEY[topic.id]) }) : t('help.more')}
         >
           <View>
             <Ionicons name="help-circle-outline" size={size} color={tint} />

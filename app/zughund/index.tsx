@@ -81,7 +81,7 @@ export default function ZughundOverviewScreen() {
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
         <Text style={s.title}>{t('overviewTitle')}</Text>
-        <View style={s.iconBtn}><HelpButton topicId="pulling_sports" tint={C.white} /></View>
+        <View style={s.iconBtn}><HelpButton topicId="pulling_sports" autoShow tint={C.white} /></View>
       </View>
       <ScrollView contentContainerStyle={s.content}>
         {pending ? (

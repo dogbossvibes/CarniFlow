@@ -6,7 +6,7 @@ import { registerGroupResources } from '@/features/training-groups/registerResou
 
 const de = {
   title: 'Strecken',
-  listSub: 'Vorher auf der Karte ausmessen · nur auf diesem Gerät',
+  listSub: 'Vorher auf der Karte ausmessen · Linie nur auf diesem Gerät',
   entry: 'Strecke planen und ausmessen',
   newRoute: 'Neue Strecke',
   empty: 'Noch keine Strecken. Zeichne eine Runde und sieh vorher, wie lang sie ist.',
@@ -72,7 +72,7 @@ type Dict = typeof de;
 
 const gsw: Dict = {
   ...de,
-  listSub: 'Vorher uf de Charte usmässe · nume uf däm Grät',
+  listSub: 'Vorher uf de Charte usmässe · Linie nume uf däm Grät',
   entry: 'Strecki plane und usmässe',
   newRoute: 'Neui Strecki',
   empty: 'No kei Strecke. Zeichne e Rundi und lueg vorher, wie lang sie isch.',
@@ -103,7 +103,7 @@ const gsw: Dict = {
 
 const en: Dict = {
   title: 'Routes',
-  listSub: 'Measure on the map beforehand · on this device only',
+  listSub: 'Measure on the map beforehand · line on this device only',
   entry: 'Plan and measure a route',
   newRoute: 'New route',
   empty: 'No routes yet. Draw a loop and see how long it is before you go.',
@@ -168,7 +168,7 @@ const en: Dict = {
 
 const fr: Dict = {
   title: 'Parcours',
-  listSub: 'Mesurer sur la carte à l’avance · sur cet appareil uniquement',
+  listSub: 'Mesurer sur la carte à l’avance · tracé sur cet appareil uniquement',
   entry: 'Planifier et mesurer un parcours',
   newRoute: 'Nouveau parcours',
   empty: 'Aucun parcours. Dessinez une boucle et voyez sa longueur avant de partir.',
@@ -233,7 +233,7 @@ const fr: Dict = {
 
 const it: Dict = {
   title: 'Percorsi',
-  listSub: 'Misura prima sulla mappa · solo su questo dispositivo',
+  listSub: 'Misura prima sulla mappa · linea solo su questo dispositivo',
   entry: 'Pianifica e misura un percorso',
   newRoute: 'Nuovo percorso',
   empty: 'Nessun percorso. Disegna un giro e scopri prima quanto è lungo.',

@@ -2,13 +2,14 @@ import { C } from '@/constants/colors';
 import { SUPPORT_EMAIL } from '@/constants/support';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   LayoutAnimation,
   Linking,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -55,6 +56,18 @@ export default function HelpScreen() {
     return i >= 0 ? i : null;
   });
 
+  // Über ?open geöffnete Frage einmal ins Bild holen (sie kann unter dem sichtbaren Bereich liegen).
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const [initialOpen] = useState(offen);
+  const wrapY = useRef<number | null>(null);
+  const itemY = useRef<number | null>(null);
+  const scrolled = useRef(false);
+  const scrollToInitial = () => {
+    if (scrolled.current || initialOpen == null || wrapY.current == null || itemY.current == null) return;
+    scrolled.current = true;
+    scrollRef.current?.scrollTo({ y: Math.max(0, wrapY.current + itemY.current - 12), animated: false });
+  };
+
   const toggle = (i: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOffen(prev => (prev === i ? null : i));
@@ -83,6 +96,7 @@ export default function HelpScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={s.scroll}
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
@@ -92,11 +106,12 @@ export default function HelpScreen() {
         </Text>
 
         <Text style={s.abschnitt}>{t('help.faqUpper')}</Text>
-        <View style={s.faqWrap}>
+        <View style={s.faqWrap} onLayout={e => { wrapY.current = e.nativeEvent.layout.y; scrollToInitial(); }}>
           {faqs.map((f, i) => {
             const aktiv = offen === i;
             return (
-              <View key={f.frage} style={[s.faqItem, i < faqs.length - 1 && s.faqTrenner]}>
+              <View key={f.frage} style={[s.faqItem, i < faqs.length - 1 && s.faqTrenner]}
+                onLayout={i === initialOpen ? e => { itemY.current = e.nativeEvent.layout.y; scrollToInitial(); } : undefined}>
                 <TouchableOpacity
                   style={s.faqKopf}
                   onPress={() => toggle(i)}

@@ -1,5 +1,6 @@
 import { rateMantrailHour, rateMantrailWeather, ratePullHour, ratePullWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
-import { weatherSports, weatherSportsForHome } from '../weatherSports';
+import { weatherSports } from '../weatherSports';
+import { parseLastSparten, pickWeatherSports } from '../lastSparten';
 import { heatLevel } from '@/features/zughund/model';
 import { daylightLeftToday, rateHour, type WeatherHour } from '../model';
 
@@ -181,16 +182,31 @@ describe('daylightLeftToday', () => {
   });
 });
 
-describe('weatherSportsForHome', () => {
+describe('Wetter-Karte: Sparten-Teile auf der Startseite', () => {
   it('zeigt keine Teile, solange das Profil lädt', () => {
-    expect(weatherSportsForHome(null, true)).toEqual([]);
-    expect(weatherSportsForHome({ aktive_sparten: ['Fährte'] }, true)).toEqual([]);
+    expect(pickWeatherSports(false, undefined, true, 'pending')).toEqual([]);
+    expect(pickWeatherSports(true, ['Fährte'], true, undefined)).toEqual([]);
   });
   it('nimmt die gewählten Sparten, sobald das Profil da ist', () => {
-    expect(weatherSportsForHome({ aktive_sparten: ['Mantrailing'] }, false)).toEqual(['mantrail']);
-    expect(weatherSportsForHome({ aktive_sparten: [] }, false)).toEqual([]);
+    expect(pickWeatherSports(true, ['Mantrailing'], false, ['Fährte'])).toEqual(['mantrail']);
+    expect(pickWeatherSports(true, [], false, ['Fährte'])).toEqual([]);
+    expect(pickWeatherSports(true, null, false, undefined)).toEqual(['track']);
   });
-  it('fällt ohne ladbares Profil (z. B. ohne Netz) auf den Standard zurück', () => {
-    expect(weatherSportsForHome(null, false)).toEqual(['track']);
+  it('ohne ladbares Profil: die zuletzt gemerkte Wahl, auch wenn sie leer ist', () => {
+    expect(pickWeatherSports(false, undefined, false, ['Mantrailing', 'Zughundesport'])).toEqual(['mantrail', 'pull']);
+    expect(pickWeatherSports(false, undefined, false, [])).toEqual([]);
+    expect(pickWeatherSports(false, undefined, false, null)).toEqual(['track']);
+  });
+  it('ohne ladbares Profil und ohne gemerkte Wahl: der Standard; solange noch gelesen wird: nichts', () => {
+    expect(pickWeatherSports(false, undefined, false, undefined)).toEqual(['track']);
+    expect(pickWeatherSports(false, undefined, false, 'pending')).toEqual([]);
+  });
+  it('liest die gemerkte Wahl robust', () => {
+    expect(parseLastSparten(null)).toBeUndefined();
+    expect(parseLastSparten('kaputt')).toBeUndefined();
+    expect(parseLastSparten('{"a":1}')).toBeUndefined();
+    expect(parseLastSparten('[1,2]')).toBeUndefined();
+    expect(parseLastSparten('null')).toBeNull();
+    expect(parseLastSparten('["Fährte","IGP"]')).toEqual(['Fährte', 'IGP']);
   });
 });
