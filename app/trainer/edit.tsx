@@ -19,6 +19,7 @@ import { tapHaptic, successHaptic } from '@/lib/haptics';
 import type { TrainerProfile } from '@/types/trainer';
 import { useT } from '@/i18n';
 import { TrainerSearchSwitch } from '@/features/trainer-hub/TrainerSearchSwitch';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 export default function TrainerEditScreen() {
   const router = useRouter();
@@ -129,7 +130,7 @@ export default function TrainerEditScreen() {
           <TextInput style={s.input} placeholder={t('trainer.specialtiesPlaceholder')} placeholderTextColor={C.placeholder} value={specials} onChangeText={setSpecials} />
 
           <Text style={s.label}>{t('trainer.location')}</Text>
-          <TextInput style={s.input} placeholder={t('trainer.locationPlaceholder')} placeholderTextColor={C.placeholder} value={location} onChangeText={setLocation} />
+          <AddressInput mode="locality" style={s.input} placeholder={t('trainer.locationPlaceholder')} placeholderTextColor={C.placeholder} value={location} onChangeText={setLocation} accessibilityLabel={t('trainer.location')} testID="trainer-location" />
 
           <Text style={s.label}>{t('trainer.website')}</Text>
           <TextInput style={s.input} placeholder="https://…" placeholderTextColor={C.placeholder} value={website} onChangeText={setWebsite} autoCapitalize="none" keyboardType="url" />
