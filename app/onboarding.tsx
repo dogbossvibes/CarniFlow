@@ -49,7 +49,7 @@ type Geschlecht = 'male' | 'female' | null;
 type PushAnswer = 'open' | 'allowed' | 'declined';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-type FirstStepKey = 'Track' | 'Timer' | 'Document' | 'Vaccination' | 'Emergency' | 'Weight' | 'AddDog';
+type FirstStepKey = 'Track' | 'Timer' | 'Document' | 'Vaccination' | 'Walk' | 'Emergency' | 'Weight' | 'AddDog';
 type FirstStep = { key: FirstStepKey; route: (dogId: string | null) => string; icon: IconName; color: string; needsDog?: boolean };
 
 const SPORT_STEPS: FirstStep[] = [
@@ -59,6 +59,8 @@ const SPORT_STEPS: FirstStep[] = [
 ];
 const EVERYDAY_STEPS: FirstStep[] = [
   { key: 'Vaccination', route: id => `/dog-health-record/${id}`, icon: 'medkit-outline',     color: C.trackPrimary, needsDog: true },
+  // Gassi-Modus (#579): Übersicht mit «Gassi starten»; die Hunde wählt man dort.
+  { key: 'Walk',        route: () => '/gassi',                    icon: 'walk-outline',       color: C.sparteUnterordnung, needsDog: true },
   { key: 'Emergency',   route: id => `/dog-emergency-card/${id}`, icon: 'alert-circle-outline', color: C.warning,   needsDog: true },
   { key: 'Weight',      route: id => `/dog-weight/${id}`,        icon: 'scale-outline',      color: C.sparteObedience, needsDog: true },
 ];
@@ -75,6 +77,7 @@ const LIFESTYLE_OPTIONS: { key: DogLifestyle; icon: IconName; title: Translation
 // Hund nur Schritte, die keinen Hund brauchen (bei «Alltag»: Hund anlegen).
 export function firstStepsFor(lifestyle: DogLifestyle | null, hasDog: boolean): FirstStep[] {
   const list = lifestyle === 'alltag' ? EVERYDAY_STEPS
+    // Beides: Impfungen + Gassi aus dem Alltag, Fährte + Training aus dem Sport.
     : lifestyle === 'beides' ? [EVERYDAY_STEPS[0], EVERYDAY_STEPS[1], SPORT_STEPS[0], SPORT_STEPS[2]]
     : SPORT_STEPS;
   const usable = list.filter(o => hasDog || !o.needsDog);

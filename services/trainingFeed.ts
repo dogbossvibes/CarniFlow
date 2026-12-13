@@ -1,6 +1,8 @@
 import type { TrainingUnit, TrainingExercise } from '@/types/trainingUnit';
 import type { TrainingSession } from '@/types';
 import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
+// Spaziergänge (Gassi-Modus) sind kein Training: nicht im Trainingsverlauf.
+import { isGassiSessionType } from '@/features/gassi/model';
 
 // Nicht-destruktive Lese-Vereinheitlichung: altes (training_sessions), neues
 // (training_units) und GPS-Fährten (track_sessions) werden zu EINER
@@ -134,7 +136,7 @@ export function buildFeed(
     // Agility-Läufe (type='agility') und Obedience-/Mondioring-Bewertungen ebenfalls nicht: Sie gehören zum Training, das beim
     // Abschliessen in der normalen Trainingsdoku entsteht (dort stehen Dauer und Läufe).
     // Die Läufe selbst zeigt die Agility-Seite; so erscheint ein Training nicht doppelt.
-    ...sessions.filter((s) => { const type = (s as { type?: string }).type; return type !== 'track' && !isSpartePageSessionType(type); }).map(sessionToFeedItem),
+    ...sessions.filter((s) => { const type = (s as { type?: string }).type; return type !== 'track' && !isSpartePageSessionType(type) && !isGassiSessionType(type); }).map(sessionToFeedItem),
     ...tracks.map(trackRowToFeedItem),
   ];
   return items.sort((a, b) => {

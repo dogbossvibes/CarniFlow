@@ -171,6 +171,8 @@ describe('Einführung beim ersten Start', () => {
     expect(hasText(node, 'onboarding.spartenTitle')).toBe(false);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
     expect(hasText(node, 'onboarding.optTrack')).toBe(false);
+    // Gassi-Modus als erster Schritt ist dabei.
+    expect(hasText(node, 'onboarding.optWalk')).toBe(true);
     await press(node, 'onboarding.optVaccination');
     act(() => { jest.runAllTimers(); });
     expect(mockPush).toHaveBeenCalledWith('/dog-health-record/dog-1');

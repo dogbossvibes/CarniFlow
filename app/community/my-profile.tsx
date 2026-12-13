@@ -36,7 +36,7 @@ export default function MyCommunityProfileScreen() {
   const { dogs } = useDogs();
   const { feed, loading: feedLoading } = useTrainingFeed();
   const dogIds = useMemo(() => dogs.map(d => d.id), [dogs]);
-  const { summary } = useBadges({ feed, dogIds });
+  const { summary } = useBadges({ feed, dogIds, dogs });
   const snapshot = useMemo(() => badgeSnapshot(summary.badges), [summary]);
 
   const [settings, setSettings] = useState<ProfileSettings | null>(null);

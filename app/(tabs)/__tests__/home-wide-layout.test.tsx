@@ -42,6 +42,8 @@ jest.mock('@/features/anyvo-connect/ConnectHeaderButton', () => ({ ConnectHeader
 jest.mock('@/features/club-hub/ClubHomeWidget', () => ({ ClubHomeWidget: 'ClubHomeWidget' }));
 jest.mock('@/features/anyvo-connect/ConnectHomeWidget', () => ({ ConnectHomeWidget: 'ConnectHomeWidget' }));
 jest.mock('@/features/trainings/TrainingsHomeWidget', () => ({ TrainingsHomeWidget: 'TrainingsHomeWidget' }));
+jest.mock('@/features/gassi/GassiHomeCard', () => ({ GassiHomeCard: 'GassiHomeCard' }));
+jest.mock('@/features/gassi/useGassiWeek', () => ({ useGassiWeek: () => ({ walks: [], goals: {}, loaded: true, at: 0, refresh: jest.fn() }) }));
 
 let mockWide = false;
 jest.mock('@/hooks/useWideLayout', () => ({

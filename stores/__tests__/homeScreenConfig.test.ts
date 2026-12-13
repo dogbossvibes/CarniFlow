@@ -118,7 +118,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
   // 12) entferntes/fehlendes Widget wird hinten ergänzt, Reihenfolge erhalten
   it('12) fehlende Widgets werden ergänzt, vorhandene Reihenfolge bleibt', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'] });
-    expect(out.widgetOrder.slice(0, 8)).toEqual(['heat', 'caring', 'due', 'connect', 'club', 'trainings', 'dogs', 'week']);
+    expect(out.widgetOrder.slice(0, 9)).toEqual(['gassi', 'heat', 'caring', 'due', 'connect', 'club', 'trainings', 'dogs', 'week']);
     expect(new Set(out.widgetOrder)).toEqual(new Set(ALL_HOME_WIDGETS));
     expect(out.widgetOrder.length).toBe(ALL_HOME_WIDGETS.length);
   });
@@ -130,7 +130,7 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
       hiddenWidgets: ['dogs'],
     };
     const out = sanitizeHomeScreenConfig(legacy);
-    expect(out.widgetOrder).toEqual(['heat', 'caring', 'due', 'connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
+    expect(out.widgetOrder).toEqual(['gassi', 'heat', 'caring', 'due', 'connect', 'club', 'trainings', 'recent_sessions', 'badges', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'dogs', 'dog_backpack']);
     expect(out.hiddenWidgets).toEqual(['dogs', 'due']);
     expect(visibleWidgets(out)).toContain('track_weather');
     // eigene spätere Reihenfolge bleibt
@@ -553,8 +553,8 @@ it('routes training quick actions to the timer or the new capture screen, never 
 test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position bleibt danach', () => {
   const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
   const out = sanitizeHomeScreenConfig(legacy);
-  // Läufigkeit und Betreuung standen früher fest darüber und bleiben dort.
-  expect(visibleWidgets(out).slice(0, 3)).toEqual(['heat', 'caring', 'connect']);
+  // Gassi steht ganz oben; Läufigkeit und Betreuung standen früher fest darüber und bleiben dort.
+  expect(visibleWidgets(out).slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
   expect(visibleWidgets(out)).toContain('connect');
   const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'connect'), 'connect'] });
   expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('connect');
@@ -566,7 +566,7 @@ test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position
 describe('Als Nächstes (due) und erste Startseite', () => {
   it('Standard: due steht nach Betreuung, ist aber ausgeblendet', () => {
     const out = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG });
-    expect(out.widgetOrder.slice(0, 3)).toEqual(['heat', 'caring', 'due']);
+    expect(out.widgetOrder.slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'due']);
     expect(visibleWidgets(out)).not.toContain('due');
   });
 
@@ -588,4 +588,17 @@ describe('Als Nächstes (due) und erste Startseite', () => {
     expect(nochmal).toBe(false);
     expect(JSON.parse((await store.getItem(keyForUser('alt-1'))) ?? 'null')).toEqual(eigene);
   });
+});
+
+test('Gassi: einmalig ganz oben (auch über Anyvis), danach bleiben eigene Position und Ausblenden', () => {
+  const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['connect', 'dogs', 'week'], hiddenWidgets: [] };
+  const out = sanitizeHomeScreenConfig(legacy);
+  expect(out.widgetOrder[0]).toBe('gassi');
+  expect(visibleWidgets(out)[0]).toBe('gassi');
+  expect(DEFAULT_HOME_CONFIG.widgetOrder[0]).toBe('gassi');
+  const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'gassi'), 'gassi'] });
+  expect(moved.widgetOrder[moved.widgetOrder.length - 1]).toBe('gassi');
+  expect(moved.widgetOrder.filter(w => w === 'gassi')).toHaveLength(1);
+  const hidden = sanitizeHomeScreenConfig({ ...out, hiddenWidgets: ['gassi'] });
+  expect(visibleWidgets(hidden)).not.toContain('gassi');
 });
