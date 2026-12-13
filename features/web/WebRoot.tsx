@@ -14,6 +14,8 @@ import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { useWebT } from './webI18n';
 import { installWebDialogs, WebAlertHost } from './webAlert';
 import { openLink } from '@/lib/openLink';
+import { useTranslation } from 'react-i18next';
+import { DATA_EXPORT_NS } from '@/features/data-export/i18n';
 
 /**
  * Hält den Browser auf den freigegebenen Bereichen (Planer, Anmeldung). Andere Seiten werden gar
@@ -73,6 +75,7 @@ function WebTopBar({ open, signedIn, areas }: { open: boolean; signedIn: boolean
   const w = useWebT();
   const tw = useTrainerWebT();
   const inTrainer = pathname.startsWith('/trainer');
+  const { t: dx } = useTranslation(DATA_EXPORT_NS);
   return (
     <View style={s.bar} accessibilityRole="header">
       <Text style={s.brand}>ANYVO</Text>
@@ -88,6 +91,12 @@ function WebTopBar({ open, signedIn, areas }: { open: boolean; signedIn: boolean
         <Pressable accessibilityRole="link" accessibilityState={{ selected: !inTrainer }} style={[s.link, !inTrainer && areas.trainer && s.linkOn]}
           onPress={() => router.navigate('/groups')} testID="web-switch-club">
           <Text style={[s.linkText, !inTrainer && areas.trainer && s.linkTextOn]}>{areas.trainer ? tw('switchClub') : w('myGroups')}</Text>
+        </Pressable>
+      ) : null}
+      {signedIn ? (
+        <Pressable accessibilityRole="link" accessibilityState={{ selected: pathname === '/meine-daten' }} style={[s.link, pathname === '/meine-daten' && s.linkOn]}
+          onPress={() => router.navigate('/meine-daten' as never)} testID="web-my-data">
+          <Text style={[s.linkText, pathname === '/meine-daten' && s.linkTextOn]}>{dx('webLink')}</Text>
         </Pressable>
       ) : null}
       {signedIn ? (

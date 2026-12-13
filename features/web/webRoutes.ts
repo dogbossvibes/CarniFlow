@@ -1,7 +1,8 @@
 // Bereiche, die es im Browser gibt. Vereins-Planer (Gruppen mit Prüfungs- und Geländeplaner) für
 // Vereine, Trainer Hub für Leitung und Trainer:innen, dazu Anmeldung und Rechtliches.
+// /meine-daten: «Meine Daten herunterladen» (Datenexport), für jedes angemeldete Konto.
 // /zahlen: Seite des ANYVO-Teams; der Server gibt Zahlen nur an app_admins heraus.
-const COMMON = ['/login', '/auth/', '/web-only', '/terms', '/privacy', '/zahlen'];
+const COMMON = ['/login', '/auth/', '/web-only', '/terms', '/privacy', '/meine-daten', '/zahlen'];
 const CLUB = ['/groups'];
 // Trainer Hub: eigener Bildschirm; Trainingstage anlegen/ansehen und Anwesenheit nutzen die
 // bestehenden Seiten (der Server prüft die Rechte).
