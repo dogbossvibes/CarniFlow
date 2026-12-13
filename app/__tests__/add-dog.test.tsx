@@ -35,7 +35,7 @@ jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: mockDogs }) }));
 jest.mock('@/services/dogs', () => ({ addDog: (...a: unknown[]) => mockAddDog(...a) }));
 jest.mock('@/services/storage', () => ({ uploadDogImage: jest.fn() }));
 jest.mock('@/lib/haptics', () => ({ haptic: { light: jest.fn(), success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
-jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
+jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key, locale: 'de' }) }));
 jest.mock('@/components/ui/DateField', () => ({ DateField: () => null }));
 jest.mock('@/components/dogs/DisciplinePicker', () => ({ DisciplinePicker: () => null, disciplineToStored: (v: string) => v || null }));
 jest.mock('@/components/dogs/OfficialRegistrySection', () => ({ OfficialRegistrySection: () => null }));
@@ -107,6 +107,31 @@ describe('add-dog', () => {
     await act(async () => { await findSave(node).props.onPress(); });
 
     expect(mockAddDog).toHaveBeenCalledWith('owner-1', expect.objectContaining({ photo_url: null }));
+  });
+
+  it('Rasse: neuer Hund ist mit «Mischling» vorbelegt, eigene Eingabe wird unverändert gespeichert', async () => {
+    const breedInput = (node: ReactTestRenderer) => (node.root as unknown as {
+      findAllByType: (t: unknown) => { props: { placeholder?: string; value?: string; onChangeText: (v: string) => void } }[];
+    }).findAllByType(TextInput).find((i) => i.props.placeholder === 'dog.breedPlaceholder')!;
+    mockAddDog.mockResolvedValue({ error: null, data: { id: 'dog-1' } });
+
+    const first = render();
+    expect(breedInput(first).props.value).toBe('Mischling');
+    act(() => { nameInput(first).props.onChangeText('Rex'); });
+    await act(async () => { await findSave(first).props.onPress(); });
+    expect(mockAddDog).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ breed: 'Mischling' }));
+    act(() => first.unmount());
+
+    const second = render();
+    act(() => { nameInput(second).props.onChangeText('Bello'); breedInput(second).props.onChangeText('Hofhund vom Nachbarn'); });
+    await act(async () => { await findSave(second).props.onPress(); });
+    expect(mockAddDog).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ breed: 'Hofhund vom Nachbarn' }));
+    act(() => second.unmount());
+
+    const third = render();
+    act(() => { nameInput(third).props.onChangeText('Leer'); breedInput(third).props.onChangeText(''); });
+    await act(async () => { await findSave(third).props.onPress(); });
+    expect(mockAddDog).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ breed: null }));
   });
 
   it('3. fehlendes Pflichtfeld (Name) → verständliche Validierung, kein Insert', async () => {

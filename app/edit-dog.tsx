@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { C } from '@/constants/colors';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { BreedField } from '@/components/dogs/BreedField';
 import { DateField } from '@/components/ui/DateField';
 import { toISODate, fromISODate } from '@/features/dogs/dateInput';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
@@ -295,12 +296,11 @@ export default function HundBearbeitenScreen() {
               autoCapitalize="words"
             />
 
-            <Input
+            <BreedField
               label={t('dog.breed')}
               placeholder={t('dog.breedPlaceholder')}
               value={rasse}
               onChangeText={setRasse}
-              autoCapitalize="words"
             />
 
             <View>

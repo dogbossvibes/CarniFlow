@@ -20,6 +20,8 @@ import { C } from '@/constants/colors';
 import { haptic } from '@/lib/haptics';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { BreedField } from '@/components/dogs/BreedField';
+import { defaultBreedName } from '@/features/dogs/breeds';
 import { DateField } from '@/components/ui/DateField';
 import { toISODate } from '@/features/dogs/dateInput';
 import { addDog } from '@/services/dogs';
@@ -48,10 +50,10 @@ export default function HundHinzufuegenScreen() {
   const { session } = useSession();
   const { isPro }   = useCapabilities();
   const { dogs }    = useDogs();
-  const { t } = useT();
+  const { t, locale } = useT();
 
   const [name,        setName]        = useState('');
-  const [rasse,       setRasse]       = useState('');
+  const [rasse,       setRasse]       = useState(() => defaultBreedName(locale)); // neue Hunde: «Mischling» vorbelegt
   const [geschlecht,  setGeschlecht]  = useState<Geschlecht>(null);
   const [birth,       setBirth]       = useState<Date | null>(null);
   const [gewichtKg,   setGewichtKg]   = useState('');
@@ -273,12 +275,12 @@ export default function HundHinzufuegenScreen() {
               autoCapitalize="words"
             />
 
-            <Input
+            <BreedField
               label={t('dog.breed')}
               placeholder={t('dog.breedPlaceholder')}
               value={rasse}
               onChangeText={setRasse}
-              autoCapitalize="words"
+              hint={rasse === defaultBreedName(locale) ? t('dog.breedSearchHint') : undefined}
             />
 
             <View>

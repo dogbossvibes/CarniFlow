@@ -33,7 +33,7 @@ jest.mock('@/lib/queryClient', () => ({ queryClient: { invalidateQueries: jest.f
 jest.mock('@/lib/supabase', () => ({
   supabase: { from: () => ({ update: (v: unknown) => { mockProfileUpdate(v); return { eq: () => Promise.resolve({ error: null }) }; } }) },
 }));
-jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
+jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key, locale: 'de' }) }));
 jest.mock('@/components/ui/DateField', () => ({ DateField: () => null }));
 jest.mock('@/stores/helpSeen', () => ({ useHelpSeen: () => [], markHelpSeen: (...a: unknown[]) => mockMarkHelpSeen(...a) }));
 jest.mock('@/stores/onboarding', () => ({ completeOnboarding: (...a: unknown[]) => mockComplete(...a) }));
@@ -116,7 +116,7 @@ describe('Einführung beim ersten Start', () => {
     await press(node, 'common.next');
     expect(mockAddDog).toHaveBeenCalledTimes(1);
     expect(mockAddDog.mock.calls[0][0]).toBe('owner-1');
-    expect(mockAddDog.mock.calls[0][1]).toMatchObject({ name: 'Yam', breed: null, photo_url: null, is_favorite: false });
+    expect(mockAddDog.mock.calls[0][1]).toMatchObject({ name: 'Yam', breed: 'Mischling', photo_url: null, is_favorite: false });
 
     expect(hasText(node, 'lifestyle.titleDog')).toBe(true);
     await press(node, 'lifestyle.sport');

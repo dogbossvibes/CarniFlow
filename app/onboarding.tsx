@@ -18,6 +18,8 @@ import { C } from '@/constants/colors';
 import { ALLE_SPARTEN, DEFAULT_SPARTEN } from '@/constants/sparten';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { Input } from '@/components/ui/Input';
+import { BreedField } from '@/components/dogs/BreedField';
+import { defaultBreedName } from '@/features/dogs/breeds';
 import { DateField } from '@/components/ui/DateField';
 import { toISODate } from '@/features/dogs/dateInput';
 import { useSession } from '@/hooks/useSession';
@@ -87,7 +89,7 @@ export function firstStepsFor(lifestyle: DogLifestyle | null, hasDog: boolean): 
 export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useT();
+  const { t, locale } = useT();
   const { session, loading: sessionLoading } = useSession();
   const uid = session?.user.id;
   // Stellt sicher, dass der Hilfe-Store für diesen Nutzer geladen ist, bevor
@@ -98,7 +100,7 @@ export default function OnboardingScreen() {
 
   // Schritt 1 — Hund
   const [name, setName]             = useState('');
-  const [rasse, setRasse]           = useState('');
+  const [rasse, setRasse]           = useState(() => defaultBreedName(locale)); // neue Hunde: «Mischling» vorbelegt
   const [geschlecht, setGeschlecht] = useState<Geschlecht>(null);
   const [birth, setBirth]           = useState<Date | null>(null);
   const [savedDogName, setSavedDogName] = useState<string | null>(null);
@@ -340,12 +342,12 @@ export default function OnboardingScreen() {
                   autoCapitalize="words"
                   returnKeyType="next"
                 />
-                <Input
+                <BreedField
                   label={t('dog.breed')}
                   placeholder={t('dog.breedPlaceholder')}
                   value={rasse}
                   onChangeText={setRasse}
-                  autoCapitalize="words"
+                  hint={rasse === defaultBreedName(locale) ? t('dog.breedSearchHint') : undefined}
                 />
                 <View>
                   <Text style={s.label}>{t('dog.gender')}</Text>

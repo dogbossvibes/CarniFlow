@@ -1,0 +1,571 @@
+{
+ "_note": "Handgepflegte Korrekturen zur automatischen Schreibweise der FCI-Namen (FCI-Listen sind nur in Grossbuchstaben verfügbar) sowie Suchbegriffe. Gewichte: weights-fci.json.",
+ "en": {
+  "12": "Fox Terrier (Smooth)",
+  "13": "English Toy Terrier (Black & Tan)",
+  "19": "Briquet Griffon Vendéen",
+  "20": "Ariégeois",
+  "33": "Grand Basset Griffon Vendéen",
+  "38": "Welsh Corgi Cardigan",
+  "39": "Welsh Corgi Pembroke",
+  "57": "Hungarian Short-Haired Pointer (Vizsla)",
+  "67": "Petit Basset Griffon Vendéen",
+  "98": "German Wire-Haired Pointing Dog",
+  "119": "German Short-Haired Pointing Dog",
+  "156": "Rough Collie",
+  "169": "Fox Terrier (Wire)",
+  "171": "Bouvier des Ardennes",
+  "191": "Bouvier des Flandres",
+  "199": "Cirneco dell'Etna",
+  "226": "Landseer (European Continental Type)",
+  "247": "Atlas Mountain Dog (Aidi)",
+  "282": "Grand Griffon Vendéen",
+  "283": "Coton de Tuléar",
+  "296": "Smooth Collie",
+  "343": "Cane Corso",
+  "155": "Bosnian Broken-Haired Hound (Barak)",
+  "41": "Yugoslavian Shepherd Dog (Sharplanina)",
+  "94": "Portuguese Podengo",
+  "371": "Andalusian Terrier (Sherry Terrier)",
+  "193": "Borzoi (Russian Hunting Sighthound)"
+ },
+ "de": {
+  "12": "Fox Terrier (Glatthaar)",
+  "13": "Englischer Toy Terrier (Schwarz-Loh)",
+  "16": "Altenglischer Schäferhund (Bobtail)",
+  "19": "Briquet Griffon Vendéen",
+  "20": "Ariégeois",
+  "31": "Kleiner Blauer Gascogne-Laufhund",
+  "33": "Grosser Basset Griffon Vendéen",
+  "34": "Basset Artésien Normand",
+  "38": "Welsh Corgi Cardigan",
+  "39": "Welsh Corgi Pembroke",
+  "41": "Jugoslawischer Hirtenhund (Šarplaninac)",
+  "57": "Kurzhaariger Ungarischer Vorstehhund (Vizsla)",
+  "61": "Bernhardiner (St. Bernhardshund)",
+  "63": "Brandlbracke (Vieräugl)",
+  "67": "Kleiner Basset Griffon Vendéen",
+  "107": "Französischer Rauhhaariger Vorstehhund (Korthals)",
+  "138": "Pyrenäen-Hütehund mit kurzhaarigem Gesicht",
+  "141": "Langhaariger Pyrenäen-Schäferhund",
+  "148": "Dachshund (Dackel, Teckel)",
+  "155": "Stichelhaariger Bosnischer Laufhund (Barak)",
+  "156": "Collie Langhaar (Langhaariger Schottischer Schäferhund)",
+  "166": "Deutscher Schäferhund",
+  "173": "Serra-da-Estrela-Berghund",
+  "175": "Französischer Spaniel",
+  "199": "Cirneco dell'Etna",
+  "203": "Dunkerbracke (Norwegischer Laufhund)",
+  "193": "Barsoi (Russischer Jagdwindhund)",
+  "154": "Savetalbracke (Posavatz-Bracke)",
+  "241": "Ungarische Bracke (Transylvanischer Laufhund)",
+  "226": "Landseer (europäisch-kontinentaler Typ)",
+  "230": "Do Khyi (Tibetdogge)",
+  "234": "Mexikanischer Nackthund (Xoloitzcuintle)",
+  "247": "Atlas-Berghund (Aïdi)",
+  "268": "Norwegischer Elchhund Schwarz",
+  "274": "Grönlandhund",
+  "282": "Grosser Griffon Vendéen",
+  "283": "Coton de Tuléar",
+  "296": "Collie Kurzhaar (Kurzhaariger Schottischer Schäferhund)",
+  "302": "Irischer Glen of Imaal Terrier",
+  "323": "Grosser Anglo-Französischer Weiss-Schwarzer Laufhund",
+  "340": "Cão Fila de São Miguel",
+  "342": "Australian Shepherd",
+  "343": "Cane Corso",
+  "349": "Ciobănesc Românesc Mioritic",
+  "350": "Ciobănesc Românesc Carpatin",
+  "353": "Uruguayischer Cimarrón",
+  "133": "Französischer Vorstehhund, Typ Gascogne",
+  "134": "Französischer Vorstehhund, Typ Pyrenäen",
+  "367": "Miniature American Shepherd",
+  "169": "Fox Terrier (Drahthaar)",
+  "177": "Ariège-Vorstehhund"
+ },
+ "fr": {
+  "3": "Terrier Kerry Blue",
+  "14": "Vallhund suédois",
+  "15": "Berger belge",
+  "38": "Welsh Corgi Cardigan",
+  "39": "Welsh Corgi Pembroke",
+  "46": "Bouvier appenzellois",
+  "50": "Terre-Neuve",
+  "57": "Braque hongrois à poil court (Vizsla)",
+  "61": "Saint-Bernard",
+  "63": "Brachet noir et feu (quatre-œillé)",
+  "76": "Staffordshire bull terrier",
+  "84": "Chien de Saint-Hubert",
+  "85": "West Highland white terrier",
+  "110": "Retriever à poil bouclé",
+  "114": "Épagneul de Pont-Audemer",
+  "115": "Braque Saint-Germain",
+  "125": "English springer spaniel",
+  "126": "Welsh springer spaniel",
+  "133": "Braque français, type Gascogne",
+  "134": "Braque français, type Pyrénées",
+  "155": "Chien courant de Bosnie à poil raide (Barak)",
+  "176": "Berger de Picardie (berger picard)",
+  "189": "Chien finnois de Laponie",
+  "193": "Barzoï (lévrier de chasse russe)",
+  "200": "Levrette d'Italie",
+  "226": "Landseer (type continental-européen)",
+  "241": "Chien courant de Transylvanie",
+  "247": "Chien de montagne de l'Atlas (Aïdi)",
+  "252": "Chien de berger polonais des Tatras",
+  "279": "Chien courant de montagne du Monténégro",
+  "284": "Berger finnois de Laponie",
+  "304": "Laïka russo-européen",
+  "305": "Laïka de Sibérie orientale",
+  "306": "Laïka de Sibérie occidentale",
+  "308": "Smous des Pays-Bas",
+  "312": "Retriever de la Nouvelle-Écosse",
+  "326": "Berger de Russie méridionale",
+  "340": "Fila de São Miguel",
+  "343": "Cane corso",
+  "345": "Jack Russell terrier",
+  "353": "Cimarrón uruguayen",
+  "362": "Chien de Bali (Kintamani)",
+  "364": "Berger de Bohême",
+  "366": "Chien courant d'Estonie",
+  "136": "Cavalier King Charles",
+  "117": "Deutsch Langhaar",
+  "314": "Nederlandse Kooikerhondje"
+ },
+ "aliases": {
+  "15": [
+   "Mechelaar"
+  ],
+  "16": [
+   "Bobtail"
+  ],
+  "45": [
+   "Berner",
+   "Bernese"
+  ],
+  "46": [
+   "Appenzeller"
+  ],
+  "47": [
+   "Entlebucher"
+  ],
+  "58": [
+   "Swissy",
+   "Grosser Schweizer"
+  ],
+  "61": [
+   "Saint Bernard",
+   "San Bernardo"
+  ],
+  "65": [
+   "Bichon maltais"
+  ],
+  "77": [
+   "Phalène"
+  ],
+  "85": [
+   "Westie"
+  ],
+  "86": [
+   "Yorkie"
+  ],
+  "88": [
+   "Sheltie"
+  ],
+  "101": [
+   "Frenchie",
+   "French Bulldog"
+  ],
+  "111": [
+   "Golden"
+  ],
+  "117": [
+   "Langhaar"
+  ],
+  "119": [
+   "Kurzhaar"
+  ],
+  "98": [
+   "Drahthaar"
+  ],
+  "122": [
+   "Labrador",
+   "Labi"
+  ],
+  "136": [
+   "Cavalier",
+   "Cavi"
+  ],
+  "143": [
+   "Dobermann Pinscher",
+   "Doberman"
+  ],
+  "148": [
+   "Dackel",
+   "Teckel",
+   "Rauhaardackel",
+   "Langhaardackel",
+   "Kurzhaardackel",
+   "Bassotto"
+  ],
+  "149": [
+   "English Bulldog",
+   "Englische Bulldogge",
+   "Bulldog anglais",
+   "Bulldog inglese"
+  ],
+  "156": [
+   "Collie",
+   "Langhaarcollie"
+  ],
+  "166": [
+   "DSH",
+   "Schäfer",
+   "GSD",
+   "Alsatian"
+  ],
+  "172": [
+   "Barboncino",
+   "Caniche",
+   "Poodle"
+  ],
+  "182": [
+   "Mittelschnauzer"
+  ],
+  "202": [
+   "Bracco"
+  ],
+  "208": [
+   "Shih-Tzu"
+  ],
+  "215": [
+   "Bichon"
+  ],
+  "223": [
+   "Herder",
+   "Dutch Shepherd",
+   "Hollandse Herder"
+  ],
+  "235": [
+   "Great Dane",
+   "Dogge",
+   "Alano"
+  ],
+  "250": [
+   "Havanese",
+   "Bichon havanais"
+  ],
+  "253": [
+   "Pug",
+   "Carlin",
+   "Carlino"
+  ],
+  "270": [
+   "Husky",
+   "Sibirischer Husky"
+  ],
+  "283": [
+   "Coton"
+  ],
+  "286": [
+   "Amstaff"
+  ],
+  "287": [
+   "Blue Heeler",
+   "Red Heeler",
+   "Heeler"
+  ],
+  "291": [
+   "Eurasian"
+  ],
+  "297": [
+   "Border"
+  ],
+  "298": [
+   "Lagotto",
+   "Lagotto Romagnolo"
+  ],
+  "309": [
+   "Shar-Pei"
+  ],
+  "312": [
+   "Toller",
+   "Duck Tolling"
+  ],
+  "314": [
+   "Kooiker",
+   "Kooikerhondje"
+  ],
+  "332": [
+   "Wolfhund",
+   "Tschechoslowakischer Wolfshund"
+  ],
+  "342": [
+   "Aussie",
+   "Australischer Schäferhund",
+   "Berger australien"
+  ],
+  "343": [
+   "Cane Corso Italiano",
+   "Italienischer Corso-Hund",
+   "Corso"
+  ],
+  "345": [
+   "Jack Russell",
+   "JRT"
+  ],
+  "347": [
+   "Weisser Schäfer",
+   "Berger blanc"
+  ],
+  "359": [
+   "Mini Bull Terrier"
+  ],
+  "367": [
+   "Mini Aussie",
+   "Miniatur Amerikanischer Schäferhund",
+   "Miniature Australian Shepherd"
+  ],
+  "234": [
+   "Xolo",
+   "Xoloitzcuintli"
+  ],
+  "230": [
+   "Tibetan Mastiff",
+   "Tibetdogge"
+  ],
+  "248": [
+   "Pharaoh"
+  ],
+  "331": [
+   "Kangal",
+   "Anatolischer Hirtenhund"
+  ],
+  "346": [
+   "Dogo Canario"
+  ],
+  "292": [
+   "Dogo Argentino"
+  ],
+  "144": [
+   "Boxer"
+  ],
+  "160": [
+   "Irish Wolfhound",
+   "Wolfshund"
+  ],
+  "164": [
+   "Scottish Deerhound"
+  ],
+  "288": [
+   "Chinese Crested",
+   "Schopfhund"
+  ],
+  "13": [
+   "English Toy Terrier"
+  ],
+  "327": [
+   "Black Russian Terrier",
+   "Schwarzer Terrier"
+  ],
+  "195": [
+   "Volpino"
+  ],
+  "352": [
+   "Russkiy Toy"
+  ],
+  "212": [
+   "Samoyed",
+   "Samojede"
+  ]
+ },
+ "varieties": [
+  {
+   "id": "fci-15-malinois",
+   "fci": 15,
+   "de": "Malinois (Belgischer Schäferhund)",
+   "fr": "Malinois (Berger belge)",
+   "it": "Malinois (Pastore belga)",
+   "en": "Malinois (Belgian Shepherd)",
+   "aliases": [
+    "Malinois",
+    "Belgian Malinois"
+   ]
+  },
+  {
+   "id": "fci-15-groenendael",
+   "fci": 15,
+   "de": "Groenendael (Belgischer Schäferhund)",
+   "fr": "Groenendael (Berger belge)",
+   "it": "Groenendael (Pastore belga)",
+   "en": "Groenendael (Belgian Shepherd)",
+   "aliases": [
+    "Groenendael"
+   ]
+  },
+  {
+   "id": "fci-15-tervueren",
+   "fci": 15,
+   "de": "Tervueren (Belgischer Schäferhund)",
+   "fr": "Tervueren (Berger belge)",
+   "it": "Tervueren (Pastore belga)",
+   "en": "Tervuren (Belgian Shepherd)",
+   "aliases": [
+    "Tervueren",
+    "Tervuren"
+   ]
+  },
+  {
+   "id": "fci-15-laekenois",
+   "fci": 15,
+   "de": "Laekenois (Belgischer Schäferhund)",
+   "fr": "Laekenois (Berger belge)",
+   "it": "Laekenois (Pastore belga)",
+   "en": "Laekenois (Belgian Shepherd)",
+   "aliases": [
+    "Laekenois"
+   ]
+  },
+  {
+   "id": "fci-97-wolfsspitz",
+   "fci": 97,
+   "de": "Wolfsspitz / Keeshond",
+   "fr": "Spitz loup / Keeshond",
+   "it": "Spitz lupo / Keeshond",
+   "en": "Keeshond (Wolfspitz)",
+   "aliases": [
+    "Wolfsspitz",
+    "Keeshond",
+    "Wolfspitz"
+   ]
+  },
+  {
+   "id": "fci-97-grossspitz",
+   "fci": 97,
+   "de": "Grossspitz",
+   "fr": "Grand spitz",
+   "it": "Spitz grande",
+   "en": "German Giant Spitz",
+   "aliases": [
+    "Grossspitz",
+    "Großspitz"
+   ]
+  },
+  {
+   "id": "fci-97-mittelspitz",
+   "fci": 97,
+   "de": "Mittelspitz",
+   "fr": "Spitz moyen",
+   "it": "Spitz medio",
+   "en": "German Medium Spitz",
+   "aliases": [
+    "Mittelspitz"
+   ]
+  },
+  {
+   "id": "fci-97-kleinspitz",
+   "fci": 97,
+   "de": "Kleinspitz",
+   "fr": "Petit spitz",
+   "it": "Spitz piccolo",
+   "en": "German Miniature Spitz",
+   "aliases": [
+    "Kleinspitz"
+   ]
+  },
+  {
+   "id": "fci-97-zwergspitz",
+   "fci": 97,
+   "de": "Zwergspitz / Pomeranian",
+   "fr": "Spitz nain / Loulou de Poméranie",
+   "it": "Spitz nano / Volpino di Pomerania",
+   "en": "Pomeranian (Toy Spitz)",
+   "aliases": [
+    "Zwergspitz",
+    "Pomeranian",
+    "Pom",
+    "Loulou de Poméranie",
+    "Volpino di Pomerania"
+   ]
+  },
+  {
+   "id": "fci-172-gross",
+   "fci": 172,
+   "de": "Königspudel (Grosspudel)",
+   "fr": "Caniche grand",
+   "it": "Barboncino grande",
+   "en": "Standard Poodle",
+   "aliases": [
+    "Königspudel",
+    "Grosspudel",
+    "Großpudel",
+    "Standard Poodle"
+   ]
+  },
+  {
+   "id": "fci-172-klein",
+   "fci": 172,
+   "de": "Kleinpudel",
+   "fr": "Caniche moyen",
+   "it": "Barboncino medio",
+   "en": "Medium Poodle"
+  },
+  {
+   "id": "fci-172-zwerg",
+   "fci": 172,
+   "de": "Zwergpudel",
+   "fr": "Caniche nain",
+   "it": "Barboncino nano",
+   "en": "Miniature Poodle",
+   "aliases": [
+    "Zwergpudel"
+   ]
+  },
+  {
+   "id": "fci-172-toy",
+   "fci": 172,
+   "de": "Toypudel",
+   "fr": "Caniche toy",
+   "it": "Barboncino toy",
+   "en": "Toy Poodle",
+   "aliases": [
+    "Toypudel",
+    "Toy Poodle"
+   ]
+  },
+  {
+   "id": "fci-148-zwerg",
+   "fci": 148,
+   "de": "Zwergdackel",
+   "fr": "Teckel nain",
+   "it": "Bassotto nano",
+   "en": "Miniature Dachshund",
+   "aliases": [
+    "Zwergdackel",
+    "Zwergteckel"
+   ]
+  },
+  {
+   "id": "fci-148-kaninchen",
+   "fci": 148,
+   "de": "Kaninchendackel",
+   "fr": "Teckel kaninchen",
+   "it": "Bassotto kaninchen",
+   "en": "Rabbit Dachshund",
+   "aliases": [
+    "Kaninchendackel",
+    "Kaninchenteckel"
+   ]
+  },
+  {
+   "id": "fci-77-papillon",
+   "fci": 77,
+   "de": "Papillon (Kontinentaler Zwergspaniel)",
+   "fr": "Papillon (Épagneul nain continental)",
+   "it": "Papillon",
+   "en": "Papillon (Continental Toy Spaniel)",
+   "aliases": [
+    "Papillon"
+   ]
+  }
+ ]
+}
