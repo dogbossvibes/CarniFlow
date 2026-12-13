@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { C } from '@/constants/colors';
 import i18n from '@/i18n/config';
-import { MIN_QUERY, searchPlaces, type Place } from '@/features/web/geocode';
+import { hasLiveAbroad, MIN_QUERY, searchPlaces, type Place } from '@/features/web/geocode';
+import { useAddressSearchT } from '@/features/address-search/i18n';
 import { useWebT } from '@/features/web/webI18n';
 
 /**
@@ -12,6 +13,8 @@ import { useWebT } from '@/features/web/webI18n';
  */
 export function GroundPlaceSearch({ onPick }: { onPick: (place: Place) => void }) {
   const w = useWebT();
+  const ta = useAddressSearchT();
+  const live = hasLiveAbroad();
   const [query, setQuery] = useState('');
   const [places, setPlaces] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
@@ -49,8 +52,9 @@ export function GroundPlaceSearch({ onPick }: { onPick: (place: Place) => void }
               {pl.detail ? <Text style={s.muted} numberOfLines={1}>{pl.detail}</Text> : null}
             </Pressable>
           ))}
-          {!searching && searched !== 'none' && !places.length ? <Text style={s.muted}>{w('gsNoHitApp')}</Text> : null}
-          {searched === 'ch' && places.length ? <Text style={s.muted}>{w('gsSearchMoreApp')}</Text> : null}
+          {!searching && searched !== 'none' && !places.length ? <Text style={s.muted}>{live ? ta('noHit') : w('gsNoHitApp')}</Text> : null}
+          {searched === 'ch' && places.length && !live ? <Text style={s.muted}>{w('gsSearchMoreApp')}</Text> : null}
+          {places.some(pl => pl.source === 'geoapify') ? <Text style={s.muted}>{ta('srcGeoapify')}</Text> : null}
           {places.some(pl => pl.source === 'osm') ? <Text style={s.muted}>{w('gsOsm')}</Text> : null}
         </View>
       ) : null}

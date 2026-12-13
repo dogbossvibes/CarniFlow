@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { MAPS_AVAILABLE, RNMaps } from '@/components/tracking/TrackMap';
 import { C } from '@/constants/colors';
+import { MapPlaceSearch } from '@/features/address-search/MapPlaceSearch';
+import { useAddressSearchT } from '@/features/address-search/i18n';
+import type { Place } from '@/features/web/geocode';
 import { expandedPath, kmMarks, type LatLng, type RouteEditAction, type RouteShape } from './model';
 import type { RoutePlansT } from './i18n';
 
@@ -27,6 +30,9 @@ export function RouteDrawMap({ points, shape, selected, dispatch, t, bottomInset
   const alive = useRef(true);
   const [issue, setIssue] = useState(false);
   const [start] = useState(() => points[0] ?? FALLBACK);
+  // Gesuchter Ort: nur als Nadel zur Orientierung, nicht Teil der Strecke, wird nicht gespeichert.
+  const [found, setFound] = useState<Place | null>(null);
+  const ts = useAddressSearchT();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const path = useMemo(() => expandedPath(points, shape), [points, shape]);
@@ -46,6 +52,11 @@ export function RouteDrawMap({ points, shape, selected, dispatch, t, bottomInset
       const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
       if (alive.current && fix) map.current?.animateToRegion({ latitude: fix.coords.latitude, longitude: fix.coords.longitude, latitudeDelta: 0.012, longitudeDelta: 0.012 }, 350);
     } catch { if (alive.current) setIssue(true); }
+  };
+  const goTo = (pl: Place) => {
+    setFound(pl);
+    const d = pl.kind === 'address' ? 0.006 : 0.03;
+    map.current?.animateToRegion({ latitude: pl.lat, longitude: pl.lng, latitudeDelta: d, longitudeDelta: d }, 450);
   };
   // Neue Strecke: einmal zum eigenen Standort; gespeicherte Strecke: ganz zeigen.
   const firstFit = useRef(false);
@@ -90,6 +101,11 @@ export function RouteDrawMap({ points, shape, selected, dispatch, t, bottomInset
             <View style={s.km}><Text style={s.kmText}>{`${m.km} km`}</Text></View>
           </Marker>
         ))}
+        {found && (
+          <Marker key={`found-${found.id}`} coordinate={{ latitude: found.lat, longitude: found.lng }} pinColor={LINE}
+            title={found.label} description={found.detail ?? undefined} tappable={false}
+            accessibilityLabel={`${ts('pin')}: ${found.label}`} testID="route-found-pin" />
+        )}
         {points.map((p, i) => {
           const first = i === 0, sel = i === selected, last = i === points.length - 1;
           return (
@@ -104,6 +120,7 @@ export function RouteDrawMap({ points, shape, selected, dispatch, t, bottomInset
           );
         })}
       </MapView>
+      <MapPlaceSearch style={[s.search, { top: topInset + 8 }]} onPick={goTo} onClear={() => setFound(null)} testID="route-place-search" />
       <View style={[s.controls, { top: topInset + 8 }]} pointerEvents="box-none">
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('location')} onPress={() => { void locate(); }} style={s.mapBtn}>
           <Ionicons name="locate" size={19} color={C.accent} />
@@ -114,7 +131,7 @@ export function RouteDrawMap({ points, shape, selected, dispatch, t, bottomInset
           </TouchableOpacity>
         )}
       </View>
-      {issue && <View style={[s.issue, { top: topInset + 8 }]} pointerEvents="none"><Text style={s.issueText}>{t('permission')}</Text></View>}
+      {issue && <View style={[s.issue, { top: topInset + 64 }]} pointerEvents="none"><Text style={s.issueText}>{t('permission')}</Text></View>}
     </View>
   );
 }
@@ -123,6 +140,7 @@ const s = StyleSheet.create({
   fallback: { alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#0b1214' },
   fallbackText: { color: '#9fb3ad', fontSize: 13 },
   controls: { position: 'absolute', right: 12, gap: 8 },
+  search: { position: 'absolute', left: 12, right: 64, zIndex: 5 },
   mapBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,16,17,0.82)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   dot: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', borderWidth: 3, borderColor: '#003b30' },
   activeDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: LINE, borderColor: '#fff' },

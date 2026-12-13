@@ -16,7 +16,7 @@ type Props = {
   placeholder?: string;
   value: string;
   onChangeText: (value: string) => void;
-  /** Hinweis unter dem Feld, z. B. bei vorbelegtem «Mischling». */
+  /** Hinweis unter dem Feld, z. B. «Freiwillig» beim leeren Feld eines neuen Hundes. */
   hint?: string;
   testID?: string;
 };

@@ -554,7 +554,7 @@ function DogHealthRecordContent({ weightJournalOnly = false }: { weightJournalOn
       {weightJournalOnly && isOwner && dogId ? <>
         <BodyConditionSheet visible={bcsSheet !== null} dogId={dogId} dogName={dog.name} editing={bcsSheet?.editing ?? null} onClose={() => setBcsSheet(null)} onSaved={weightBody.reload} />
         <ComfortRangeSheet visible={comfortOpen} dogId={dogId} data={weightBody.data} onClose={() => setComfortOpen(false)} onSaved={weightBody.reload} />
-        <PuppySizeSheet visible={sizeOpen} dogId={dogId} dogName={dog.name} data={weightBody.data} onClose={() => setSizeOpen(false)} onSaved={weightBody.reload} />
+        <PuppySizeSheet visible={sizeOpen} dogId={dogId} dogName={dog.name} breed={dog.breed} sex={dog.gender} data={weightBody.data} onClose={() => setSizeOpen(false)} onSaved={weightBody.reload} />
       </> : null}
       <AnyvoBottomSheet keyboardAware closeButton visible={sheet !== null} onClose={() => { setSheet(null); setEditId(null); }} title={sheetTitle(sheet)}>
         {sheet === 'emergency' ? (

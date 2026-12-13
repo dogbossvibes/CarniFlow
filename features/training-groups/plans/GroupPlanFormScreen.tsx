@@ -17,6 +17,7 @@ import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { getPlanReminder, setPlanReminder } from '@/services/trainerHubService';
 import { REMINDER_OPTIONS, reminderKey, type ReminderMinutes } from './reminder';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 const EMPTY_PLAN_SNAPSHOT = JSON.stringify(['', null, '', '', 'none']);
 
@@ -118,8 +119,8 @@ export default function GroupPlanFormScreen() {
           <DateField label={t('plans.date')} quick="future" value={date} onChange={setDate} minimumDate={planId ? undefined : new Date()} />
           <DateField label={t('plans.time')} value={time} onChange={setTime} mode="time" />
           <Text style={cs.hint}>{t('plans.meetingPoint')}</Text>
-          <TextInput style={cs.input} value={meetingPoint} onChangeText={setMeetingPoint} maxLength={120} accessibilityLabel={t('plans.meetingPoint')}
-            placeholder={t('plans.meetingPlaceholder')} placeholderTextColor={C.trackTextMut} />
+          <AddressInput style={cs.input} value={meetingPoint} onChangeText={setMeetingPoint} maxLength={120} accessibilityLabel={t('plans.meetingPoint')}
+            placeholder={t('plans.meetingPlaceholder')} placeholderTextColor={C.trackTextMut} testID="plan-meeting-point" />
           <Text style={cs.hint}>{t('plans.notes')}</Text>
           <TextInput style={[cs.input, { minHeight: 90, textAlignVertical: 'top', paddingTop: 12 }]} value={notes} onChangeText={setNotes}
             maxLength={1000} multiline accessibilityLabel={t('plans.notes')} placeholderTextColor={C.trackTextMut} />
