@@ -48,12 +48,28 @@ export async function readCachedGoals(userId: string): Promise<GoalMap> {
   return (await readCache(userId)).goals;
 }
 
+/** Zeile für dog_walk_goals. Zusatzspalten (Bewegungstyp, Training, Zughund) nur, wenn gesetzt. */
+export function goalRow(userId: string, dogId: string, goal: WalkGoal, withExtras: boolean): Record<string, unknown> {
+  const row: Record<string, unknown> = { dog_id: dogId, owner_id: userId, unit: goal.unit, target: goal.target, updated_at: new Date().toISOString() };
+  if (withExtras) {
+    row.energy = goal.energy ?? null;
+    row.training_target = goal.training ?? null;
+    row.pull_km_target = goal.pullKm ?? null;
+  }
+  return row;
+}
+
+/** Fehler «Spalte unbekannt» (Migration 20261227120000 noch nicht auf dem Server). */
+const missingColumn = (error: { code?: string; message?: string } | null) =>
+  !!error && (error.code === 'PGRST204' || error.code === '42703' || /column/i.test(error.message ?? ''));
+
 async function upsertGoal(userId: string, dogId: string, goal: WalkGoal): Promise<boolean> {
   try {
-    const { error } = await supabase.from('dog_walk_goals').upsert(
-      { dog_id: dogId, owner_id: userId, unit: goal.unit, target: goal.target, updated_at: new Date().toISOString() },
-      { onConflict: 'dog_id' },
-    );
+    const first = await supabase.from('dog_walk_goals').upsert(goalRow(userId, dogId, goal, true), { onConflict: 'dog_id' });
+    if (!first.error) return true;
+    if (!missingColumn(first.error)) return false;
+    // Ältere Datenbank ohne Zusatzspalten: Gassi-Ziel trotzdem sichern, Rest bleibt auf dem Gerät.
+    const { error } = await supabase.from('dog_walk_goals').upsert(goalRow(userId, dogId, goal, false), { onConflict: 'dog_id' });
     return !error;
   } catch { return false; }
 }
@@ -70,12 +86,17 @@ export async function loadGoals(userId: string): Promise<GoalMap> {
     if (!(await upsertGoal(userId, dogId, cache.goals[dogId]))) stillPending.push(dogId);
   }
   try {
-    const { data, error } = await supabase.from('dog_walk_goals').select('dog_id, unit, target').eq('owner_id', userId);
+    // select('*'): funktioniert mit und ohne die Zusatzspalten der neueren Migration.
+    const { data, error } = await supabase.from('dog_walk_goals').select('*').eq('owner_id', userId);
     if (error || !Array.isArray(data)) { await writeCache(userId, { ...cache, pending: stillPending }); return cache.goals; }
     const fresh: GoalMap = {};
-    for (const row of data as { dog_id: unknown; unit: unknown; target: unknown }[]) {
-      const g = parseGoal({ unit: row.unit, target: row.target });
-      if (g && typeof row.dog_id === 'string') fresh[row.dog_id] = g;
+    for (const row of data as Record<string, unknown>[]) {
+      const hasExtras = 'training_target' in row || 'pull_km_target' in row || 'energy' in row;
+      const g = parseGoal({ unit: row.unit, target: row.target, energy: row.energy, training: row.training_target, pullKm: row.pull_km_target });
+      if (!g || typeof row.dog_id !== 'string') continue;
+      // Server ohne Zusatzspalten: Zusatzangaben aus der Kopie auf dem Gerät behalten.
+      const local = cache.goals[row.dog_id];
+      fresh[row.dog_id] = hasExtras || !local ? g : { ...g, energy: local.energy, training: local.training, pullKm: local.pullKm };
     }
     for (const dogId of stillPending) fresh[dogId] = cache.goals[dogId];
     await writeCache(userId, { goals: fresh, pending: stillPending });
