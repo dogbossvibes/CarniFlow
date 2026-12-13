@@ -79,6 +79,7 @@ describe('Production-Environment-Preflight', () => {
     const without = run(['--platform', 'ios', '--dry-run', '--message', 'x'], envFileWith(FULL_ENV));
     expect(without.code).toBe(0);
     expect(without.out).toContain('EXPO_PUBLIC_SENTRY_DSN fehlt');
+    expect(without.out).toContain('EXPO_PUBLIC_GEOAPIFY_KEY fehlt — Adressvorschläge');
     const withDsn = run(['--platform', 'ios', '--dry-run', '--message', 'x'],
       envFileWith(`${FULL_ENV}\nEXPO_PUBLIC_SENTRY_DSN=https://key@example.invalid/1`));
     expect(withDsn.code).toBe(0);

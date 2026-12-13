@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { C } from '@/constants/colors';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
@@ -10,6 +10,7 @@ import { useUmfrageT } from './i18n';
 import {
   addMinutes, chDate, dayStrip, durationOf, END_STEPS, fmtHM, minutesOf, parseCh, START_TIMES, timeDate,
 } from './createModel';
+import { AddressInput } from '@/features/address-search/AddressInput';
 
 /**
  * Ein Termin in einem Blatt von unten: Tag, Von, Bis und (in der Umfrage) Ort antippen
@@ -166,8 +167,8 @@ function Body({ initial, taken, places, now, onSave, showPlace, defaultMinutes, 
               })}
             </View>
           ) : null}
-          <TextInput style={s.input} value={ort} onChangeText={v => setOrt(v.slice(0, 80))} placeholder={t('slotPlacePlaceholder')}
-            placeholderTextColor={C.textPlaceholder} selectionColor={C.accent} autoCapitalize="sentences" accessibilityLabel={t('slotPlace')} />
+          <AddressInput style={s.input} value={ort} onChangeText={setOrt} maxLength={80} placeholder={t('slotPlacePlaceholder')}
+            placeholderTextColor={C.textPlaceholder} accessibilityLabel={t('slotPlace')} testID="slot-place" />
         </>
       ) : null}
 
