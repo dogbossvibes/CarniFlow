@@ -19,7 +19,6 @@ import { ALLE_SPARTEN, DEFAULT_SPARTEN } from '@/constants/sparten';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { Input } from '@/components/ui/Input';
 import { BreedField } from '@/components/dogs/BreedField';
-import { defaultBreedName } from '@/features/dogs/breeds';
 import { DateField } from '@/components/ui/DateField';
 import { toISODate } from '@/features/dogs/dateInput';
 import { useSession } from '@/hooks/useSession';
@@ -89,7 +88,7 @@ export function firstStepsFor(lifestyle: DogLifestyle | null, hasDog: boolean): 
 export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, locale } = useT();
+  const { t } = useT();
   const { session, loading: sessionLoading } = useSession();
   const uid = session?.user.id;
   // Stellt sicher, dass der Hilfe-Store für diesen Nutzer geladen ist, bevor
@@ -100,7 +99,7 @@ export default function OnboardingScreen() {
 
   // Schritt 1 — Hund
   const [name, setName]             = useState('');
-  const [rasse, setRasse]           = useState(() => defaultBreedName(locale)); // neue Hunde: «Mischling» vorbelegt
+  const [rasse, setRasse]           = useState(''); // neue Hunde: leer, «Rasse» ist freiwillig (nur Platzhalter, nichts vorbelegt)
   const [geschlecht, setGeschlecht] = useState<Geschlecht>(null);
   const [birth, setBirth]           = useState<Date | null>(null);
   const [savedDogName, setSavedDogName] = useState<string | null>(null);
@@ -347,7 +346,7 @@ export default function OnboardingScreen() {
                   placeholder={t('dog.breedPlaceholder')}
                   value={rasse}
                   onChangeText={setRasse}
-                  hint={rasse === defaultBreedName(locale) ? t('dog.breedSearchHint') : undefined}
+                  hint={rasse.trim() ? undefined : t('dog.breedOptionalHint')}
                 />
                 <View>
                   <Text style={s.label}>{t('dog.gender')}</Text>

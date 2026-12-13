@@ -32,7 +32,7 @@ export function breedShortName(entry: BreedEntry, locale: AppLocale): string {
   return breedDisplayName(entry, locale).replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 }
 
-/** Vorbelegung für neue Hunde: «Mischling» in der App-Sprache. */
+/** «Mischling» in der App-Sprache. Wird nicht mehr vorbelegt: neue Hunde starten mit leerer Rasse. */
 export function defaultBreedName(locale: AppLocale): string {
   return breedDisplayName(BY_ID.get(MIXED_BREED_ID)!, locale);
 }
