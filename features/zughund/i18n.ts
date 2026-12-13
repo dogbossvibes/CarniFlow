@@ -277,6 +277,8 @@ const de = {
   'musicChange': 'Lange drücken: andere App',
   'duckMusic': 'Musik bei Ansagen leiser',
   'musicFailed': 'Die Musik-App liess sich nicht öffnen.',
+  'heatFaqQ': 'Ab wie viel Grad ist es zu warm für Zughundesport?',
+  'heatFaqA': 'Eine feste Grenze bei 15 °C steht in keinem Regelwerk. Die Faustregel liegt aber nahe an den Werten, die Verbände für Rennen festlegen:\n\n• IFSS-Rennregeln 2022–2024: Normal gelaufen wird unter 16 °C, bei Canicross unter 18 °C, und nur bei weniger als 85 % Luftfeuchte. Darüber gelten kürzere Strecken. Ab 22 °C wird nicht mehr angespannt, Canicross geht bis 25 °C.\n• ICF Canicross 2025 und ECF: Ab 20 °C wird die Strecke kürzer, ab 25 °C zwingend.\n• Studie Carter & Hall 2018 (Journal of Thermal Biology): Schon bei −5 bis 11 °C kamen 11 % der Canicross-Hunde nach dem Rennen über 40,6 °C Körpertemperatur.\n\nANYVO nutzt die IFSS-Werte für die Wetter-Karte und beim Start eines Zughund-Laufs; bei schwüler Luft (ab 85 %) gilt eine Stufe strenger. Das ist nur ein Hinweis und keine tierärztliche Empfehlung: Rasse, Fell, Trainingsstand und Sonne zählen mit. Nach dem Lauf zuerst kühlen (Schatten, Wasser), dann ins Auto (Carter et al. 2024).',
 };
 type Dict = typeof de;
 
@@ -300,6 +302,8 @@ const gsw: Dict = {
   'lock.openZughund': 'Zum Zughund-Lauf',
   'lock.ok': 'OK',
   liveKmRunning: 'km {n} lauft',
+  'heatFaqQ': 'Ab wie viel Grad isch es z warm für Zughundesport?',
+  'heatFaqA': 'E feschti Gränze bi 15 °C staht i keim Regelwerk. D Fuschtregle liit aber nöch bi de Wärt, wo Verbänd für Renne feschtlegged:\n\n• IFSS-Rennregle 2022–2024: Normal glaufe wird under 16 °C, bi Canicross under 18 °C, und nur bi weniger als 85 % Luftfüechti. Drüber gälted chürzeri Strecke. Ab 22 °C wird nüme aagspannt, Canicross gaht bis 25 °C.\n• ICF Canicross 2025 und ECF: Ab 20 °C wird d Strecki chürzer, ab 25 °C zwingend.\n• Studie Carter & Hall 2018 (Journal of Thermal Biology): Scho bi −5 bis 11 °C sind 11 % vo de Canicross-Hünd nach em Renne über 40,6 °C Körpertemperatur cho.\n\nANYVO nimmt d IFSS-Wärt für d Wätter-Charte und bim Start vomene Zughund-Lauf; bi schwüeler Luft (ab 85 %) gilt e Stuefe strenger. Das isch nur en Hiiwiis und kei tierärztlichi Empfählig: Rasse, Fäll, Trainingsstand und Sunne zälled mit. Nach em Lauf zerscht abchüele (Schatte, Wasser), denn is Auto (Carter et al. 2024).',
 };
 
 const en: Dict = {
@@ -574,6 +578,8 @@ const en: Dict = {
   'musicChange': 'Long press: other app',
   'duckMusic': 'Lower music during announcements',
   'musicFailed': 'The music app could not be opened.',
+  'heatFaqQ': 'How warm is too warm for dog pulling sports?',
+  'heatFaqA': 'No rulebook sets a fixed limit at 15 °C. The rule of thumb is close to the values federations set for races, though:\n\n• IFSS race rules 2022–2024: normal racing below 16 °C, canicross below 18 °C, and only below 85 % humidity. Above that, distances are shorter. From 22 °C no team is harnessed, canicross goes up to 25 °C.\n• ICF Canicross 2025 and ECF: from 20 °C the trail is shortened, from 25 °C it must be.\n• Study Carter & Hall 2018 (Journal of Thermal Biology): even at −5 to 11 °C, 11 % of canicross dogs were above 40.6 °C body temperature after the race.\n\nANYVO uses the IFSS values for the weather card and when starting a pulling run; in muggy air (from 85 %) it is one level stricter. This is advice only, not veterinary advice: breed, coat, fitness and sun count too. After the run, cool first (shade, water), then into the car (Carter et al. 2024).',
 };
 
 const fr: Dict = {
@@ -842,6 +848,8 @@ const fr: Dict = {
   'musicChange': 'Appui long : autre app',
   'duckMusic': 'Baisser la musique pendant les annonces',
   'musicFailed': 'Impossible d’ouvrir l’app de musique.',
+  'heatFaqQ': 'À partir de combien de degrés fait-il trop chaud pour la traction ?',
+  'heatFaqA': 'Aucun règlement ne fixe une limite à 15 °C. Cette règle empirique est toutefois proche des valeurs que les fédérations fixent pour les courses :\n\n• Règles de course IFSS 2022–2024 : course normale sous 16 °C, canicross sous 18 °C, et seulement sous 85 % d’humidité. Au-delà, distances plus courtes. Dès 22 °C, on n’attelle plus, le canicross va jusqu’à 25 °C.\n• ICF Canicross 2025 et ECF : dès 20 °C, le parcours est raccourci, dès 25 °C obligatoirement.\n• Étude Carter & Hall 2018 (Journal of Thermal Biology) : même entre −5 et 11 °C, 11 % des chiens de canicross dépassaient 40,6 °C de température corporelle après la course.\n\nANYVO utilise les valeurs IFSS pour la carte météo et au départ d’une sortie de traction ; par temps lourd (dès 85 %), un niveau plus strict. Ce n’est qu’une indication, pas un avis vétérinaire : race, pelage, condition et soleil comptent aussi. Après la course, d’abord rafraîchir (ombre, eau), puis la voiture (Carter et al. 2024).',
 };
 
 const it: Dict = {
@@ -1109,6 +1117,8 @@ const it: Dict = {
   'musicChange': 'Pressione lunga: altra app',
   'duckMusic': 'Abbassa la musica durante gli annunci',
   'musicFailed': 'Impossibile aprire l’app musicale.',
+  'heatFaqQ': 'Da quanti gradi fa troppo caldo per lo sleddog su terra?',
+  'heatFaqA': 'Nessun regolamento fissa un limite a 15 °C. Questa regola pratica è però vicina ai valori che le federazioni stabiliscono per le gare:\n\n• Regole di gara IFSS 2022–2024: gara normale sotto 16 °C, canicross sotto 18 °C, e solo sotto l’85 % di umidità. Oltre, distanze più brevi. Da 22 °C non si attacca più, il canicross arriva fino a 25 °C.\n• ICF Canicross 2025 ed ECF: da 20 °C il percorso si accorcia, da 25 °C obbligatoriamente.\n• Studio Carter & Hall 2018 (Journal of Thermal Biology): già tra −5 e 11 °C, l’11 % dei cani da canicross superava 40,6 °C di temperatura corporea dopo la gara.\n\nANYVO usa i valori IFSS per la scheda meteo e all’avvio di un’uscita di traino; con aria afosa (dall’85 %) vale un livello più severo. È solo un’indicazione, non un parere veterinario: razza, pelo, allenamento e sole contano anche. Dopo la corsa prima rinfrescare (ombra, acqua), poi in auto (Carter et al. 2024).',
 };
 
 export const ZUGHUND_NS = 'zughund';

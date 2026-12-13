@@ -1,7 +1,7 @@
 import { C } from '@/constants/colors';
 import { SUPPORT_EMAIL } from '@/constants/support';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
@@ -30,8 +30,9 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 export default function HelpScreen() {
   const router = useRouter();
   const { t } = useT();
-  const [offen, setOffen] = useState<number | null>(null);
   const zt = useZughundT();
+  // ?open=pullHeat (Wetter-Karte, Zughund-Teil): diese Frage gleich aufgeklappt zeigen.
+  const { open } = useLocalSearchParams<{ open?: string }>();
   // Geschirr-Erklärung: dieselben Texte wie im ⓘ-Blatt beim Lauf-Start.
   const harnessAnswer = [
     zt('harnessFaqIntro'),
@@ -41,6 +42,7 @@ export default function HelpScreen() {
     { frage: t('help.faqDogQuestion'), antwort: t('help.faqDogAnswer') },
     { frage: t('help.faqTrainingQuestion'), antwort: t('help.faqTrainingAnswer') },
     { frage: zt('harnessFaqQ'), antwort: harnessAnswer },
+    { frage: zt('heatFaqQ'), antwort: zt('heatFaqA'), id: 'pullHeat' },
     { frage: t('help.faqRatingQuestion'), antwort: t('help.faqRatingAnswer') },
     { frage: t('help.faqTrainerQuestion'), antwort: t('help.faqTrainerAnswer') },
     { frage: t('help.faqNotificationsQuestion'), antwort: t('help.faqNotificationsAnswer') },
@@ -48,6 +50,10 @@ export default function HelpScreen() {
     { frage: t('help.faqDataQuestion'), antwort: t('help.faqDataAnswer') },
     { frage: t('help.faqDeleteQuestion'), antwort: t('help.faqDeleteAnswer') },
   ];
+  const [offen, setOffen] = useState<number | null>(() => {
+    const i = faqs.findIndex(f => 'id' in f && f.id === open);
+    return i >= 0 ? i : null;
+  });
 
   const toggle = (i: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
