@@ -89,6 +89,31 @@ describe('saveGoal und Nachreichen', () => {
     expect(after.keep).toBeUndefined();
   });
 
+  it('zweimal ohne Netz gespeichert: eine Änderung aus dem ersten Mal wird trotzdem nachgereicht', async () => {
+    // 1. Speichern: Training auf 3 gestellt (angefasst), Rest nicht.
+    mockUpsert.mockResolvedValueOnce({ error: { code: 'XX', message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 210, training: 3 }, ['energy', 'pullKm']);
+    // 2. Speichern: nur die Minuten geändert. Gegen den Stand auf dem Gerät sieht Training «nicht angefasst» aus.
+    mockUpsert.mockResolvedValueOnce({ error: { code: 'XX', message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 240, training: 3 }, ['energy', 'training', 'pullKm']);
+    expect((await cache()).keep).toEqual({ d1: ['energy', 'pullKm'] });
+
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    mockSelectEq.mockResolvedValueOnce({ data: [{ dog_id: 'd1', unit: 'min', target: 240, energy: 'active', training_target: 3, pull_km_target: 12 }], error: null });
+    await loadGoalsResult('u1');
+    const sent = mockUpsert.mock.calls[2][0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ target: 240, training_target: 3 });
+    expect('energy' in sent || 'pull_km_target' in sent).toBe(false);
+  });
+
+  it('ein früheres Speichern mit allen Angaben wird durch ein späteres ohne Netz nicht eingeschränkt', async () => {
+    mockUpsert.mockResolvedValueOnce({ error: { code: 'XX', message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 210, energy: 'calm', training: 2, pullKm: 5 });
+    mockUpsert.mockResolvedValueOnce({ error: { code: 'XX', message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 240, energy: 'calm', training: 2, pullKm: 5 }, ['energy', 'training', 'pullKm']);
+    expect((await cache()).keep).toBeUndefined();
+  });
+
   it('mit gelesenem Kontostand: schickt alle Zusatzangaben mit (auch «automatisch»)', async () => {
     mockUpsert.mockResolvedValueOnce({ error: null });
     expect(await saveGoal('u1', 'd1', { unit: 'min', target: 210, training: null })).toBe(true);

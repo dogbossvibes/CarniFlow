@@ -141,7 +141,12 @@ export async function saveGoal(userId: string, dogId: string, goal: WalkGoal, ke
   const clean = clampGoal(goal);
   const cache = await readCache(userId);
   const pending = [...new Set([...cache.pending, dogId])];
-  const keepList = GOAL_EXTRAS.filter(f => keep.includes(f));
+  // Wartet für diesen Hund schon ein Speichern (z. B. zweimal ohne Netz gespeichert), darf ein
+  // Feld nur weggelassen werden, wenn es in BEIDEN Malen nicht angefasst wurde. Sonst ginge
+  // eine Änderung aus dem ersten Speichern beim Nachreichen verloren: Der Vergleichsstand
+  // enthält sie beim zweiten Mal bereits und sie sähe «nicht angefasst» aus.
+  const earlier = cache.pending.includes(dogId) ? cache.keep?.[dogId] ?? [] : null;
+  const keepList = GOAL_EXTRAS.filter(f => keep.includes(f) && (earlier === null || earlier.includes(f)));
   await writeCache(userId, { goals: { ...cache.goals, [dogId]: clean }, pending, ...keepFor({ ...cache.keep, [dogId]: keepList }, pending) });
   const ok = await upsertGoal(userId, dogId, clean, keepList);
   if (ok) {
