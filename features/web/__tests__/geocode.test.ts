@@ -116,3 +116,33 @@ describe('Adresssuche (swisstopo-Formate, Geoapify)', () => {
     expect(mergePlaces([], mk('geoapify', 5), 'x')).toHaveLength(5);
   });
 });
+
+describe('searchPlaces: Zeitlimit und Abbruch', () => {
+  const okJson = (data: unknown) => ({ ok: true, json: async () => data });
+  it('ein hängender Dienst hält die Treffer des anderen nicht auf', async () => {
+    let geoSignal: AbortSignal | undefined;
+    const fetcher = jest.fn((url: string, init?: { signal?: AbortSignal }) => {
+      if (url.includes('geoapify')) { geoSignal = init?.signal; return new Promise<never>(() => {}); }
+      return Promise.resolve(okJson(ch));
+    });
+    const res = await searchPlaces('Kallnach', { fetcher, geoapifyKey: 'k', timeoutMs: 20 });
+    expect(res.map(p => p.id)).toEqual(['ch:1']);
+    expect(geoSignal?.aborted).toBe(true);
+  });
+  it('antwortet kein Dienst, kommt nach dem Zeitlimit eine leere Liste statt endlosem Warten', async () => {
+    const fetcher = jest.fn(() => new Promise<never>(() => {}));
+    expect(await searchPlaces('Kallnach', { fetcher, timeoutMs: 20 })).toEqual([]);
+  });
+  it('gibt den Abbruch der Aufruferin an die Anfrage weiter', async () => {
+    const outer = new AbortController();
+    let seen: AbortSignal | undefined;
+    const fetcher = jest.fn((_url: string, init?: { signal?: AbortSignal }) => {
+      seen = init?.signal;
+      return new Promise<never>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))));
+    });
+    const pending = searchPlaces('Kallnach', { fetcher, signal: outer.signal, timeoutMs: 5000 });
+    outer.abort();
+    expect(await pending).toEqual([]);
+    expect(seen?.aborted).toBe(true);
+  });
+});

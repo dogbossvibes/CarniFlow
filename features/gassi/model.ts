@@ -287,7 +287,7 @@ export interface ManualWalkInput {
   note: string | null;
 }
 
-export type ManualWalkError = 'noDog' | 'future' | 'tooOld' | 'duration' | 'km';
+export type ManualWalkError = 'noDog' | 'future' | 'tooOld' | 'duration' | 'endFuture' | 'km';
 
 /**
  * Nachgetragenen Spaziergang prüfen und in Gassi-Angaben umwandeln (rein).
@@ -301,6 +301,8 @@ export function buildManualWalk(input: ManualWalkInput, nowMs: number):
   if (input.startMs < nowMs - MANUAL_LIMITS.maxAgeDays * 86_400_000) return { ok: false, error: 'tooOld' };
   const dl = MANUAL_LIMITS.durationMin;
   if (!Number.isFinite(input.durationMin) || input.durationMin < dl.min || input.durationMin > dl.max) return { ok: false, error: 'duration' };
+  // Nachtragen heisst: Der Spaziergang ist vorbei. Auch das Ende darf nicht in der Zukunft liegen.
+  if (input.startMs + Math.round(input.durationMin) * 60_000 > nowMs + 60_000) return { ok: false, error: 'endFuture' };
   const km = input.km;
   if (km != null && (!Number.isFinite(km) || km < 0 || km > MANUAL_LIMITS.km.max)) return { ok: false, error: 'km' };
   const count = (n: number) => Math.min(MANUAL_LIMITS.marks.max, Math.max(0, Math.round(Number.isFinite(n) ? n : 0)));

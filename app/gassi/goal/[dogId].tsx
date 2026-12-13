@@ -159,7 +159,9 @@ export default function GassiGoalScreen() {
     void setRouteMode(uid, mode);
   };
 
-  if (!dog) {
+  // Solange der Stand aus dem Konto nicht gelesen ist, sind Änderungen gesperrt (siehe `ready`).
+  // Darum den Ladekreis zeigen statt einer Seite, die auf Tippen nicht reagiert.
+  if (!dog || !ready) {
     return <SafeAreaView style={s.safe}><View style={s.center}><ActivityIndicator color={C.accent} /></View></SafeAreaView>;
   }
 

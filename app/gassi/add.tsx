@@ -25,7 +25,7 @@ import { refreshGassiWeek } from '@/features/gassi/useGassiWeek';
 // Mit ?id=… wird ein eigener Nachtrag bearbeitet (nie ein aufgezeichneter Spaziergang).
 
 const ERR_KEY: Record<ManualWalkError, GassiKey> = {
-  noDog: 'errNoDog', future: 'errFuture', tooOld: 'errTooOld', duration: 'errDuration', km: 'errKm',
+  noDog: 'errNoDog', future: 'errFuture', tooOld: 'errTooOld', duration: 'errDuration', endFuture: 'errEndFuture', km: 'errKm',
 };
 
 const D = MANUAL_LIMITS.durationMin;
@@ -66,6 +66,7 @@ export default function GassiAddScreen() {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(!!editId);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [tried, setTried] = useState(false);
 
   // Ohne Bearbeiten: mit dem ersten Hund vorwählen, sobald die Hunde da sind.
@@ -107,7 +108,7 @@ export default function GassiAddScreen() {
   );
   const error = built.ok ? null : built.error;
   // Hund und Zukunft sofort zeigen, die übrigen Fehler erst nach dem ersten Speichern-Versuch.
-  const showError = error && (tried || error === 'future' || error === 'km') ? t(ERR_KEY[error]) : null;
+  const showError = error && (tried || error === 'future' || error === 'endFuture' || error === 'km') ? t(ERR_KEY[error]) : null;
 
   const toggleDog = (dogId: string) => {
     hapticTap();
@@ -131,18 +132,21 @@ export default function GassiAddScreen() {
 
   const save = async () => {
     setTried(true);
-    if (!uid || saving) return;
+    // Sperre über eine Ref: `saving` aus dem State ist beim zweiten Tipp im selben Moment noch
+    // false, dann würde zweimal gespeichert und zweimal zurückgesprungen.
+    if (!uid || savingRef.current) return;
     if (!built.ok) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await saveManualWalk({ localId, userId: uid, title: t('manualTitle'), startedAt: built.startedAt, endedAt: built.endedAt, data: built.data, edit: !!editId });
       void syncNow().catch(() => {});
       await refreshGassiWeek(uid, true).catch(() => null);
-      router.back();
+      router.back();   // Sperre bleibt zu: der Bildschirm wird verlassen
     } catch {
-      Alert.alert(t('saveFailed'));
-    } finally {
+      savingRef.current = false;
       setSaving(false);
+      Alert.alert(t('saveFailed'));
     }
   };
 
