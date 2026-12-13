@@ -1749,7 +1749,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "help.gassiTitle": "Modalità passeggiata",
   "help.gassiShort": "Nella home tocca «Inizia passeggiata». ANYVO misura tempo e distanza per un massimo di 4 cani. Con «Cani ▾» scegli chi viene; la scelta vale anche per la prossima volta.",
   "help.gassiBody1": "Durante il giro puoi segnare pipì e cacca, se vuoi. Una pressione lunga toglie l’ultimo segno. Per finire tieni premuto «Tieni premuto: fine».",
-  "help.gassiBody2": "Le passeggiate non contano come allenamento e non usano alcun contingente.",
+  "help.gassiBody2": "Le passeggiate non contano come allenamento e non usano alcun contingente. Hai dimenticato di registrare una passeggiata? Nella panoramica delle passeggiate tocca «Aggiungi una passeggiata passata» e inserisci cani, giorno, inizio e durata, se vuoi anche distanza, pipì/cacca e una nota. Conta per l’obiettivo settimanale, ma non per i badge km delle passeggiate. Toccala nella lista per modificarla.",
   "help.gassiBody3": "In «Obiettivi» › «Salva percorso» scegli «Completo», «Senza zona casa» o «Solo tempo + km». Con «Senza zona casa» (predefinito) ANYVO toglie già sul telefono i punti nella tua zona casa.",
   "help.ringsTitle": "Anelli di attività e obiettivi",
   "help.ringsShort": "Nella scheda passeggiata ogni cane ha degli anelli per questa settimana: passeggiate, allenamento e sport di traino. Tocca un cane per i dettagli e «Obiettivi» per modificarli.",

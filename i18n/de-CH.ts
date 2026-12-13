@@ -1785,7 +1785,7 @@ export const deCH = {
   'help.gassiTitle': "Gassi-Modus",
   'help.gassiShort': "Auf der Startseite tippst du auf «Gassi starten». ANYVO misst Zeit und Strecke für bis zu 4 Hunde. Über «Hunde ▾» wählst du, wer mitkommt; die Wahl gilt auch fürs nächste Mal.",
   'help.gassiBody1': "Unterwegs markierst du Pipi und Kot, wenn du willst. Lange drücken entfernt die letzte Markierung. Zum Beenden hältst du «Halten zum Beenden» gedrückt.",
-  'help.gassiBody2': "Spaziergänge zählen nicht als Training und brauchen kein Kontingent.",
+  'help.gassiBody2': "Spaziergänge zählen nicht als Training und brauchen kein Kontingent. Spaziergang vergessen aufzuzeichnen? In der Gassi-Übersicht tippst du auf «Spaziergang nachtragen» und gibst Hunde, Tag, Start und Dauer ein, freiwillig auch Strecke, Pipi/Kot und eine Notiz. Er zählt fürs Wochenziel, aber nicht für die Gassi-km-Abzeichen. Antippen in der Liste öffnet ihn zum Bearbeiten.",
   'help.gassiBody3': "Unter «Ziele» › «Route speichern» wählst du «Ganz», «Ohne Heimzone» oder «Nur Zeit + km». Mit «Ohne Heimzone» (Standard) entfernt ANYVO die Punkte in deiner Heimzone schon auf dem Handy.",
   'help.ringsTitle': "Aktivitätsringe und Ziele",
   'help.ringsShort': "Auf der Gassi-Karte hat jeder Hund Ringe für diese Woche: Spazieren, Training und Zughundesport. Tippe auf einen Hund für Details und auf «Ziele», um sie zu ändern.",

@@ -18,6 +18,9 @@ import { GassiHomeCard } from '@/features/gassi/GassiHomeCard';
 
 // Gassi-Übersicht: Start-Karte, Woche je Hund (Tipp → Ziel), Verlauf mit Löschen.
 // Löschen nur auf ausdrücklichen Wunsch und nur Spaziergänge (type 'gassi').
+// Nachgetragene Spaziergänge (ohne GPS) sind gekennzeichnet und lassen sich per Tipp bearbeiten.
+
+const MANUAL_COLOR = '#a78bfa';
 
 export default function GassiOverviewScreen() {
   const t = useGassiT();
@@ -80,6 +83,10 @@ export default function GassiOverviewScreen() {
           })}
         </View>
       )}
+      <TouchableOpacity style={s.addBtn} onPress={() => router.push('/gassi/add' as never)} accessibilityRole="button">
+        <Ionicons name="add" size={20} color={C.accent} />
+        <Text style={s.addText}>{t('addWalk')}</Text>
+      </TouchableOpacity>
       <Text style={[s.section, { marginTop: 22 }]}>{t('historyTitle')}</Text>
       <Text style={[s.muted, { marginBottom: 10 }]}>{t('notTraining')}</Text>
     </View>
@@ -89,14 +96,31 @@ export default function GassiOverviewScreen() {
     const d = w.startedAt ? new Date(w.startedAt) : null;
     const when = d ? `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' }, locale)} · ${formatTime(d, undefined, locale)}` : '—';
     const marks = w.marks.pee || w.marks.poo ? `  ·  💧\u00a0${w.marks.pee}  💩\u00a0${w.marks.poo}` : '';
+    // Nachgetragen: ohne gemessene Strecke nur angeben, wenn eingetragen; Tipp öffnet Bearbeiten.
+    const dist = w.manual && !(w.distanceM > 0) ? '' : ` · ${formatKm(w.distanceM, comma)} km`;
+    const body = (
+      <>
+        {w.manual
+          ? <View style={s.manualIcon}><Ionicons name="pencil" size={16} color={MANUAL_COLOR} /></View>
+          : <Text style={{ fontSize: 22 }}>🐾</Text>}
+        <View style={{ flex: 1 }}>
+          <View style={s.nameRow}>
+            <Text style={[s.dogName, { flexShrink: 1 }]} numberOfLines={1}>{w.dogIds.map(dogName).join(', ')}</Text>
+            {w.manual && <Text style={s.tag}>{t('manualTag')}</Text>}
+          </View>
+          <Text style={s.muted}>{when}</Text>
+          <Text style={s.muted}>{`${formatAmount(w.durationS / 60, 'min', comma)}${dist}${marks}`}</Text>
+        </View>
+      </>
+    );
     return (
       <View style={s.walkRow}>
-        <Text style={{ fontSize: 22 }}>🐾</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={s.dogName} numberOfLines={1}>{w.dogIds.map(dogName).join(', ')}</Text>
-          <Text style={s.muted}>{when}</Text>
-          <Text style={s.muted}>{`${formatAmount(w.durationS / 60, 'min', comma)} · ${formatKm(w.distanceM, comma)} km${marks}`}</Text>
-        </View>
+        {w.manual ? (
+          <TouchableOpacity style={s.walkBody} onPress={() => router.push({ pathname: '/gassi/add', params: { id: w.id } } as never)}
+            accessibilityRole="button" accessibilityHint={t('edit')}>
+            {body}
+          </TouchableOpacity>
+        ) : <View style={s.walkBody}>{body}</View>}
         {busy === w.id ? <ActivityIndicator color={C.accent} /> : (
           <TouchableOpacity onPress={() => remove(w)} accessibilityRole="button" accessibilityLabel={`${t('delete')}: ${when}`} hitSlop={10} style={s.iconBtn}>
             <Ionicons name="trash-outline" size={20} color={C.textMuted} />
@@ -104,7 +128,7 @@ export default function GassiOverviewScreen() {
         )}
       </View>
     );
-  }, [locale, comma, dogName, busy, remove, t]);
+  }, [locale, comma, dogName, busy, remove, t, router]);
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -143,4 +167,10 @@ const s = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', marginTop: 6, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: C.accent },
   walkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
+  walkBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  manualIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: 'rgba(167,139,250,0.14)', alignItems: 'center', justifyContent: 'center' },
+  tag: { color: MANUAL_COLOR, fontSize: 11, fontWeight: '800', backgroundColor: 'rgba(167,139,250,0.14)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
+  addBtn: { marginTop: 14, minHeight: 52, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(0,255,204,0.45)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+  addText: { color: C.accent, fontSize: 15, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
 });

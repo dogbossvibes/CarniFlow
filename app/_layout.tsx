@@ -150,6 +150,7 @@ function NativeRoot() {
         <Stack.Screen name="gassi/run"     options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="gassi/index" />
         <Stack.Screen name="gassi/goal/[dogId]" />
+        <Stack.Screen name="gassi/add" />
         <Stack.Screen name="agility/index" />
         <Stack.Screen name="agility/run" options={{ gestureEnabled: false }} />
         <Stack.Screen name="agility/progress" />

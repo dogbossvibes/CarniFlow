@@ -2087,7 +2087,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "help.gassiTitle": "Mode balade",
   "help.gassiShort": "Sur l’accueil, touche « En balade ! ». ANYVO mesure le temps et la distance pour quatre chiens au maximum. Avec « Chiens ▾ », tu choisis qui vient ; ce choix est gardé pour la prochaine fois.",
   "help.gassiBody1": "En route, tu peux marquer pipi et crotte si tu veux. Un appui long retire la dernière marque. Pour terminer, maintiens « Maintenir : fin ».",
-  "help.gassiBody2": "Les balades ne comptent pas comme entraînement et n’utilisent aucun quota.",
+  "help.gassiBody2": "Les balades ne comptent pas comme entraînement et n’utilisent aucun quota. Tu as oublié d’enregistrer une promenade ? Dans l’aperçu des promenades, touche « Ajouter une promenade passée » et indique les chiens, le jour, le début et la durée, et si tu veux la distance, pipi/crotte et une note. Elle compte pour l’objectif de la semaine, mais pas pour les badges km de promenade. Touche-la dans la liste pour la modifier.",
   "help.gassiBody3": "Dans « Objectifs » › « Enregistrer le parcours », tu choisis « Complet », « Sans zone domicile » ou « Temps + km ». Avec « Sans zone domicile » (par défaut), ANYVO retire déjà sur le téléphone les points situés dans ta zone domicile.",
   "help.ringsTitle": "Anneaux d’activité et objectifs",
   "help.ringsShort": "Sur la carte balade, chaque chien a des anneaux pour la semaine : promenade, entraînement et sports de traction. Touche un chien pour les détails et « Objectifs » pour les modifier.",

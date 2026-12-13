@@ -75,6 +75,8 @@ export interface GassiData {
   note: string | null;
   /** Freiwillig vorher geplante Strecke: nur Name und Länge (13.12.); ohne/ältere: null. */
   plannedRoute?: PlannedSummary | null;
+  /** Nachträglich von Hand eingetragen (13.12.), ohne GPS und ohne Route. Fehlt bei aufgezeichneten Spaziergängen. */
+  manual?: true;
 }
 
 // ── GPS ──────────────────────────────────────────────────────────────────────
@@ -258,7 +260,72 @@ export function parseGassiData(raw: unknown): GassiData | null {
     note,
     // Nur vorhanden, wenn der Lauf eine gültige geplante Strecke hat (ältere Daten bleiben unverändert).
     ...(() => { const planned = parsePlannedSummary(raw.plannedRoute); return planned ? { plannedRoute: planned } : {}; })(),
+    // Nachgetragen: nur das Kennzeichen übernehmen, wenn es ausdrücklich gesetzt ist.
+    ...(raw.manual === true ? { manual: true as const } : {}),
   };
+}
+
+// ── Spaziergang nachtragen ───────────────────────────────────────────────────
+/** Grenzen beim Nachtragen. Dauer in Minuten, Strecke in km. */
+export const MANUAL_LIMITS = {
+  durationMin: { min: 5, max: 600, step: 5, start: 30 },
+  km: { max: 60 },
+  marks: { max: 20 },
+  /** So weit zurück darf ein Tag liegen (Tage). */
+  maxAgeDays: 365,
+} as const;
+
+export interface ManualWalkInput {
+  dogIds: readonly string[];
+  /** Start (Ortszeit, ms). */
+  startMs: number;
+  durationMin: number;
+  /** Freiwillige Strecke; null = keine Angabe. */
+  km: number | null;
+  pee: number;
+  poo: number;
+  note: string | null;
+}
+
+export type ManualWalkError = 'noDog' | 'future' | 'tooOld' | 'duration' | 'km';
+
+/**
+ * Nachgetragenen Spaziergang prüfen und in Gassi-Angaben umwandeln (rein).
+ * Ohne Route (routeMode 'none'), Pipi/Kot nur als Anzahl ohne Ort, Kennzeichen `manual`.
+ */
+export function buildManualWalk(input: ManualWalkInput, nowMs: number):
+  { ok: true; data: GassiData; startedAt: string; endedAt: string } | { ok: false; error: ManualWalkError } {
+  const dogIds = parseDogIds([...input.dogIds]);
+  if (!dogIds.length) return { ok: false, error: 'noDog' };
+  if (!Number.isFinite(input.startMs) || input.startMs > nowMs + 60_000) return { ok: false, error: 'future' };
+  if (input.startMs < nowMs - MANUAL_LIMITS.maxAgeDays * 86_400_000) return { ok: false, error: 'tooOld' };
+  const dl = MANUAL_LIMITS.durationMin;
+  if (!Number.isFinite(input.durationMin) || input.durationMin < dl.min || input.durationMin > dl.max) return { ok: false, error: 'duration' };
+  const km = input.km;
+  if (km != null && (!Number.isFinite(km) || km < 0 || km > MANUAL_LIMITS.km.max)) return { ok: false, error: 'km' };
+  const count = (n: number) => Math.min(MANUAL_LIMITS.marks.max, Math.max(0, Math.round(Number.isFinite(n) ? n : 0)));
+  const marks: WalkMark[] = [
+    ...Array.from({ length: count(input.pee) }, () => ({ kind: 'pee' as const, t: 0, lat: null, lng: null })),
+    ...Array.from({ length: count(input.poo) }, () => ({ kind: 'poo' as const, t: 0, lat: null, lng: null })),
+  ];
+  const durationS = Math.round(input.durationMin) * 60;
+  const note = input.note?.trim() ? input.note.trim().slice(0, 500) : null;
+  return {
+    ok: true,
+    startedAt: new Date(input.startMs).toISOString(),
+    endedAt: new Date(input.startMs + durationS * 1000).toISOString(),
+    data: {
+      version: GASSI_DATA_VERSION, dogIds, distanceM: km != null ? Math.round(km * 1000) : 0, durationS,
+      tempC: null, routeMode: 'none', route: [], homeCut: false, marks, note, manual: true,
+    },
+  };
+}
+
+/** «2,5» oder «2.5» → 2.5; leer → null; Unsinn → NaN (rein). */
+export function parseKmInput(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!t) return null;
+  return /^\d{0,3}(\.\d{0,2})?$/.test(t) && t !== '.' ? Number(t) : NaN;
 }
 
 // ── Wochenziel ───────────────────────────────────────────────────────────────
@@ -332,7 +399,11 @@ export function weekStartMs(ms: number): number {
 }
 
 /** Ein Spaziergang, auf das Nötige reduziert. */
-export interface WalkLite { id: string; startedAt: string | null; dogIds: readonly string[]; distanceM: number; durationS: number }
+export interface WalkLite {
+  id: string; startedAt: string | null; dogIds: readonly string[]; distanceM: number; durationS: number;
+  /** Nachgetragen (ohne GPS): zählt fürs Wochenziel, aber nicht für die Gassi-km-Abzeichen. */
+  manual?: boolean;
+}
 
 /** Beitrag eines Spaziergangs in der Zieleinheit (Minuten bzw. km). */
 export function walkAmount(w: Pick<WalkLite, 'distanceM' | 'durationS'>, unit: GoalUnit): number {
@@ -447,6 +518,7 @@ export function resolveGoal(goals: Readonly<Record<string, WalkGoal>>, dogId: st
 /**
  * Werte für die Gassi-Abzeichen: Strecke aller Spaziergänge (je Spaziergang einmal, auch
  * mit mehreren Hunden) und die längste Serie mit erreichtem Wochenziel über alle Hunde.
+ * Nachgetragene Spaziergänge zählen für die Serie, aber nicht für die Strecke.
  * Mit `dogId` nur dieser Hund. Gemessen am heutigen Ziel des Hundes (einfach und stabil).
  */
 export function walkBadgeStats(
@@ -457,7 +529,8 @@ export function walkBadgeStats(
   nowMs: number,
 ): { meters: number; bestStreak: number } {
   const mine = dogId ? walks.filter(w => w.dogIds.includes(dogId)) : walks;
-  const meters = mine.reduce((s, w) => s + (Number.isFinite(w.distanceM) && w.distanceM > 0 ? w.distanceM : 0), 0);
+  // Nachgetragene km sind nicht gemessen und zählen deshalb nicht für die km-Abzeichen (Serie schon).
+  const meters = mine.reduce((s, w) => s + (!w.manual && Number.isFinite(w.distanceM) && w.distanceM > 0 ? w.distanceM : 0), 0);
   const list = dogId ? dogs.filter(d => d.id === dogId) : dogs;
   let bestStreak = 0;
   for (const d of list) bestStreak = Math.max(bestStreak, longestStreak(mine, d.id, resolveGoal(goals, d.id, d.birth_date ?? null, nowMs)));
