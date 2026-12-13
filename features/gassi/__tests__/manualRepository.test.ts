@@ -4,14 +4,14 @@ import { MIGRATIONS } from '@/lib/localDb/migrations';
 // Nachtragen mit echten lokalen Migrationen in In-Memory-SQLite (wie Agility/Zughund).
 let mockDb: DatabaseSync;
 const mockEnqueue = jest.fn(async (_op?: unknown) => undefined);
-const mockRemote: { row: unknown; error: unknown } = { row: null, error: null };
+const mockRemote: { row: unknown; error: unknown; list: unknown[] } = { row: null, error: null, list: [] };
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000001' }));
 jest.mock('@/features/tracking/storage/gpsCaptureScope', () => ({ invalidateGpsCaptures: jest.fn() }));
 jest.mock('@/features/sync/repositories/syncQueueRepository', () => ({ enqueueSyncOperation: (op: unknown) => mockEnqueue(op) }));
 jest.mock('@/lib/supabase', () => {
   const q: any = {};
   for (const k of ['select', 'eq', 'order', 'gte']) q[k] = () => q;
-  q.limit = async () => ({ data: [], error: null });
+  q.limit = async () => ({ data: mockRemote.list, error: null });
   q.maybeSingle = async () => ({ data: mockRemote.error ? null : mockRemote.row, error: mockRemote.error });
   return { supabase: { from: () => q } };
 });
@@ -22,7 +22,7 @@ jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
   runAsync: async (sql: string, ...args: any[]) => mockDb.prepare(sql).run(...args),
 }) }));
 
-import { listWalks, loadManualWalk, saveLocalWalk, saveManualWalk } from '../repository';
+import { listWalks, loadManualWalk, mergeWalks, saveLocalWalk, saveManualWalk, type WalkSummary } from '../repository';
 import { buildManualWalk } from '../model';
 
 const NOW = new Date(2026, 11, 13, 21, 0).getTime();
@@ -44,6 +44,7 @@ beforeEach(() => {
   mockEnqueue.mockClear();
   mockRemote.row = null;
   mockRemote.error = null;
+  mockRemote.list = [];
 });
 afterEach(() => mockDb.close());
 
@@ -135,5 +136,103 @@ describe('Gassi nachtragen: Schutz, wenn die Zeile nur auf dem Server liegt', ()
     await expect(saveManualWalk({ localId: 'srv-offline', userId: 'owner', title: 'x', startedAt: r.startedAt, endedAt: r.endedAt, data: r.data, edit: true }))
       .rejects.toThrow('GASSI_NOT_EDITABLE');
     expect(row('srv-offline')).toBeUndefined();
+  });
+});
+
+// Zwei Geräte (Review #599, S2): Gerät B hat denselben Nachtrag geändert. Gerät A zeigt und
+// bearbeitet den Server-Stand, aber nur, wenn bei A nichts mehr offen ist.
+describe('Gassi nachtragen: zwei Geräte', () => {
+  const markSynced = (id: string) => mockDb.prepare("update local_training_sessions set sync_status='synced' where local_id=?").run(id);
+  const queue = (id: string, status: string) => mockDb.prepare(
+    "insert into sync_queue(id,entity_type,entity_local_id,operation,priority,created_at,updated_at,attempts,status) values(?,'training_session',?,'create',1,'t','t',0,?)").run(`q-${id}-${status}`, id, status);
+  // Stand von Gerät B: 60 statt 45 Minuten, 3 statt 2,5 km, anderer Tag.
+  const other = () => built({ startMs: new Date(2026, 11, 11, 8, 0).getTime(), durationMin: 60, km: 3, note: 'von B' });
+  const serverList = (id: string, r: ReturnType<typeof built>, manual: boolean = true) => ({
+    id, dog_id: 'dog-1', type: 'gassi', started_at: r.startedAt, created_at: r.startedAt,
+    distance_meters: r.data.distanceM, duration_seconds: r.data.durationS, dog_ids: r.data.dogIds, marks: r.data.marks, ...(manual ? { manual: true } : {}),
+  });
+  const serverRow = (id: string, r: ReturnType<typeof built>) => ({ id, owner_id: 'owner', type: 'gassi', started_at: r.startedAt, gassi: r.data });
+
+  it('fertig hochgeladen: Liste und Bearbeiten zeigen den Stand vom anderen Gerät, Speichern baut darauf auf', async () => {
+    await save('m-1');
+    markSynced('m-1');
+    const b = other();
+    mockRemote.list = [serverList('m-1', b)];
+    mockRemote.row = serverRow('m-1', b);
+    const list = await listWalks('owner');
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: 'm-1', source: 'remote', manual: true, durationS: 3600, distanceM: 3000, startedAt: b.startedAt });
+    const loaded = await loadManualWalk('m-1', 'owner');
+    expect(loaded).toMatchObject({ startedAt: b.startedAt, data: { durationS: 3600, distanceM: 3000, note: 'von B' } });
+    // Lesen ändert lokal nichts.
+    expect(row('m-1')).toMatchObject({ duration_seconds: 2700, sync_status: 'synced' });
+    // A ändert nur die Dauer und speichert: die Zeile trägt danach den Stand von B plus die Änderung.
+    const a = built({ startMs: new Date(2026, 11, 11, 8, 0).getTime(), durationMin: 70, km: 3, note: 'von B' });
+    await saveManualWalk({ localId: 'm-1', userId: 'owner', title: 'x', startedAt: a.startedAt, endedAt: a.endedAt, data: a.data, edit: true });
+    expect(row('m-1')).toMatchObject({ duration_seconds: 4200, started_at: b.startedAt, notes: 'von B', sync_status: 'pending' });
+    // Jetzt ist wieder etwas offen: lokal gewinnt.
+    expect((await listWalks('owner'))[0]).toMatchObject({ source: 'local', durationS: 4200 });
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(4200);
+  });
+
+  it('offener Upload (wartend oder fehlgeschlagen): der lokale Stand gewinnt, nichts Ungesichertes geht verloren', async () => {
+    const b = other();
+    mockRemote.list = [serverList('m-1', b)];
+    mockRemote.row = serverRow('m-1', b);
+    await save('m-1');   // sync_status = pending
+    expect((await listWalks('owner'))[0]).toMatchObject({ source: 'local', durationS: 2700 });
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    mockDb.prepare("update local_training_sessions set sync_status='failed' where local_id='m-1'").run();
+    expect((await listWalks('owner'))[0]).toMatchObject({ source: 'local', durationS: 2700 });
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    // Als «synced» markiert, aber ein zweiter Upload wartet noch in der Warteschlange.
+    for (const status of ['pending', 'processing', 'failed']) {
+      markSynced('m-1');
+      mockDb.exec('delete from sync_queue');
+      queue('m-1', status);
+      expect((await listWalks('owner'))[0]).toMatchObject({ source: 'local', durationS: 2700 });
+      expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    }
+    // Erledigte Einträge in der Warteschlange zählen nicht als offen.
+    mockDb.exec('delete from sync_queue');
+    queue('m-1', 'completed');
+    expect((await listWalks('owner'))[0]).toMatchObject({ source: 'remote', durationS: 3600 });
+  });
+
+  it('ohne Netz oder ohne Server-Zeile: Bearbeiten lädt den lokalen Stand', async () => {
+    await save('m-1');
+    markSynced('m-1');
+    mockRemote.error = { message: 'offline' };
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    mockRemote.error = null;
+    mockRemote.row = null;
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    expect((await listWalks('owner'))[0]).toMatchObject({ source: 'local', durationS: 2700 });
+  });
+
+  it('aufgezeichneter Spaziergang (GPS): bleibt wie bisher, die lokale Zeile gewinnt auch nach dem Upload', async () => {
+    await saveLocalWalk({
+      localId: 'gps-1', userId: 'owner', title: 'Gassi', startedAt: '2026-12-12T10:00:00.000Z', endedAt: '2026-12-12T10:30:00.000Z',
+      data: { version: 1, dogIds: ['dog-1'], distanceM: 1800, durationS: 1800, tempC: null, routeMode: 'none', route: [], homeCut: false, marks: [], note: null },
+    });
+    markSynced('gps-1');
+    const b = other();
+    // Selbst wenn der Server (fälschlich) «manual» meldet: lokal aufgezeichnet bleibt lokal.
+    mockRemote.list = [serverList('gps-1', b, false), serverList('gps-1', b, true)];
+    const list = await listWalks('owner');
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: 'gps-1', source: 'local', distanceM: 1800, durationS: 1800 });
+    expect(list[0].manual).toBeUndefined();
+  });
+
+  it('mergeWalks: ohne die Liste «fertig hochgeladen» gewinnt lokal wie bisher', () => {
+    const l: WalkSummary = { id: 'a', startedAt: '2026-12-12T10:00:00.000Z', source: 'local', dogIds: ['d'], distanceM: 1, durationS: 60, marks: { pee: 0, poo: 0 }, manual: true };
+    const r: WalkSummary = { ...l, source: 'remote', durationS: 120 };
+    expect(mergeWalks([l], [r])[0].source).toBe('local');
+    expect(mergeWalks([l], [r], [], new Set(['a']))[0]).toMatchObject({ source: 'remote', durationS: 120 });
+    // Server-Zeile ohne Kennzeichen (z. B. alter Stand): lokal gewinnt.
+    expect(mergeWalks([l], [{ ...r, manual: undefined }], [], new Set(['a']))[0].source).toBe('local');
+    // Fehlt die Server-Zeile, bleibt die lokale stehen.
+    expect(mergeWalks([l], [], [], new Set(['a']))).toHaveLength(1);
   });
 });

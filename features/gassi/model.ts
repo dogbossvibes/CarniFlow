@@ -400,6 +400,27 @@ export function weekStartMs(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset).getTime();
 }
 
+/**
+ * Hunde eines gespeicherten Nachtrags, die nicht (mehr) in der Hundeliste sind (gelöscht,
+ * nicht mehr geteilt). Reihenfolge wie gespeichert. Der Bildschirm zeigt sie als eigene
+ * Chips, damit sie sichtbar und abwählbar sind; nichts wird still entfernt.
+ */
+export function missingDogIds(savedIds: readonly string[], knownIds: readonly string[]): string[] {
+  const known = new Set(knownIds);
+  return [...new Set(savedIds)].filter(id => !known.has(id));
+}
+
+/**
+ * Hund in der Auswahl umschalten. Abwählen geht immer; Dazuwählen nur bis zur Grenze.
+ * `full` = Grenze erreicht, Auswahl unverändert. Die Reihenfolge bleibt erhalten
+ * (der erste Hund ist der Haupthund der Zeile).
+ */
+export function toggleDogSelection(current: readonly string[], dogId: string, max: number = MAX_DOGS_PER_WALK): { ids: string[]; full: boolean } {
+  if (current.includes(dogId)) return { ids: current.filter(x => x !== dogId), full: false };
+  if (current.length >= max) return { ids: [...current], full: true };
+  return { ids: [...current, dogId], full: false };
+}
+
 /** Ein Spaziergang, auf das Nötige reduziert. */
 export interface WalkLite {
   id: string; startedAt: string | null; dogIds: readonly string[]; distanceM: number; durationS: number;
