@@ -37,24 +37,29 @@ export async function getRoutePlan(userId: string | null, id: string | null | un
 
 /**
  * Speichert eine neue oder geänderte Strecke. Wirft RoutePlanError ('NAME' | 'POINTS' |
- * 'SHORT' | 'LIMIT' | 'STORAGE'). Andere Strecken bleiben unverändert erhalten; ein
- * unlesbarer Speicher wird nie überschrieben (STORAGE).
+ * 'SHORT' | 'LIMIT' | 'STORAGE'). Andere Strecken bleiben unverändert erhalten, auch
+ * Einträge, die diese Version nicht lesen kann; ein unlesbarer Speicher wird nie
+ * überschrieben (STORAGE).
  */
 export function saveRoutePlan(userId: string, plan: RoutePlan, now = Date.now()): Promise<RoutePlan> {
   const valid = { ...validateRoutePlan(plan), updatedAt: now };
   return serialize(async () => {
     let raw: string | null;
     try { raw = await AsyncStorage.getItem(plansKey(userId)); } catch { throw new RoutePlanError('STORAGE'); }
-    let list: RoutePlan[] = [];
+    // Auf der Rohliste arbeiten: Einträge, die diese Version nicht lesen kann (z. B. ein
+    // späteres Format), bleiben unverändert im Speicher und gehen beim Speichern nicht verloren.
+    let rawList: unknown[] = [];
     if (raw) {
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { throw new RoutePlanError('STORAGE'); }
       if (!Array.isArray(parsed)) throw new RoutePlanError('STORAGE');
-      list = parsed.map(parseRoutePlan).filter((p): p is RoutePlan => !!p);
+      rawList = parsed;
     }
-    const exists = list.some(p => p.id === valid.id);
-    if (!exists && list.length >= ROUTE_LIMITS.plans) throw new RoutePlanError('LIMIT');
-    const next = exists ? list.map(p => (p.id === valid.id ? valid : p)) : [...list, valid];
+    const hasId = (p: unknown) => !!p && typeof p === 'object' && (p as { id?: unknown }).id === valid.id;
+    const exists = rawList.some(hasId);
+    const readable = rawList.filter(p => !!parseRoutePlan(p)).length;
+    if (!exists && readable >= ROUTE_LIMITS.plans) throw new RoutePlanError('LIMIT');
+    const next = exists ? rawList.map(p => (hasId(p) ? valid : p)) : [...rawList, valid];
     try { await AsyncStorage.setItem(plansKey(userId), JSON.stringify(next)); } catch { throw new RoutePlanError('STORAGE'); }
     return valid;
   });
