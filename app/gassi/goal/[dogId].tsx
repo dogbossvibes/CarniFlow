@@ -66,7 +66,13 @@ export default function GassiGoalScreen() {
   // Training, Zughund) mit «automatisch» überschreiben, z. B. auf einem zweiten Gerät.
   const ready = week.loaded;
   const draft = ready ? draftState : null;
-  const setDraft = (next: WalkGoal | null) => { if (ready || next === null) setDraftState(next); };
+  // Ob das Spazier-Ziel selbst (Einheit, Wert) auf dieser Seite bewusst gesetzt wurde.
+  const [goalTouched, setGoalTouched] = useState(false);
+  const setDraft = (next: WalkGoal | null, touchesGoal = false) => {
+    if (!ready && next !== null) return;
+    setDraftState(next);
+    if (next === null) setGoalTouched(false); else if (touchesGoal) setGoalTouched(true);
+  };
   const birth = dog?.birth_date ?? null;
   const goal = draft ?? resolveGoal(week.goals, dogId ?? '', birth, now);
   const [saving, setSaving] = useState(false);
@@ -94,23 +100,23 @@ export default function GassiGoalScreen() {
   const pickUnit = (unit: GoalUnit) => {
     hapticTap();
     if (unit === goal.unit) return;
-    if (unit === 'none') { setDraft({ ...goal, unit: 'none', target: 0 }); return; }
+    if (unit === 'none') { setDraft({ ...goal, unit: 'none', target: 0 }, true); return; }
     // Beim Wechsel einen sinnvollen Startwert setzen (Minuten nach Bewegungstyp bzw. Alter, km 10).
     const start = unit === 'min'
       ? (goal.energy ? energyGoal(goal.energy, dog?.birth_date ?? null, now) : defaultGoal(dog?.birth_date ?? null, now))
       : { unit: 'km' as const, target: 10 };
-    setDraft(clampGoal({ ...goal, unit: start.unit, target: start.target }));
+    setDraft(clampGoal({ ...goal, unit: start.unit, target: start.target }), true);
   };
   const stepBy = (dir: 1 | -1) => {
     if (goal.unit === 'none') return;
     hapticTap();
-    setDraft(clampGoal({ ...goal, target: goal.target + dir * GOAL_LIMITS[goal.unit].step }));
+    setDraft(clampGoal({ ...goal, target: goal.target + dir * GOAL_LIMITS[goal.unit].step }), true);
   };
   // Bewegungstyp wählen: Spazier-Ziel auf den Richtwert setzen (in Minuten), danach frei änderbar.
   const pickEnergy = (energy: Energy) => {
     hapticTap();
     const g = energyGoal(energy, dog?.birth_date ?? null, now);
-    setDraft(clampGoal({ ...goal, energy, unit: 'min', target: g.target }));
+    setDraft(clampGoal({ ...goal, energy, unit: 'min', target: g.target }), true);
     setEnergyApplied(formatTarget(g.target, 'min', comma));
   };
   const setAct = (field: 'training' | 'pullKm', mode: ActMode) => {
@@ -134,7 +140,7 @@ export default function GassiGoalScreen() {
     const clean = clampGoal(goal);
     // Stand im Konto nicht gelesen (z. B. ohne Netz): nicht angefasste Angaben (Zusatzziele und
     // das Spazier-Ziel selbst) nicht mitschicken, damit im Konto bleibt, was dort gesetzt ist.
-    const keep = week.goalsSynced ? [] : untouchedGoalParts(clean, stored, clampGoal(resolveGoal(week.goals, dogId, birth, now)));
+    const keep = week.goalsSynced ? [] : untouchedGoalParts(clean, stored, goalTouched);
     const ok = await saveGoal(uid, dogId, clean, keep).catch(() => false);
     setGoalInWeek(dogId, clean);
     setDraft(null);
