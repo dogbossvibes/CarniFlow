@@ -21,7 +21,6 @@ import { haptic } from '@/lib/haptics';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { BreedField } from '@/components/dogs/BreedField';
-import { defaultBreedName } from '@/features/dogs/breeds';
 import { DateField } from '@/components/ui/DateField';
 import { toISODate } from '@/features/dogs/dateInput';
 import { addDog } from '@/services/dogs';
@@ -50,10 +49,10 @@ export default function HundHinzufuegenScreen() {
   const { session } = useSession();
   const { isPro }   = useCapabilities();
   const { dogs }    = useDogs();
-  const { t, locale } = useT();
+  const { t } = useT();
 
   const [name,        setName]        = useState('');
-  const [rasse,       setRasse]       = useState(() => defaultBreedName(locale)); // neue Hunde: «Mischling» vorbelegt
+  const [rasse,       setRasse]       = useState(''); // neue Hunde: leer, «Rasse» ist freiwillig (nur Platzhalter, nichts vorbelegt)
   const [geschlecht,  setGeschlecht]  = useState<Geschlecht>(null);
   const [birth,       setBirth]       = useState<Date | null>(null);
   const [gewichtKg,   setGewichtKg]   = useState('');
@@ -280,7 +279,7 @@ export default function HundHinzufuegenScreen() {
               placeholder={t('dog.breedPlaceholder')}
               value={rasse}
               onChangeText={setRasse}
-              hint={rasse === defaultBreedName(locale) ? t('dog.breedSearchHint') : undefined}
+              hint={rasse.trim() ? undefined : t('dog.breedOptionalHint')}
             />
 
             <View>

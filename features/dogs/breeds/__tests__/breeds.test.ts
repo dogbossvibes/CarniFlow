@@ -52,7 +52,7 @@ describe('Rassenliste – Daten', () => {
   });
 });
 
-describe('Vorbelegung «Mischling»', () => {
+describe('Name für «Mischling» je Sprache', () => {
   it('ist in jeder App-Sprache übersetzt', () => {
     expect(defaultBreedName('de')).toBe('Mischling');
     expect(defaultBreedName('gsw')).toBe('Mischling');
