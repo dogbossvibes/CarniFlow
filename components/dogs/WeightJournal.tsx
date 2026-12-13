@@ -10,7 +10,7 @@ import { formatDate, formatNumber } from '@/i18n/format';
 import { fromISODate } from '@/features/dogs/dateInput';
 import { journalMeasurements, previousMeasurements, strongWeightLoss, weightChart, weightDay, weightPeriodChange, weightSeries, weightTrendLine, type WeightMeasurement, type WeightPeriod } from '@/features/dogs/weightJournal';
 import { WeightLossNotice } from '@/components/dogs/WeightLossNotice';
-import { PUPPY_SIZE_RANGES, PUPPY_SOURCE, hasPuppyCurve, puppyCurveRelevant, puppyGrowthBand, puppyGrowthStatus, type PuppySex } from '@/features/dogs/puppyGrowth';
+import { PUPPY_SIZE_RANGES, PUPPY_SOURCE, PUPPY_STUDY_BREED_KG, hasPuppyCurve, puppyCurveRelevant, puppyGrowthBand, puppyGrowthStatus, type PuppySex } from '@/features/dogs/puppyGrowth';
 import type { DogHealthEntryRow } from '@/services/dogHub';
 
 const PERIODS: { value: WeightPeriod; label: TranslationKey }[] = [
@@ -145,7 +145,7 @@ export function WeightJournal({ entries, profileWeight, isOwner, onAdd, onEdit, 
     </View>
     <Text style={s.caption}>{t('weightJournal.chartUnit')}{trendLine ? ` · – – ${t('weightJournal.trendLine')}` : ''}{chart && chart.points.length > 1 ? ` · ${t('weightJournal.pointHint')}` : ''}</Text>
     {chart && chart.band ? <Text style={s.caption}><Text style={{ color: C.trackPrimary }}>▬</Text> {t('weightJournal.comfort.legend')}</Text> : null}
-    {chart && chart.growth ? <Text style={s.caption}><Text style={{ color: C.trackPrimary }}>▬</Text> {t('weightJournal.growth.legend', { size: sizeText })}, ┄ {t('weightJournal.growth.median')}</Text> : null}
+    {chart && chart.growth ? <Text style={s.caption}><Text style={{ color: C.trackPrimary }}>▬</Text> {t('weightJournal.growth.legend', { size: sizeText })}, ┄ {t('weightJournal.growth.median')}{hasPuppyCurve(sizeClass) ? ` · ${t('weightJournal.growth.studyBreeds', { min: whole(PUPPY_STUDY_BREED_KG[sizeClass].min), max: whole(PUPPY_STUDY_BREED_KG[sizeClass].max) })}` : ''}</Text> : null}
     {(puppyYoung || chart?.growth) && hasPuppyCurve(sizeClass) ? <Text style={s.source}>{t('weightJournal.growth.source', { source: PUPPY_SOURCE })}</Text> : null}
     {puppyYoung && sizeClass === 'xxl' ? <Text style={s.source}>{t('weightJournal.growth.noCurve')}</Text> : null}
     {chart && scoreDots.length ? <View accessible accessibilityLabel={`${t('weightJournal.bcs.chartLabel')}: ${scoreDots.map(dot => `${date(dot.score.scored_on, true)} ${t('weightJournal.bcs.value', { score: dot.score.score })}`).join(', ')}`}>
