@@ -554,6 +554,7 @@ test('Anyvis: bestehende Configs bekommen es einmalig ganz oben, eigene Position
   const legacy = { ...DEFAULT_HOME_CONFIG, widgetOrder: ['dogs', 'week'], hiddenWidgets: ['week'] };
   const out = sanitizeHomeScreenConfig(legacy);
   // Gassi steht ganz oben; Läufigkeit und Betreuung standen früher fest darüber und bleiben dort.
+  // «Als Nächstes» (due) ist ausgeblendet und zählt bei den sichtbaren nicht mit.
   expect(visibleWidgets(out).slice(0, 4)).toEqual(['gassi', 'heat', 'caring', 'connect']);
   expect(visibleWidgets(out)).toContain('connect');
   const moved = sanitizeHomeScreenConfig({ ...out, widgetOrder: [...out.widgetOrder.filter(w => w !== 'connect'), 'connect'] });
