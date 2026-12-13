@@ -1266,6 +1266,8 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "home.backpackWidgets": "Backpack widgets",
   "home.backpackWidgetsHint": "Choose which backpacks appear on your home screen.",
   "home.backpackWidgetToggle": "Toggle {name}'s backpack widget on/off",
+  "home.widgetGassi": "Walks",
+  "home.widgetGassiDesc": "Start a walk with one tap, weekly goal per dog",
   "home.widgetConnect": "Anyvis",
   "home.widgetConnectDesc": "Latest messages from contacts, trainers and groups",
   "home.widgetClub": "Club hub",

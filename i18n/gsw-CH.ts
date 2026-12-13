@@ -1290,6 +1290,8 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'home.backpackWidgets': 'Backpack-Widgets',
   'home.backpackWidgetsHint': 'Wähl, weli Backpacks uf diner Startsite söue erschine.',
   'home.backpackWidgetToggle': 'Backpack-Widget für {name} aa-/uswähle',
+  'home.widgetGassi': 'Gassi',
+  'home.widgetGassiDesc': 'Spaziergang mit eim Tipp starte, Wucheziel pro Hund',
   'home.widgetConnect': 'Anyvis',
   'home.widgetConnectDesc': 'Neusti Nachrichte vo Kontäkt, Trainer:innen und Gruppe',
   'home.widgetClub': 'Vereinshub',

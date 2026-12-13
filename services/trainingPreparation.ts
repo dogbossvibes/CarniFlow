@@ -5,6 +5,8 @@ import { getTrainingSessions } from './training';
 import { sessionToFeedItem } from './trainingFeed';
 import { relevantUnits } from '@/features/training/documentation/model';
 import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
+// Spaziergänge (Gassi-Modus) sind kein Training: nicht im Trainingsverlauf.
+import { isGassiSessionType } from '@/features/gassi/model';
 
 export interface PreparationUnit extends TrainingUnit {
   historySource: 'unit' | 'session';
@@ -24,7 +26,7 @@ export async function loadTrainingPreparation(owner: string, dog: string, discip
     ...((units.data ?? []) as TrainingUnit[]).map(unit => ({ ...unit, historySource: 'unit' as const, originalId: unit.id })),
     ...((sessions.data ?? []) as (TrainingSession & { type?: string })[])
       // Agility-, Obedience- und Mondioring-Messwerte gehören zum Training aus der Doku, nicht als eigenes Training zählen.
-      .filter(session => session.type !== 'track' && !isSpartePageSessionType(session.type))
+      .filter(session => session.type !== 'track' && !isSpartePageSessionType(session.type) && !isGassiSessionType(session.type))
       .map(session => {
         const item = sessionToFeedItem(session);
         return { ...item, id: `legacy-session:${session.id}`, historySource: 'session' as const, originalId: session.id,

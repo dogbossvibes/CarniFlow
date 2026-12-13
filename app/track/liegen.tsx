@@ -1,6 +1,7 @@
 import { trackUsage } from '@/lib/usageStats';
 import { isScoredObject } from '@/features/tracking/utils/objectMarkers';
 import { alertZughundBusy, isZughundRunActive } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import { countLaidCorners } from '@/features/tracking/utils/specialAngleGeometry';
 import { DistractionEntry } from '@/features/tracking-distractions/DistractionEntry';
 import { useEffect, useState } from 'react';
@@ -262,6 +263,7 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
     if (starting || startMs == null) return;   // erst starten, wenn Liegezeit-Start feststeht
     // Sperre: Absuche nicht parallel zu einem Zughund-Lauf aufzeichnen (rein lesend).
     if (await isZughundRunActive()) { alertZughundBusy(router); return; }
+    if (await isGassiWalkActive()) { alertGassiBusy(router); return; }
     setStarting(true);
     void trackUsage('feature_used', 'track_search', { oncePerDay: true });   // Nutzungsstatistik, nur mit Einwilligung
     void endLiegezeitNotification(activityIdentity());   // Liegezeit-Anzeige DIESER Fährte entfernen (Übergang → Absuche)

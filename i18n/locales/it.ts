@@ -1296,6 +1296,8 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "home.backpackWidgets": "Widget Backpack",
   "home.backpackWidgetsHint": "Scegli quali Backpack mostrare nella schermata iniziale.",
   "home.backpackWidgetToggle": "Mostra/nascondi il Backpack di {name}",
+  "home.widgetGassi": "Passeggiate",
+  "home.widgetGassiDesc": "Avvia una passeggiata con un tocco, obiettivo settimanale per cane",
   "home.widgetConnect": "Anyvis",
   "home.widgetConnectDesc": "Ultimi messaggi da contatti, istruttori e gruppi",
   "home.widgetClub": "Hub del club",

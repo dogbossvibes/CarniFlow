@@ -36,6 +36,7 @@ import { listZughundRuns, toLoadRuns } from '@/features/zughund/history';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { activeFaehrteRecording, alertFaehrteBusy } from '@/features/zughund/recordingLock';
+import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import {
   Chip, formatClock, formatKm, formatOneDecimal, formatPace, HeatBanner, Metric, Segmented, ZughundLocationDisclosure,
 } from '@/features/zughund/ui';
@@ -304,6 +305,8 @@ export default function ZughundRunScreen() {
       // Sperre: nie parallel zu einer laufenden Fährte/einem Mantrail aufzeichnen (rein lesend).
       const busy = await activeFaehrteRecording();
       if (busy) { alertFaehrteBusy(busy, router); return; }
+      // Ebenso nicht parallel zu einem Spaziergang (Gassi-Modus). Rein lesend.
+      if (await isGassiWalkActive()) { alertGassiBusy(router); return; }
       const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
       if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
       if (allowBackground) {
@@ -350,6 +353,8 @@ export default function ZughundRunScreen() {
     try {
       const busy = await activeFaehrteRecording();
       if (busy) { alertFaehrteBusy(busy, router); return; }
+      // Ebenso nicht parallel zu einem Spaziergang (Gassi-Modus). Rein lesend.
+      if (await isGassiWalkActive()) { alertGassiBusy(router); return; }
       const go = async () => {
         const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
         if (bg?.status === 'granted') void begin(true);

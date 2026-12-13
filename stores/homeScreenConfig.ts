@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n';
 // ──────────────────────────────────────────────────────────────────────────
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
-export type HomeWidgetId      = 'heat' | 'caring' | 'due' | 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
+export type HomeWidgetId      = 'gassi' | 'heat' | 'caring' | 'due' | 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
 export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
@@ -82,7 +82,7 @@ export const HOME_LAYOUT_MODES: HomeLayoutMode[]   = ['grid', 'list', 'compact']
 // über den Widgets. Sie stehen bewusst am Ende dieser Liste: beim Ergänzen für
 // bestehende Nutzer:innen werden sie nach allen anderen eingesetzt und landen
 // trotzdem ganz oben (siehe sanitizeHomeScreenConfig), also wie bisher.
-export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack', 'heat', 'caring', 'due'];
+export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['gassi', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack', 'heat', 'caring', 'due'];
 // «Fährte legen» (lay_track) ist kein eigener Schnellzugriff mehr (Nutzerin 2026-12-11:
 // doppelt neben «Fährten»). Die Fährten-Übersicht (/track) hat «Fährte legen» als
 // Hauptknopf, es geht also kein Weg verloren. Gespeicherte Configs mit lay_track
@@ -163,6 +163,7 @@ export const QUICK_BUTTON_ACTIONS_META: Partial<Record<QuickActionId, { icon: st
 };
 
 export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: string; description: string }> = {
+  gassi:           { label: 'Gassi',            icon: 'walk-outline',     description: 'Spaziergang mit einem Tipp starten, Wochenziel je Hund' },
   heat:            { label: 'Läufigkeit',       icon: 'flower-outline',   description: 'Nächste Läufigkeit deiner Hündinnen' },
   caring:          { label: 'Betreuung',        icon: 'heart-outline',    description: 'Hunde, die du gerade betreust' },
   due:             { label: 'Als Nächstes',     icon: 'medkit-outline',   description: 'Fällige Impfungen, Entwurmungen und Tierarzttermine aller Hunde' },
@@ -184,7 +185,7 @@ export const HOME_WIDGETS_META: Record<HomeWidgetId, { label: string; icon: stri
 export const DEFAULT_HOME_CONFIG: HomeScreenConfig = {
   layout:        'grid',
   quickActions:  ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience'],
-  widgetOrder:   ['heat', 'caring', 'due', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
+  widgetOrder:   ['gassi', 'heat', 'caring', 'due', 'connect', 'club', 'trainings', 'week', 'track_weather', 'smart_analysis', 'quick_actions', 'recent_sessions', 'badges', 'dogs', 'dog_backpack'],
   // «Als Nächstes» (12.12.2026) ist für Hundesport standardmässig aus; die Wahl
   // «Alltag»/«Beides» im Onboarding schaltet es ein, sonst über «+ Karte hinzufügen».
   hiddenWidgets: ['due'],
@@ -291,6 +292,7 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
       : w === 'club' ? widgetOrder.indexOf('connect')
       // «Meine Trainings» einmalig nach dem Vereinshub (ohne Trainings unsichtbar).
       : w === 'trainings' ? Math.max(widgetOrder.indexOf('club'), widgetOrder.indexOf('connect')) : -1;
+    if (w === 'gassi') continue;   // siehe unten: immer ganz oben, auch über Anyvis
     // Läufigkeit und Betreuung standen früher fest oben: einmalig wieder dort
     // einsetzen (Läufigkeit zuerst, Betreuung direkt danach).
     if (w === 'heat') { widgetOrder.unshift(w); continue; }
@@ -299,6 +301,9 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
     else if (after >= 0) widgetOrder.splice(after + 1, 0, w);
     else widgetOrder.push(w);   // neue Widgets ergänzen
   }
+  // Gassi (12.12.2026) einmalig ganz oben einsetzen: Spaziergang mit einem Tipp starten.
+  // Danach gilt die eigene Reihenfolge (verschieben oder ausblenden bleibt erhalten).
+  if (!widgetOrder.includes('gassi')) widgetOrder.unshift('gassi');
 
   const hiddenWidgets = dedupeValid<HomeWidgetId>(r.hiddenWidgets, ALL_HOME_WIDGETS);
   for (const w of newlyHidden) if (!hiddenWidgets.includes(w)) hiddenWidgets.push(w);
