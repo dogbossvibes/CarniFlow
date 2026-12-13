@@ -19,13 +19,16 @@ export type GoalMap = Record<string, WalkGoal>;
 export type GoalExtra = 'energy' | 'training' | 'pullKm';
 const GOAL_EXTRAS: readonly GoalExtra[] = ['energy', 'training', 'pullKm'];
 const EXTRA_COLUMN: Record<GoalExtra, string> = { energy: 'energy', training: 'training_target', pullKm: 'pull_km_target' };
+/** Was beim Speichern im Konto unverändert bleiben kann: die Zusatzangaben und `goal` = das Spazier-Ziel selbst (Einheit + Wert). */
+export type GoalKeep = GoalExtra | 'goal';
+const GOAL_KEEPS: readonly GoalKeep[] = [...GOAL_EXTRAS, 'goal'];
 /**
  * Kopie auf dem Gerät; `pending` = noch nicht im Konto angekommen (z. B. offline gesetzt).
- * `keep` = Zusatzangaben, die beim Nachreichen NICHT mitgeschickt werden: Das Gerät kannte
+ * `keep` = Angaben, die beim Nachreichen NICHT mitgeschickt werden: Das Gerät kannte
  * den Stand im Konto nicht und die Nutzerin hat sie nicht angefasst. So bleibt im Konto
  * stehen, was ein anderes Gerät dort gesetzt hat.
  */
-interface GoalCache { goals: GoalMap; pending: string[]; keep?: Record<string, GoalExtra[]> }
+interface GoalCache { goals: GoalMap; pending: string[]; keep?: Record<string, GoalKeep[]> }
 
 function parseGoalMap(raw: unknown): GoalMap {
   const out: GoalMap = {};
@@ -42,10 +45,10 @@ export function parseGoalCache(raw: unknown): GoalCache {
   const r = raw as Record<string, unknown>;
   const goals = parseGoalMap(r.goals);
   const pending = Array.isArray(r.pending) ? r.pending.filter((x): x is string => typeof x === 'string' && x in goals) : [];
-  const keep: Record<string, GoalExtra[]> = {};
+  const keep: Record<string, GoalKeep[]> = {};
   if (r.keep && typeof r.keep === 'object' && !Array.isArray(r.keep)) {
     for (const [dogId, v] of Object.entries(r.keep as Record<string, unknown>)) {
-      const list = Array.isArray(v) ? GOAL_EXTRAS.filter(f => v.includes(f)) : [];
+      const list = Array.isArray(v) ? GOAL_KEEPS.filter(f => v.includes(f)) : [];
       if (list.length && pending.includes(dogId)) keep[dogId] = list;
     }
   }
@@ -53,8 +56,8 @@ export function parseGoalCache(raw: unknown): GoalCache {
 }
 
 /** `keep` auf die noch wartenden Hunde beschränken (leer = Feld weglassen). */
-function keepFor(keep: Record<string, GoalExtra[]> | undefined, pending: readonly string[]): { keep?: Record<string, GoalExtra[]> } {
-  const out: Record<string, GoalExtra[]> = {};
+function keepFor(keep: Record<string, GoalKeep[]> | undefined, pending: readonly string[]): { keep?: Record<string, GoalKeep[]> } {
+  const out: Record<string, GoalKeep[]> = {};
   for (const id of pending) if (keep?.[id]?.length) out[id] = keep[id];
   return Object.keys(out).length ? { keep: out } : {};
 }
@@ -76,8 +79,9 @@ export async function readCachedGoals(userId: string): Promise<GoalMap> {
  * `withExtras`, und ohne die in `keep` genannten: Eine Spalte, die nicht in der Zeile steht,
  * lässt der Server beim Aktualisieren unverändert.
  */
-export function goalRow(userId: string, dogId: string, goal: WalkGoal, withExtras: boolean, keep: readonly GoalExtra[] = []): Record<string, unknown> {
-  const row: Record<string, unknown> = { dog_id: dogId, owner_id: userId, unit: goal.unit, target: goal.target, updated_at: new Date().toISOString() };
+export function goalRow(userId: string, dogId: string, goal: WalkGoal, withExtras: boolean, keep: readonly GoalKeep[] = []): Record<string, unknown> {
+  const row: Record<string, unknown> = { dog_id: dogId, owner_id: userId, updated_at: new Date().toISOString() };
+  if (!keep.includes('goal')) { row.unit = goal.unit; row.target = goal.target; }
   if (withExtras) for (const f of GOAL_EXTRAS) if (!keep.includes(f)) row[EXTRA_COLUMN[f]] = goal[f] ?? null;
   return row;
 }
@@ -86,8 +90,16 @@ export function goalRow(userId: string, dogId: string, goal: WalkGoal, withExtra
 const missingColumn = (error: { code?: string; message?: string } | null) =>
   !!error && (error.code === 'PGRST204' || error.code === '42703' || /column/i.test(error.message ?? ''));
 
-async function upsertGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalExtra[] = []): Promise<boolean> {
+async function upsertGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalKeep[] = []): Promise<boolean> {
   try {
+    if (keep.includes('goal')) {
+      // Spazier-Ziel soll im Konto bleiben: Das geht nur als Änderung einer bestehenden Zeile
+      // (eine neue Zeile braucht Einheit und Wert). Gibt es im Konto noch keine Zeile, kann
+      // dort auch nichts überschrieben werden: dann unten normal mit dem Ziel anlegen.
+      const done = await updateExistingGoal(userId, dogId, goal, keep);
+      if (done !== 'absent') return done === 'ok';
+      keep = keep.filter(f => f !== 'goal');
+    }
     const first = await supabase.from('dog_walk_goals').upsert(goalRow(userId, dogId, goal, true, keep), { onConflict: 'dog_id' });
     if (!first.error) return true;
     if (!missingColumn(first.error)) return false;
@@ -95,6 +107,19 @@ async function upsertGoal(userId: string, dogId: string, goal: WalkGoal, keep: r
     const { error } = await supabase.from('dog_walk_goals').upsert(goalRow(userId, dogId, goal, false), { onConflict: 'dog_id' });
     return !error;
   } catch { return false; }
+}
+
+/** Bestehende Zeile im Konto ändern, ohne das Spazier-Ziel (Einheit + Wert) anzufassen. */
+async function updateExistingGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalKeep[]): Promise<'ok' | 'absent' | 'failed'> {
+  const patch = (withExtras: boolean) => {
+    const { dog_id: _d, owner_id: _o, ...rest } = goalRow(userId, dogId, goal, withExtras, keep);
+    return rest;
+  };
+  const run = (withExtras: boolean) => supabase.from('dog_walk_goals').update(patch(withExtras)).eq('dog_id', dogId).eq('owner_id', userId).select('dog_id');
+  let res = await run(true);
+  if (res.error && missingColumn(res.error)) res = await run(false);
+  if (res.error || !Array.isArray(res.data)) return 'failed';
+  return res.data.length ? 'ok' : 'absent';
 }
 
 /**
@@ -137,7 +162,7 @@ export async function loadGoalsResult(userId: string): Promise<{ goals: GoalMap;
  * Ziel speichern: zuerst auf dem Gerät, dann im Konto. Liefert, ob das Konto es schon hat.
  * `keep`: Zusatzangaben, die im Konto unverändert bleiben sollen (siehe GoalCache.keep).
  */
-export async function saveGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalExtra[] = []): Promise<boolean> {
+export async function saveGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalKeep[] = []): Promise<boolean> {
   const clean = clampGoal(goal);
   const cache = await readCache(userId);
   const pending = [...new Set([...cache.pending, dogId])];
@@ -146,7 +171,7 @@ export async function saveGoal(userId: string, dogId: string, goal: WalkGoal, ke
   // eine Änderung aus dem ersten Speichern beim Nachreichen verloren: Der Vergleichsstand
   // enthält sie beim zweiten Mal bereits und sie sähe «nicht angefasst» aus.
   const earlier = cache.pending.includes(dogId) ? cache.keep?.[dogId] ?? [] : null;
-  const keepList = GOAL_EXTRAS.filter(f => keep.includes(f) && (earlier === null || earlier.includes(f)));
+  const keepList = GOAL_KEEPS.filter(f => keep.includes(f) && (earlier === null || earlier.includes(f)));
   await writeCache(userId, { goals: { ...cache.goals, [dogId]: clean }, pending, ...keepFor({ ...cache.keep, [dogId]: keepList }, pending) });
   const ok = await upsertGoal(userId, dogId, clean, keepList);
   if (ok) {
@@ -160,6 +185,17 @@ export async function saveGoal(userId: string, dogId: string, goal: WalkGoal, ke
 /** Zusatzangaben, die im Entwurf gleich sind wie im bekannten Stand (also nicht angefasst). */
 export function untouchedExtras(draft: WalkGoal, known: WalkGoal | undefined): GoalExtra[] {
   return GOAL_EXTRAS.filter(f => (draft[f] ?? null) === (known?.[f] ?? null));
+}
+
+/**
+ * Wie `untouchedExtras`, dazu `goal`, wenn auch das Spazier-Ziel (Einheit + Wert) gleich ist
+ * wie das, was die Seite vor dem Ändern gezeigt hat (`shown`: gespeichertes Ziel oder der
+ * Vorschlag nach Alter). So überschreibt ein Gerät, das den Kontostand nicht kennt, das
+ * Ziel im Konto nicht mit dem blossen Vorschlag.
+ */
+export function untouchedGoalParts(draft: WalkGoal, known: WalkGoal | undefined, shown: WalkGoal): GoalKeep[] {
+  const same = draft.unit === shown.unit && draft.target === shown.target;
+  return same ? [...untouchedExtras(draft, known), 'goal'] : untouchedExtras(draft, known);
 }
 
 export async function getRouteMode(userId: string): Promise<RouteMode> {
