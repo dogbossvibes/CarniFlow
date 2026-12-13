@@ -215,7 +215,7 @@ test('parallel processes reserve unique IDs without overwriting', async t => {
   const code = 'import {reserveTask} from ' + JSON.stringify(moduleUrl) + ';const r=reserveTask(JSON.parse(process.argv[1]));process.stdout.write(r.taskId);';
   const ids = await Promise.all(Array.from({ length: 12 }, () => new Promise((resolve, reject) => {
     const p = spawn(process.execPath, ['--input-type=module', '-e', code, JSON.stringify(reservation(dir))], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let text = '';p.stdout.on('data', d => { text += d; });p.on('error', reject);p.on('exit', status => status === 0 ? resolve(text) : reject(new Error('allocator failed')));
+    let text = '';p.stdout.on('data', d => { text += d; });p.on('error', reject);p.on('close', status => status === 0 ? resolve(text) : reject(new Error('allocator failed')));
   })));
   assert.equal(new Set(ids).size, 12);
   assert.equal(readdirSync(registryDirectory(dir)).length, 12);
