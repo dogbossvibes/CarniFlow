@@ -2,7 +2,6 @@ import { HomeDayGreeting } from "@/components/home/HomeDayGreeting";
 import { DogCard } from "@/components/dogs/DogCard";
 import { ActiveDogSwitcher } from "@/components/dogs/ActiveDogSwitcher";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
-import { Glass, isGlass } from "@/components/ui/Glass";
 import { UnitListCard } from "@/components/training/UnitListCard";
 import { AnyvoActionMenu, actionMenuA11y, type AnyvoMenuAction } from "@/components/ui/AnyvoActionMenu";
 import { SwipeableTrainingItem } from "@/components/training/SwipeableTrainingItem";
@@ -23,7 +22,7 @@ import { TrainingsHomeWidget } from "@/features/trainings/TrainingsHomeWidget";
 import { useConnectOverview } from "@/features/anyvo-connect/useConnectOverview";
 import { useHomeScreenConfig, visibleWidgets, backpackWidgetDogIds, setHomeScreenConfig, setWidgetVisible, type HomeWidgetId } from "@/stores/homeScreenConfig";
 import { TrackWeatherCard } from "@/features/track-weather/components";
-import { weatherSportsForHome } from "@/features/track-weather/weatherSports";
+import { useWeatherSportsForHome } from "@/features/track-weather/lastSparten";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
@@ -62,10 +61,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 import { splitIntoColumns, useWideLayout } from '@/hooks/useWideLayout';
 
-type IconName = React.ComponentProps<typeof Ionicons>["name"];
-
-const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-
 function berechneSerie(sessions: { session_date: string }[]): string {
   if (sessions.length === 0) return "0";
   const tage = new Set(sessions.map((s) => s.session_date));
@@ -79,23 +74,6 @@ function berechneSerie(sessions: { session_date: string }[]): string {
     else if (i > 0) break;
   }
   return String(serie);
-}
-
-function heutigenWochentag(): number {
-  const d = new Date().getDay();
-  return d === 0 ? 6 : d - 1;
-}
-
-function hatEinheitAnTag(
-  sessions: { session_date: string }[],
-  offset: number,
-): boolean {
-  const heute = new Date();
-  const heuteIdx = heutigenWochentag();
-  const d = new Date(heute);
-  d.setDate(heute.getDate() - (heuteIdx - offset));
-  const key = toISODate(d);
-  return sessions.some((s) => s.session_date === key);
 }
 
 // Jede Karte bekommt ihre eigene Geste: react-native-gesture-handler erlaubt
@@ -179,13 +157,12 @@ export default function HomeScreen() {
     return [date, item.dog?.name].filter(Boolean).join(" · ");
   };
 
-  const heuteIdx = heutigenWochentag();
   const letzteHunde = dogs.slice(0, 3);
   // Vereinheitlichte Zeitleiste (alt + neu) als Aktivitätsbasis.
   const serie = berechneSerie(feed);
   // Sparten-Teile der Wetter-Karte nur für Sparten, die unter «Meine Sparten» aktiv sind.
-  // Solange das Profil lädt, keine Teile; ohne ladbares Profil der Standard (siehe weatherSportsForHome).
-  const weatherSportList = weatherSportsForHome(homeProfile, profileLoading);
+  // Solange das Profil lädt, keine Teile; ohne ladbares Profil die zuletzt gemerkte Wahl (siehe lastSparten.ts).
+  const weatherSportList = useWeatherSportsForHome(user?.id, homeProfile, profileLoading);
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
   const dueSoon = due.soonCount;
   const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
