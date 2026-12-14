@@ -12,7 +12,7 @@ import { useHomeZones } from '@/features/home-zone/store';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { useGassiT, type GassiKey } from '@/features/gassi/i18n';
 import {
-  ENERGIES, energyGoal, pickEnergyResult, PULL_LIMITS, suggestedEnergy, TRAINING_LIMITS, type Energy,
+  autoGoal, ENERGIES, energyGoal, pickEnergyResult, PULL_LIMITS, suggestedEnergy, TRAINING_LIMITS, type Energy,
 } from '@/features/gassi/activity';
 import { KIND_COLORS } from '@/features/gassi/GassiHomeCard';
 import {
@@ -74,7 +74,7 @@ export default function GassiGoalScreen() {
     if (next === null) setTouched([]); else setTouched(prev => [...new Set([...prev, ...parts])]);
   };
   const birth = dog?.birth_date ?? null;
-  const goal = draft ?? resolveGoal(week.goals, dogId ?? '', birth, now);
+  const goal = draft ?? resolveGoal(week.goals, dogId ?? '', birth, now, autoGoal(dog, now));
   const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(false);
   const [reminder, setReminder] = useState(false);
@@ -105,7 +105,7 @@ export default function GassiGoalScreen() {
     if (unit === 'none') { setDraft({ ...goal, unit: 'none', target: 0 }, 'goal'); return; }
     // Beim Wechsel einen sinnvollen Startwert setzen (Minuten nach Bewegungstyp bzw. Alter, km 10).
     const start = unit === 'min'
-      ? (goal.energy ? energyGoal(goal.energy, dog?.birth_date ?? null, now) : defaultGoal(dog?.birth_date ?? null, now))
+      ? (goal.energy ? energyGoal(goal.energy, dog?.birth_date ?? null, now) : autoGoal(dog, now))
       : { unit: 'km' as const, target: 10 };
     setDraft(clampGoal({ ...goal, unit: start.unit, target: start.target }), 'goal');
   };
@@ -262,7 +262,7 @@ export default function GassiGoalScreen() {
               </TouchableOpacity>
             </View>
             <Text style={s.mutedC}>{t('perDay', { amount: formatAmount(goal.target / 7, goal.unit, comma) })}</Text>
-            {isDefault && <Text style={[s.muted, { marginTop: 8, textAlign: 'center' }]}>{t('startHint')}</Text>}
+            {isDefault && <Text style={[s.muted, { marginTop: 8, textAlign: 'center' }]}>{t(suggested ? 'startHintBreed' : 'startHint')}</Text>}
           </View>
         ) : (
           <View style={s.card}><Text style={s.muted}>{t('noGoalHint')}</Text></View>

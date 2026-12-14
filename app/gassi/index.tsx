@@ -15,6 +15,7 @@ import { formatAmount, formatKm, formatTarget, resolveGoal, weekProgress } from 
 import { deleteLocalWalk, type WalkSummary } from '@/features/gassi/repository';
 import { dropWalkFromWeek, useGassiWeek } from '@/features/gassi/useGassiWeek';
 import { GassiHomeCard } from '@/features/gassi/GassiHomeCard';
+import { autoGoal } from '@/features/gassi/activity';
 
 // Gassi-Übersicht: Start-Karte, Woche je Hund (Tipp → Ziel), Verlauf mit Löschen.
 // Löschen nur auf ausdrücklichen Wunsch und nur Spaziergänge (type 'gassi').
@@ -63,7 +64,7 @@ export default function GassiOverviewScreen() {
         <View style={s.card}>
           <Text style={s.section}>{t('weekTitle')}</Text>
           {dogs.map(d => {
-            const goal = resolveGoal(week.goals, d.id, d.birth_date ?? null, now);
+            const goal = resolveGoal(week.goals, d.id, d.birth_date ?? null, now, autoGoal(d, now));
             const p = weekProgress(week.walks, d.id, goal, now);
             return (
               <TouchableOpacity key={d.id} style={s.dogRow} onPress={() => router.push(`/gassi/goal/${d.id}` as never)}
