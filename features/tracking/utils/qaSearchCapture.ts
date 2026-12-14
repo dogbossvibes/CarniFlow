@@ -37,7 +37,11 @@ export interface QaStartApproachDiagnostics {
 export interface QaApproachFixDiagnostics {
   samples: { tSec: number; distanceToStartM: number; accuracyM: number | null;
     stable: boolean; stableCount: number; zone: 'outside' | 'near' | 'reached';
-    transition: 'entered_near' | 'entered_reached' | 'departed_reached' | 'search_started' | null }[];
+    transition: 'entered_near' | 'entered_reached' | 'departed_reached' | 'search_started' | null;
+    /** Alter des Fixes beim Eintreffen (ms); fehlt in älteren Exporten. */
+    ageMs?: number | null;
+    /** Verwendeter «erreicht»-Kreis (m); fehlt in älteren Exporten. */
+    reachedRadiusM?: number | null }[];
   truncated: boolean;
 }
 export interface QaEndConfirmationDiagnostics {
