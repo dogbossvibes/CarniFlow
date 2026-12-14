@@ -23,6 +23,17 @@ export const GEOAPIFY_AUTOCOMPLETE = 'https://api.geoapify.com/v1/geocode/autoco
 /** Schlüssel nur aus der EAS-/Vercel-Umgebung; ohne Schlüssel bleibt alles wie bisher (Nominatim nach Enter). */
 const GEOAPIFY_KEY = (process.env.EXPO_PUBLIC_GEOAPIFY_KEY ?? '').trim();
 export const hasLiveAbroad = (key: string = GEOAPIFY_KEY) => key.length > 0;
+/**
+ * Geoapify lehnt ab (Tageslimit erreicht, Schlüssel gesperrt): Für diese Zeit sucht die App wie
+ * ohne Schlüssel, also Ausland über OpenStreetMap nach «Suchen», und zeigt den Hinweis dazu.
+ * Danach wird Geoapify wieder versucht (das Tageslimit setzt sich selbst zurück).
+ */
+export const ABROAD_BLOCK_MS = 10 * 60_000;
+const ABROAD_DENIED = new Set([401, 402, 403, 429]);
+let abroadBlockedUntil = 0;
+export const abroadBlocked = (now: number = Date.now()) => now < abroadBlockedUntil;
+/** Nur für Tests. */
+export const resetAbroadBlock = () => { abroadBlockedUntil = 0; };
 /** Geoapify erst ab 3 Zeichen: spart Anfragen (Tageslimit), kürzer trifft im Ausland kaum etwas. */
 export const MIN_ABROAD_QUERY = 3;
 /** Kürzer ist kein sinnvoller Ort; länger lehnt swisstopo ab (max. 10 Wörter). */
@@ -152,7 +163,7 @@ export function mergePlaces(ch: Place[], abroad: Place[], query: string): Place[
   return (abroadFirst ? [...b, ...a] : [...a, ...b]).slice(0, 8);
 }
 
-type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>;
 export const APP_USER_AGENT = 'ANYVO-App (https://anyvo.app)';
 /** Antwortet ein Suchdienst nicht, zählt er nach dieser Zeit als «keine Treffer». */
 export const SEARCH_TIMEOUT_MS = 8000;
@@ -164,7 +175,7 @@ export async function searchPlaces(q: string, opts: { full?: boolean; lang?: str
   if (query.length < MIN_QUERY) return [];
   const fetcher = opts.fetcher ?? (globalThis.fetch as unknown as Fetch);
   const now = opts.now ?? Date.now;
-  const get = async (url: string, parse: (d: unknown) => Place[]) => {
+  const get = async (url: string, parse: (d: unknown) => Place[], onDenied?: () => void) => {
     // Eigenes Abbruchsignal je Anfrage: bricht ab, wenn die Aufruferin abbricht ODER das
     // Zeitlimit erreicht ist. Jeder Dienst hat sein eigenes Limit, ein hängender Dienst
     // hält die Treffer des anderen nicht auf.
@@ -179,7 +190,8 @@ export async function searchPlaces(q: string, opts: { full?: boolean; lang?: str
         // der Anwendung (nur der App-Name, keine Personen- oder Gerätedaten).
         const headers: Record<string, string> = opts.app ? { Accept: 'application/json', 'User-Agent': APP_USER_AGENT } : { Accept: 'application/json' };
         const r = await fetcher(url, { signal: c?.signal ?? opts.signal, headers });
-        return r.ok ? parse(await r.json()) : [];
+        if (!r.ok) { if (onDenied && ABROAD_DENIED.has(r.status ?? 0)) onDenied(); return []; }
+        return parse(await r.json());
       } catch { return []; }
     })();
     try { return await Promise.race([run, timeout]); }
@@ -189,11 +201,20 @@ export async function searchPlaces(q: string, opts: { full?: boolean; lang?: str
   const key = (opts.geoapifyKey ?? GEOAPIFY_KEY).trim();
   const ch = get(swisstopoUrl(query, mode), parseSwisstopo);
   let abroad: Promise<Place[]> = Promise.resolve([]);
-  if (hasLiveAbroad(key)) {
-    if (query.length >= MIN_ABROAD_QUERY) abroad = get(geoapifyUrl(query, opts.lang ?? 'de', key, mode), parseGeoapify);
-  } else if (opts.full && now() - lastOsm >= 1000) {
+  // OpenStreetMap nur auf ausdrücklichen Wunsch («Suchen») und höchstens 1 Anfrage pro Sekunde.
+  const osm = (): Promise<Place[]> => {
+    if (!opts.full || now() - lastOsm < 1000) return Promise.resolve([]);
     lastOsm = now();
-    abroad = get(nominatimUrl(query, apiLang(opts.lang)), parseNominatim);
+    return get(nominatimUrl(query, apiLang(opts.lang)), parseNominatim);
+  };
+  if (hasLiveAbroad(key) && !abroadBlocked(now())) {
+    if (query.length >= MIN_ABROAD_QUERY) {
+      let denied = false;
+      abroad = get(geoapifyUrl(query, opts.lang ?? 'de', key, mode), parseGeoapify, () => { denied = true; abroadBlockedUntil = now() + ABROAD_BLOCK_MS; })
+        .then(res => (denied ? osm() : res));
+    }
+  } else {
+    abroad = osm();
   }
   const [a, b] = await Promise.all([ch, abroad]);
   return mergePlaces(a, b, query);

@@ -215,3 +215,56 @@ describe('Spazier-Ziel ohne gelesenen Kontostand', () => {
     expect(Object.keys(second)).toEqual(['updated_at']);
   });
 });
+
+// Lesen und Speichern überschneiden sich: Das Lesen darf ein in der Zwischenzeit
+// gespeichertes, noch wartendes Ziel nicht aus der Kopie auf dem Gerät werfen.
+describe('Lesen und Speichern gleichzeitig', () => {
+  const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
+
+  it('ein während des Lesens gespeichertes, wartendes Ziel bleibt in der Kopie', async () => {
+    const read = deferred<unknown>();
+    mockSelectEq.mockReturnValueOnce(read.promise);
+    const loading = loadGoalsResult('u1');
+    await new Promise(r => setTimeout(r, 0));
+    // Speichern scheitert (kein Netz für den Upload), das laufende Lesen gelingt danach.
+    mockUpsert.mockResolvedValueOnce({ error: { message: 'network' } });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 240 })).toBe(false);
+    read.resolve({ data: [{ dog_id: 'd1', unit: 'km', target: 25, energy: null, training_target: null, pull_km_target: null }], error: null });
+    const res = await loading;
+    expect(res.goals.d1).toMatchObject({ unit: 'min', target: 240 });
+    expect(await cache()).toMatchObject({ pending: ['d1'], goals: { d1: { unit: 'min', target: 240 } } });
+  });
+
+  it('auch wenn das Lesen scheitert, bleibt das wartende Ziel in der Kopie', async () => {
+    const read = deferred<unknown>();
+    mockSelectEq.mockReturnValueOnce(read.promise);
+    const loading = loadGoalsResult('u1');
+    await new Promise(r => setTimeout(r, 0));
+    mockUpsert.mockResolvedValueOnce({ error: { message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 240 });
+    read.resolve({ data: null, error: { message: 'network' } });
+    const res = await loading;
+    expect(res).toMatchObject({ fromServer: false, goals: { d1: { unit: 'min', target: 240 } } });
+    expect((await cache()).pending).toEqual(['d1']);
+  });
+
+  it('ein während des Lesens erfolgreich gespeichertes Ziel wird nicht vom älteren Lesestand überdeckt', async () => {
+    const read = deferred<unknown>();
+    mockSelectEq.mockReturnValueOnce(read.promise);
+    const loading = loadGoalsResult('u1');
+    await new Promise(r => setTimeout(r, 0));
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 240 })).toBe(true);
+    read.resolve({ data: [{ dog_id: 'd1', unit: 'km', target: 25, energy: null, training_target: null, pull_km_target: null }], error: null });
+    const res = await loading;
+    expect(res.goals.d1).toMatchObject({ unit: 'min', target: 240 });
+    expect((await cache()).pending).toEqual([]);
+  });
+
+  it('ohne Speichern dazwischen: Verhalten wie bisher', async () => {
+    mockSelectEq.mockResolvedValueOnce({ data: [{ dog_id: 'd1', unit: 'km', target: 25, energy: null, training_target: null, pull_km_target: null }], error: null });
+    const res = await loadGoalsResult('u1');
+    expect(res).toMatchObject({ fromServer: true, goals: { d1: { unit: 'km', target: 25 } } });
+    expect((await cache()).pending).toEqual([]);
+  });
+});

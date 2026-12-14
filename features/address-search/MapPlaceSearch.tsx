@@ -27,7 +27,7 @@ export function MapPlaceSearch({ onPick, onClear, style, overlay = true, testID 
   const [held, setHeld] = useState(false);
   // Liste kurz nach dem Fokusverlust schliessen, damit ein Tipp auf einen Vorschlag noch ankommt.
   const blur = useLater(BLUR_CLOSE_MS);
-  const { places, searching, searched, short, searchFull } = useAddressSuggestions(query, 'map', typed);
+  const { places, searching, searched, short, searchFull, abroadLive } = useAddressSuggestions(query, 'map', typed);
   const show = typed && (focused || held) && !short && (searching || searched !== 'none');
 
   return (
@@ -48,7 +48,7 @@ export function MapPlaceSearch({ onPick, onClear, style, overlay = true, testID 
         ) : null}
       </View>
       {show ? (
-        <SuggestionList places={places} searching={searching} searched={searched} t={t} testID={`${testID}-suggestions`}
+        <SuggestionList places={places} searching={searching} searched={searched} t={t} testID={`${testID}-suggestions`} abroadLive={abroadLive}
           onPick={pl => { setTyped(false); setHeld(false); setQuery(pl.text ?? pl.label); Keyboard.dismiss(); onPick(pl); }} />
       ) : null}
     </View>

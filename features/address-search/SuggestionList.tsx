@@ -5,7 +5,7 @@ import { hasLiveAbroad, type Place } from '@/features/web/geocode';
 import type { AddressSearchT } from './i18n';
 
 /** Vorschlagsliste unter einem Suchfeld, mit Quellenangabe (swisstopo, OpenStreetMap, Geoapify). */
-export function SuggestionList({ places, searching, searched, onPick, keepText, onKeep, t, testID }: {
+export function SuggestionList({ places, searching, searched, onPick, keepText, onKeep, t, testID, abroadLive }: {
   places: Place[];
   searching: boolean;
   searched: 'none' | 'typed' | 'full';
@@ -15,8 +15,10 @@ export function SuggestionList({ places, searching, searched, onPick, keepText, 
   onKeep?: () => void;
   t: AddressSearchT;
   testID?: string;
+  /** Ob das Ausland beim Tippen mitsucht. Ohne Angabe: ob ein Geoapify-Schlüssel da ist. */
+  abroadLive?: boolean;
 }) {
-  const live = hasLiveAbroad();
+  const live = abroadLive ?? hasLiveAbroad();
   const sources = [
     places.some(p => p.source === 'swisstopo') ? t('srcCh') : null,
     places.some(p => p.source === 'geoapify') ? t('srcGeoapify') : null,

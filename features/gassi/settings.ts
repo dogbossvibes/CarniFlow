@@ -139,10 +139,34 @@ export async function loadGoalsResult(userId: string): Promise<{ goals: GoalMap;
     if (!(await upsertGoal(userId, dogId, cache.goals[dogId], cache.keep?.[dogId]))) stillPending.push(dogId);
   }
   const kept = keepFor(cache.keep, stillPending);
+  // Während dieses Lesens kann ein Speichern dazugekommen sein (eigene Kopie, eigener Upload).
+  // Vor dem Zurückschreiben darum die Kopie neu lesen und alles übernehmen, was seit dem Start
+  // neu wartet oder geändert wurde. Sonst fiele ein wartendes Speichern aus der Kopie.
+  const withLaterSaves = async (goals: GoalMap, server?: GoalMap): Promise<GoalCache> => {
+    const latest = await readCache(userId);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    // Nur saveGoal schreibt sonst in die Kopie: Jede Abweichung seit dem Start ist ein Speichern.
+    const ids = new Set([...Object.keys(latest.goals), ...latest.pending]);
+    const later = [...ids].filter(id => !same(latest.goals[id], cache.goals[id])
+      || latest.pending.includes(id) !== cache.pending.includes(id) && latest.pending.includes(id)
+      || !same(latest.keep?.[id], cache.keep?.[id]));
+    if (!later.length) return { goals, pending: stillPending, ...kept };
+    const out: GoalMap = { ...goals };
+    const keep: Record<string, GoalKeep[]> = { ...kept.keep };
+    const waiting = later.filter(id => latest.pending.includes(id));
+    for (const id of later) {
+      if (!latest.goals[id]) continue;
+      const k = waiting.includes(id) ? latest.keep?.[id] ?? [] : [];
+      out[id] = server ? mergePending(latest.goals[id], server[id], k) : latest.goals[id];
+      if (waiting.includes(id)) keep[id] = k;
+    }
+    const pending = [...new Set([...stillPending, ...waiting])];
+    return { goals: out, pending, ...keepFor(keep, pending) };
+  };
   try {
     // select('*'): funktioniert mit und ohne die Zusatzspalten der neueren Migration.
     const { data, error } = await supabase.from('dog_walk_goals').select('*').eq('owner_id', userId);
-    if (error || !Array.isArray(data)) { await writeCache(userId, { goals: cache.goals, pending: stillPending, ...kept }); return { goals: cache.goals, fromServer: false }; }
+    if (error || !Array.isArray(data)) { const next = await withLaterSaves(cache.goals); await writeCache(userId, next); return { goals: next.goals, fromServer: false }; }
     const fresh: GoalMap = {};
     for (const row of data as Record<string, unknown>[]) {
       const hasExtras = 'training_target' in row || 'pull_km_target' in row || 'energy' in row;
@@ -152,13 +176,15 @@ export async function loadGoalsResult(userId: string): Promise<{ goals: GoalMap;
       const local = cache.goals[row.dog_id];
       fresh[row.dog_id] = hasExtras || !local ? g : { ...g, energy: local.energy, training: local.training, pullKm: local.pullKm };
     }
+    const server: GoalMap = { ...fresh };
     // Noch nicht nachgereicht: Die Änderung vom Gerät gewinnt. Was dabei bewusst nicht
     // mitgeschickt wird (`keep`, also nie angefasst), kommt aber aus dem Konto. Sonst gälte
     // ein blosser Vorschlag als gelesener Stand und würde beim nächsten Speichern das
     // Ziel im Konto überschreiben.
     for (const dogId of stillPending) fresh[dogId] = mergePending(cache.goals[dogId], fresh[dogId], cache.keep?.[dogId] ?? []);
-    await writeCache(userId, { goals: fresh, pending: stillPending, ...kept });
-    return { goals: fresh, fromServer: true };
+    const next = await withLaterSaves(fresh, server);
+    await writeCache(userId, next);
+    return { goals: next.goals, fromServer: true };
   } catch { return { goals: cache.goals, fromServer: false }; }
 }
 

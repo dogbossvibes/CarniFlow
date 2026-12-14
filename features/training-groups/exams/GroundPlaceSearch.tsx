@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { C } from '@/constants/colors';
 import i18n from '@/i18n/config';
-import { hasLiveAbroad, MIN_QUERY, searchPlaces, type Place } from '@/features/web/geocode';
+import { abroadBlocked, hasLiveAbroad, MIN_QUERY, searchPlaces, type Place } from '@/features/web/geocode';
 import { useAddressSearchT } from '@/features/address-search/i18n';
 import { useWebT } from '@/features/web/webI18n';
 
@@ -14,7 +14,8 @@ import { useWebT } from '@/features/web/webI18n';
 export function GroundPlaceSearch({ onPick }: { onPick: (place: Place) => void }) {
   const w = useWebT();
   const ta = useAddressSearchT();
-  const live = hasLiveAbroad();
+  // Nach jeder Suche neu gelesen: Lehnt Geoapify ab (Tageslimit), gilt wieder «Suchen» für das Ausland.
+  const [live, setLive] = useState(() => hasLiveAbroad() && !abroadBlocked());
   const [query, setQuery] = useState('');
   const [places, setPlaces] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
@@ -26,6 +27,7 @@ export function GroundPlaceSearch({ onPick }: { onPick: (place: Place) => void }
     const res = await searchPlaces(q, { full, lang: i18n.language || 'de', signal, app: Platform.OS !== 'web' });
     if (signal?.aborted) return;
     setPlaces(res); setSearching(false); setSearched(full ? 'full' : 'ch');
+    setLive(hasLiveAbroad() && !abroadBlocked());
   }, []);
   useEffect(() => {
     if (query.trim().length < MIN_QUERY) return;
