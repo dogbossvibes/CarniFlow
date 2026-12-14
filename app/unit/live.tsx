@@ -100,7 +100,8 @@ export default function LiveScreen() {
     return () => { deactivateKeepAwake('training-voice'); };
   }, [voiceActive, voice.listening]);
   useEffect(() => {
-    if (voice.status === 'denied') Alert.alert(t('voiceField.denied'));
+    // Mikrofon verweigert: Wunsch «an» vergessen, sonst käme die Meldung bei jeder Rückkehr wieder.
+    if (voice.status === 'denied') { voice.setWanted(false); Alert.alert(t('voiceField.denied')); }
     else if (voice.status === 'error' && voice.wanted) Alert.alert(t('voiceField.failed'));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Wechsel des Status melden
   }, [voice.status]);

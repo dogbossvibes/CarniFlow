@@ -533,9 +533,14 @@ export function formatClock(seconds: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Eigenes Ziel des Hundes oder der Startwert nach Alter. */
-export function resolveGoal(goals: Readonly<Record<string, WalkGoal>>, dogId: string, birthDate: string | null | undefined, nowMs: number): WalkGoal {
-  return goals[dogId] ?? defaultGoal(birthDate, nowMs);
+/**
+ * Eigenes Ziel des Hundes, sonst `fallback` (Richtwert nach Rasse, siehe activity.ts autoGoal),
+ * sonst der Startwert nach Alter.
+ */
+export function resolveGoal(
+  goals: Readonly<Record<string, WalkGoal>>, dogId: string, birthDate: string | null | undefined, nowMs: number, fallback?: WalkGoal,
+): WalkGoal {
+  return goals[dogId] ?? fallback ?? defaultGoal(birthDate, nowMs);
 }
 
 /**
@@ -550,13 +555,15 @@ export function walkBadgeStats(
   dogs: readonly { id: string; birth_date?: string | null }[],
   dogId: string | null,
   nowMs: number,
+  /** Startziel je Hund ohne eigenes Ziel (Richtwert nach Rasse); ohne: Startwert nach Alter. */
+  fallbackFor?: (dog: { id: string; birth_date?: string | null }) => WalkGoal,
 ): { meters: number; bestStreak: number } {
   const mine = dogId ? walks.filter(w => w.dogIds.includes(dogId)) : walks;
   // Nachgetragene km sind nicht gemessen und zählen deshalb nicht für die km-Abzeichen (Serie schon).
   const meters = mine.reduce((s, w) => s + (!w.manual && Number.isFinite(w.distanceM) && w.distanceM > 0 ? w.distanceM : 0), 0);
   const list = dogId ? dogs.filter(d => d.id === dogId) : dogs;
   let bestStreak = 0;
-  for (const d of list) bestStreak = Math.max(bestStreak, longestStreak(mine, d.id, resolveGoal(goals, d.id, d.birth_date ?? null, nowMs)));
+  for (const d of list) bestStreak = Math.max(bestStreak, longestStreak(mine, d.id, resolveGoal(goals, d.id, d.birth_date ?? null, nowMs, fallbackFor?.(d))));
   return { meters, bestStreak };
 }
 

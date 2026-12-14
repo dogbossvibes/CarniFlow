@@ -5,7 +5,7 @@ import {
   DEFAULT_APPROACH_CONFIG, INITIAL_APPROACH, effectiveRadiusM,
   reduceApproach, type ApproachConfig,
   isEligible,
-  isStableReachedFix, reachedRadiusM,
+  isStableReachedFix, approachReachedRadiusM,
   nextStartZonePhase, type StartZonePhase,
 } from '@/features/tracking/engine/startApproach';
 
@@ -34,6 +34,10 @@ export interface ApproachFixEvent {
   stableCount: number;
   zone: 'outside' | 'near' | 'reached';
   transition: 'entered_near' | 'entered_reached' | 'departed_reached' | null;
+  /** Alter des Fixes beim Eintreffen (ms, now − Fix-Zeit); null = unbekannt. */
+  ageMs: number | null;
+  /** Verwendeter «erreicht»-Kreis für diesen Fix (m). */
+  reachedRadiusM: number | null;
 }
 
 const IDLE: StartApproach = {
@@ -52,9 +56,11 @@ const IDLE: StartApproach = {
 // ungestartet; nach bestätigtem Erreichen kann die Absuche bei Abbewegung
 // automatisch beginnen oder bewusst per Button gestartet werden.
 export function useStartPointApproach(
-  { active, start, liveFix, config = DEFAULT_APPROACH_CONFIG, onDiagnostic }:
+  { active, start, liveFix, config = DEFAULT_APPROACH_CONFIG, onDiagnostic, startAccuracyM = null }:
   { active: boolean; start: LatLng | null; liveFix: SearchRecorder['liveFix']; config?: ApproachConfig;
-    onDiagnostic?: (event: ApproachFixEvent) => void },
+    onDiagnostic?: (event: ApproachFixEvent) => void;
+    /** Genauigkeit des gespeicherten Ansatzes (m); fliesst in den «erreicht»-Kreis ein. */
+    startAccuracyM?: number | null },
 ): StartApproach {
   const [state, setState] = useState<StartApproach>(IDLE);
   const approachRef = useRef(INITIAL_APPROACH);
@@ -69,11 +75,13 @@ export function useStartPointApproach(
   const armedRef = useRef<number | null>(null);
   const departedRef = useRef<number | null>(null);
   const onDiagnosticRef = useRef(onDiagnostic);
+  // eslint-disable-next-line react-hooks/refs -- vorbestehend seit Production (Lint meldet es erst, weil #626 die Datei anfasst); Ansatz-Logik bewusst unverändert (Tracking)
   onDiagnosticRef.current = onDiagnostic;
   const startLat = start?.lat;
   const startLng = start?.lng;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production (Lint meldet es erst, weil #626 die Datei anfasst); Ansatz-Logik bewusst unverändert (Tracking)
     setState(IDLE);
     approachRef.current = INITIAL_APPROACH;
     lastFixRef.current = null;
@@ -103,11 +111,11 @@ export function useStartPointApproach(
     approachRef.current = next;
     const r = effectiveRadiusM(acc, config);
     const eligible = isEligible({ distanceM: dist, accuracy: acc, t: now, ageMs, jumpSpeedMps }, config);
-    const reachedFix = isStableReachedFix(sample, config);
+    const reachedRadius = approachReachedRadiusM(acc, startAccuracyM, config);
+    const reachedFix = isStableReachedFix(sample, config, reachedRadius);
     reachedHitsRef.current = reachedFix ? reachedHitsRef.current + 1 : 0;
     const reached = reachedHitsRef.current >= 2;
     if (reached) reachedRef.current ??= now;
-    const reachedRadius = reachedRadiusM(acc);
     const departedFix = reachedRef.current != null && reachedRadius != null
       && dist >= reachedRadius + 1.5 && (ageMs == null || ageMs <= config.maxLocationAgeMs)
       && (jumpSpeedMps == null || jumpSpeedMps <= config.maxJumpSpeedMps);
@@ -124,7 +132,8 @@ export function useStartPointApproach(
       zone: reached ? 'reached' : eligible ? 'near' : 'outside',
       transition: beforePhase !== 'departed_start' && phaseRef.current === 'departed_start' ? 'departed_reached'
         : beforePhase !== 'at_start' && phaseRef.current === 'at_start' ? 'entered_reached'
-        : beforePhase === 'approaching' && phaseRef.current === 'start_zone_entered' ? 'entered_near' : null });
+        : beforePhase === 'approaching' && phaseRef.current === 'start_zone_entered' ? 'entered_near' : null,
+      ageMs, reachedRadiusM: reachedRadius });
     setState({
       position: pos, distanceM: dist, accuracy: acc, radiusM: r,
       withinRadius: r != null && dist <= r, armed: reached,
@@ -135,7 +144,7 @@ export function useStartPointApproach(
       reason: eligible ? null : acc == null || acc > config.maxAccuracyM ? 'accuracy' :
         !r || dist > r ? 'outside_zone' : 'stale_or_jump',
     });
-  }, [active, startLat, startLng, liveFix, config]);
+  }, [active, startLat, startLng, liveFix, config, startAccuracyM]);
 
   // Freshness expires independently of deliveries: late callbacks no longer
   // replace liveFix, and a suspended source must not keep start readiness armed.

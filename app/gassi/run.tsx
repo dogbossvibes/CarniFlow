@@ -32,6 +32,7 @@ import {
   resolveGoal, routeForStorage, SHORT_WALK_S, walkAmount, walkDistanceM, walkDurationS, weekProgress,
   type GassiData, type MarkKind,
 } from '@/features/gassi/model';
+import { autoGoal } from '@/features/gassi/activity';
 import {
   addWalkMark, adoptStoredWalk, beginWalk, clearActiveWalk, finishWalk, getActiveWalk, loadStoredWalk, pausedMsAt,
   setWalkPaused, setWalkTemp, startWalkWatchers, subscribeActiveWalk, undoWalkMark, type ActiveWalk,
@@ -185,7 +186,7 @@ export default function GassiRunScreen() {
   // Fortschritt je Hund (Woche) inklusive des laufenden Spaziergangs.
   const progressFor = useCallback((dogId: string, extra: { distanceM: number; durationS: number }) => {
     const dog = dogs.find(d => d.id === dogId);
-    const goal = resolveGoal(goals, dogId, dog?.birth_date ?? null, Date.now());
+    const goal = resolveGoal(goals, dogId, dog?.birth_date ?? null, Date.now(), autoGoal(dog, Date.now()));
     const before = weekProgress(history, dogId, goal, Date.now());
     const add = walkAmount(extra, goal.unit);
     const done = before.done + add;

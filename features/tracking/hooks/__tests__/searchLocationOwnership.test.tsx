@@ -81,6 +81,7 @@ let clockMs: number;
 let approachEvents: ApproachFixEvent[] = [];
 
 function Approach({ active, fix }: { active: boolean; fix: SearchRecorder['liveFix'] }) {
+  // eslint-disable-next-line react-hooks/globals -- Testhilfe: Hook-Ergebnis für die Prüfungen nach aussen geben (vorbestehend)
   approach = useStartPointApproach({ active, start: START, liveFix: fix,
     onDiagnostic: event => { approachEvents.push(event); } });
   return null;
@@ -89,6 +90,7 @@ function Approach({ active, fix }: { active: boolean; fix: SearchRecorder['liveF
 // Same hook composition as run.tsx. The Approach child can also unmount on its
 // own, proving its cleanup cannot stop a recorder that is still mounted.
 function Harness({ arming, showApproach = true }: { arming: boolean; showApproach?: boolean }) {
+  // eslint-disable-next-line react-hooks/globals -- Testhilfe: Hook-Ergebnis für die Prüfungen nach aussen geben (vorbestehend)
   recorder = useSearchRecorder({ laidPoints: LINE, laidObjects: OBJECTS, level: 'training', sessionId: 'session-search' });
   return showApproach ? <Approach active={arming} fix={recorder.liveFix} /> : null;
 }
@@ -175,7 +177,9 @@ describe.each<LocationSourceMode>(['precision', 'legacy'])('single Search locati
 
   it('reports near, stable reached, and departure transitions without absolute coordinates', async () => {
     await mount();
-    feed(8.49); feed(2); feed(2); feed(5); feed(5);
+    // Feldmeldung 14.12.: «erreicht»-Kreis rechnet die Unsicherheit mit ein (±4 m → 3,9 m statt 3,3 m),
+    // Abbewegung braucht deshalb ≥ 5,4 m statt ≥ 4,8 m.
+    feed(8.49); feed(2); feed(2); feed(6); feed(6);
     expect(approachEvents[0]).toMatchObject({ zone: 'outside', transition: null });
     expect(approachEvents.some(e => e.zone === 'near' && e.transition === 'entered_near')).toBe(true);
     expect(approachEvents.some(e => e.transition === 'entered_reached')).toBe(true);

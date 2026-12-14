@@ -319,6 +319,7 @@ export default function TrackRunScreen() {
     steps: FIRST_SEARCH_GUIDE, reached: arming });
   // Persistierter Startanker (Fallback, wenn der Runtime-Store nach App-Neustart leer ist).
   const [anchorFallback, setAnchorFallback] = useState<{ lat: number; lng: number } | null>(null);
+  const [anchorFallbackAccuracyM, setAnchorFallbackAccuracyM] = useState<number | null>(null);
   const [noStartHandled, setNoStartHandled] = useState(false);   // kontrolliertes „kein Startpunkt" nur einmal
   const startModeRef = useRef<StartMode>('manual-at-start');   // wie der Start bestätigt wurde (Runtime-Info)
   const startedRef = useRef(false);
@@ -336,6 +337,8 @@ export default function TrackRunScreen() {
   //   2) persistierter startAnchor als Fallback (nach App-Neustart),
   //   3) sonst null → kontrollierte Recovery (kein stiller Sofortstart).
   const startPoint = (snap && snap.laidLatLng.length > 0 ? snap.laidLatLng[0] : null) ?? anchorFallback;
+  // Genauigkeit desselben Startpunkts: fliesst in den «erreicht»-Kreis ein (Feldmeldung 14.12.).
+  const startPointAccuracyM = snap && snap.laidLatLng.length > 0 ? snap.laidAccuracies[0] ?? null : anchorFallbackAccuracyM;
   const approachOriginRef = useRef<number | null>(null);
   const approachQaRef = useRef<QaStartApproachDiagnostics | null>(null);
   const approachFixQaRef = useRef<QaApproachFixDiagnostics>({ samples: [], truncated: false });
@@ -350,12 +353,12 @@ export default function TrackRunScreen() {
       tSec: Math.max(0, (event.tMs - approachOriginRef.current) / 1000),
       distanceToStartM: event.distanceToStartM, accuracyM: event.accuracyM,
       stable: event.stable, stableCount: event.stableCount, zone: event.zone,
-      transition: event.transition,
+      transition: event.transition, ageMs: event.ageMs, reachedRadiusM: event.reachedRadiusM,
     }, 100);
     if (!recorded) approachFixQaRef.current.truncated = true;
   }, []);
   const approach = useStartPointApproach({ active: arming, start: startPoint, liveFix: s.liveFix,
-    onDiagnostic: recordApproachFix });
+    onDiagnostic: recordApproachFix, startAccuracyM: startPointAccuracyM });
   // Nur Anzeige bis zum ersten echten Fix (Feldfehler 26.11.): letzter bekannter Standort,
   // als «ungefähr» markiert. Läuft nie in Ansatz-Erkennung, Start oder Aufzeichnung.
   const lastKnown = useLastKnownApproach(arming && s.ready, startPoint);
@@ -426,7 +429,10 @@ export default function TrackRunScreen() {
       const pending = await loadPending(dogId);
       if (!alive || !allowedTransfer(pending) || !allowedTransfer(currentTransfer())) return;
       // Persistierten Startanker als Fallback merken (RC-4): überlebt App-Neustart.
-      if (pending?.startAnchor) setAnchorFallback({ lat: pending.startAnchor.lat, lng: pending.startAnchor.lng });
+      if (pending?.startAnchor) {
+        setAnchorFallback({ lat: pending.startAnchor.lat, lng: pending.startAnchor.lng });
+        setAnchorFallbackAccuracyM(pending.startAnchor.accuracy ?? null);
+      }
       // Recovery: gewählten 1/5/10-m-Abstand wiederherstellen (nicht erneut fragen).
       if (isHandlerDistance(pending?.searchHandlerDistanceM)) {
         setSearchHandlerDistanceM(pending.searchHandlerDistanceM);
