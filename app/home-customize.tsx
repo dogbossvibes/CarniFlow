@@ -49,6 +49,7 @@ import {
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -135,7 +136,7 @@ export default function HomeCustomizeScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity
           style={s.backBtn}

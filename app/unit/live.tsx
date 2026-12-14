@@ -19,6 +19,7 @@ import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceContr
 import { speakVoiceFeedback } from '@/features/voice/services/voiceFeedback';
 import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
+import { bottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 function formatTime(sec: number): string {
   const h = Math.floor(sec / 3600);
@@ -209,7 +210,7 @@ export default function LiveScreen() {
         </ScrollView>
 
         {/* Bottom Action Bar */}
-        <View style={s.bar}>
+        <View style={[s.bar, { paddingBottom: bottomPaddingAboveSystemBar(28, insets.bottom) }]}>
           <AnimatedPressable
             style={s.pauseBtn}
             scale={0.95}

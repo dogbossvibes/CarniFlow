@@ -18,6 +18,7 @@ import { queryClient } from '@/lib/queryClient';
 import { localDay } from '@/features/training/documentation/model';
 import type { TrainingMetrics } from '@/types/analytics';
 import { showChoiceAlert } from '@/lib/choiceAlert';
+import { bottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 const EMPTY_METRICS: TrainingMetrics = {
   motivation: null, konzentration: null, praezision: null,
@@ -173,7 +174,7 @@ function TimerForm() {
           </Text>
         </View>
 
-        <View style={s.bar}>
+        <View style={[s.bar, { paddingBottom: bottomPaddingAboveSystemBar(14, insets.bottom) }]}>
           <AnimatedPressable style={s.pauseBtn} scale={0.95} onPress={togglePause}>
             <Ionicons name={running ? 'pause' : 'play'} size={22} color={C.white} />
             <Text style={s.pauseTxt}>{running ? t('timer.pause') : t('timer.resume')}</Text>

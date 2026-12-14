@@ -2,6 +2,7 @@ import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } fr
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
+import { useBottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 export interface ActiveTrialSheetProps {
   visible:  boolean;
@@ -17,6 +18,7 @@ export interface ActiveTrialSheetProps {
 // codiert); fehlt der Store-Preis, wird ein generischer Hinweis gezeigt.
 export function ActiveTrialSheet({ visible, days, priceString, period, starting, onStart, onLater }: ActiveTrialSheetProps) {
   const { t } = useT();
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(34);
   const periodLabel = t(`activeTrial.period.${period}` as never) || t('activeTrial.period.month');
   const priceNote = priceString
     ? t('activeTrial.priceNote', { days, price: priceString, period: periodLabel })
@@ -25,7 +27,7 @@ export function ActiveTrialSheet({ visible, days, priceString, period, starting,
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onLater}>
       <View style={s.backdrop}>
-        <View style={s.sheet}>
+        <View style={[s.sheet, { paddingBottom: sheetPadBottom }]}>
           <View style={s.iconWrap}>
             <Ionicons name="sparkles" size={26} color={C.accent} />
           </View>

@@ -16,6 +16,7 @@ import { deleteLocalWalk, type WalkSummary } from '@/features/gassi/repository';
 import { dropWalkFromWeek, useGassiWeek } from '@/features/gassi/useGassiWeek';
 import { GassiHomeCard } from '@/features/gassi/GassiHomeCard';
 import { autoGoal } from '@/features/gassi/activity';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Gassi-Übersicht: Start-Karte, Woche je Hund (Tipp → Ziel), Verlauf mit Löschen.
 // Löschen nur auf ausdrücklichen Wunsch und nur Spaziergänge (type 'gassi').
@@ -132,7 +133,7 @@ export default function GassiOverviewScreen() {
   }, [locale, comma, dogName, busy, remove, t, router]);
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.top}>
         <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back')} style={s.iconBtn}>
           <Ionicons name="chevron-back" size={24} color={C.white} />

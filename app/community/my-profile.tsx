@@ -18,6 +18,7 @@ import { useTrainingFeed } from '@/hooks/useTrainingFeed';
 import { getOwnProfileSettings, saveOwnProfileSettings } from '@/services/communityService';
 import { ProfileAvatar } from '@/features/community/ProfileAvatar';
 import { useProfilePhoto } from '@/features/community/useProfilePhotos';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const ICONS: Record<ProfileField, IconName> = {
@@ -73,7 +74,7 @@ export default function MyCommunityProfileScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('myTitle')} subtitle={t('mySubtitle')} />
         {state === 'loading' ? (
           <View style={cs.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>

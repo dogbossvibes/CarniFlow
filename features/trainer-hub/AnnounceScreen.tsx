@@ -20,6 +20,7 @@ import { useTrainerHub3T } from './i18nStage3';
 import {
   cleanPollOptions, PIN_OPTIONS, pinUntil, roleLabel, singlesOutsideGroups, summarizeRecipients, type HubGroup, type PinOption,
 } from './model';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 interface Client { connectionId: string; userId: string; name: string }
 
@@ -158,7 +159,7 @@ export function AnnounceScreen({ preselectGroupId, initialMode = 'announce' }: {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       {header}
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
         {step === 'recipients' ? (
           <>
             <View style={s.seg} accessibilityRole="tablist">

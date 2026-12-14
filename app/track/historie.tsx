@@ -18,6 +18,7 @@ import { ActiveFaehrteCard } from '@/features/tracking/components/ActiveFaehrteC
 import { useActiveFaehrtenList } from '@/features/tracking/hooks/useActiveFaehrte';
 import { reopenTarget } from '@/features/tracking/store/activeFaehrtenModel';
 import { coerceTrackSegments } from '@/features/tracking/utils/trackSegments';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const FILTERS = ['Alle', 'Acker', 'Wiese', 'Wald'] as const;
 
@@ -88,7 +89,7 @@ export default function TrackHistorieScreen() {
   const dogName = useCallback((dId: string) => dogs.find(d => d.id === dId)?.name, [dogs]);
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <FaehrtenHeader title="LOGBUCH" onBack={() => (router.canGoBack() ? router.back() : router.replace('/track' as never))} dog={activeDog} dogs={dogs} onDog={setDogId} />
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>

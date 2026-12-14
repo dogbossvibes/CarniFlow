@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession';
 import { updateEmail } from '@/services/auth';
 import { canChangeAnyvoEmail, getAuthProvider, providerLabel } from '@/features/auth/accountSecurity';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function ChangeEmailScreen() {
   const router = useRouter();
@@ -87,7 +88,7 @@ export default function ChangeEmailScreen() {
 
   function Shell({ title, children }: { title: string; children: ReactNode }) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.header}>
           <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
             <Ionicons name="chevron-back" size={22} color={C.white} />

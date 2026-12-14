@@ -7,6 +7,7 @@ import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import type { ExportPoint, TrackUserExport } from '@/features/tracking/utils/trackUserExport';
 import type { HomeZone, HomeZoneEffect } from './zones';
 import { HOME_ZONE_NS } from './i18n';
+import { useBottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 export interface HomeZonePreviewData { original: TrackUserExport; clipped: TrackUserExport; effect: HomeZoneEffect; zones: readonly HomeZone[]; emptyFile: boolean; notesShared?: boolean }
 const W = 320, H = 200, PAD = 16;
@@ -36,11 +37,12 @@ function Sketch({ original, clipped, zones }: HomeZonePreviewData) {
 
 export function HomeZonePreview({ data, onConfirm, onCancel }: { data: HomeZonePreviewData | null; onConfirm(): void; onCancel(): void }) {
   const { t } = useTranslation(HOME_ZONE_NS);
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(0);
   return (
     <Modal visible={data !== null} transparent animationType="slide" onRequestClose={onCancel}>
       <View style={s.backdrop}>
         {data ? (
-          <View style={s.sheet} accessibilityViewIsModal>
+          <View style={[s.sheet, { paddingBottom: sheetPadBottom }]} accessibilityViewIsModal>
             <ScrollView contentContainerStyle={s.content}>
               <Text style={s.title} accessibilityRole="header">{t('previewTitle')}</Text>
               {!data.effect.allRemoved ? (

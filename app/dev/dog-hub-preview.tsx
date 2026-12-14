@@ -18,6 +18,7 @@ import { DogAiCoachCard } from '@/components/dogs/DogAiCoachCard';
 import { DogHubScreen, type DogHubActions } from '@/features/dogs/DogHubScreen';
 import { DEMO_DOGS } from '@/features/dogs/demoDogs';
 import type { DogHubVM } from '@/components/dogs/types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // ⚠️ NUR DEV/Demo. Galerie aller Dog-Hub-Komponenten mit Demo-Daten
 // (Malu/Nero/Inari). Keine echten Daten, keine Backend-Aufrufe.
@@ -54,7 +55,7 @@ function DogHubPreviewContent() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <Text style={s.h1}>Dog Hub – Preview</Text>
         <Text style={s.sub}>DEV-only · Demo-Daten · tippe eine Karte für den vollen Hub</Text>

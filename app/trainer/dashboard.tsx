@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useT, type TranslationKey } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -23,7 +24,7 @@ export default function TrainerDashboardScreen() {
 
   if (!isTrainerModule) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.header}>
           <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
           <Text style={s.title}>{t('trainer.dashboardTitle')}</Text>
@@ -40,7 +41,7 @@ export default function TrainerDashboardScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <View style={{ flex: 1 }}>

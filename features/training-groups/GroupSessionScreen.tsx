@@ -26,6 +26,7 @@ import { findFinishedLayings, findLocalGroupTrack, flushPendingHandovers, import
 import { localTrackNeedsHomeZoneWarning } from '@/features/home-zone/confirm';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { reopenTarget } from '@/features/tracking/store/activeFaehrtenModel';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type State = { group: TrainingGroup | null; summary: GroupSessionSummary | null; session: GroupSession | null; tracks: GroupTrack[]; serverNowMs: number; verifiedAt: number; pendingHandover: string[]; ownTracks: boolean; mantrailTracks: boolean;
   /** Fertig gelegt, aber noch nicht eingetragen/übergeben (z. B. über den gewohnten Fährten-Weg fortgesetzt, #156). */
@@ -353,7 +354,7 @@ export default function GroupSessionScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={summary?.title ?? t('groups.training')}
           subtitle={summary ? (active ? `${t('groups.sessionEnds', { time: formatTime(new Date(summary.expiresAtMs)) })} · ${t('groups.sessionPeople', { count: new Set(participants.map(p => p.userId)).size })}` : t('groups.ended')) : undefined} />
         <ScrollView contentContainerStyle={cs.scroll}

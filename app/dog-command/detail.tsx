@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { getCommand, deleteCommand, toggleFavorite, CATEGORY_LABEL, type DogCommand } from '@/features/dogs/dogCommands';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const SPORT = C.trackPrimary;
 const PRIVAT = C.trackPurple;
@@ -31,7 +32,7 @@ export default function DogCommandDetail() {
   }, [dogId, commandId]));
 
   if (!cmd) {
-    return <View style={s.root}><SafeAreaView edges={['top']} style={s.center}><Text style={s.muted}>{t('cmd.notFound')}</Text></SafeAreaView></View>;
+    return <View style={s.root}><SafeAreaView edges={STACK_SCREEN_EDGES} style={s.center}><Text style={s.muted}>{t('cmd.notFound')}</Text></SafeAreaView></View>;
   }
 
   const col = cmd.category === 'sport' ? SPORT : PRIVAT;
@@ -44,7 +45,7 @@ export default function DogCommandDetail() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
           <View style={{ flex: 1 }} />

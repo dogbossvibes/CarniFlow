@@ -15,6 +15,7 @@ import { DOC_CATEGORIES, HEALTH_DOC_SUBTYPES } from '@/features/dogs/documentCat
 import { useT } from '@/i18n';
 import { haptic } from '@/lib/haptics';
 import { DOG_DOCUMENT_MAX_BYTES, dogDocumentMime, dogDocumentProblem, megabytes } from '@/lib/mediaLimits';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type PickedFile = { uri: string; name: string; mime: string };
 
@@ -80,7 +81,7 @@ export default function DogDocumentEditor() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
           <Text style={s.barTitle}>{t('dog.addDocument')}</Text>

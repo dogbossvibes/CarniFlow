@@ -21,6 +21,7 @@ import { ExamShareSheet } from '@/features/exam-book/ui/ExamShareSheet';
 import { buildExamPdfModel, type ExamPdfLabels } from '@/features/exam-book/pdf';
 import { shareExamBookPdf } from '@/features/exam-book/pdfShare';
 import { PlannedExamsCard } from '@/features/exam-plan/ui/PlannedExamsCard';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Prüfungsbuch eines Hundes (Spec 01-pruefungsbuch.md).
 // Eigener Hund: lokal (offline) mit Bearbeiten. Geteilter Hund (?shared=1):
@@ -94,7 +95,7 @@ function OwnExams({ ownerId, dogId, dogName }: { ownerId: string; dogId: string;
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <Header title={t('exam.bookTitle')} subtitle={dogName} onBack={() => router.back()}>
         {available ? <>
           <IconButton icon="people-outline" label={t('exam.share')} onPress={() => setShareOpen(true)} />
@@ -154,7 +155,7 @@ function SharedExams({ dogId, dogName }: { dogId: string; dogName: string }) {
   }, [dogId]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <Header title={t('exam.bookTitle')} subtitle={dogName ? `${dogName} · ${t('exam.sharedReadOnly')}` : t('exam.sharedReadOnly')} onBack={() => router.back()} />
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={state.loading} onRefresh={() => void load()} tintColor={C.trackPrimary} />}>
         {state.error ? <AnyvoCard><Text style={s.text}>{t('exam.loadFailed')}</Text><AnyvoButton label={t('connect.retry')} onPress={() => void load()} /></AnyvoCard>

@@ -11,6 +11,7 @@ import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { DOG_LIFESTYLES, LIFESTYLE_LABEL, setDogLifestyle, useDogLifestyle, type DogLifestyle } from '@/stores/dogLifestyle';
 import { setHomeScreenConfig, useHomeScreenConfig } from '@/stores/homeScreenConfig';
 import { applyLifestyleToHomeConfig } from '@/features/home/lifestyleHome';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // «Wie lebst du mit deinem Hund?» im Profil (12.12.2026). Die Wahl ist lokal
 // und ändert nur, was die Startseite zusätzlich zeigt («Als Nächstes» bei
@@ -39,7 +40,7 @@ export default function LifestyleScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}
           accessibilityRole="button" accessibilityLabel={t('common.back')}>

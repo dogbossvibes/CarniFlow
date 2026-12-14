@@ -9,6 +9,7 @@ import { articleById, questionsForArticles } from '@/features/knowledge/learning
 import { useKnowledge } from '@/features/knowledge/useKnowledge';
 import { SourceRefs } from '@/features/knowledge/ui/SourceRefs';
 import { ks } from '@/features/knowledge/ui/styles';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Wissenskarte: eigene Zusammenfassung mit Fundstelle und Link zum offiziellen Wortlaut.
 export default function KnowledgeArticleScreen() {
@@ -23,7 +24,7 @@ export default function KnowledgeArticleScreen() {
   useEffect(() => { if (article && loaded) markRead(article.id); }, [article, loaded, markRead]);
 
   return (
-    <SafeAreaView style={ks.safe} edges={['top']}>
+    <SafeAreaView style={ks.safe} edges={STACK_SCREEN_EDGES}>
       <View style={ks.header}>
         <TouchableOpacity style={ks.back} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('knowledge.quiz.close')}>
           <Ionicons name="chevron-back" size={20} color={C.white} />

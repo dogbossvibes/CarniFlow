@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { resetPasswordForEmail } from '@/services/auth';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

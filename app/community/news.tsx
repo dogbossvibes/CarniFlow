@@ -11,6 +11,7 @@ import { ShareCard } from '@/features/community/ShareCard';
 import { useShareT } from '@/features/community/shareI18n';
 import type { SharedItem } from '@/features/community/shareModel';
 import { listNews, markNewsSeen } from '@/services/communityShareService';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const PAGE = 20;
 
@@ -43,7 +44,7 @@ export default function CommunityNewsScreen() {
     setItems(list => list && (next ? list.map(i => (i.id === id ? next : i)) : list.filter(i => i.id !== id)));
 
   return (
-    <SafeAreaView edges={['top']} style={cs.root}>
+    <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.root}>
       <ContactScreenHeader title={t('newsAll')} />
       <ScrollView contentContainerStyle={cs.scroll}
         refreshControl={<RefreshControl refreshing={loading && !!items} onRefresh={() => { void load(); }} tintColor={C.trackPrimary} />}>

@@ -8,6 +8,7 @@ import { useSession } from '@/hooks/useSession';
 import { getSharedPlans } from '@/services/trainingPlanService';
 import type { TrainingPlan } from '@/types/trainingPlan';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function MeinePlaeneScreen() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export default function MeinePlaeneScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <View style={{ flex: 1 }}>

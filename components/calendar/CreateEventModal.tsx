@@ -21,6 +21,7 @@ import { useT } from '@/i18n';
 import { canEditOwnEvent, eventEditPatch, eventFormInstant } from '@/features/calendar/eventEditing';
 import type { CalendarEvent, EventType } from '@/types/calendar';
 import { haptic } from '@/lib/haptics';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 const ACCENT = '#00F5D4';
 
@@ -116,7 +117,7 @@ function EventForm({ visible, event, onClose, onCreated, ownerId }: Props & { ow
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
-      <KeyboardAvoidingView style={s.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.safe} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
       <SafeAreaView style={s.safe} edges={['top']}>
         <View style={s.header}>
           <Text style={s.headerTitle}>{t(event ? 'calendar.editEvent' : 'calendar.newEvent')}</Text>

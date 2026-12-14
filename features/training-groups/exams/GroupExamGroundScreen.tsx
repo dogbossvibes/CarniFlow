@@ -38,6 +38,7 @@ import { useExamLive, type ExamLiveSignal } from '@/features/tracking-exchange/g
 import { useExamGroundT } from './groundI18n';
 import { useClubExamT } from './i18n';
 import i18n from '@/i18n/config';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginTop: 6 };
 const isTrack = (e: ClubExamEntry) => (TRACK_KINDS as readonly string[]).includes(e.examType);
@@ -603,7 +604,7 @@ export default function GroupExamGroundScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('title')} subtitle={exam ? `${exam.title} · ${formatExamDate(exam.examDate)}` : undefined} />
         <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}

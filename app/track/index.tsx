@@ -30,6 +30,7 @@ import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { resolveAutoResume } from '@/features/tracking/store/activeFaehrtenModel';
 import { useToast } from '@/components/ui/Toast';
 import { AnyvoActionMenu, type AnyvoMenuAction } from '@/components/ui/AnyvoActionMenu';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const TRACK_A11Y_ACTIONS = ['open', 'delete'] as const;
 
@@ -200,7 +201,7 @@ export default function TrackOverviewScreen() {
   // NEWBIE hat 1 Fährte/Kalendermonat (serverautoritative Quota, siehe
   // app/track/legen.tsx begin()); dieser Tab ist für alle Pläne erreichbar.
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <FaehrtenHeader
         title="FÄHRTEN"
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/training' as never))}

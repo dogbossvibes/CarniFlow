@@ -15,6 +15,7 @@ import { useSession } from '@/hooks/useSession';
 import { localCounts } from '@/lib/localDb/client';
 import { useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/de-CH';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Sync-Center: Status, letzter Sync, ausstehende/fehlgeschlagene Items, manuelle Aktionen.
 export default function SyncCenterScreen() {
@@ -71,7 +72,7 @@ export default function SyncCenterScreen() {
   const lastSync = lastSyncAt ? new Date(lastSyncAt).toLocaleString('de-CH') : t('sync.never');
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8} activeOpacity={0.8}>
           <Ionicons name="chevron-back" size={20} color={C.white} />

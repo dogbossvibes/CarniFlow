@@ -10,6 +10,7 @@ import { useT } from '@/i18n';
 import { listBlockedContacts, unblockContact, type BlockedContact } from '@/services/contactService';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs, initial } from '@/features/contacts/contactStyles';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function BlockedContactsScreen() {
   const { t } = useT();
@@ -44,7 +45,7 @@ export default function BlockedContactsScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('contacts.blocked')} />
         {loading ? <View style={cs.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
           : loadError ? (

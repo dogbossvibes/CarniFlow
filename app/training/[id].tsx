@@ -33,6 +33,7 @@ import { AudioRecorder } from '@/components/ui/AudioRecorder';
 import { ShareSheet } from '@/components/ShareSheet';
 import { gpsCaptureScope } from '@/features/tracking/storage/gpsCaptureScope';
 import type { AudioNote, TrainingCategory, TrainingSession, TrainingType } from '@/types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // ─── Konstanten ───────────────────────────────────────────────────────────────
 
@@ -236,7 +237,7 @@ export default function TrainingDetailScreen() {
   // ── Laden ──
   if (laden) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.mitte}>
           <ActivityIndicator size="large" color={C.accent} />
         </View>
@@ -246,7 +247,7 @@ export default function TrainingDetailScreen() {
 
   if (!einheit) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.mitte}>
           <Text style={s.fehlerText}>Einheit nicht gefunden.</Text>
           <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 16 }}>
@@ -262,7 +263,7 @@ export default function TrainingDetailScreen() {
   // ── View-Modus ──
   if (!bearbeiten) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity style={s.zurueckBtn} onPress={() => router.back()} activeOpacity={0.8}>
@@ -418,7 +419,7 @@ export default function TrainingDetailScreen() {
 
   // ── Edit-Modus ──
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       {/* Header */}
       <View style={s.header}>
         <TouchableOpacity style={s.zurueckBtn} onPress={abbrechen} activeOpacity={0.8}>

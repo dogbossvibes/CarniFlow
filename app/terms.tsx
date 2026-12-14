@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
 import { useT } from '@/i18n';
 import { isEnglishLegal, LEGAL_EN_NOTE, TERMS_EN, TERMS_EN_UPDATED } from '@/features/legal/legalEn';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Nutzungsbedingungen / AGB für ANYVO. Vorlage nach Code-Faktenlage (Schweizer
 // Recht, App-Store-Abos). HINWEIS: vor Veröffentlichung anwaltlich prüfen lassen.
@@ -87,7 +88,7 @@ export default function TermsScreen() {
   const sections = en ? TERMS_EN : SECTIONS;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

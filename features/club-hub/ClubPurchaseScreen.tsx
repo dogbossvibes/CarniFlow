@@ -14,6 +14,7 @@ import { useClubHubT } from './i18n';
 import { loadClubPackages } from './clubStore';
 import { trackUsage } from '@/lib/usageStats';
 import { useRegisterByMail } from './ClubPurchaseEntry';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const TERMS_URL = 'https://www.anyvo.app/agb';
 const PRIVACY_URL = 'https://www.anyvo.app/datenschutz';
@@ -185,7 +186,7 @@ export default function ClubPurchaseScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView style={s.root} edges={['top']}>
+      <SafeAreaView style={s.root} edges={STACK_SCREEN_EDGES}>
         <ContactScreenHeader title={t('buyTitle')} subtitle={groupTitle || undefined} />
         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
           {phase === 'loading' ? <ActivityIndicator color={C.trackPrimary} style={{ marginTop: 40 }} /> : null}

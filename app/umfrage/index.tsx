@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Trainingsarten sind feste Fachbegriffe (Eigennamen) — bewusst nicht lokalisiert.
 const TRAINING_ARTEN = ['IGP', 'Unterordnung', 'Schutzdienst', 'Fährte', 'Obedience', 'Agility', 'Begleithund'];
@@ -129,7 +130,7 @@ export default function UmfrageErstellenScreen() {
   };
 
   return (
-    <SafeAreaView style={s.container} edges={['top']}>
+    <SafeAreaView style={s.container} edges={STACK_SCREEN_EDGES}>
       <View style={s.topBar}>
         <TouchableOpacity onPress={handleBack} style={s.back} hitSlop={8}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

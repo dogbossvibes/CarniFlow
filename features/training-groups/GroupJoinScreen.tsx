@@ -13,6 +13,7 @@ import { formatGroupCode, GROUP_CODE_LENGTH, parseGroupCode, type GroupJoinPrevi
 import { useSession } from '@/hooks/useSession';
 import { savePendingGroupJoin } from '@/stores/pendingGroupJoin';
 import { groupErrorCode, groupErrorText, useGroupServices } from './groupHub';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Phase = { kind: 'idle' } | { kind: 'invalid' } | { kind: 'preview'; code: string; preview: GroupJoinPreview } | { kind: 'sent'; groupTitle: string };
 
@@ -81,7 +82,7 @@ export default function GroupJoinScreen() {
   const preview = phase.kind === 'preview' ? phase.preview : null;
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('groups.joinTitle')} />
         <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">

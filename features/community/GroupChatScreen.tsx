@@ -38,6 +38,7 @@ import {
 import { messageExcerpt } from './model';
 import { ProfileAvatar } from './ProfileAvatar';
 import { useProfilePhotos } from './useProfilePhotos';
+import { BOTTOM_BAR_SCREEN_EDGES, KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 const POLL_MS = 10_000;
 
@@ -348,7 +349,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
   })();
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={BOTTOM_BAR_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8}
           accessibilityRole="button" accessibilityLabel={tApp('common.back')}>
@@ -391,7 +392,7 @@ export function GroupChatScreen({ groupId, groupTitle }: { groupId: string; grou
         </View>
       ) : null}
 
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
+      <KeyboardAvoidingView style={s.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
         {state === 'loading' ? (
           <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} />
         ) : state === 'no_access' || state === 'error' ? (

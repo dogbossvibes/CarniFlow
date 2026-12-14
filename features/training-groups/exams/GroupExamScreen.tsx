@@ -26,6 +26,7 @@ import { hasTrackKind } from './groundLogic';
 import { useClubExamT } from './i18n';
 import { useExamLive } from '@/features/tracking-exchange/groups/examLive';
 import { showChoiceAlert } from '@/lib/choiceAlert';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const STATE_COLOR: Record<ClubEntryState, string> = { interest: C.trackTextMut, registered: C.trackText, confirmed: C.trackPrimary };
 const RESULT_COLOR: Record<ClubResultState, string> = { pending: '#ffd34d', accepted: C.trackPrimary, declined: C.trackDanger };
@@ -174,7 +175,7 @@ export default function GroupExamScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={exam?.title ?? t('sectionTitle')} subtitle={exam ? formatExamDate(exam.examDate, true) : undefined} />
         <ScrollView contentContainerStyle={cs.scroll} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={C.trackPrimary} />}>
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert" accessibilityLiveRegion="polite">{tg(errorKey)}</Text> : null}

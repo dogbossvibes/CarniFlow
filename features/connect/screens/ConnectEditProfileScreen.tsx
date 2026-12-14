@@ -9,6 +9,7 @@ import { useConnectAccount } from '@/features/connect/hooks/useConnectAccount';
 import { ConnectVisibilityPicker } from '@/features/connect/components/ConnectVisibilityPicker';
 import { ConnectLoading } from '@/features/connect/components/ConnectStates';
 import type { ConnectProfileVisibility } from '@/features/connect/types/connect.types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Profil bearbeiten: Anzeigename, @username, Region, Bio + Sichtbarkeit.
 // Speichert über useConnectAccount (create/update). Serverseitig durch RLS gesichert.
@@ -53,7 +54,7 @@ export function ConnectEditProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button">
           <Ionicons name="chevron-back" size={22} color={C.white} />

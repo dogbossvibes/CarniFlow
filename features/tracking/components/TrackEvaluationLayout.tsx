@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimens
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { C } from '@/constants/colors';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 /** The footer occupies layout space; the scroll viewport ends above its safe area. */
 export function TrackEvaluationLayout({ children, contentContainerStyle, onSave, onLogbook, saving }: {
@@ -13,7 +14,7 @@ export function TrackEvaluationLayout({ children, contentContainerStyle, onSave,
   const stacked = width < 360 || fontScale > 1.3;
   const actionStyle = [s.action, stacked ? s.stackedAction : s.rowAction];
   return (
-    <KeyboardAvoidingView style={s.body} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.body} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
       <ScrollView style={s.scroll} contentContainerStyle={contentContainerStyle}
         showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {children}

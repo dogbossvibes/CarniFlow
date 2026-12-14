@@ -10,6 +10,7 @@ import { C } from '@/constants/colors';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { GROUP_CHAT_IMAGES_MAX, GROUP_CHAT_MAX } from './groupChatModel';
 import type { PickedImage } from './groupChatImages';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 export interface ComposerLabels {
   title: string; subtitle: (count: number) => string; close: string; remove: string; add: string;
@@ -56,7 +57,7 @@ export function GroupChatImageComposer({
           </View>
           <View style={{ width: 44 }} />
         </View>
-        <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={s.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
           <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
             {big ? (
               <Image source={{ uri: big.uri }} style={[s.big, { height: Math.min(360, width * 0.85) }]} contentFit="contain" />

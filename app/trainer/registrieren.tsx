@@ -9,6 +9,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/hooks/useSession';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useT, type TranslationKey } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const FEATURES: [string, TranslationKey][] = [
   ['📅', 'trainer.featurePolls'],
@@ -57,7 +58,7 @@ export default function TrainerRegistrierenScreen() {
   };
 
   return (
-    <SafeAreaView style={S.container} edges={['top']}>
+    <SafeAreaView style={S.container} edges={STACK_SCREEN_EDGES}>
       <View style={S.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={S.back} hitSlop={8}><Ionicons name="chevron-back" size={22} color="#E8E8F2" /></TouchableOpacity>
       </View>

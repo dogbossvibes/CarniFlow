@@ -33,6 +33,7 @@ import { claimMemberWelcome, shouldShowMemberWelcome } from '@/features/subscrip
 import { GroupChatCard } from '@/features/community/GroupChatCard';
 import { getGroupClub, type GroupClub } from '@/features/subscription/clubPlan';
 import { clubSeatOverview, isOrganizerWithoutSeat, nextSeatNumber } from '@/features/subscription/clubSeats';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Im Browser (Planer) nur Planung: Gruppentraining, Verleitung und Auswertungen laufen in der App.
 const IS_WEB = Platform.OS === 'web';
@@ -244,7 +245,7 @@ export default function GroupDetailScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={group?.title ?? t('groups.title')}
           subtitle={group && userId ? (group.status === 'ended' ? t('groups.ended') : t(ROLE_TEXT[memberRole(group, userId)])) : undefined} />
         <ScrollView ref={scrollRef} contentContainerStyle={cs.scroll}

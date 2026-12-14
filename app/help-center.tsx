@@ -26,6 +26,7 @@ import {
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Zentrales Hilfe-Center: „ANYVO kennenlernen" + alle Help-Themen nach
 // Kategorie (datengetrieben aus der Registry) + Reset. Kein Handbuch —
@@ -51,7 +52,7 @@ export default function HelpCenterScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity
           style={s.backBtn}

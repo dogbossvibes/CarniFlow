@@ -18,6 +18,7 @@ import { useTrainerWebT } from '@/features/trainer-hub/i18nWeb';
 import { getPlanReminder, setPlanReminder } from '@/services/trainerHubService';
 import { REMINDER_OPTIONS, reminderKey, type ReminderMinutes } from './reminder';
 import { AddressInput } from '@/features/address-search/AddressInput';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const EMPTY_PLAN_SNAPSHOT = JSON.stringify(['', null, '', '', 'none']);
 
@@ -110,7 +111,7 @@ export default function GroupPlanFormScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t(planId ? 'plans.edit' : 'plans.create')} />
         <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
           <Text style={cs.hint}>{t('plans.title')}</Text>

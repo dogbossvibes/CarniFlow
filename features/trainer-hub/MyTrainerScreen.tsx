@@ -12,6 +12,7 @@ import { getMyTrainings } from '@/services/trainingsService';
 import { buildMyTrainerView, type MyTrainerView } from './myTrainerModel';
 import { useTrainerStartT } from './i18nStart';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -55,7 +56,7 @@ export function MyTrainerScreen() {
   const next = view?.next ?? null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={tc('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

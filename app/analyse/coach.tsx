@@ -16,6 +16,7 @@ import { EmptyCoachState } from '@/features/ai/components/EmptyCoachState';
 import { CoachWeekSection } from '@/features/ai/components/CoachWeekSection';
 import { CoachAskCard } from '@/features/ai/components/CoachAskCard';
 import type { AiInsight, InsightCta, CoachRecommendation } from '@/features/ai/types/aiCoach';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const SEV_RANK = { critical: 0, warning: 1, info: 2, success: 3 } as const;
 
@@ -48,7 +49,7 @@ export default function CoachScreen() {
   const nothing = !isLoading && data.insights.length === 0 && data.balance.length === 0;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8} activeOpacity={0.8}>
           <Ionicons name="chevron-back" size={20} color={C.white} />

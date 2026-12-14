@@ -20,6 +20,7 @@ import { kindLabel, validateExamInput, type ExamFormIssue } from './examLogic';
 import { dayFromIso } from './format';
 import { useClubExamT, type ClubExamKey } from './i18n';
 import { AddressInput } from '@/features/address-search/AddressInput';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const ISSUE_KEY: Record<ExamFormIssue, ClubExamKey> = {
   title: 'invalidTitle', date: 'invalidDate', kinds: 'invalidKinds', deadline: 'invalidDeadline', url: 'invalidUrl', max: 'invalidMax',
@@ -96,7 +97,7 @@ export default function GroupExamFormScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t(examId ? 'edit' : 'create')} />
         <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
           <Text style={cs.hint}>{t('title')}</Text>

@@ -14,6 +14,7 @@ import { getMyClientConnections } from '@/services/connectionService';
 import { createPlan } from '@/services/trainingPlanService';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import { useT } from '@/i18n';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function PlanNeuScreen() {
   const router = useRouter();
@@ -69,7 +70,7 @@ export default function PlanNeuScreen() {
   if (!capLoading && !isTrainerModule) return null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -78,7 +79,7 @@ export default function PlanNeuScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={s.label}>{t('trainer.planTitle')}</Text>
           <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder={t('trainer.planTitlePlaceholder')} placeholderTextColor={C.subtle} />

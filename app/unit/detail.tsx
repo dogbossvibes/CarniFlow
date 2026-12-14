@@ -34,6 +34,7 @@ import { useServerTrainingFocuses } from '@/components/training/ServerTrainingFo
 import { useSession } from '@/hooks/useSession';
 import { LinkedTracksCard } from '@/features/training/trackLinks/components/LinkedTracksCard';
 import { forgetUnitLinks } from '@/features/training/trackLinks/store';
+import { useBottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 function DetailVideo({ uri }: { uri: string }) {
   const signed = useSignedUrl(uri);
@@ -117,6 +118,7 @@ function formatDur(sec: number | null): string {
 export default function UnitDetailScreen() {
   const router = useRouter();
   const { t } = useT();
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(36);
   const { id, readonly, clientName } = useLocalSearchParams<{ id: string; readonly?: string; clientName?: string }>();
   const isReadOnly = readonly === '1';   // Trainer-Sicht auf eine Kunden-Einheit
   const [unit, setUnit]       = useState<TrainingUnit | null>(null);
@@ -357,7 +359,7 @@ export default function UnitDetailScreen() {
       {/* Sprachmemo aufnehmen */}
       <Modal visible={voiceSheet} transparent animationType="slide" onRequestClose={() => setVoiceSheet(false)}>
         <View style={s.sheetBackdrop}>
-          <View style={s.sheet}>
+          <View style={[s.sheet, { paddingBottom: sheetPadBottom }]}>
             <View style={s.sheetHandle} />
             <Text style={s.sheetTitle}>{t('training.voiceMemo')}</Text>
             <VoiceRecorderCard

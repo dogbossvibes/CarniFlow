@@ -26,6 +26,7 @@ import type { HeatCycle, HeatPrediction } from '@/features/dogs/heatCycles';
 import type { DogCommand } from '@/features/dogs/dogCommands';
 import { CATEGORY_I18N_KEY, type DogBackpackItem, type EquipmentCategory } from '@/features/dogs/backpack';
 import { genderLabel, type DogDocument, type DogHubVM, type DogTrainingItem } from '@/components/dogs/types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Läufigkeit (nur Hündinnen) — lokal geladen, als eigenständiger Prop reingereicht.
 export interface DogHeatProps {
@@ -115,7 +116,7 @@ export function DogHubScreen({ vm, actions, aiUnlocked, heat, commands, backpack
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         {/* Top-Bar */}
         <View style={s.topbar}>
           <TouchableOpacity style={s.iconBtn} onPress={actions.onBack} hitSlop={8}>

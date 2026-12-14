@@ -18,6 +18,7 @@ import {
 } from '@/features/gassi/model';
 import { loadManualWalk, saveManualWalk } from '@/features/gassi/repository';
 import { refreshGassiWeek } from '@/features/gassi/useGassiWeek';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Spaziergang nachtragen (13.12.2026, Mockup gassi-modus/nachtragen/): Hunde, Tag, Start,
 // Dauer, freiwillig Strecke, Pipi/Kot und Notiz. Ohne GPS und ohne Route, gekennzeichnet als
@@ -155,7 +156,7 @@ export default function GassiAddScreen() {
   const maxDay = new Date(now);
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.top}>
         <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back')} style={s.iconBtn}>
           <Ionicons name="chevron-back" size={24} color={C.white} />
@@ -164,7 +165,7 @@ export default function GassiAddScreen() {
         <View style={s.iconBtn} />
       </View>
       {loading ? <View style={s.center}><ActivityIndicator color={C.accent} /></View> : (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
           <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
             <View style={s.card}>
               <Text style={s.lbl}>{t('whoLabel')}</Text>

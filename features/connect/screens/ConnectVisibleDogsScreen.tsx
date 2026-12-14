@@ -7,6 +7,7 @@ import { C } from '@/constants/colors';
 import { useConnectAccount } from '@/features/connect/hooks/useConnectAccount';
 import { ConnectDogVisibilityCard } from '@/features/connect/components/ConnectDogVisibilityCard';
 import { ConnectLoading, ConnectErrorState, ConnectEmptyState } from '@/features/connect/components/ConnectStates';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Sichtbare Hunde: eigene Hunde (owner_id) mit Sichtbar-Schalter für CONNECT.
 // Nur berechtigte Hunde werden gelistet; RLS bleibt endgültige Autorisierung.
@@ -23,7 +24,7 @@ export function ConnectVisibleDogsScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button">
           <Ionicons name="chevron-back" size={22} color={C.white} />

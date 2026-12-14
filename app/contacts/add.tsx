@@ -16,6 +16,7 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import { CONTACT_RESULT_TEXT } from '@/features/contacts/contactResultText';
 import { UsernameSearchCard } from '@/features/contacts/UsernameSearchCard';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function AddContactScreen() {
   const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
@@ -75,9 +76,9 @@ export default function AddContactScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('contacts.add')} />
-        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={cs.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
             <Text style={cs.body}>{t('contacts.addIntro')}</Text>
             {failed ? <Text style={cs.body} accessibilityRole="alert">{t('contacts.actionFailed')}</Text> : null}

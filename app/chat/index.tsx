@@ -8,6 +8,7 @@ import { useSession } from '@/hooks/useSession';
 import { useT } from '@/i18n';
 import { getConversations } from '@/services/chatService';
 import type { ChatConversation } from '@/types/chat';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 function initial(name: string | null) { return (name?.trim()?.[0] ?? '?').toUpperCase(); }
 function fmtTime(iso: string | null): string {
@@ -34,7 +35,7 @@ export default function ChatListScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <View style={{ flex: 1 }}>

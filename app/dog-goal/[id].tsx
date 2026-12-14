@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/Toast';
 import { getActiveDogGoal, saveDogGoal } from '@/services/dogHub';
 import { useT } from '@/i18n';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const PART_LABELS = ['Unterordnung', 'Fährte', 'Schutzdienst'] as const;
 type PartKey = (typeof PART_LABELS)[number];
@@ -69,7 +70,7 @@ export default function DogGoalEditor() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
           <Text style={s.barTitle}>{goalId ? t('dog.editGoal') : t('dog.addGoal')}</Text>

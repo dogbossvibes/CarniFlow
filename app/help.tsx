@@ -21,6 +21,7 @@ import { useT } from '@/i18n';
 import { openLink } from '@/lib/openLink';
 import { HARNESS_TYPES } from '@/features/zughund/HarnessInfo';
 import { useZughundT } from '@/features/zughund/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 
 // Alte Architektur braucht ein Opt-in für LayoutAnimation auf Android.
@@ -84,7 +85,7 @@ export default function HelpScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

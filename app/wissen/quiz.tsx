@@ -10,6 +10,7 @@ import { dailyQuiz, moduleQuiz, questionsForArticles } from '@/features/knowledg
 import { useKnowledge } from '@/features/knowledge/useKnowledge';
 import type { QuizQuestion } from '@/features/knowledge/types';
 import { ks } from '@/features/knowledge/ui/styles';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Mode = 'daily' | 'module' | 'article';
 
@@ -56,7 +57,7 @@ export default function KnowledgeQuizScreen() {
   };
 
   return (
-    <SafeAreaView style={ks.safe} edges={['top']}>
+    <SafeAreaView style={ks.safe} edges={STACK_SCREEN_EDGES}>
       <View style={ks.header}>
         <TouchableOpacity style={ks.back} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('knowledge.quiz.close')} testID="knowledge-quiz-close">
           <Ionicons name="close" size={20} color={C.white} />

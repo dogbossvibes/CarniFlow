@@ -7,6 +7,7 @@ import { useT } from '@/i18n';
 import { SharedDogsInbox, styles } from '@/components/dogs/SharedDogsInbox';
 import { GuideEntryCard } from '@/features/help/guideShare/GuideEntryCard';
 import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Direkter Einstieg «Geteilte Hunde» (z. B. aus Anyvis), gleicher Inhalt wie
 // der Bereich «Geteilt» im Hunde-Tab.
@@ -14,7 +15,7 @@ export default function SharedDogsRoute() {
   const router = useRouter();
   const { t } = useT();
   const tr = useRoleGuideT();
-  return <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+  return <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={STACK_SCREEN_EDGES}>
     <View style={[styles.row, { paddingHorizontal: 12 }]}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} style={{ padding: 12 }}><Ionicons name="chevron-back" size={24} color={C.white} /></TouchableOpacity>
       <Text style={[styles.title, styles.flex]} accessibilityRole="header">{t('sharing.sharedDogsTitle')}</Text>

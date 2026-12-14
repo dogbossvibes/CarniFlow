@@ -10,6 +10,7 @@ import { localCounts, wipeLocalData, SQLITE_AVAILABLE } from '@/lib/localDb/clie
 import { createLocalTrainingSession } from '@/features/training/repositories/localTrainingRepository';
 import { enqueueSyncOperation } from '@/features/sync/repositories/syncQueueRepository';
 import { syncNow, retryFailedSync, updateSyncCounts } from '@/features/sync/services/syncEngine';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Dev-Hilfsscreen (nur Development): Offline-Speichern + Sync demonstrieren/prüfen.
 export default function OfflineDebugScreen() {
@@ -49,7 +50,7 @@ function OfflineDebugContent() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={20} color={C.white} /></TouchableOpacity>
         <Text style={s.title}>Offline-Debug</Text>

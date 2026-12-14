@@ -10,6 +10,7 @@ import { deletePlan, getPlan, updateShared } from '@/services/trainingPlanServic
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import type { TrainingPlan } from '@/types/trainingPlan';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function PlanDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -62,7 +63,7 @@ export default function PlanDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <Text style={s.headerTitle} numberOfLines={1}>{plan?.title ?? t('trainer.planFallback')}</Text>
