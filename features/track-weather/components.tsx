@@ -7,6 +7,7 @@ import { LEVEL_RANK, daylightLeftToday, observedGroundFromCondition, type DayOut
 import { TRACK_WEATHER_NS, dayKey, levelKey, nowKey, reasonKey } from './i18n';
 import { useTrackWeather } from './useTrackWeather';
 import type { WeatherSport } from './weatherSports';
+import { useOpenWeatherSections } from './openSections';
 
 // Trainings- und Fährtenwetter — Anzeige. Nur Darstellung; Bewertung in model.ts und trainingModel.ts.
 
@@ -79,6 +80,7 @@ export function TrackWeatherCard({ onOpen, onOpenMantrail, onOpenPull, onOpenInf
 }) {
   const t = useWeatherT();
   const { view, requestPermission } = useTrackWeather();
+  const sections = useOpenWeatherSections();
   if (view.kind === 'off') return null;
 
   const header = (right?: React.ReactNode) => (
@@ -139,9 +141,10 @@ export function TrackWeatherCard({ onOpen, onOpenMantrail, onOpenPull, onOpenInf
       {summary.length > 0 && <Text style={s.body}>{summary}</Text>}
       {nextDays.length > 0 && <Text style={s.muted}>{nextDays}</Text>}
       {sports.map(sport => {
-        if (sport === 'track') return <SportSection key={sport} kind="track" rating={rating} onOpen={onOpen} />;
-        if (sport === 'mantrail') return mantrail ? <SportSection key={sport} kind="mantrail" rating={mantrail} onOpen={onOpenMantrail} /> : null;
-        return pull ? <SportSection key={sport} kind="pull" rating={pull} onOpen={onOpenPull} onInfo={onOpenInfo} /> : null;
+        const ex = { expanded: sections.open.includes(sport), onToggle: () => sections.toggle(sport) };
+        if (sport === 'track') return <SportSection key={sport} kind="track" rating={rating} onOpen={onOpen} {...ex} />;
+        if (sport === 'mantrail') return mantrail ? <SportSection key={sport} kind="mantrail" rating={mantrail} onOpen={onOpenMantrail} {...ex} /> : null;
+        return pull ? <SportSection key={sport} kind="pull" rating={pull} onOpen={onOpenPull} onInfo={onOpenInfo} {...ex} /> : null;
       })}
       <View style={s.row}>
         <Text style={s.muted}>{view.fromCache ? t('asOf', { time: formatClock(view.fetchedAtMs) }) : t('hint')}</Text>
@@ -153,13 +156,39 @@ export function TrackWeatherCard({ onOpen, onOpenMantrail, onOpenPull, onOpenInf
 
 type SportRating = Pick<TrackWeatherRating, 'level' | 'reasons' | 'bestWindow' | 'hours' | 'days'>;
 const SPORT = {
-  track: { title: 'trackSection', more: 'trackMore', icon: 'leaf-outline' },
-  mantrail: { title: 'mantrailSection', more: 'mantrailMore', icon: 'walk-outline' },
-  pull: { title: 'pullSection', more: 'pullMore', icon: 'bicycle-outline' },
+  track: { title: 'trackShort', more: 'trackMore', go: 'goTrack', icon: 'leaf-outline' },
+  mantrail: { title: 'mantrailShort', more: 'mantrailMore', go: 'goMantrail', icon: 'walk-outline' },
+  pull: { title: 'pullShort', more: 'pullMore', go: 'goPull', icon: 'bicycle-outline' },
 } as const;
 
-/** Unterkarte je Sparte: eigene Ampel, bestes Fenster; aufklappbar Stunden und Tage. */
-function SportSection({ kind, rating, onOpen, onInfo }: { kind: keyof typeof SPORT; rating: SportRating; onOpen?: () => void; onInfo?: () => void }) {
+const sameLocalDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+/**
+ * Kurzer Zeithinweis für die eingeklappte Zeile: «bis 17:00», «ab 19:00»,
+ * «Morgen ab 06:00». Nur Fenster, die nicht «Schwierig» sind; sonst nichts.
+ */
+export function sectionHint(
+  t: (key: string, values?: Record<string, string>) => string, rating: SportRating, nowMs: number,
+): string | null {
+  const ok = (w: TrackWeatherRating['bestWindow']) => (w && w.level !== 'hard' ? w : null);
+  const w = ok(rating.bestWindow);
+  if (w && sameLocalDay(w.startMs, nowMs)) {
+    return w.startsNow ? t('hintUntil', { to: formatClock(w.endMs) }) : t('hintFrom', { from: formatClock(w.startMs) });
+  }
+  const next = rating.days.find(d => d.offset > 0 && ok(d.bestWindow));
+  if (next?.bestWindow) return t('hintDayFrom', { day: t(dayKey(next.offset)), from: formatClock(next.bestWindow.startMs) });
+  if (w) return t('hintDayFrom', { day: t(dayKey(1)), from: formatClock(w.startMs) });
+  return null;
+}
+
+/**
+ * Unterkarte je Sparte. Eingeklappt (Standard) nur eine Zeile: Name, kurzer
+ * Zeithinweis, Ampel, Pfeil. Aufgeklappt: Gründe, bestes Fenster, Stunden und Tage,
+ * beim Zughundesport die Richtwerte, unten ein Knopf zur Sparte.
+ */
+function SportSection({ kind, rating, onOpen, onInfo, expanded, onToggle }: {
+  kind: keyof typeof SPORT; rating: SportRating; onOpen?: () => void; onInfo?: () => void; expanded: boolean; onToggle: () => void;
+}) {
   const sport = SPORT[kind];
   const t = useWeatherT();
   const [open, setOpen] = useState(false);
@@ -170,47 +199,63 @@ function SportSection({ kind, rating, onOpen, onInfo }: { kind: keyof typeof SPO
   const daysSummary = rating.days.map(d => (usable(d.bestWindow) && d.bestWindow
     ? t('dayShortWindow', { day: t(dayKey(d.offset)), from: formatClock(d.bestWindow.startMs), to: formatClock(d.bestWindow.endMs) })
     : t('dayShort', { day: t(dayKey(d.offset)), level: t(levelKey(d.level)) }))).join(' · ');
+  const hint = expanded ? null : sectionHint(t as never, rating, rating.hours[0]?.timeMs ?? 0);
   return (
     <View style={s.sub}>
-      <Pressable accessibilityRole={onOpen ? 'button' : 'text'} onPress={onOpen} disabled={!onOpen} style={s.subHead}>
-        <View style={s.row}>
-          <View style={s.titleRow}>
-            <Ionicons name={sport.icon} size={15} color={C.trackTextSec} />
-            <Text style={s.subTitle}>{t(sport.title)}</Text>
-          </View>
-          <LevelPill level={rating.level} />
-        </View>
-        {rating.reasons.length > 0 && <Text style={s.body}>{rating.reasons.map(r => reasonText(t, r)).join(' · ')}</Text>}
-        <View style={[s.window, { backgroundColor: w ? LEVEL_DIM[w.level] : 'rgba(255,255,255,0.05)' }]}>
-          <Ionicons name={w || daylightLeft ? 'time-outline' : 'moon-outline'} size={15} color={w ? LEVEL_COLOR[w.level] : C.trackTextSec} />
-          <Text style={[s.windowTxt, { color: w ? LEVEL_COLOR[w.level] : C.trackTextSec }]}>
-            {w
-              ? `${w.startsNow ? t('windowNow', { to: formatClock(w.endMs) }) : t('window', { from: formatClock(w.startMs), to: formatClock(w.endMs) })} · ${t(levelKey(w.level))}`
-              : t(daylightLeft ? 'noWindow' : 'noDaylightLeft')}
-          </Text>
-        </View>
-      </Pressable>
       <Pressable
-        accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${t(sport.more)}. ${daysSummary}`}
-        onPress={() => setOpen(!open)} style={s.dayRow} hitSlop={4}
+        accessibilityRole="button" accessibilityState={{ expanded }}
+        accessibilityLabel={[t(sport.title), t(levelKey(rating.level)), hint].filter(Boolean).join(', ')}
+        onPress={onToggle} style={s.sectionRow} hitSlop={4}
       >
-        <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{daysSummary || t(sport.more)}</Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={C.trackTextSec} />
-      </Pressable>
-      {open && (
-        <View style={{ gap: 8 }}>
-          <HourBar hours={rating.hours} />
-          <DayList days={kind === 'pull' ? rating.days.map(d => ({ ...d, bestWindow: usable(d.bestWindow) })) : rating.days} />
+        <Ionicons name={sport.icon} size={15} color={C.trackTextSec} />
+        {/* Name und Zeithinweis untereinander: passt in allen Sprachen und mit grosser Schrift. */}
+        <View style={{ flex: 1 }}>
+          <Text style={s.subTitle}>{t(sport.title)}</Text>
+          {hint && <Text style={s.muted}>{hint}</Text>}
         </View>
-      )}
-      {kind === 'pull' && (
-        <Pressable
-          accessibilityRole={onInfo ? 'button' : 'text'} accessibilityHint={onInfo ? t('pullInfoHint') : undefined}
-          onPress={onInfo} disabled={!onInfo} style={s.noteRow} hitSlop={4}
-        >
-          <Ionicons name="information-circle-outline" size={15} color={C.trackTextSec} />
-          <Text style={[s.muted, { flex: 1 }]}>{t('pullNote')}</Text>
-        </Pressable>
+        <LevelPill level={rating.level} />
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={C.trackTextSec} />
+      </Pressable>
+      {expanded && (
+        <View style={s.subBody}>
+          {rating.reasons.length > 0 && <Text style={s.body}>{rating.reasons.map(r => reasonText(t, r)).join(' · ')}</Text>}
+          <View style={[s.window, { backgroundColor: w ? LEVEL_DIM[w.level] : 'rgba(255,255,255,0.05)' }]}>
+            <Ionicons name={w || daylightLeft ? 'time-outline' : 'moon-outline'} size={15} color={w ? LEVEL_COLOR[w.level] : C.trackTextSec} />
+            <Text style={[s.windowTxt, { color: w ? LEVEL_COLOR[w.level] : C.trackTextSec }]}>
+              {w
+                ? `${w.startsNow ? t('windowNow', { to: formatClock(w.endMs) }) : t('window', { from: formatClock(w.startMs), to: formatClock(w.endMs) })} · ${t(levelKey(w.level))}`
+                : t(daylightLeft ? 'noWindow' : 'noDaylightLeft')}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${t(sport.more)}. ${daysSummary}`}
+            onPress={() => setOpen(!open)} style={s.dayRow} hitSlop={4}
+          >
+            <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{daysSummary || t(sport.more)}</Text>
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={C.trackTextSec} />
+          </Pressable>
+          {open && (
+            <View style={{ gap: 8 }}>
+              <HourBar hours={rating.hours} />
+              <DayList days={kind === 'pull' ? rating.days.map(d => ({ ...d, bestWindow: usable(d.bestWindow) })) : rating.days} />
+            </View>
+          )}
+          {kind === 'pull' && (
+            <Pressable
+              accessibilityRole={onInfo ? 'button' : 'text'} accessibilityHint={onInfo ? t('pullInfoHint') : undefined}
+              onPress={onInfo} disabled={!onInfo} style={s.noteRow} hitSlop={4}
+            >
+              <Ionicons name="information-circle-outline" size={15} color={C.trackTextSec} />
+              <Text style={[s.muted, { flex: 1 }]}>{t('pullNote')}</Text>
+            </Pressable>
+          )}
+          {onOpen && (
+            <Pressable accessibilityRole="button" onPress={onOpen} style={s.goRow} hitSlop={4}>
+              <Text style={s.goTxt}>{t(sport.go)}</Text>
+              <Ionicons name="chevron-forward" size={15} color={C.trackPrimary} />
+            </Pressable>
+          )}
+        </View>
       )}
     </View>
   );
@@ -312,11 +357,14 @@ const s = StyleSheet.create({
   window: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
   windowTxt: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   day: { borderTopWidth: 1, borderTopColor: C.trackBorder },
-  sub: { backgroundColor: 'rgba(255,255,255,0.04)', borderColor: C.trackBorder, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingTop: 10, gap: 4 },
-  subHead: { gap: 6 },
+  sub: { backgroundColor: 'rgba(255,255,255,0.04)', borderColor: C.trackBorder, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 6 },
+  subBody: { gap: 6, paddingBottom: 4 },
+  goRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, minHeight: 44 },
+  goTxt: { color: C.trackPrimary, fontSize: 13, fontWeight: '600' },
   subTitle: { color: C.trackText, fontSize: 14, fontWeight: '700' },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, minHeight: 44, paddingBottom: 10, paddingTop: 2 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   dayName: { flex: 1, color: C.trackText, fontSize: 14, fontWeight: '600' },
   dayBody: { gap: 4, paddingBottom: 10 },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

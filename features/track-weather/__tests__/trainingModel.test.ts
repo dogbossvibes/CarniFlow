@@ -1,4 +1,5 @@
 import { rateMantrailHour, rateMantrailWeather, ratePullHour, ratePullWeather, rateTrainingHour, rateTrainingWeather } from '../trainingModel';
+import { sectionHint } from '../components';
 import { weatherSports } from '../weatherSports';
 import { parseLastSparten, pickWeatherSports } from '../lastSparten';
 import { heatLevel } from '@/features/zughund/model';
@@ -208,5 +209,27 @@ describe('Wetter-Karte: Sparten-Teile auf der Startseite', () => {
     expect(parseLastSparten('[1,2]')).toBeUndefined();
     expect(parseLastSparten('null')).toBeNull();
     expect(parseLastSparten('["Fährte","IGP"]')).toEqual(['Fährte', 'IGP']);
+  });
+});
+
+describe('Wetter-Karte: Zeithinweis in der eingeklappten Zeile', () => {
+  // Zeiten lokal bauen, damit der Test in jeder Zeitzone gleich läuft.
+  const at = (day: number, h: number) => new Date(2026, 11, day, h).getTime();
+  const tt = (k: string, v: Record<string, string> = {}) => `${k}(${Object.values(v).join(',')})`;
+  const win = (s: number, e: number, level: 'good' | 'medium' | 'hard', startsNow = false) => ({ startMs: s, endMs: e, level, startsNow });
+  const r = (bestWindow: ReturnType<typeof win> | null, days: { offset: number; bestWindow: ReturnType<typeof win> | null }[] = []) =>
+    ({ level: 'good', reasons: [], hours: [], bestWindow, days: days.map(d => ({ ...d, dayStartMs: 0, level: 'good', reasons: [], hours: [] })) }) as never;
+  const now = at(14, 13);
+  it('jetzt bis …, später heute ab …', () => {
+    expect(sectionHint(tt, r(win(now, at(14, 17), 'good', true)), now)).toBe('hintUntil(17:00)');
+    expect(sectionHint(tt, r(win(at(14, 19), at(14, 21), 'medium')), now)).toBe('hintFrom(19:00)');
+  });
+  it('nur schwierig heute → nächster Tag mit Fenster', () => {
+    expect(sectionHint(tt, r(win(now, at(14, 17), 'hard', true), [{ offset: 1, bestWindow: win(at(15, 6), at(15, 10), 'good') }]), now))
+      .toBe('hintDayFrom(day.1(),06:00)');
+  });
+  it('kein brauchbares Fenster → kein Hinweis', () => {
+    expect(sectionHint(tt, r(win(now, at(14, 17), 'hard', true)), now)).toBeNull();
+    expect(sectionHint(tt, r(null), now)).toBeNull();
   });
 });
