@@ -34,7 +34,7 @@ export function TrainingCockpit() {
   const tc = useCockpitT();
   const { session } = useSession();
   const owner = session?.user.id ?? null;
-  const { dogs, loading: dogsLoading } = useDogs();
+  const { dogs, loading: dogsLoading, error: dogsError, refresh: refreshDogs } = useDogs();
   const { categories } = useCustomCategories();
 
   // Gewählter Hund: zuletzt gewählter (pro Konto auf dem Gerät), sonst der erste.
@@ -82,6 +82,19 @@ export function TrainingCockpit() {
     else router.push(`/training/${it.id}` as never);
   };
 
+  // Hunde nicht ladbar (z. B. ohne Netz): nicht «Lege zuerst einen Hund an» zeigen.
+  if (!dogsLoading && !dogs.length && dogsError) {
+    return (
+      <View style={s.card}>
+        <Text style={s.title} accessibilityRole="header">{tc('readyTitle')}</Text>
+        <Text style={s.muted}>{tc('dogsError')}</Text>
+        <TouchableOpacity style={s.primary} accessibilityRole="button" onPress={() => { void refreshDogs?.(); }} testID="cockpit-dogs-retry">
+          <Ionicons name="refresh" size={20} color={C.accentText} />
+          <Text style={s.primaryTxt}>{t('common.retry')}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
   if (!dogsLoading && !dogs.length) {
     return (
       <View style={s.card}>
