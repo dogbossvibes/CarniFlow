@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
