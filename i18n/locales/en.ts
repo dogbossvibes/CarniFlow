@@ -2987,6 +2987,8 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "health.uxAddAllergy": "Record allergy",
   "health.uxAddIntolerance": "Record intolerance",
   "health.uxAddDiagnosis": "Record diagnosis",
+  "health.uxAddEntry": "Add entry",
+  "health.uxAddPickerTitle": "What would you like to record?",
   "health.uxDateMissing": "Date not recorded",
   "health.uxDateInvalid": "Invalid date",
   "health.uxTimeMissing": "Time not recorded",

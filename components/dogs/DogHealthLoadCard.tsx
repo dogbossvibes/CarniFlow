@@ -26,12 +26,12 @@ export function DogHealthLoadCard({ health, onAddEntry }: { health: DogHealth; o
       {health.nextVetLabel ? (
         <View style={s.info}>
           <Ionicons name="medkit-outline" size={15} color={C.trackPrimary} />
-          <Text style={s.infoTxt}>Nächster Tierarzttermin: <Text style={s.infoStrong}>{health.nextVetLabel}</Text></Text>
+          <Text style={s.infoTxt}>Nächster Tierarztbesuch: <Text style={s.infoStrong}>{health.nextVetLabel}</Text></Text>
         </View>
       ) : (
         <View style={s.info}>
           <Ionicons name="medkit-outline" size={15} color={C.trackTextMut} />
-          <Text style={s.infoMut}>Kein Tierarzttermin hinterlegt.</Text>
+          <Text style={s.infoMut}>Kein Tierarztbesuch hinterlegt.</Text>
         </View>
       )}
 
