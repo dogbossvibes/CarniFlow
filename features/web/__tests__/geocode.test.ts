@@ -146,3 +146,59 @@ describe('searchPlaces: Zeitlimit und Abbruch', () => {
     expect(seen?.aborted).toBe(true);
   });
 });
+
+describe('Geoapify lehnt ab (Tageslimit, Schlüssel gesperrt)', () => {
+  const { abroadBlocked, resetAbroadBlock, ABROAD_BLOCK_MS } = jest.requireActual('../geocode') as typeof import('../geocode');
+  const chHit = { results: [{ id: 1, attrs: { label: 'Kallnach <b>BE</b>', lat: 47.02, lon: 7.23, origin: 'gg25' } }] };
+  const osmHit = [{ place_id: 9, display_name: 'Rosenheim, Bayern, Deutschland', lat: '47.85', lon: '12.12' }];
+  beforeEach(() => resetAbroadBlock());
+  afterAll(() => resetAbroadBlock());
+
+  const make = (status: number) => {
+    const urls: string[] = [];
+    const fetcher = async (url: string) => {
+      urls.push(url);
+      if (url.includes('geoapify')) return { ok: status === 200, status, json: async () => ({ results: [] }) };
+      return { ok: true, status: 200, json: async () => (url.includes('nominatim') ? osmHit : chHit) };
+    };
+    return { urls, fetcher };
+  };
+
+  it.each([401, 402, 403, 429])('Status %i: Geoapify wird für eine Weile nicht mehr gefragt, die Schweiz sucht weiter', async status => {
+    const { urls, fetcher } = make(status);
+    let now = 1_000_000;
+    const first = await searchPlaces('Rosenheim', { fetcher, geoapifyKey: 'KEY', now: () => now });
+    expect(first.map(p => p.source)).toEqual(['swisstopo']);
+    expect(abroadBlocked(now)).toBe(true);
+    urls.length = 0;
+    await searchPlaces('Rosenheim', { fetcher, geoapifyKey: 'KEY', now: () => now });
+    expect(urls.some(u => u.includes('geoapify'))).toBe(false);
+    // Nach Ablauf wird Geoapify wieder versucht.
+    now += ABROAD_BLOCK_MS;
+    expect(abroadBlocked(now)).toBe(false);
+    await searchPlaces('Rosenheim', { fetcher, geoapifyKey: 'KEY', now: () => now });
+    expect(urls.some(u => u.includes('geoapify'))).toBe(true);
+  });
+
+  it('«Suchen» fragt in dieser Zeit OpenStreetMap, auch schon in derselben Suche', async () => {
+    const { urls, fetcher } = make(429);
+    const now = 5_000_000;
+    const same = await searchPlaces('Rosenheim', { full: true, fetcher, geoapifyKey: 'KEY', now: () => now });
+    expect(urls.some(u => u.includes('geoapify')) && urls.some(u => u.includes('nominatim'))).toBe(true);
+    expect(same.some(p => p.source === 'osm')).toBe(true);
+    urls.length = 0;
+    const later = await searchPlaces('Rosenheim', { full: true, fetcher, geoapifyKey: 'KEY', now: () => now + 2000 });
+    expect(urls.some(u => u.includes('geoapify'))).toBe(false);
+    expect(later.some(p => p.source === 'osm')).toBe(true);
+    // Beim Tippen (nicht «Suchen») bleibt OpenStreetMap aus.
+    urls.length = 0;
+    await searchPlaces('Rosenheim', { fetcher, geoapifyKey: 'KEY', now: () => now + 4000 });
+    expect(urls.some(u => u.includes('nominatim'))).toBe(false);
+  });
+
+  it('andere Fehler (Server, Netz) sperren nicht', async () => {
+    const { fetcher } = make(500);
+    await searchPlaces('Rosenheim', { fetcher, geoapifyKey: 'KEY', now: () => 9_000_000 });
+    expect(abroadBlocked(9_000_000)).toBe(false);
+  });
+});

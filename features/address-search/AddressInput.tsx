@@ -31,7 +31,7 @@ export function AddressInput({ value, onChangeText, mode = 'address', maxLength,
   const [held, setHeld] = useState(false);
   // Liste kurz nach dem Fokusverlust schliessen, damit ein Tipp auf einen Vorschlag noch ankommt.
   const blur = useLater(BLUR_CLOSE_MS);
-  const { places, searching, searched, short, searchFull } = useAddressSuggestions(value, mode, typed);
+  const { places, searching, searched, short, searchFull, abroadLive } = useAddressSuggestions(value, mode, typed);
   // Nur den Vorschlag kürzen; getippter Text läuft wie bisher über maxLength des Feldes, damit ein
   // längerer, schon gespeicherter Wert beim Bearbeiten nicht abgeschnitten wird.
   const cut = (v: string) => (maxLength ? v.slice(0, maxLength) : v);
@@ -51,7 +51,7 @@ export function AddressInput({ value, onChangeText, mode = 'address', maxLength,
         onChangeText={v => { setTyped(true); setHeld(false); onChangeText(v); }}
         onSubmitEditing={() => { if (typed) { setHeld(true); searchFull(); } }} />
       {show ? (
-        <SuggestionList places={places} searching={searching} searched={searched} onPick={pick} t={t}
+        <SuggestionList places={places} searching={searching} searched={searched} onPick={pick} t={t} abroadLive={abroadLive}
           keepText={value.trim()} onKeep={() => { setTyped(false); setHeld(false); }} testID={testID ? `${testID}-suggestions` : undefined} />
       ) : null}
     </View>
