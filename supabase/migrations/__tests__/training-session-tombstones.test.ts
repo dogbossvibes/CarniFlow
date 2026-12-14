@@ -1,0 +1,53 @@
+import { readFileSync } from 'fs';
+
+const sql = readFileSync('supabase/migrations/20261228120000_training_session_tombstones.sql', 'utf8');
+const code = sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+const tableBody = code.match(/create table if not exists public\.training_session_tombstones \(([\s\S]*?)\n\);/)?.[1] ?? '';
+
+describe('Löschvermerk für Sitzungen', () => {
+  it('ist rein additiv: keine bestehende Tabelle wird verändert oder geleert', () => {
+    expect(code).not.toMatch(/\b(drop table|truncate|alter table public\.training_sessions|update public\.)/i);
+    // Gelöscht wird nur in der neuen Tabelle selbst.
+    expect(code.match(/delete from public\.[a-z_]+/gi)).toEqual([
+      'delete from public.training_session_tombstones', 'delete from public.training_session_tombstones',
+    ]);
+  });
+
+  it('speichert keinen Inhalt: nur Id, Konto, Art und Zeitpunkt', () => {
+    const cols = tableBody.split('\n').map(l => l.trim().split(/\s+/)[0]).filter(Boolean);
+    expect(cols).toEqual(['session_id', 'owner_id', 'kind', 'deleted_at']);
+    expect(tableBody).toMatch(/owner_id\s+uuid not null references auth\.users\(id\) on delete cascade/);
+  });
+
+  it('nur das eigene Konto liest, niemand schreibt direkt', () => {
+    expect(code).toContain('alter table public.training_session_tombstones enable row level security');
+    expect(code).toMatch(/for select using \(owner_id = auth\.uid\(\)\)/);
+    expect(code).not.toMatch(/for (insert|update|delete|all)\b/i);
+    expect(code).toContain('revoke all on public.training_session_tombstones from anon, authenticated');
+    expect(code).toContain('grant select on public.training_session_tombstones to authenticated');
+    expect(code).not.toMatch(/grant (insert|update|delete|all)/i);
+  });
+
+  it('die Trigger können ein Löschen oder Anlegen nie verhindern', () => {
+    expect(code.match(/exception when others then\s+null;/g)).toHaveLength(2);
+    expect(code).toMatch(/after delete on public\.training_sessions/);
+    expect(code).toMatch(/after insert on public\.training_sessions/);
+    expect(code).not.toMatch(/before (delete|insert|update) on/i);
+    expect(code).toMatch(/return old;/);
+    expect(code).toMatch(/return new;/);
+  });
+
+  it('schreibt keinen Vermerk, wenn das Konto selbst gelöscht wird, und läuft mit festem Suchpfad', () => {
+    expect(code).toMatch(/where exists \(select 1 from auth\.users u where u\.id = old\.owner_id\)/);
+    expect(code.match(/security definer\s+set search_path = public, pg_temp/g)).toHaveLength(2);
+    expect(code.match(/revoke all on function public\.training_session_(note|clear)_deleted\(\) from public, anon, authenticated/g)).toHaveLength(2);
+  });
+
+  it('ist wiederholbar (zweimal ausführen schadet nicht)', () => {
+    expect(code).toContain('create table if not exists');
+    expect(code).toContain('create index if not exists');
+    expect(code.match(/drop trigger if exists/g)).toHaveLength(2);
+    expect(code).toContain('drop policy if exists');
+    expect(code.match(/create or replace function/g)).toHaveLength(2);
+  });
+});

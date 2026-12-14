@@ -4,7 +4,7 @@ import { MIGRATIONS } from '@/lib/localDb/migrations';
 // Nachtragen mit echten lokalen Migrationen in In-Memory-SQLite (wie Agility/Zughund).
 let mockDb: DatabaseSync;
 const mockEnqueue = jest.fn(async (_op?: unknown) => undefined);
-const mockRemote: { row: unknown; error: unknown; list: unknown[] } = { row: null, error: null, list: [] };
+const mockRemote: { row: unknown; error: unknown; list: unknown[]; tombstones: string[]; tombstoneError: unknown } = { row: null, error: null, list: [], tombstones: [], tombstoneError: null };
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000001' }));
 jest.mock('@/features/tracking/storage/gpsCaptureScope', () => ({ invalidateGpsCaptures: jest.fn() }));
 jest.mock('@/features/sync/repositories/syncQueueRepository', () => ({ enqueueSyncOperation: (op: unknown) => mockEnqueue(op) }));
@@ -13,7 +13,13 @@ jest.mock('@/lib/supabase', () => {
   for (const k of ['select', 'eq', 'order', 'gte']) q[k] = () => q;
   q.limit = async () => ({ data: mockRemote.list, error: null });
   q.maybeSingle = async () => ({ data: mockRemote.error ? null : mockRemote.row, error: mockRemote.error });
-  return { supabase: { from: () => q } };
+  // Löschvermerke: eigene Kette, Antwort nach .in(...).
+  const t: any = {};
+  for (const k of ['select', 'eq']) t[k] = () => t;
+  t.in = async (_col: string, ids: string[]) => (mockRemote.tombstoneError
+    ? { data: null, error: mockRemote.tombstoneError }
+    : { data: mockRemote.tombstones.filter(id => ids.includes(id)).map(session_id => ({ session_id })), error: null });
+  return { supabase: { from: (table: string) => (table === 'training_session_tombstones' ? t : q) } };
 });
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
   execAsync: async (sql: string) => mockDb.exec(sql),
@@ -45,6 +51,8 @@ beforeEach(() => {
   mockRemote.row = null;
   mockRemote.error = null;
   mockRemote.list = [];
+  mockRemote.tombstones = [];
+  mockRemote.tombstoneError = null;
 });
 afterEach(() => mockDb.close());
 
@@ -233,6 +241,82 @@ describe('Gassi nachtragen: zwei Geräte', () => {
     // Server-Zeile ohne Kennzeichen (z. B. alter Stand): lokal gewinnt.
     expect(mergeWalks([l], [{ ...r, manual: undefined }], [], new Set(['a']))[0].source).toBe('local');
     // Fehlt die Server-Zeile, bleibt die lokale stehen.
+    expect(mergeWalks([l], [], [], new Set(['a']))).toHaveLength(1);
+  });
+});
+
+// Auf einem anderen Gerät gelöscht: Der Server löscht ganz. Nur ein Löschvermerk im Konto
+// sagt sicher «gelöscht»; fehlt er, bleibt die lokale Zeile stehen.
+describe('Nachtrag auf einem anderen Gerät gelöscht (Löschvermerk)', () => {
+  const synced = (id: string) => mockDb.prepare("update local_training_sessions set sync_status='synced' where local_id=?").run(id);
+  const edit = (id: string, r = built({ durationMin: 50 })) =>
+    saveManualWalk({ localId: id, userId: 'owner', title: 'x', startedAt: r.startedAt, endedAt: r.endedAt, data: r.data, edit: true });
+
+  it('mit Vermerk: nicht mehr in der Liste, nicht ladbar, Bearbeiten legt nichts neu an', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockEnqueue.mockClear();
+    mockRemote.tombstones = ['m-1'];
+    expect(await listWalks('owner')).toHaveLength(0);
+    expect(await loadManualWalk('m-1', 'owner')).toBeNull();
+    await expect(edit('m-1')).rejects.toThrow('GASSI_NOT_EDITABLE');
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    // Die lokale Zeile wird nicht angefasst (kein Löschen, kein Ändern).
+    expect(row('m-1')).toMatchObject({ duration_seconds: 2700, sync_status: 'synced', deleted_at: null });
+  });
+
+  it('ohne Vermerk: die lokale Zeile bleibt sichtbar und bearbeitbar (z. B. Server-Liste leer)', async () => {
+    await save('m-1');
+    synced('m-1');
+    expect(await listWalks('owner')).toHaveLength(1);
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    await expect(edit('m-1')).resolves.toBe('m-1');
+  });
+
+  it('Vermerke nicht lesbar (ohne Netz, Tabelle fehlt noch): alles bleibt wie bisher', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockRemote.tombstones = ['m-1'];
+    mockRemote.tombstoneError = { code: '42P01', message: 'relation does not exist' };
+    expect(await listWalks('owner')).toHaveLength(1);
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    await expect(edit('m-1')).resolves.toBe('m-1');
+  });
+
+  it('lokal noch etwas offen: der lokale Stand gewinnt trotz Vermerk', async () => {
+    await save('m-1');   // sync_status = pending
+    mockRemote.tombstones = ['m-1'];
+    expect(await listWalks('owner')).toHaveLength(1);
+    expect((await loadManualWalk('m-1', 'owner'))?.data.durationS).toBe(2700);
+    await expect(edit('m-1')).resolves.toBe('m-1');
+  });
+
+  it('steht der Eintrag noch auf dem Server, zählt ein alter Vermerk nicht', async () => {
+    await save('m-1');
+    synced('m-1');
+    const r = built();
+    mockRemote.list = [{ id: 'm-1', dog_id: 'dog-1', type: 'gassi', started_at: r.startedAt, created_at: r.startedAt, distance_meters: 2500, duration_seconds: 2700, dog_ids: ['dog-1'], marks: [], manual: true }];
+    mockRemote.tombstones = ['m-1'];
+    expect(await listWalks('owner')).toHaveLength(1);
+  });
+
+  it('aufgezeichnete Spaziergänge und andere Sitzungen sind nicht betroffen', async () => {
+    await saveLocalWalk({
+      localId: 'gps-1', userId: 'owner', title: 'Gassi', startedAt: '2026-12-12T10:00:00.000Z', endedAt: '2026-12-12T10:30:00.000Z',
+      data: { version: 1, dogIds: ['dog-1'], distanceM: 1800, durationS: 1800, tempC: null, routeMode: 'none', route: [], homeCut: false, marks: [], note: null },
+    });
+    synced('gps-1');
+    mockRemote.tombstones = ['gps-1', 'igp-1'];
+    expect((await listWalks('owner')).map(w => w.id)).toEqual(['gps-1']);
+    expect(row('igp-1')).toMatchObject({ sync_status: 'synced', deleted_at: null });
+  });
+
+  it('mergeWalks: Vermerk wirkt nur bei nachgetragen, fertig hochgeladen und nicht auf dem Server', () => {
+    const l: WalkSummary = { id: 'a', startedAt: '2026-12-12T10:00:00.000Z', source: 'local', dogIds: ['d'], distanceM: 1, durationS: 60, marks: { pee: 0, poo: 0 }, manual: true };
+    const gone = new Set(['a']);
+    expect(mergeWalks([l], [], [], new Set(['a']), gone)).toHaveLength(0);
+    expect(mergeWalks([l], [], [], new Set(), gone)).toHaveLength(1);
+    expect(mergeWalks([{ ...l, manual: undefined }], [], [], new Set(['a']), gone)).toHaveLength(1);
     expect(mergeWalks([l], [], [], new Set(['a']))).toHaveLength(1);
   });
 });
