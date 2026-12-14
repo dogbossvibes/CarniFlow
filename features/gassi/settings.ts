@@ -152,10 +152,25 @@ export async function loadGoalsResult(userId: string): Promise<{ goals: GoalMap;
       const local = cache.goals[row.dog_id];
       fresh[row.dog_id] = hasExtras || !local ? g : { ...g, energy: local.energy, training: local.training, pullKm: local.pullKm };
     }
-    for (const dogId of stillPending) fresh[dogId] = cache.goals[dogId];
+    // Noch nicht nachgereicht: Die Änderung vom Gerät gewinnt. Was dabei bewusst nicht
+    // mitgeschickt wird (`keep`, also nie angefasst), kommt aber aus dem Konto. Sonst gälte
+    // ein blosser Vorschlag als gelesener Stand und würde beim nächsten Speichern das
+    // Ziel im Konto überschreiben.
+    for (const dogId of stillPending) fresh[dogId] = mergePending(cache.goals[dogId], fresh[dogId], cache.keep?.[dogId] ?? []);
     await writeCache(userId, { goals: fresh, pending: stillPending, ...kept });
     return { goals: fresh, fromServer: true };
   } catch { return { goals: cache.goals, fromServer: false }; }
+}
+
+/** Wartende Änderung vom Gerät über den Stand im Konto legen; nicht angefasste Angaben (`keep`) bleiben wie im Konto. */
+export function mergePending(local: WalkGoal, server: WalkGoal | undefined, keep: readonly GoalKeep[]): WalkGoal {
+  if (!server || !keep.length) return local;
+  const out: WalkGoal = { ...local };
+  if (keep.includes('goal')) { out.unit = server.unit; out.target = server.target; }
+  if (keep.includes('energy')) out.energy = server.energy;
+  if (keep.includes('training')) out.training = server.training;
+  if (keep.includes('pullKm')) out.pullKm = server.pullKm;
+  return out;
 }
 
 /**
@@ -188,14 +203,14 @@ export function untouchedExtras(draft: WalkGoal, known: WalkGoal | undefined): G
 }
 
 /**
- * Wie `untouchedExtras`, dazu `goal`, wenn auch das Spazier-Ziel (Einheit + Wert) gleich ist
- * wie das, was die Seite vor dem Ändern gezeigt hat (`shown`: gespeichertes Ziel oder der
- * Vorschlag nach Alter). So überschreibt ein Gerät, das den Kontostand nicht kennt, das
- * Ziel im Konto nicht mit dem blossen Vorschlag.
+ * Wie `untouchedExtras`, dazu `goal`, wenn das Spazier-Ziel (Einheit + Wert) auf der Seite
+ * nicht angefasst wurde. So überschreibt ein Gerät, das den Kontostand nicht kennt, das
+ * Ziel im Konto nicht mit dem blossen Vorschlag. `goalTouched` kommt von der Seite (Einheit,
+ * Plus/Minus oder Bewegungstyp gewählt) und nicht aus einem Wertvergleich: Ein bewusst
+ * gesetzter Richtwert kann gleich sein wie der angezeigte Wert und muss trotzdem ins Konto.
  */
-export function untouchedGoalParts(draft: WalkGoal, known: WalkGoal | undefined, shown: WalkGoal): GoalKeep[] {
-  const same = draft.unit === shown.unit && draft.target === shown.target;
-  return same ? [...untouchedExtras(draft, known), 'goal'] : untouchedExtras(draft, known);
+export function untouchedGoalParts(draft: WalkGoal, known: WalkGoal | undefined, goalTouched: boolean): GoalKeep[] {
+  return goalTouched ? untouchedExtras(draft, known) : [...untouchedExtras(draft, known), 'goal'];
 }
 
 export async function getRouteMode(userId: string): Promise<RouteMode> {
