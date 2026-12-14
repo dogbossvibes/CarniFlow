@@ -6,7 +6,7 @@ import type { TrainingMetrics } from '@/types/analytics';
 import { createEmbeddingForTrainingSession, createEmbeddingForExerciseNote } from '@/features/ai/services/trainingEmbeddingService';
 import { getAtomicTrainingDocument, type DocumentPatch, type DocumentSave } from './trainingDocumentService';
 import { commitTrainingSave, saveFingerprint } from '@/features/training/documentation/saveIntent';
-import { trainingUnitFingerprint } from '@/features/training/documentation/retry';
+import { trainingUnitFingerprintMatches } from '@/features/training/documentation/retry';
 
 // Embeddings für die semantische Suche erzeugen — NON-BLOCKING (fire-and-forget,
 // schluckt Fehler intern). Darf das Speichern der Einheit nie aufhalten.
@@ -171,7 +171,7 @@ export async function saveDocumentedUnitAtomic(
           remote.exercises?.length || remote.ended_at != null || resultFields.some(field => remote[field] != null)
         ))) return { data: null, error: { code: 'CONFLICT', message: 'Remote training already changed or completed' } };
       }
-      if (options.expectedFingerprint && trainingUnitFingerprint(latest.data.unit) !== options.expectedFingerprint) {
+      if (options.expectedFingerprint && !trainingUnitFingerprintMatches(latest.data.unit, options.expectedFingerprint)) {
         return { data: null, error: { code: 'CONFLICT', message: 'Training changed before saving' } };
       }
       expectedToken = latest.data.token;

@@ -1,4 +1,4 @@
-import { trainingUnitFingerprint } from '../retry';
+import { trainingUnitFingerprint, trainingUnitFingerprintMatches } from '../retry';
 import type { TrainingUnit } from '@/types/trainingUnit';
 
 // Regression Review Charge 66: Nach dem Ergänzen der Spalte training_exercises.assessment
@@ -40,5 +40,41 @@ describe('Fingerabdruck einer Einheit', () => {
     expect(trainingUnitFingerprint(unit([a, b]))).toBe(trainingUnitFingerprint(unit([b, a])));
     expect(trainingUnitFingerprint(unit([exercise({ rating: 4 })]))).not.toBe(trainingUnitFingerprint(unit([a])));
     expect(trainingUnitFingerprint(unit([a]))).not.toBe(trainingUnitFingerprint(unit([a, b])));
+  });
+});
+
+// Regression Review Charge 66 (Gegenrichtung): Eine ältere App-Version, die NACH der Migration
+// «Bearbeiten» öffnet, speichert den Fingerabdruck mit "assessment":null. Die neue App muss
+// diesen Entwurf ebenfalls als unverändert erkennen.
+describe('Fingerabdruck vergleichen (alte und neue Schreibweise)', () => {
+  const afterMigration = unit([exercise({ assessment: null })]);
+  const oldAppAfterMigration = JSON.stringify({ placeholder: true });
+
+  it('Entwurf einer älteren App nach der Migration (mit "assessment":null) passt', () => {
+    // So rechnete die ältere App: alle gelieferten Felder, auch die leere neue Spalte (Schlüssel sortiert, assessment zuerst).
+    const legacy = trainingUnitFingerprint(afterMigration).replace('{"created_at"', '{"assessment":null,"created_at"');
+    expect(legacy).toContain('"assessment":null');
+    expect(legacy).not.toBe(trainingUnitFingerprint(afterMigration));
+    expect(trainingUnitFingerprintMatches(afterMigration, legacy)).toBe(true);
+  });
+
+  it('Entwurf von vor der Migration (ohne das Feld) und heutiger Fingerabdruck passen', () => {
+    const before = trainingUnitFingerprint(unit([exercise()]));
+    expect(trainingUnitFingerprintMatches(afterMigration, before)).toBe(true);
+    expect(trainingUnitFingerprintMatches(afterMigration, trainingUnitFingerprint(afterMigration))).toBe(true);
+  });
+
+  it('echte Änderungen passen in keiner Schreibweise', () => {
+    const changed = unit([exercise({ assessment: null, rating: 4 })]);
+    const legacy = trainingUnitFingerprint(afterMigration).replace('{"created_at"', '{"assessment":null,"created_at"');
+    expect(trainingUnitFingerprintMatches(changed, legacy)).toBe(false);
+    expect(trainingUnitFingerprintMatches(changed, trainingUnitFingerprint(afterMigration))).toBe(false);
+    expect(trainingUnitFingerprintMatches(unit([exercise({ assessment: 'gut' })]), legacy)).toBe(false);
+  });
+
+  it('fehlender oder fremder Fingerabdruck passt nie', () => {
+    expect(trainingUnitFingerprintMatches(afterMigration, undefined)).toBe(false);
+    expect(trainingUnitFingerprintMatches(afterMigration, '')).toBe(false);
+    expect(trainingUnitFingerprintMatches(afterMigration, oldAppAfterMigration)).toBe(false);
   });
 });
