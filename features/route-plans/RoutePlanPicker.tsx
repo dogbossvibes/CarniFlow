@@ -46,6 +46,10 @@ export function RoutePlanRow({ plan, active, onPress, onEdit, t, comma, paceSecP
 }) {
   return (
     <TouchableOpacity testID={testID} accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? { selected: active } : undefined} onPress={onPress}
+      // VoiceOver fasst Knöpfe innerhalb dieser Zeile zu einem Element zusammen; der Stift ist
+      // dort nicht einzeln erreichbar. Darum gibt es «bearbeiten» zusätzlich als Bedienhilfen-Aktion.
+      accessibilityActions={onEdit ? [{ name: 'edit', label: t('editA11y', { name: plan.name }) }] : undefined}
+      onAccessibilityAction={onEdit ? e => { if (e.nativeEvent.actionName === 'edit') onEdit(); } : undefined}
       style={[s.row, active && s.rowActive]}>
       <RoutePlanThumb points={plan.points} shape={plan.shape} active={active} />
       <View style={{ flex: 1 }}>
