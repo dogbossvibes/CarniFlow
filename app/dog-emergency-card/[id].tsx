@@ -10,13 +10,15 @@ import { AnyvoCard } from '@/components/ui/AnyvoCard';
 import { DateField } from '@/components/ui/DateField';
 import { useToast } from '@/components/ui/Toast';
 import { ContactQrCode } from '@/features/contacts/ContactQrCode';
+import { EmergencyLostCard } from '@/components/dogs/EmergencyLostCard';
 import { formatDate, formatTime } from '@/i18n/format';
 import { useT, type TranslationKey } from '@/i18n';
 import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
 import {
   createEmergencyCard, DEFAULT_EMERGENCY_FIELDS, EMERGENCY_FIELDS, emergencyCardLink, getStoredEmergencyToken,
-  isEmergencyCardActive, loadEmergencyCardGaps, loadEmergencyCards, revokeEmergencyCard, updateEmergencyCardFields,
+  isEmergencyCardActive, isLostActive, loadEmergencyCardGaps, loadEmergencyCards, loadEmergencyLost, revokeEmergencyCard, startLostMode,
+  updateEmergencyCardFields,
   type EmergencyCard, type EmergencyField, type EmergencyFields, type EmergencyGap, type EmergencyGaps,
 } from '@/services/emergencyCardService';
 
@@ -56,6 +58,8 @@ export default function DogEmergencyCardRoute() {
   const [permanent, setPermanent] = useState(false);
   const [until, setUntil] = useState<Date>(() => inDays(7));
   const [busy, setBusy] = useState(false);
+  // Land der offiziellen Registrierung: Hinweis auf animundo nur bei Hunden in der Schweiz.
+  const [isSwiss, setIsSwiss] = useState(false);
   const generation = useRef(0);
   // Hinweise zu leeren Feldern. null = nicht geladen/fehlgeschlagen → kein Hinweis, kein Fehler.
   const [gaps, setGaps] = useState<EmergencyGaps | null>(null);
@@ -80,6 +84,7 @@ export default function DogEmergencyCardRoute() {
       const [dog, cards] = await Promise.all([getDogById(dogId), loadEmergencyCards(dogId)]);
       if (run !== generation.current) return;
       if (dog.error || !dog.data) throw new Error('load');
+      setIsSwiss(dog.data.registry_country_code === 'CH' || dog.data.registry_type === 'amicus');
       if (dog.data.owner_id !== user.id) { setState({ status: 'notOwner', dogName: dog.data.name, card: null, token: null, staleCards: [] }); return; }
       if (cards.error) throw new Error('load');
       // Neueste gültige Karte zuerst (Sortierung created_at absteigend).
@@ -107,6 +112,19 @@ export default function DogEmergencyCardRoute() {
       const result = await createEmergencyCard(dogId, fields, permanent ? null : until.toISOString());
       const newCard = result.card;
       if (result.error || !newCard) { showToast(t('emergency.saveFailed')); return; }
+      // Läuft auf der alten Karte der Vermisst-Modus, gilt er auch für die neue
+      // (gleicher Beginn/Ende, gleiche Angaben). Scheitert das, bleibt die alte Karte gültig.
+      if (replace) {
+        const lost = await loadEmergencyLost(replace.id);
+        if (lost && isLostActive(lost)) {
+          const copied = await startLostMode(newCard.id, { phone: lost.lost_phone ?? '', area: lost.lost_area ?? '', note: lost.lost_note ?? '' }, lost);
+          if (copied.error) {
+            setState(s => ({ ...s, card: newCard, token: result.token, staleCards: [replace, ...s.staleCards.filter(c => c.id !== replace.id)] }));
+            showToast(t('emergency.replaceRevokeFailed'));
+            return;
+          }
+        }
+      }
       setState(s => ({ ...s, card: newCard, token: result.token, staleCards: replace ? [replace, ...s.staleCards.filter(c => c.id !== replace.id)] : s.staleCards }));
       if (!replace) { showToast(t('emergency.created')); return; }
       // Erst danach die alte Karte sperren. Scheitert das, bleibt sie als
@@ -244,6 +262,7 @@ export default function DogEmergencyCardRoute() {
               </View>
             </> : <><Text style={s.hint}>{t('emergency.tokenMissing')}</Text><AnyvoButton label={t('emergency.replace')} variant="secondary" onPress={replace} loading={busy} /></>}
           </View></AnyvoCard>
+          <EmergencyLostCard key={card.id} cardId={card.id} dogId={dogId} dogName={state.dogName} link={link} isSwiss={isSwiss} showToast={showToast} />
           {state.staleCards.length ? <AnyvoCard><Text style={s.rowText}>{t('emergency.oldStillActive')}</Text>
             <AnyvoButton label={t('emergency.revokeOld')} icon="close-circle-outline" variant="secondary" onPress={() => void revokeStale()} loading={busy} />
           </AnyvoCard> : null}

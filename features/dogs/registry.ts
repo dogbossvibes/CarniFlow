@@ -105,3 +105,8 @@ export function draftToColumns(d: RegistryDraft): Pick<Dog,
     registry_number:       d.registrationNumber.trim() || null,
   };
 }
+
+// Amtliches in der Schweiz (ePetCard, Halterwechsel, Vermisstmeldung): App animundo
+// der Identitas AG (Betreiberin von Amicus). ANYVO verlinkt nur dorthin.
+export const ANIMUNDO_URL = 'https://www.animundo.ch/';
+export const ANIMUNDO_LOST_URL = 'https://www.animundo.ch/vermisstmeldung/';

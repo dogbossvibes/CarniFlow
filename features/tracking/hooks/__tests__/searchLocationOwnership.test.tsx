@@ -81,6 +81,7 @@ let clockMs: number;
 let approachEvents: ApproachFixEvent[] = [];
 
 function Approach({ active, fix }: { active: boolean; fix: SearchRecorder['liveFix'] }) {
+  // eslint-disable-next-line react-hooks/globals -- Testhilfe: Hook-Ergebnis für die Prüfungen nach aussen geben (vorbestehend)
   approach = useStartPointApproach({ active, start: START, liveFix: fix,
     onDiagnostic: event => { approachEvents.push(event); } });
   return null;
@@ -89,6 +90,7 @@ function Approach({ active, fix }: { active: boolean; fix: SearchRecorder['liveF
 // Same hook composition as run.tsx. The Approach child can also unmount on its
 // own, proving its cleanup cannot stop a recorder that is still mounted.
 function Harness({ arming, showApproach = true }: { arming: boolean; showApproach?: boolean }) {
+  // eslint-disable-next-line react-hooks/globals -- Testhilfe: Hook-Ergebnis für die Prüfungen nach aussen geben (vorbestehend)
   recorder = useSearchRecorder({ laidPoints: LINE, laidObjects: OBJECTS, level: 'training', sessionId: 'session-search' });
   return showApproach ? <Approach active={arming} fix={recorder.liveFix} /> : null;
 }

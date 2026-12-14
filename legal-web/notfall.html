@@ -23,6 +23,11 @@
   .btn{ display:block; width:100%; text-align:center; background:var(--red); color:#fff; font-weight:800; border:0; border-radius:12px; padding:13px; font-size:15px; margin-top:12px; text-decoration:none; cursor:pointer; }
   .foot{ font-size:12px; color:var(--muted); margin-top:16px; }
   .state{ text-align:center; padding:60px 10px; color:var(--muted); }
+  .lost{ background:var(--red); color:#fff; border-radius:16px; padding:16px 18px; }
+  .lost .tag{ color:#fff; opacity:.9; }
+  .lost h1{ font-size:27px; line-height:1.15; margin:4px 0 6px; }
+  .lost p{ margin:0; font-size:14px; opacity:.95; }
+  .btn.ghost{ background:#fff; color:var(--red); border:1.5px solid var(--red); }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -32,12 +37,23 @@
   <div id="invalid" class="state" hidden><div class="tag">Notfallkarte</div><h1>Nicht mehr gültig</h1><p>Diese Karte ist abgelaufen, gesperrt oder der Link ist unvollständig.</p></div>
   <div id="failed" class="state" hidden><div class="tag">Notfallkarte</div><h1>Gerade nicht erreichbar</h1><p>Bitte versuche es in einem Moment nochmals.</p><button class="btn" type="button" onclick="load()">Nochmals versuchen</button></div>
   <article id="card" hidden>
-    <div class="tag">Notfallkarte</div>
-    <h1 id="name"></h1>
-    <div id="meta" class="sub"></div>
+    <section id="lost" class="lost" hidden>
+      <div class="tag">Vermisst</div>
+      <h1 id="lostTitle"></h1>
+      <p id="lostMeta"></p>
+    </section>
+    <a id="lostCall" class="btn" hidden>Halter:in anrufen</a>
+    <a id="lostSms" class="btn ghost" hidden>SMS schreiben</a>
+    <section id="lostNote" class="box" hidden></section>
+    <div id="normalHead">
+      <div class="tag">Notfallkarte</div>
+      <h1 id="name"></h1>
+      <div id="meta" class="sub"></div>
+    </div>
     <section id="health" class="box red" hidden></section>
     <section id="details" class="box" hidden></section>
     <a id="call" class="btn" hidden>Notfallkontakt anrufen</a>
+    <p class="foot" id="lostFinder" hidden><b>Niemand erreichbar?</b> Fundtiere bitte der Polizei, dem Fundbüro oder einem Tierheim melden. Dort kann der Chip gelesen werden.</p>
     <p class="foot" id="valid"></p>
     <p class="foot">Erstellt mit ANYVO. Diese Seite speichert nichts und setzt keine Cookies.</p>
   </article>
@@ -66,8 +82,27 @@
     if (c.contact) details.appendChild(row('Notfallkontakt', c.contact));
     if (c.microchip) details.appendChild(row('Chipnummer', c.microchip));
     details.hidden = !details.childNodes.length;
+    var lost = c.lost && typeof c.lost === 'object' ? c.lost : null;
+    el('lost').hidden = !lost; el('lostFinder').hidden = !lost;
+    el('normalHead').hidden = !!lost;
+    var lostTel = lost ? phone(lost.phone) : null;
+    el('lostCall').hidden = !lostTel; el('lostSms').hidden = !lostTel;
+    if (lostTel) { el('lostCall').href = 'tel:' + lostTel; el('lostSms').href = 'sms:' + lostTel; }
+    var note = el('lostNote'); note.innerHTML = '';
+    if (lost) {
+      document.title = c.name + ' wird vermisst – ANYVO';
+      el('lostTitle').textContent = 'Ich bin ' + c.name + ' und werde vermisst';
+      var since = lost.since ? new Date(lost.since) : null;
+      var when = since && !isNaN(since) ? 'Seit ' + since.toLocaleDateString('de-CH') + ', ' + since.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '';
+      var where = lost.area ? 'zuletzt gesehen ungefähr: ' + lost.area : '';
+      el('lostMeta').textContent = [when, where].filter(Boolean).join(' · ');
+      el('meta').textContent = [c.breed, gender].filter(Boolean).join(' · ');
+      if (lost.note) note.appendChild(row('Hinweis der Halter:in', lost.note));
+      if (el('meta').textContent) note.appendChild(row('Rasse', el('meta').textContent));
+    }
+    note.hidden = !note.childNodes.length;
     var tel = phone(c.contact);
-    el('call').hidden = !tel; if (tel) el('call').href = 'tel:' + tel;
+    el('call').hidden = !tel || (lostTel && lostTel === tel); if (tel) el('call').href = 'tel:' + tel;
     el('valid').textContent = c.expires_at ? 'Gültig bis ' + new Date(c.expires_at).toLocaleDateString('de-CH') + '.' : '';
     show('card');
   }

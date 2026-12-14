@@ -14,6 +14,7 @@ import {
   registryUrl,
   type RegistryCountry,
   type RegistryDraft,
+  ANIMUNDO_URL,
 } from '@/features/dogs/registry';
 
 const TYPE_LABEL_KEY: Record<DogRegistryType, TranslationKey> = {
@@ -73,6 +74,14 @@ export function OfficialRegistrySection({
       await Linking.openURL(url);
     } catch (e) {
       if (__DEV__) console.error('[registry] openURL failed', e);
+      Alert.alert(t('officialRegistration.title'), t('officialRegistration.errors.linkUnavailable'));
+    }
+  };
+
+  const openAnimundo = async () => {
+    try {
+      await Linking.openURL(ANIMUNDO_URL);
+    } catch {
       Alert.alert(t('officialRegistration.title'), t('officialRegistration.errors.linkUnavailable'));
     }
   };
@@ -159,6 +168,20 @@ export function OfficialRegistrySection({
                 <Text style={s.linkText}>{t('officialRegistration.openRegistry')}</Text>
               </TouchableOpacity>
             )}
+
+            {/* Amtliches (ePetCard, Halterwechsel, Vermisstmeldung) läuft in CH über animundo */}
+            {country === 'CH' && (
+              <View style={s.info}>
+                <Ionicons name="information-circle-outline" size={18} color={C.trackBlue} />
+                <View style={s.infoBody}>
+                  <Text style={s.infoTitle}>{t('officialRegistration.animundoTitle')}</Text>
+                  <Text style={s.infoText}>{t('officialRegistration.animundoBody')}</Text>
+                  <TouchableOpacity onPress={openAnimundo} accessibilityRole="link" hitSlop={{ top: 8, bottom: 8 }} style={s.infoLinkWrap}>
+                    <Text style={s.infoLink}>{t('officialRegistration.animundoOpen')} ›</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
           </>
         )}
 
@@ -193,5 +216,14 @@ const s = StyleSheet.create({
     height: 48, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.input,
   },
   linkText: { fontSize: 14, color: C.accent, fontWeight: '700' },
+  info: {
+    flexDirection: 'row', gap: 10, alignItems: 'flex-start', borderRadius: 14, padding: 12,
+    backgroundColor: 'rgba(77,163,255,0.09)', borderWidth: 1, borderColor: 'rgba(77,163,255,0.35)',
+  },
+  infoBody:  { flex: 1, gap: 4 },
+  infoTitle: { fontSize: 13.5, color: C.white, fontWeight: '800' },
+  infoText:  { fontSize: 13, color: C.white, lineHeight: 19, opacity: 0.85 },
+  infoLinkWrap: { minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' },
+  infoLink:  { fontSize: 13, color: C.trackBlue, fontWeight: '800' },
   disclaimer: { fontSize: 12, color: C.muted, lineHeight: 18 },
 });
