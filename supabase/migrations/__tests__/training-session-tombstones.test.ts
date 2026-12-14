@@ -39,6 +39,10 @@ describe('Löschvermerk für Sitzungen', () => {
 
   it('schreibt keinen Vermerk, wenn das Konto selbst gelöscht wird, und läuft mit festem Suchpfad', () => {
     expect(code).toMatch(/where exists \(select 1 from auth\.users u where u\.id = old\.owner_id\)/);
+    // Hund gelöscht (Kaskade): kein Vermerk, ein gemeinsamer Spaziergang bleibt auf den Geräten stehen.
+    expect(code).toMatch(/and exists \(select 1 from public\.dogs d where d\.id = old\.dog_id\)/);
+    // Aufräumen nur nach einem geschriebenen Vermerk.
+    expect(code).toMatch(/if found then\s+delete from public\.training_session_tombstones/);
     expect(code.match(/security definer\s+set search_path = public, pg_temp/g)).toHaveLength(2);
     expect(code.match(/revoke all on function public\.training_session_(note|clear)_deleted\(\) from public, anon, authenticated/g)).toHaveLength(2);
   });
