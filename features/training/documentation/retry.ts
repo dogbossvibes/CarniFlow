@@ -22,7 +22,7 @@ const withoutEmptyOptional = (exercise: TrainingExercise): TrainingExercise => {
   return row as unknown as TrainingExercise;
 };
 
-export function trainingUnitFingerprint(unit: TrainingUnit): string {
+function fingerprintOf(unit: TrainingUnit, stripEmptyOptional: boolean): string {
   const canonical = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(canonical);
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
@@ -30,8 +30,25 @@ export function trainingUnitFingerprint(unit: TrainingUnit): string {
     return value;
   };
   const { dog: _dog, exercises, ...row } = unit;
-  return JSON.stringify(canonical({ row, exercises: (exercises ?? []).map(withoutEmptyOptional)
+  return JSON.stringify(canonical({ row, exercises: (exercises ?? []).map(e => (stripEmptyOptional ? withoutEmptyOptional(e) : e))
     .sort((a, b) => (a.id ?? String(a.seq_index)).localeCompare(b.id ?? String(b.seq_index))) }));
+}
+
+export function trainingUnitFingerprint(unit: TrainingUnit): string {
+  return fingerprintOf(unit, true);
+}
+
+/**
+ * Passt ein gespeicherter Fingerabdruck zum aktuellen Server-Stand?
+ *
+ * Zwei Schreibweisen gelten: die heutige (leere optionale Spalten weggelassen) und die
+ * frühere, bei der jedes gelieferte Feld mitzählt. Ein Entwurf, den eine ältere App-Version
+ * nach der Migration angelegt hat, enthält z. B. `"assessment":null` und muss trotzdem
+ * speicherbar bleiben. Echte Änderungen ändern beide Schreibweisen.
+ */
+export function trainingUnitFingerprintMatches(unit: TrainingUnit, stored: string | undefined | null): boolean {
+  if (!stored) return false;
+  return stored === fingerprintOf(unit, true) || stored === fingerprintOf(unit, false);
 }
 // Conservative reconciliation for a lost create acknowledgement. A partial or
 // changed record is never overwritten/reinserted as a supposed retry repair.

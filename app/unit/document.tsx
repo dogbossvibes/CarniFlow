@@ -32,7 +32,7 @@ import { LEARNING_SCALE } from '@/features/training/documentation/learningLevel'
 import { assessmentOf, serverKnowsAssessment, type Assessment } from '@/features/training/documentation/assessment';
 import { useAssessmentSupported } from '@/features/training/documentation/assessmentSupport';
 import { ASSESSMENT_KEY, useCockpitT } from '@/features/training/cockpit/i18n';
-import { isConfirmedDocumentedRetry, trainingUnitFingerprint } from '@/features/training/documentation/retry';
+import { isConfirmedDocumentedRetry, trainingUnitFingerprint, trainingUnitFingerprintMatches } from '@/features/training/documentation/retry';
 import { documentDraftKey, loadDocumentDraft, saveDocumentDraft, clearDocumentDraft } from '@/features/training/documentation/draft';
 import { SelectedExerciseCard } from '@/components/training/SelectedExerciseCard';
 import { useDogs } from '@/hooks/useDogs';
@@ -297,7 +297,7 @@ function DocumentForm() {
           const u = data as TrainingUnit | null;
           if (error || !u || u.owner_id !== owner) throw new Error('Training unavailable');
           const fingerprint = trainingUnitFingerprint(u);
-          if (draft && !restoringIntent && !draft.remoteCompleted && draft.sourceFingerprint !== fingerprint) {
+          if (draft && !restoringIntent && !draft.remoteCompleted && !trainingUnitFingerprintMatches(u, draft.sourceFingerprint)) {
             setEditConflict(true); setEditLoaded(false); setDraftReady(true); return;
           }
           if (draft && !restoringIntent && !Object.prototype.hasOwnProperty.call(draft, 'recordedDurationSec')
@@ -600,7 +600,7 @@ function DocumentForm() {
       const latest = await getTrainingUnitById(id!);
       if (!alive.current) return;
       if (latest.error || !latest.data || latest.data.owner_id !== session.user.id
-          || trainingUnitFingerprint(latest.data as TrainingUnit) !== sourceFingerprint.current) {
+          || !trainingUnitFingerprintMatches(latest.data as TrainingUnit, sourceFingerprint.current)) {
         setEditConflict(true);
         Alert.alert(t('common.error'), t('trainingDoc.reviewSave'));
         return;
