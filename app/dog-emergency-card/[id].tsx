@@ -17,7 +17,7 @@ import { useSession } from '@/lib/session-context';
 import { getDogById } from '@/services/dogs';
 import {
   createEmergencyCard, DEFAULT_EMERGENCY_FIELDS, EMERGENCY_FIELDS, emergencyCardLink, getStoredEmergencyToken,
-  isEmergencyCardActive, isLostActive, loadEmergencyCardGaps, loadEmergencyCards, loadEmergencyLost, revokeEmergencyCard, startLostMode,
+  endLostMode, isEmergencyCardActive, isLostActive, loadEmergencyCardGaps, loadEmergencyCards, loadEmergencyLost, revokeEmergencyCard, startLostMode,
   updateEmergencyCardFields,
   type EmergencyCard, type EmergencyField, type EmergencyFields, type EmergencyGap, type EmergencyGaps,
 } from '@/services/emergencyCardService';
@@ -43,6 +43,11 @@ type State = { status: 'loading' | 'error' | 'notOwner' | 'ready'; dogName: stri
 /** Gibt true zurück, wenn die Karte gesperrt ist. Wirft nie. */
 async function tryRevoke(cardId: string): Promise<boolean> {
   try { return !(await revokeEmergencyCard(cardId)).error; } catch { return false; }
+}
+
+/** Vermisst-Modus einer Karte beenden, ohne zu werfen (bestes Bemühen). */
+async function tryEndLost(cardId: string): Promise<void> {
+  try { await endLostMode(cardId); } catch { /* bleibt sichtbar als «ältere Karte noch gültig» */ }
 }
 
 // Notfallkarte (Teil 4): Link/QR für Personen ohne Konto. Nur der Besitzer.
@@ -123,6 +128,9 @@ export default function DogEmergencyCardRoute() {
             showToast(t('emergency.replaceRevokeFailed'));
             return;
           }
+          // Auf der alten Karte gleich beenden: Scheitert danach das Sperren, zeigt
+          // die alte Karte sonst bis zu 14 Tage weiter öffentlich «vermisst».
+          await tryEndLost(replace.id);
         }
       }
       setState(s => ({ ...s, card: newCard, token: result.token, staleCards: replace ? [replace, ...s.staleCards.filter(c => c.id !== replace.id)] : s.staleCards }));
@@ -147,7 +155,11 @@ export default function DogEmergencyCardRoute() {
     setBusy(true);
     try {
       const failed: EmergencyCard[] = [];
-      for (const old of state.staleCards) if (!(await tryRevoke(old.id))) failed.push(old);
+      for (const old of state.staleCards) {
+        if (await tryRevoke(old.id)) continue;
+        failed.push(old);
+        await tryEndLost(old.id);   // nicht gesperrt: wenigstens nicht mehr öffentlich «vermisst»
+      }
       setState(s => ({ ...s, staleCards: s.staleCards.filter(c => failed.some(f => f.id === c.id)) }));
       showToast(t(failed.length ? 'emergency.saveFailed' : 'emergency.oldRevoked'));
     } finally {

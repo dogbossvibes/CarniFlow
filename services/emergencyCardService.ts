@@ -215,13 +215,13 @@ export async function updateLostDetails(cardId: string, details: LostDetails): P
 }
 
 /**
- * Ausschalten: Ende = jetzt (nie vor dem Beginn). Telefon/Gegend/Hinweis bleiben
- * gespeichert (nicht mehr öffentlich, beim nächsten Mal vorausgefüllt).
+ * Ausschalten: Beginn und Ende leeren. Damit ist der Modus sofort aus, auch für die
+ * öffentliche Karte, unabhängig davon, ob die Uhr des Handys vorgeht (vorher war
+ * das Ende «jetzt» nach Geräteuhr). Telefon/Gegend/Hinweis bleiben gespeichert
+ * (nicht mehr öffentlich, beim nächsten Mal vorausgefüllt).
  */
-export async function endLostMode(cardId: string, since: string | null): Promise<{ error: { message: string } | null }> {
-  const sinceMs = since ? Date.parse(since) : NaN;
-  const end = new Date(Math.max(Date.now(), Number.isFinite(sinceMs) ? sinceMs : 0));
+export async function endLostMode(cardId: string): Promise<{ error: { message: string } | null }> {
   const result = await supabase.from('dog_emergency_cards')
-    .update({ lost_until: end.toISOString() }).eq('id', cardId);
+    .update({ lost_since: null, lost_until: null }).eq('id', cardId);
   return { error: result.error };
 }
