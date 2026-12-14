@@ -46,6 +46,12 @@ async function tryRevoke(cardId: string): Promise<boolean> {
 }
 
 /** Vermisst-Modus einer Karte beenden, ohne zu werfen (bestes Bemühen). */
+/** Ob die aktuelle Karte selbst einen laufenden Vermisst-Modus hat. Im Zweifel (Fehler, keine Karte): nein. */
+async function currentCardIsLost(cardId: string | undefined): Promise<boolean> {
+  if (!cardId) return false;
+  try { const lost = await loadEmergencyLost(cardId); return !!lost && isLostActive(lost); } catch { return false; }
+}
+
 async function tryEndLost(cardId: string): Promise<void> {
   try { await endLostMode(cardId); } catch { /* bleibt sichtbar als «ältere Karte noch gültig» */ }
 }
@@ -155,10 +161,14 @@ export default function DogEmergencyCardRoute() {
     setBusy(true);
     try {
       const failed: EmergencyCard[] = [];
+      // Vermisst-Modus auf einer alten Karte nur beenden, wenn die aktuelle Karte ihn selbst hat.
+      // Sonst wäre der Hund nach einem gescheiterten Sperren nirgends mehr öffentlich «vermisst».
+      let lostOnCurrent: boolean | null = null;
       for (const old of state.staleCards) {
         if (await tryRevoke(old.id)) continue;
         failed.push(old);
-        await tryEndLost(old.id);   // nicht gesperrt: wenigstens nicht mehr öffentlich «vermisst»
+        if (lostOnCurrent === null) lostOnCurrent = await currentCardIsLost(state.card?.id);
+        if (lostOnCurrent) await tryEndLost(old.id);   // nicht gesperrt: wenigstens nicht doppelt öffentlich «vermisst»
       }
       setState(s => ({ ...s, staleCards: s.staleCards.filter(c => failed.some(f => f.id === c.id)) }));
       showToast(t(failed.length ? 'emergency.saveFailed' : 'emergency.oldRevoked'));

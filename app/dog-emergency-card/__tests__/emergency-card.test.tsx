@@ -304,6 +304,29 @@ describe('missing mode when replacing a card', () => {
     expect(text()).toContain('emergency.oldStillActive');
   });
 
+  // Review Charge 70 K1: Hund darf nach gescheitertem Sperren nicht nirgends mehr «vermisst» sein.
+  it('keeps the missing mode on an old card when blocking fails and the current card has none', async () => {
+    mockLost.mockImplementation(async (id: string) => (id === 'old' ? lost : null));
+    mockStartLost.mockResolvedValue({ data: null, error: { message: 'x' } });
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    await confirmAlert('emergency.replace');
+    mockRevoke.mockResolvedValue({ error: { message: 'x' } });
+    await press('emergency.revokeOld');
+    expect(mockRevoke).toHaveBeenCalledWith('old');
+    expect(mockEndLost).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenLastCalledWith('emergency.saveFailed');
+  });
+
+  it('ends the missing mode on an old card when blocking fails and the current card has it', async () => {
+    mockCards.mockResolvedValue({ data: [newCard, oldCard], error: null });
+    mockLost.mockResolvedValue(lost);
+    mockRevoke.mockResolvedValue({ error: { message: 'x' } });
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    await press('emergency.revokeOld');
+    expect(mockEndLost).toHaveBeenCalledWith('old');
+    expect(mockEndLost).not.toHaveBeenCalledWith('new');
+  });
+
   it('does not touch the missing mode when it is off', async () => {
     mockLost.mockResolvedValue({ ...lost, lost_until: new Date(Date.now() - 1000).toISOString() });
     await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
