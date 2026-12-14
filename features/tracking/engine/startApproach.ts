@@ -111,8 +111,32 @@ export function reachedRadiusM(accuracyM: number | null): number | null {
   return Math.min(4, Math.max(2.5, 2.5 + 0.2 * accuracyM));
 }
 
-export function isStableReachedFix(sample: ApproachSample, cfg: ApproachConfig): boolean {
-  const radius = reachedRadiusM(sample.accuracy);
+// Feldmeldung 14.12. («Android: dauert zu lange, bis der Ansatz erreicht ist»;
+// Entscheid der Nutzerin: Anpassung für Android UND iOS):
+// reachedRadiusM rechnet nur die Live-Genauigkeit ein. Der gespeicherte Ansatz
+// (Median der ersten guten Fixes beim Legen) hat aber selbst eine Unsicherheit,
+// und die Android-Fused-Ortung springt im Stand stärker. Ein Kreis von max. 4 m
+// wurde dadurch selten zweimal hintereinander getroffen. Hier zählen beide
+// Unsicherheiten zusammen (Wurzel der Quadratsumme), gedeckelt auf 6 m und nie
+// kleiner als reachedRadiusM. Zusätzlich nie grösser als die breite Annäherungszone
+// (effectiveRadiusM), damit «erreicht» wie bisher immer innerhalb von «nah» liegt.
+// Zwei stabile Fixes und alle Frische-/Sprung-/Genauigkeits-Grenzen bleiben unverändert.
+export const MAX_REACHED_RADIUS_M = 6;
+export const REACHED_UNCERTAINTY_FACTOR = 0.35;
+
+export function approachReachedRadiusM(
+  accuracyM: number | null, startAccuracyM?: number | null, cfg: ApproachConfig = DEFAULT_APPROACH_CONFIG,
+): number | null {
+  const base = reachedRadiusM(accuracyM);
+  if (base == null || accuracyM == null) return null;
+  const start = startAccuracyM != null && Number.isFinite(startAccuracyM) && startAccuracyM > 0 ? startAccuracyM : 0;
+  const combined = Math.hypot(accuracyM, start);
+  const zone = effectiveRadiusM(accuracyM, cfg) ?? base;
+  return Math.max(base, Math.min(MAX_REACHED_RADIUS_M, zone, 2.5 + REACHED_UNCERTAINTY_FACTOR * combined));
+}
+
+export function isStableReachedFix(sample: ApproachSample, cfg: ApproachConfig, radiusM?: number | null): boolean {
+  const radius = radiusM === undefined ? reachedRadiusM(sample.accuracy) : radiusM;
   return radius != null && sample.accuracy != null && sample.accuracy <= cfg.maxAccuracyM
     && sample.distanceM != null && sample.distanceM <= radius
     && isFreshFix(sample.ageMs, cfg) && isPlausibleSpeed(sample.jumpSpeedMps, cfg);

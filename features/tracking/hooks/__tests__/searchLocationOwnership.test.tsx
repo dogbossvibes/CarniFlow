@@ -175,7 +175,9 @@ describe.each<LocationSourceMode>(['precision', 'legacy'])('single Search locati
 
   it('reports near, stable reached, and departure transitions without absolute coordinates', async () => {
     await mount();
-    feed(8.49); feed(2); feed(2); feed(5); feed(5);
+    // Feldmeldung 14.12.: «erreicht»-Kreis rechnet die Unsicherheit mit ein (±4 m → 3,9 m statt 3,3 m),
+    // Abbewegung braucht deshalb ≥ 5,4 m statt ≥ 4,8 m.
+    feed(8.49); feed(2); feed(2); feed(6); feed(6);
     expect(approachEvents[0]).toMatchObject({ zone: 'outside', transition: null });
     expect(approachEvents.some(e => e.zone === 'near' && e.transition === 'entered_near')).toBe(true);
     expect(approachEvents.some(e => e.transition === 'entered_reached')).toBe(true);
