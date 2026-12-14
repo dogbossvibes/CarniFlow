@@ -41,6 +41,22 @@ export function energyGoal(energy: Energy, birthDate: string | null | undefined,
 }
 
 /**
+ * Bewegungstyp antippen (rein). Regeln:
+ * - Derselbe Typ nochmals: abwählen. Das Spazier-Ziel bleibt.
+ * - Ziel in Minuten: Ziel auf den Richtwert setzen (`applied`), wie bisher.
+ * - Ziel in Kilometern oder «Kein Ziel»: Das Ziel bleibt. Der Richtwert wird nur angeboten
+ *   (`offer`, Minuten pro Woche) und erst mit «Übernehmen» gesetzt.
+ * `touched` nennt, was damit bewusst gesetzt ist (nur das geht beim Speichern ins Konto).
+ */
+export function pickEnergyResult(goal: WalkGoal, energy: Energy, birthDate: string | null | undefined, nowMs: number):
+  { goal: WalkGoal; touched: ('goal' | 'energy')[]; applied: number | null; offer: number | null } {
+  if (goal.energy === energy) return { goal: clampGoal({ ...goal, energy: null }), touched: ['energy'], applied: null, offer: null };
+  const target = energyGoal(energy, birthDate, nowMs).target;
+  if (goal.unit === 'min') return { goal: clampGoal({ ...goal, energy, target }), touched: ['goal', 'energy'], applied: target, offer: null };
+  return { goal: clampGoal({ ...goal, energy }), touched: ['energy'], applied: null, offer: target };
+}
+
+/**
  * Vorschlag Bewegungstyp aus der Rasse (FCI-Gruppe), nur zur Vorauswahl. Grundlage:
  * Pickup et al. 2017 (J Nutr Sci 6:e10, 12'314 Rassehunde, UK): Jagd- und Hütehunde am
  * häufigsten über 30 min je Runde, Zwerg-/Gesellschaftshunde am seltensten; kleine Hunde
