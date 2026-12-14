@@ -6,16 +6,19 @@ const tableBody = code.match(/create table if not exists public\.training_sessio
 
 describe('Löschvermerk für Sitzungen', () => {
   it('ist rein additiv: keine bestehende Tabelle wird verändert oder geleert', () => {
-    expect(code).not.toMatch(/\b(drop table|truncate|alter table public\.training_sessions|update public\.)/i);
+    expect(code).not.toMatch(/\b(drop table|truncate|alter table public\.(training_sessions|dogs)\b|update public\.)/i);
+    // Einzige Tabellenänderung: die eigene neue Tabelle (Spalte nachziehen, Zugriffsschutz).
+    expect([...new Set(code.match(/alter table public\.[a-z_]+/gi))]).toEqual(['alter table public.training_session_tombstones']);
     // Gelöscht wird nur in der neuen Tabelle selbst.
     expect(code.match(/delete from public\.[a-z_]+/gi)).toEqual([
       'delete from public.training_session_tombstones', 'delete from public.training_session_tombstones',
+      'delete from public.training_session_tombstones',
     ]);
   });
 
-  it('speichert keinen Inhalt: nur Id, Konto, Art und Zeitpunkt', () => {
+  it('speichert keinen Inhalt: nur Id, Konto, Art, Zeitpunkt und Hunde-Id', () => {
     const cols = tableBody.split('\n').map(l => l.trim().split(/\s+/)[0]).filter(Boolean);
-    expect(cols).toEqual(['session_id', 'owner_id', 'kind', 'deleted_at']);
+    expect(cols).toEqual(['session_id', 'owner_id', 'kind', 'deleted_at', 'dog_id']);
     expect(tableBody).toMatch(/owner_id\s+uuid not null references auth\.users\(id\) on delete cascade/);
   });
 
@@ -29,7 +32,8 @@ describe('Löschvermerk für Sitzungen', () => {
   });
 
   it('die Trigger können ein Löschen oder Anlegen nie verhindern', () => {
-    expect(code.match(/exception when others then\s+null;/g)).toHaveLength(2);
+    expect(code.match(/exception when others then\s+null;/g)).toHaveLength(3);
+    expect(code).toMatch(/after delete on public\.dogs/);
     expect(code).toMatch(/after delete on public\.training_sessions/);
     expect(code).toMatch(/after insert on public\.training_sessions/);
     expect(code).not.toMatch(/before (delete|insert|update) on/i);
@@ -43,15 +47,21 @@ describe('Löschvermerk für Sitzungen', () => {
     expect(code).toMatch(/and exists \(select 1 from public\.dogs d where d\.id = old\.dog_id\)/);
     // Aufräumen nur nach einem geschriebenen Vermerk.
     expect(code).toMatch(/if found then\s+delete from public\.training_session_tombstones/);
-    expect(code.match(/security definer\s+set search_path = public, pg_temp/g)).toHaveLength(2);
-    expect(code.match(/revoke all on function public\.training_session_(note|clear)_deleted\(\) from public, anon, authenticated/g)).toHaveLength(2);
+    expect(code.match(/security definer\s+set search_path = public, pg_temp/g)).toHaveLength(3);
+    expect(code.match(/revoke all on function public\.training_session_(note_deleted|clear_deleted|tombstones_dog_deleted)\(\) from public, anon, authenticated/g)).toHaveLength(3);
   });
 
   it('ist wiederholbar (zweimal ausführen schadet nicht)', () => {
     expect(code).toContain('create table if not exists');
     expect(code).toContain('create index if not exists');
-    expect(code.match(/drop trigger if exists/g)).toHaveLength(2);
+    expect(code.match(/drop trigger if exists/g)).toHaveLength(3);
+    expect(code).toContain('add column if not exists dog_id uuid');
     expect(code).toContain('drop policy if exists');
-    expect(code.match(/create or replace function/g)).toHaveLength(2);
+    expect(code.match(/create or replace function/g)).toHaveLength(3);
+  });
+
+  it('Hund löschen in der App (Sitzungen zuerst direkt): frische Vermerke dieses Hundes verschwinden, ältere bleiben', () => {
+    expect(code).toMatch(/insert into public\.training_session_tombstones \(session_id, owner_id, kind, dog_id\)\s+select old\.id, old\.owner_id, old\.type, old\.dog_id/);
+    expect(code).toMatch(/where dog_id = old\.id and deleted_at > now\(\) - interval '10 minutes'/);
   });
 });

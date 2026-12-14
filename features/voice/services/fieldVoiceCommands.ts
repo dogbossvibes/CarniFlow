@@ -9,7 +9,8 @@ import type { AngleKind } from '@/features/tracking/store/trackingStore';
 
 // 'run' = Zughund-Lauf, 'trail' = Mantrailing (Legen und Suchen; nur «Ende» + «Ja»),
 // 'walk' = Spaziergang (wie 'run', dazu «Pipi» und «Kot»).
-export type FieldVoiceMode = 'lay' | 'search' | 'run' | 'trail' | 'walk';
+// 'training' = laufendes Training (Unterordnung, Agility …): nur Pause, Weiter und «Training beenden» + «Ja».
+export type FieldVoiceMode = 'lay' | 'search' | 'run' | 'trail' | 'walk' | 'training';
 
 /** Anzeigeart wie in den Fährten-Einstellungen je Hund (PR #278): Liegen, Sitzen, Stehen, Aufnehmen. */
 export type VoiceIndication = 'down' | 'sit' | 'stand' | 'retrieve';
@@ -47,20 +48,27 @@ const RIGHT = '(rechts|rächts|rechte[sr]?)';
 
 type Rule = { match: RegExp; modes: readonly FieldVoiceMode[]; cmd: FieldCommand };
 const BOTH = ['lay', 'search'] as const;
-const ALL = ['lay', 'search', 'run', 'trail', 'walk'] as const;
+const ALL = ['lay', 'search', 'run', 'trail', 'walk', 'training'] as const;
+/** Modi, in denen ein kurzes «Ende»/«Stopp» die Rückfrage öffnet. Training nicht: siehe TRAINING_END. */
+const END_MODES = ['lay', 'search', 'run', 'trail', 'walk'] as const;
 const MOVING = ['run', 'walk'] as const;
+/** Pause/Weiter: unterwegs und im Training. */
+const PAUSABLE = ['run', 'walk', 'training'] as const;
 
 // Reihenfolge: Spezifisches vor Allgemeinem.
 const RULES: readonly Rule[] = [
   { match: /^(rückgängig|rueckgaengig|zurück|zrugg|zrüg|undo)( machen)?$/, modes: BOTH, cmd: { type: 'UNDO' } },
   { match: /^(ja|jaa|jo|joo|genau|bestätigt|bestätige|ok|okay)( ende| beenden)?$/, modes: ALL, cmd: { type: 'CONFIRM' } },
   // Zughund: «weiter» heisst weiterlaufen (bricht eine offene Ende-Rückfrage ebenfalls ab, siehe Controller).
-  { match: /^((lauf )?(weiter|weiterlaufen|fortsetzen)|lauf weiter)$/, modes: MOVING, cmd: { type: 'RESUME' } },
+  { match: /^((lauf |training )?(weiter|wiiter|weiterlaufen|fortsetzen)|(lauf|training) weiter)$/, modes: PAUSABLE, cmd: { type: 'RESUME' } },
   { match: /^(nein|nei|nö|abbrechen|weiter)$/, modes: ALL, cmd: { type: 'CANCEL' } },
-  { match: /^((fährte |suche |legen |lauf |trail |gassi |spaziergang )?(ende|beenden|fertig|schluss|stopp|stop))$/, modes: ALL, cmd: { type: 'END' } },
+  { match: /^((fährte |suche |legen |lauf |trail |gassi |spaziergang )?(ende|beenden|fertig|schluss|stopp|stop))$/, modes: END_MODES, cmd: { type: 'END' } },
+  // Training: nur mit «Training»/«Einheit» davor. «Fertig!» und «Schluss!» sind im Training oft
+  // Auflösekommandos für den Hund und dürfen keine Rückfrage öffnen.
+  { match: /^((das )?(training|einheit) (beenden|beände|fertig|ende|abschliessen|stopp|stop)|(beende|stoppe) (das )?(training|einheit))$/, modes: ['training'], cmd: { type: 'END' } },
 
   // Zughund-Lauf. Bewusst kein «Halt»/«Steh»: das sind Hundekommandos.
-  { match: /^((lauf )?(pause|pausieren|pausiere)|pause machen)$/, modes: MOVING, cmd: { type: 'PAUSE' } },
+  { match: /^((lauf |training )?(pause|pausä|pausieren|pausiere)|pause machen)$/, modes: PAUSABLE, cmd: { type: 'PAUSE' } },
   { match: /^(wie weit|wie weit sind wir|wie weit bin ich|wie lang|wie lange|status|stand|distanz|zwischenstand)$/, modes: MOVING, cmd: { type: 'STATUS' } },
 
   // Spaziergang: Pipi/Kot markieren (auch Mundart). Bewusst nur kurze Wörter.
@@ -101,6 +109,7 @@ export const FIELD_CONTEXT_STRINGS: Record<FieldVoiceMode, readonly string[]> = 
   run: ['Pause', 'Weiter', 'Wie weit', 'Stopp', 'Ja', 'Nein'],
   trail: ['Ende', 'Ja', 'Nein'],
   walk: ['Pipi', 'Kot', 'Pause', 'Weiter', 'Wie weit', 'Stopp', 'Ja', 'Nein'],
+  training: ['Pause', 'Weiter', 'Training beenden', 'Ja', 'Nein'],
 };
 
 /** Befehle, die die Schalter-Karte vor dem Start zeigt (i18n-Schlüssel, Reihenfolge = Anzeige). */
@@ -110,4 +119,5 @@ export const FIELD_COMMAND_HINT_KEYS: Record<FieldVoiceMode, readonly string[]> 
   run: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.status', 'voiceCmd.stop'],
   trail: ['voiceCmd.end'],
   walk: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.status', 'voiceCmd.stop'],
+  training: ['voiceCmd.pause', 'voiceCmd.resume', 'voiceCmd.endTraining'],
 };
