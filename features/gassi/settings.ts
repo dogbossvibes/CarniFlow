@@ -229,14 +229,13 @@ export function untouchedExtras(draft: WalkGoal, known: WalkGoal | undefined): G
 }
 
 /**
- * Wie `untouchedExtras`, dazu `goal`, wenn das Spazier-Ziel (Einheit + Wert) auf der Seite
- * nicht angefasst wurde. So überschreibt ein Gerät, das den Kontostand nicht kennt, das
- * Ziel im Konto nicht mit dem blossen Vorschlag. `goalTouched` kommt von der Seite (Einheit,
- * Plus/Minus oder Bewegungstyp gewählt) und nicht aus einem Wertvergleich: Ein bewusst
- * gesetzter Richtwert kann gleich sein wie der angezeigte Wert und muss trotzdem ins Konto.
+ * Was beim Speichern im Konto unverändert bleiben soll: alles, was auf der Seite nicht
+ * bewusst angefasst wurde (`touched`). Bewusst über die Handlung und nicht über einen
+ * Wertvergleich: Der Entwurf kann auf einem Stand beruhen, der das Konto nicht kennt
+ * (ohne Netz begonnen), und ein bewusst gesetzter Wert kann gleich sein wie der gezeigte.
  */
-export function untouchedGoalParts(draft: WalkGoal, known: WalkGoal | undefined, goalTouched: boolean): GoalKeep[] {
-  return goalTouched ? untouchedExtras(draft, known) : [...untouchedExtras(draft, known), 'goal'];
+export function keepUntouched(touched: readonly GoalKeep[]): GoalKeep[] {
+  return GOAL_KEEPS.filter(f => !touched.includes(f));
 }
 
 export async function getRouteMode(userId: string): Promise<RouteMode> {
