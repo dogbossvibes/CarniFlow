@@ -8,7 +8,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: async (k: string, v: string) => { store[k] = v; },
 }));
 import {
-  activeRecently, energyGoal, ENERGY_RANGES, pullItemsFromRuns, ringsForDog, suggestedEnergy, sumInWeek, trainingItemsFromFeed,
+  activeRecently, energyGoal, ENERGY_RANGES, pullItemsFromRuns, ringsForDog, suggestedEnergy, sumInWeek, trainingItemsFromFeed, pickEnergyResult,
 } from '../activity';
 import { clampGoal, parseGoal, type WalkGoal, type WalkLite } from '../model';
 import { goalRow, loadGoals, saveGoal } from '../settings';
@@ -136,5 +136,40 @@ describe('Migration und Texte', () => {
         expect((v.match(/\{\w+\}/g) ?? []).sort()).toEqual(((gassiResources.de as Record<string, string>)[k].match(/\{\w+\}/g) ?? []).sort());
       }
     }
+  });
+});
+
+describe('Bewegungstyp antippen', () => {
+  const now = new Date(2026, 11, 14).getTime();
+  const adult = '2021-06-01';
+
+  it('Ziel in Minuten: geht auf den Richtwert', () => {
+    const r = pickEnergyResult({ unit: 'min', target: 300 }, 'active', adult, now);
+    expect(r.goal).toMatchObject({ unit: 'min', target: 840, energy: 'active' });
+    expect(r).toMatchObject({ touched: ['goal', 'energy'], applied: 840, offer: null });
+  });
+
+  it('Ziel in Kilometern: bleibt, der Richtwert wird nur angeboten', () => {
+    const r = pickEnergyResult({ unit: 'km', target: 25, training: 3 }, 'active', adult, now);
+    expect(r.goal).toMatchObject({ unit: 'km', target: 25, energy: 'active', training: 3 });
+    expect(r).toMatchObject({ touched: ['energy'], applied: null, offer: 840 });
+  });
+
+  it('«Kein Ziel»: bleibt, der Richtwert wird nur angeboten', () => {
+    const r = pickEnergyResult({ unit: 'none', target: 0 }, 'medium', adult, now);
+    expect(r.goal).toMatchObject({ unit: 'none', target: 0, energy: 'medium' });
+    expect(r.offer).toBe(630);
+  });
+
+  it('derselbe Typ nochmals: abgewählt, das Ziel bleibt', () => {
+    const r = pickEnergyResult({ unit: 'min', target: 840, energy: 'active', pullKm: 10 }, 'active', adult, now);
+    expect(r.goal.energy ?? null).toBeNull();
+    expect(r.goal).toMatchObject({ unit: 'min', target: 840, pullKm: 10 });
+    expect(r).toMatchObject({ touched: ['energy'], applied: null, offer: null });
+  });
+
+  it('anderer Typ bei Ziel in Minuten: neuer Richtwert', () => {
+    const r = pickEnergyResult({ unit: 'min', target: 840, energy: 'active' }, 'calm', adult, now);
+    expect(r.goal).toMatchObject({ target: 420, energy: 'calm' });
   });
 });
