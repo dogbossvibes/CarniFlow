@@ -85,3 +85,46 @@ describe('empty field hints follow the public card rules', () => {
     expect(DEFAULT_EMERGENCY_FIELDS.show_weight).toBe(true);
   });
 });
+
+describe('missing mode', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const service = require('@/services/emergencyCardService') as typeof import('@/services/emergencyCardService');
+  beforeEach(() => { mockUpdate.mockReset(); });
+
+  it('is only active between start and end', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    expect(service.isLostActive(null, now)).toBe(false);
+    expect(service.isLostActive({ lost_since: null, lost_until: null }, now)).toBe(false);
+    expect(service.isLostActive({ lost_since: '2026-12-14T10:00:00Z', lost_until: '2026-12-28T10:00:00Z' }, now)).toBe(true);
+    expect(service.isLostActive({ lost_since: '2026-12-01T10:00:00Z', lost_until: '2026-12-14T11:59:00Z' }, now)).toBe(false);
+  });
+
+  it('trims input, turns empty fields into null and respects the database limits', () => {
+    expect(service.cleanLostDetails({ phone: '  079 1  ', area: '', note: 'x'.repeat(250) })).toEqual({ lost_phone: '079 1', lost_area: null, lost_note: 'x'.repeat(200) });
+  });
+
+  it('finds a phone number in the free-text emergency contact', () => {
+    expect(service.phoneFromContact('Sandra, +41 79 123 45 67 (abends)')).toBe('+41 79 123 45 67');
+    expect(service.phoneFromContact('Nachbarin Anna')).toBe('');
+    expect(service.phoneFromContact(null)).toBe('');
+  });
+
+  it('switches on for 14 days and off without deleting the details', async () => {
+    const before = Date.now();
+    const started = await service.startLostMode('c1', { phone: '079', area: 'Wald', note: '' });
+    const patch = mockUpdate.mock.calls[0][0];
+    expect(patch).toMatchObject({ lost_phone: '079', lost_area: 'Wald', lost_note: null });
+    expect(Date.parse(patch.lost_until) - Date.parse(patch.lost_since)).toBe(14 * 86_400_000);
+    expect(Date.parse(patch.lost_since)).toBeGreaterThanOrEqual(before);
+    expect(started.data).toEqual(patch);
+    const future = new Date(Date.now() + 60_000).toISOString();
+    await service.endLostMode('c1', future);
+    expect(mockUpdate.mock.calls[1][0]).toEqual({ lost_until: future });
+  });
+
+  it('keeps start and end when moving the missing mode to a new card', async () => {
+    await service.startLostMode('new', { phone: '', area: '', note: '' }, { lost_since: '2026-12-14T10:00:00.000Z', lost_until: '2026-12-28T10:00:00.000Z' });
+    expect(mockUpdate.mock.calls[0][0]).toMatchObject({ lost_since: '2026-12-14T10:00:00.000Z', lost_until: '2026-12-28T10:00:00.000Z' });
+    expect(mockUpdate.mock.calls[0][2]).toBe('new');
+  });
+});

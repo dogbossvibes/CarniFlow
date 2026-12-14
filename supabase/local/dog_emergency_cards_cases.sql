@@ -1,6 +1,6 @@
 -- Lokale Fälle für 20261209120000_dog_emergency_cards (Notfallkarte).
 -- Nur gegen eine lokale Wegwerf-Datenbank ausführen, nie gegen Staging/Production.
--- Erwartet: Migration 20261130120000, 20261209120000 und 20261214120000 (Gewicht) angewendet.
+-- Erwartet: Migration 20261130120000, 20261209120000, 20261214120000 (Gewicht) und 20261230120000 (Vermisst) angewendet.
 \set ON_ERROR_STOP 1
 begin;
 create or replace function pg_temp.assert(label text, ok boolean) returns void language plpgsql as $$
@@ -101,4 +101,46 @@ select pg_temp.assert('weight is newest measurement, only value and unit', (sele
 select pg_temp.assert('weight falls back to dog profile', (select public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-6') -> 'weight' = '{"value":31.5,"unit":"kg"}'::jsonb));
 select pg_temp.assert('no weight recorded, no weight key', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-7') ? 'weight')));
 reset role;
+
+-- Vermisst-Modus (20261230120000): Standard aus; nur aktiv zwischen Beginn und Ende;
+-- nur Besitzer:in kann ihn setzen; Grenzen für Dauer und Textlänge.
+set local role anon;
+select pg_temp.assert('existing card has no lost block', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5') ? 'lost')));
+reset role; set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000002', true);
+update public.dog_emergency_cards set lost_since = now(), lost_until = now() + interval '14 days', lost_phone = '000';
+reset role;
+select pg_temp.assert('stranger cannot switch on missing mode', (select count(*) = 0 from public.dog_emergency_cards where lost_since is not null));
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+update public.dog_emergency_cards set lost_since = now() - interval '1 hour', lost_until = now() + interval '14 days',
+  lost_phone = ' 079 123 45 67 ', lost_area = 'Werdhölzli', lost_note = ''
+  where token_hash = encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5', 'UTF8')), 'hex');
+reset role; set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+select pg_temp.assert('active missing mode shows phone, area, no empty note', (select
+  (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5') -> 'lost') - 'since' = '{"phone":"079 123 45 67","area":"Werdhölzli","note":null}'::jsonb));
+select pg_temp.assert('missing mode keeps the normal card fields', (select public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5') ?& array['name','weight','allergies','lost']));
+select pg_temp.assert('other cards stay unaffected', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-6') ? 'lost')));
+reset role; set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+update public.dog_emergency_cards set lost_until = now()
+  where token_hash = encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5', 'UTF8')), 'hex');
+reset role; set local role anon;
+select pg_temp.assert('ended missing mode disappears', (select not (public.get_emergency_card('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5') ? 'lost')));
+reset role;
+select pg_temp.assert('ended missing mode keeps the typed details', (select lost_phone = ' 079 123 45 67 ' from public.dog_emergency_cards
+  where token_hash = encode(sha256(convert_to('tok-wwwwwwwwwwwwwwwwwwwwwwwwwwwwww-5', 'UTF8')), 'hex')));
+do $$ begin
+  update public.dog_emergency_cards set lost_since = now(), lost_until = now() + interval '60 days';
+  raise exception 'FAIL: missing mode longer than 31 days';
+exception when check_violation then raise notice 'ok: missing mode max 31 days'; end $$;
+do $$ begin
+  update public.dog_emergency_cards set lost_since = now(), lost_until = null;
+  raise exception 'FAIL: start without end';
+exception when check_violation then raise notice 'ok: start needs end'; end $$;
+do $$ begin
+  update public.dog_emergency_cards set lost_note = repeat('x', 201);
+  raise exception 'FAIL: note too long';
+exception when check_violation then raise notice 'ok: note limited'; end $$;
 rollback;
