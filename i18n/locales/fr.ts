@@ -3008,6 +3008,8 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "health.uxAddAllergy": "Enregistrer une allergie",
   "health.uxAddIntolerance": "Enregistrer une intolérance",
   "health.uxAddDiagnosis": "Enregistrer un diagnostic",
+  "health.uxAddEntry": "Ajouter une entrée",
+  "health.uxAddPickerTitle": "Que veux-tu enregistrer\u00a0?",
   "health.uxDateMissing": "Date non renseignée",
   "health.uxDateInvalid": "Date invalide",
   "health.uxTimeMissing": "Heure non renseignée",
