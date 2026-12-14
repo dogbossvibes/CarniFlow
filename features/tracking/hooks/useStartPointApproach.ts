@@ -75,11 +75,13 @@ export function useStartPointApproach(
   const armedRef = useRef<number | null>(null);
   const departedRef = useRef<number | null>(null);
   const onDiagnosticRef = useRef(onDiagnostic);
+  // eslint-disable-next-line react-hooks/refs -- vorbestehend seit Production (Lint meldet es erst, weil #626 die Datei anfasst); Ansatz-Logik bewusst unverändert (Tracking)
   onDiagnosticRef.current = onDiagnostic;
   const startLat = start?.lat;
   const startLng = start?.lng;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production (Lint meldet es erst, weil #626 die Datei anfasst); Ansatz-Logik bewusst unverändert (Tracking)
     setState(IDLE);
     approachRef.current = INITIAL_APPROACH;
     lastFixRef.current = null;
