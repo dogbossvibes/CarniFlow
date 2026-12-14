@@ -66,6 +66,9 @@ export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
     if (existing.type !== GASSI_SESSION_TYPE || existing.user_id !== input.userId || existing.deleted_at || !old?.manual) {
       throw new Error('GASSI_NOT_EDITABLE');
     }
+    // Auf einem anderen Gerät gelöscht (Löschvermerk im Konto) und hier nichts offen: nicht
+    // per Upload neu entstehen lassen.
+    if (await isDeletedElsewhere(input.userId, input.localId)) throw new Error('GASSI_NOT_EDITABLE');
   } else {
     await assertRemoteManualOrAbsent(input.localId, input.userId, !!input.edit);
     await createLocalTrainingSession({
@@ -160,7 +163,40 @@ export async function loadManualWalk(localId: string, userId: string): Promise<M
   const local: ManualWalkForEdit = { data, startedAt: row.started_at };
   const settled = await settledWalkIds(userId, localId).then(ids => ids.has(localId)).catch(() => false);
   if (!settled) return local;
-  return (await loadRemoteManualWalk(localId, userId).catch(() => null)) ?? local;
+  const remote = await loadRemoteManualWalk(localId, userId).catch(() => null);
+  if (remote) return remote;
+  // Kein Server-Stand: Nur wenn das Konto einen Löschvermerk hat, gilt der Eintrag als gelöscht.
+  if ((await remoteDeletedWalkIds(userId, [localId])).has(localId)) return null;
+  return local;
+}
+
+/** Wie viele Ids höchstens in einer Abfrage der Löschvermerke stehen. */
+const TOMBSTONE_CHUNK = 200;
+
+/**
+ * Löschvermerke aus dem Konto für die genannten eigenen Gassi-Sitzungen. Ein Vermerk heisst:
+ * Diese Sitzung wurde auf dem Server gelöscht (z. B. auf einem anderen Gerät) und seither
+ * nicht wieder angelegt. Ohne Netz, bei einem Fehler oder wenn es die Tabelle noch nicht
+ * gibt: leer, dann bleibt alles wie bisher sichtbar. Nur lesend.
+ */
+async function remoteDeletedWalkIds(userId: string, ids: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!userId || !ids.length) return out;
+  try {
+    for (let i = 0; i < ids.length; i += TOMBSTONE_CHUNK) {
+      const { data, error } = await supabase.from('training_session_tombstones')
+        .select('session_id').eq('owner_id', userId).eq('kind', GASSI_SESSION_TYPE).in('session_id', ids.slice(i, i + TOMBSTONE_CHUNK));
+      if (error || !Array.isArray(data)) return new Set();
+      for (const r of data as { session_id?: unknown }[]) if (typeof r.session_id === 'string') out.add(r.session_id);
+    }
+  } catch { return new Set(); }
+  return out;
+}
+
+/** Fertig hochgeladen, lokal nichts offen, und im Konto als gelöscht vermerkt. */
+async function isDeletedElsewhere(userId: string, localId: string): Promise<boolean> {
+  const settled = await settledWalkIds(userId, localId).then(ids => ids.has(localId)).catch(() => false);
+  return settled ? (await remoteDeletedWalkIds(userId, [localId])).has(localId) : false;
 }
 
 /**
@@ -232,10 +268,13 @@ export function summarizeRemoteWalk(row: Obj): WalkSummary | null {
  * Ungesichertes enthalten). Ausnahme nur für nachgetragene Spaziergänge, die bearbeitbar
  * sind: Steht die id in `settledIds` (lokal nichts offen), gilt der Server-Stand, damit
  * eine Änderung vom anderen Gerät sichtbar wird. Aufgezeichnete Spaziergänge: wie bisher.
+ * `deletedElsewhere`: Ids mit Löschvermerk im Konto. Ein nachgetragener Spaziergang, bei dem
+ * lokal nichts offen ist und der dort steht, wird nicht mehr gezeigt (die lokale Zeile bleibt
+ * unangetastet). Ohne Vermerk bleibt eine lokale Zeile immer stehen.
  */
 export function mergeWalks(
   local: readonly WalkSummary[], remote: readonly WalkSummary[], deletedIds: readonly string[] = [],
-  settledIds: ReadonlySet<string> = new Set(),
+  settledIds: ReadonlySet<string> = new Set(), deletedElsewhere: ReadonlySet<string> = new Set(),
 ): WalkSummary[] {
   const byId = new Map<string, WalkSummary>();
   const gone = new Set(deletedIds);
@@ -243,6 +282,7 @@ export function mergeWalks(
   for (const l of local) {
     const r = byId.get(l.id);
     if (r?.manual && l.manual && settledIds.has(l.id)) continue;
+    if (!r && l.manual && settledIds.has(l.id) && deletedElsewhere.has(l.id)) continue;
     byId.set(l.id, l);
   }
   return [...byId.values()].sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
@@ -272,5 +312,10 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteWalk(r as unknown as Obj)).filter((s): s is WalkSummary => !!s);
   } catch { /* offline: nur lokal */ }
   const deleted = remote.length ? await deletedWalkIds(userId).catch(() => []) : [];
-  return mergeWalks(local, remote, deleted, settled);
+  // Fertig hochgeladene Nachträge, die in der Server-Liste fehlen: im Konto nachsehen, ob sie
+  // dort gelöscht wurden (Löschvermerk). Nur dann werden sie nicht mehr gezeigt.
+  const onServer = new Set(remote.map(r => r.id));
+  const missing = local.filter(l => l.manual && settled.has(l.id) && !onServer.has(l.id)).map(l => l.id);
+  const deletedElsewhere = missing.length ? await remoteDeletedWalkIds(userId, missing) : new Set<string>();
+  return mergeWalks(local, remote, deleted, settled, deletedElsewhere);
 }
