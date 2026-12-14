@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { goalRow, loadGoalsResult, parseGoalCache, saveGoal, untouchedExtras, untouchedGoalParts } from '../settings';
+import { goalRow, keepUntouched, loadGoalsResult, parseGoalCache, mergePending, saveGoal, untouchedExtras } from '../settings';
 
 // Zusatzziele (Bewegungstyp, Training, Zughund) dürfen im Konto nicht mit «automatisch»
 // überschrieben werden, wenn ein Gerät den Stand im Konto gar nicht gelesen hat.
@@ -140,11 +140,31 @@ describe('saveGoal und Nachreichen', () => {
 // Auch das Spazier-Ziel selbst (Einheit + Wert) darf im Konto nicht mit dem blossen
 // Vorschlag überschrieben werden, wenn das Gerät den Kontostand nicht kennt.
 describe('Spazier-Ziel ohne gelesenen Kontostand', () => {
-  it('untouchedGoalParts: nennt `goal`, wenn Einheit und Wert gleich sind wie gezeigt', () => {
-    const shown = { unit: 'min' as const, target: 300 };
-    expect(untouchedGoalParts({ unit: 'min', target: 300, training: 3 }, undefined, shown)).toEqual(['energy', 'pullKm', 'goal']);
-    expect(untouchedGoalParts({ unit: 'min', target: 240 }, undefined, shown)).toEqual(['energy', 'training', 'pullKm']);
-    expect(untouchedGoalParts({ unit: 'km', target: 300 }, undefined, shown)).not.toContain('goal');
+  it('keepUntouched: alles ausser dem bewusst Gesetzten bleibt im Konto', () => {
+    expect(keepUntouched([])).toEqual(['energy', 'training', 'pullKm', 'goal']);
+    expect(keepUntouched(['training'])).toEqual(['energy', 'pullKm', 'goal']);
+    // Bewegungstyp gewählt: setzt auch das Ziel auf den Richtwert.
+    expect(keepUntouched(['goal', 'energy'])).toEqual(['training', 'pullKm']);
+    expect(keepUntouched(['goal', 'energy', 'training', 'pullKm'])).toEqual([]);
+  });
+
+  it('mergePending: nicht angefasste Angaben kommen aus dem Konto, angefasste vom Gerät', () => {
+    const local = { unit: 'min' as const, target: 300, training: 3 };
+    const server = { unit: 'km' as const, target: 25, energy: 'calm' as const, training: 1 };
+    expect(mergePending(local, server, ['energy', 'pullKm', 'goal'])).toEqual({ unit: 'km', target: 25, energy: 'calm', training: 3 });
+    expect(mergePending(local, server, [])).toEqual(local);
+    expect(mergePending(local, undefined, ['goal'])).toEqual(local);
+  });
+
+  it('Nachreichen scheitert, Lesen gelingt: der Vorschlag gilt nicht als Kontostand', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
+    await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal']);
+    mockUpdate.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
+    mockSelectEq.mockResolvedValueOnce({ data: [{ dog_id: 'd1', unit: 'km', target: 25, energy: 'calm', training_target: 1, pull_km_target: null }], error: null });
+    const res = await loadGoalsResult('u1');
+    expect(res.fromServer).toBe(true);
+    expect(res.goals.d1).toMatchObject({ unit: 'km', target: 25, energy: 'calm', training: 3 });
+    expect(await cache()).toMatchObject({ pending: ['d1'], keep: { d1: ['energy', 'pullKm', 'goal'] } });
   });
 
   it('goalRow lässt Einheit und Wert weg, wenn `goal` ausgenommen ist', () => {
