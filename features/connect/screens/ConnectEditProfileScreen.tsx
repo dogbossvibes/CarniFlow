@@ -28,6 +28,7 @@ export function ConnectEditProfileScreen() {
   useEffect(() => {
     if (acc.loading || hydrated) return;
     if (acc.profile) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- vorbestehend seit Production (Lint meldet es erst, weil #632 die Datei anfasst); einmaliges Befüllen aus dem geladenen Profil, CONNECT ist aus
       setDisplayName(acc.profile.display_name ?? '');
       setUsername(acc.profile.username ?? '');
       setRegion(acc.profile.region_label ?? '');
