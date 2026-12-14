@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useIsFocused, useRouter } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { C } from '@/constants/colors';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { DogIcon } from '@/components/ui/DogIcon';
@@ -11,7 +12,13 @@ import { disciplineColor } from '@/constants/disciplines';
 import { useActiveTraining, updateExercise, removeExercise, pauseUnit, resumeUnit, elapsedMs, setGoalMinutes, resetUnit, retryActiveTrainingLoad } from '@/stores/activeTraining';
 import { tapHaptic, haptic } from '@/lib/haptics';
 import { useSession } from '@/hooks/useSession';
-import { useT } from '@/i18n';
+import { useT, type TranslationKey } from '@/i18n';
+import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
+import { trainingVoiceStep } from '@/features/voice/services/runVoiceBridge';
+import type { FieldVoiceEffect } from '@/features/voice/services/fieldVoiceController';
+import { speakVoiceFeedback } from '@/features/voice/services/voiceFeedback';
+import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
+import { VoiceControlCard, VoiceEndConfirm, VoiceListeningPill, VoiceMicButton } from '@/features/voice/components/FieldVoiceUi';
 
 function formatTime(sec: number): string {
   const h = Math.floor(sec / 3600);
@@ -39,7 +46,7 @@ function Stars({ value, onChange }: { value: number | null; onChange: (n: number
 
 export default function LiveScreen() {
   const router = useRouter();
-  const { t } = useT();
+  const { t, locale } = useT();
   // Der Zurück-Knopf liegt absolut: ohne Inset rutscht er unter die Statusleiste
   // und lässt sich dort nicht antippen.
   const insets = useSafeAreaInsets();
@@ -55,6 +62,54 @@ export default function LiveScreen() {
   }, []);
   const elapsed = Math.floor(elapsedMs(active, now) / 1000);
   const running = !active.paused;
+
+  // ── Sprachsteuerung im Training (14.12.2026, Spec claude/SPRACHSTEUERUNG_SPEC.md, Etappe E2) ──
+  // Freihändig: einmal einschalten (pro Gerät gemerkt), dann hört ANYVO zu, solange dieses Training
+  // offen und im Vordergrund ist. «Pause»/«Weiter» rufen dieselben Funktionen wie die Taste
+  // (pauseUnit/resumeUnit), «Training beenden» öffnet nur die Rückfrage, erst «Ja» beendet (wie die Taste).
+  // Erkannter Text wird nicht gespeichert.
+  const focused = useIsFocused();
+  const liveRef = useRef({ paused: active.paused, owner, elapsed });
+  useEffect(() => { liveRef.current = { paused: active.paused, owner, elapsed }; });
+  // Gleiche Wirkung wie die Taste «Training beenden» (beenden unten), mit der aktuellen Dauer.
+  const finishFromVoice = useCallback(() => {
+    haptic.medium();
+    router.push({ pathname: '/unit/summary', params: { duration: String(liveRef.current.elapsed) } });
+  }, [router]);
+  const setAskingEndRef = useRef<(v: boolean) => void>(() => undefined);
+  const speak = useCallback((key: TranslationKey) => { speakVoiceFeedback(t(key), speechLanguage(locale)); }, [t, locale]);
+  const onVoiceEffect = useCallback((effect: FieldVoiceEffect) => {
+    const cur = liveRef.current;
+    const step = trainingVoiceStep(effect);
+    switch (step.run) {
+      case 'pause': if (!cur.paused) { tapHaptic(); pauseUnit(cur.owner); } speak('voiceField.trainingPaused'); return;
+      case 'resume': if (cur.paused) { tapHaptic(); resumeUnit(cur.owner); } speak('voiceField.trainingResumed'); return;
+      case 'ask_end': setAskingEndRef.current(true); haptic.medium(); speak(step.speakKey as TranslationKey); return;
+      case 'end_cancelled': setAskingEndRef.current(false); speak(step.speakKey as TranslationKey); return;
+      case 'finish': setAskingEndRef.current(false); finishFromVoice(); return;
+      default: return;
+    }
+  }, [speak, finishFromVoice]);
+  const voiceActive = focused && !!active.unitId && !active.hydrating && !active.hydrationError && !active.summaryDraft?.pending;
+  const voice = useVoiceSession('training', voiceActive, onVoiceEffect);
+  useEffect(() => { setAskingEndRef.current = voice.setAskingEnd; });
+  // Bildschirm wach halten, solange zugehört wird (bei gesperrtem Bildschirm hört die Erkennung nicht).
+  useEffect(() => {
+    if (!voiceActive || !voice.listening) return;
+    void activateKeepAwakeAsync('training-voice').catch(() => {});
+    return () => { deactivateKeepAwake('training-voice'); };
+  }, [voiceActive, voice.listening]);
+  useEffect(() => {
+    if (voice.status === 'denied') Alert.alert(t('voiceField.denied'));
+    else if (voice.status === 'error' && voice.wanted) Alert.alert(t('voiceField.failed'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Wechsel des Status melden
+  }, [voice.status]);
+  /** Schalter in der Karte: an = einschalten und merken, aus = ausschalten und merken. */
+  const setVoiceWanted = (on: boolean) => {
+    tapHaptic();
+    if (on !== voice.listening) voice.toggle();
+    else voice.setWanted(on);
+  };
 
   // Kein aktives Training → zurück zum Start.
   if (active.hydrating) return <ActivityIndicator />;
@@ -82,6 +137,11 @@ export default function LiveScreen() {
         <TouchableOpacity style={[s.cancelBtn, { top: insets.top + 8 }]} onPress={handleCancel} hitSlop={8} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />
         </TouchableOpacity>
+        {voice.available ? (
+          <View style={[s.micWrap, { top: insets.top + 4 }]}>
+            <VoiceMicButton listening={voice.listening} onPress={() => { tapHaptic(); voice.toggle(); }} testID="training-voice-toggle" />
+          </View>
+        ) : null}
 
         {/* Timer-Kopf */}
         <View style={s.timerWrap}>
@@ -91,6 +151,7 @@ export default function LiveScreen() {
             <DogIcon size={13} color={C.accent} />
             <Text style={s.dogChipTxt}>{active.dogName ?? t('dogs.dogFallback')}</Text>
           </View>
+          {voice.status === 'listening' ? <VoiceListeningPill offline={voice.offline} style={{ alignSelf: 'center' }} /> : null}
 
           <View style={s.zielRow}>
             <Text style={s.zielLabel}>{t('training.goal')}</Text>
@@ -112,6 +173,10 @@ export default function LiveScreen() {
         </View>
 
         <ScrollView style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+          <View style={s.voiceCardWrap}>
+            <VoiceControlCard mode="training" value={voice.wanted && voice.status !== 'denied' && voice.status !== 'error'} onChange={setVoiceWanted}
+              offline={voice.offline} available={voice.available} testID="training-voice-card" />
+          </View>
           <Text style={s.sectionLabel}>{t('training.exercisesCount', { count: active.exercises.length })}</Text>
 
           {active.exercises.map((ex, i) => {
@@ -160,6 +225,9 @@ export default function LiveScreen() {
           </AnimatedPressable>
         </View>
       </SafeAreaView>
+      <VoiceEndConfirm visible={voice.askingEnd} title={t('voiceEnd.title.training')}
+        onConfirm={() => { voice.closeEndAsk(); beenden(); }}
+        onCancel={voice.closeEndAsk} />
     </View>
   );
 }
@@ -169,6 +237,8 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
 
   cancelBtn:  { position: 'absolute', top: 8, left: 16, zIndex: 10, width: 38, height: 38, borderRadius: 12, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  micWrap:    { position: 'absolute', right: 16, zIndex: 10 },
+  voiceCardWrap: { marginTop: -16, marginBottom: 18 },
   timerWrap:  { alignItems: 'center', paddingTop: 18, paddingBottom: 18, gap: 8, borderBottomWidth: 1, borderBottomColor: C.border },
   timerLabel: { fontSize: 11, color: C.accent, fontWeight: '800', letterSpacing: 2 },
   timer:      { fontSize: 64, color: C.white, fontWeight: '900', letterSpacing: -2, fontVariant: ['tabular-nums'] },

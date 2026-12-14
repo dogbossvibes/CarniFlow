@@ -36,3 +36,9 @@ export function trailVoiceStep(effect: FieldVoiceEffect): RunVoiceStep {
   const step = runVoiceStep(effect);
   return step.run === 'pause' || step.run === 'resume' || step.run === 'status' ? { run: 'none' } : step;
 }
+
+/** Training: «Pause», «Weiter», «Training beenden» → Rückfrage → «Ja». Kein «Wie weit?». */
+export function trainingVoiceStep(effect: FieldVoiceEffect): RunVoiceStep {
+  const step = runVoiceStep(effect);
+  return step.run === 'status' ? { run: 'none' } : step;
+}

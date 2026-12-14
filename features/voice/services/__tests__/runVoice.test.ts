@@ -1,6 +1,6 @@
 import { FIELD_COMMAND_HINT_KEYS, FIELD_CONTEXT_STRINGS, parseFieldCommand } from '../fieldVoiceCommands';
 import { createFieldVoiceController, END_CONFIRM_MS } from '../fieldVoiceController';
-import { runVoiceStep, trailVoiceStep } from '../runVoiceBridge';
+import { runVoiceStep, trailVoiceStep, trainingVoiceStep } from '../runVoiceBridge';
 import { statusParts } from '../voiceFeedback';
 import { deCH } from '@/i18n/de-CH';
 import { gswCH } from '@/i18n/gsw-CH';
@@ -90,9 +90,64 @@ describe('Zughund-Lauf: Ablauf', () => {
   });
 });
 
+describe('Training: Befehle (Spec E2, 14.12.)', () => {
+  const tr = (t: string) => parseFieldCommand(t, 'training');
+  it.each([['Pause', 'PAUSE'], ['Training Pause', 'PAUSE'], ['Pausä', 'PAUSE'], ['Weiter', 'RESUME'], ['wiiter', 'RESUME'],
+    ['Training weiter', 'RESUME'], ['Training beenden', 'END'], ['Training beände', 'END'], ['Einheit beenden', 'END'],
+    ['Beende das Training', 'END'], ['Training fertig', 'END'], ['Ja', 'CONFIRM'], ['Nein', 'CANCEL']])(
+    '%s → %s', (text, type) => { expect(tr(text)?.type).toBe(type); });
+
+  it('Auflösekommandos und Hundekommandos öffnen keine Rückfrage', () => {
+    for (const t of ['Fertig', 'Ende', 'Schluss', 'Stopp', 'Beenden', 'Fuss', 'Sitz', 'Platz', 'Halt', 'Steh', 'Hier'])
+      expect(tr(t)).toBeNull();
+  });
+  it('Fährten-, Lauf- und Gassibefehle gelten im Training nicht', () => {
+    for (const t of ['Wie weit', 'Winkel links', 'Gegenstand', 'Gegenstand gefunden', 'Pipi', 'Liegt']) expect(tr(t)).toBeNull();
+  });
+  it('Gespräch löst nichts aus', () => {
+    expect(tr('jetzt machen wir noch eine Runde Fuss und dann Pause')).toBeNull();
+  });
+  it('Andere Modi bleiben unverändert', () => {
+    expect(parseFieldCommand('Training beenden', 'run')).toBeNull();
+    expect(parseFieldCommand('Ende', 'lay')).toEqual({ type: 'END' });
+    expect(parseFieldCommand('Pause', 'lay')).toBeNull();
+    expect(parseFieldCommand('Pause', 'trail')).toBeNull();
+  });
+  it('Erkennungshilfen werden selbst erkannt', () => {
+    for (const t of FIELD_CONTEXT_STRINGS.training) expect(tr(t)).not.toBeNull();
+  });
+});
+
+describe('Training: Ablauf', () => {
+  it('«Training beenden» beendet nie sofort, erst «Ja»', () => {
+    const c = createFieldVoiceController('training');
+    expect(trainingVoiceStep(c.handle('Training beenden', 0)).run).toBe('ask_end');
+    expect(trainingVoiceStep(c.handle('Ja', 2000)).run).toBe('finish');
+  });
+  it('«Ja» zu spät oder ohne Rückfrage tut nichts', () => {
+    const c = createFieldVoiceController('training');
+    expect(trainingVoiceStep(c.handle('Ja', 0)).run).toBe('none');
+    c.handle('Training beenden', 10_000);
+    expect(trainingVoiceStep(c.handle('Ja', 10_000 + END_CONFIRM_MS + 1)).run).toBe('none');
+  });
+  it('«Weiter» oder «Nein» in der Rückfrage: weiter trainieren', () => {
+    const c = createFieldVoiceController('training');
+    c.handle('Training beenden', 0);
+    expect(trainingVoiceStep(c.handle('Weiter', 1000)).run).toBe('end_cancelled');
+    expect(trainingVoiceStep(c.handle('Ja', 2000)).run).toBe('none');
+    c.handle('Training beenden', 10_000);
+    expect(trainingVoiceStep(c.handle('Nein', 11_000)).run).toBe('end_cancelled');
+  });
+  it('Pause und Weiter', () => {
+    const c = createFieldVoiceController('training');
+    expect(trainingVoiceStep(c.handle('Pause', 0)).run).toBe('pause');
+    expect(trainingVoiceStep(c.handle('Weiter', 3000)).run).toBe('resume');
+  });
+});
+
 describe('Texte', () => {
   const keys = ['voiceCard.sub', 'voiceCard.say', 'voiceCard.sayGerman', 'voiceCard.note', 'voiceEnd.title.run', 'voiceEnd.title.lay',
-    'voiceEnd.title.search', 'voiceEnd.title.trail', 'voiceEnd.body', 'voiceEnd.confirm', 'voiceEnd.cancel', 'voiceField.paused',
+    'voiceEnd.title.search', 'voiceEnd.title.trail', 'voiceEnd.title.training', 'voiceField.trainingPaused', 'voiceField.trainingResumed', 'voiceEnd.body', 'voiceEnd.confirm', 'voiceEnd.cancel', 'voiceField.paused',
     'voiceField.resumed', 'voiceField.statusRun', 'holdAlt.title', 'holdAlt.body', 'holdAlt.confirm', 'profile.tapInsteadOfHold',
     'profile.tapInsteadOfHoldSub', 'track.announceOn', 'track.announceOff',
     ...Object.values(FIELD_COMMAND_HINT_KEYS).flat()];
