@@ -47,13 +47,26 @@ jest.mock('@/features/voice/hooks/useVoiceNotes', () => ({ useVoiceNotes: () => 
 jest.mock('@/services/trainingUnitService', () => ({
   getTrainingUnitById: () => Promise.resolve({ data: {
     id: 'unit-1', owner_id: 'owner-1', dog_id: 'dog-1', status: 'completed', session_date: '2026-11-10',
-    exercises: [], photos: [], videos: [], audio_files: [{ url: 'audio/a.m4a', duration: '0:12' }],
+    exercises: [{ id: 'ex-1', discipline: 'Unterordnung', exercise_name: 'Fussarbeit', rating: 2, rating_scale: 'lernstufe', assessment: 'durchzogen', notes: 'Am Anfang unruhig', duration_sec: null, seq_index: 0 }],
+    photos: [], videos: [], audio_files: [{ url: 'audio/a.m4a', duration: '0:12' }],
   }, error: null }),
   deleteTrainingUnit: jest.fn(),
 }));
 jest.mock('@/lib/queryClient', () => ({ queryClient: { invalidateQueries: jest.fn() } }));
 jest.mock('@/lib/haptics', () => ({ tapHaptic: jest.fn() }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
+jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'owner-1' } } }) }));
+jest.mock('@/features/training/cockpit/i18n', () => ({
+  useCockpitT: () => (key: string) => key,
+  ASSESSMENT_KEY: { sehr_gut: 'assessmentSehrGut', gut: 'assessmentGut', durchzogen: 'assessmentDurchzogen', schwierig: 'assessmentSchwierig' },
+}));
+const mockFocusRows = [
+  { id: 'f1', owner_id: 'owner-1', dog_id: 'dog-1', source_unit_id: 'unit-1', exercise_name_snapshot: 'Fussarbeit', text: 'Ruhiger starten', status: 'open' },
+  { id: 'f2', owner_id: 'owner-1', dog_id: 'dog-1', source_unit_id: 'other-unit', exercise_name_snapshot: 'Sitz', text: 'Nicht von hier', status: 'open' },
+];
+jest.mock('@/components/training/ServerTrainingFocusList', () => ({
+  useServerTrainingFocuses: (owner?: string) => ({ rows: owner ? mockFocusRows : [], error: false, loading: false, limited: false }),
+}));
 
 const playIcons = (node: ReactTestRenderer) =>
   node.root.findAll(n => (n.type as unknown) === 'Ionicons' && ['play', 'pause'].includes(n.props.name)).map(n => n.props.name);
@@ -80,5 +93,18 @@ it('resets the play button and deletes the local copy once when playback finishe
   await act(async () => { node.update(<UnitDetailScreen />); });
   expect(playIcons(node)).toEqual(['play']);
   expect(mockDelete).toHaveBeenCalledTimes(1);
+  act(() => node.unmount());
+});
+
+it('zeigt Einschätzung, Ausbildungsstand und «Für das nächste Mal» dieser Einheit getrennt', async () => {
+  let node!: ReactTestRenderer;
+  await act(async () => { node = TestRenderer.create(<UnitDetailScreen />); });
+  const texts = node.root.findAll(n => (n.type as unknown) === 'Text' || typeof n.props.children === 'string')
+    .flatMap(n => (Array.isArray(n.props.children) ? n.props.children : [n.props.children])).filter((c): c is string => typeof c === 'string');
+  expect(texts).toContain('assessmentDurchzogen');
+  expect(texts).toContain('trainingLevel.lernen');
+  expect(texts).toContain('Am Anfang unruhig');
+  expect(texts).toContain('Ruhiger starten');
+  expect(texts).not.toContain('Nicht von hier');
   act(() => node.unmount());
 });

@@ -28,6 +28,10 @@ import { tapHaptic } from '@/lib/haptics';
 import type { TrainingUnit, AudioFile } from '@/types/trainingUnit';
 import { useT } from '@/i18n';
 import { ratingDisplay } from '@/features/training/documentation/learningLevel';
+import { assessmentOf } from '@/features/training/documentation/assessment';
+import { ASSESSMENT_KEY, useCockpitT } from '@/features/training/cockpit/i18n';
+import { useServerTrainingFocuses } from '@/components/training/ServerTrainingFocusList';
+import { useSession } from '@/hooks/useSession';
 import { LinkedTracksCard } from '@/features/training/trackLinks/components/LinkedTracksCard';
 import { forgetUnitLinks } from '@/features/training/trackLinks/store';
 
@@ -120,6 +124,12 @@ export default function UnitDetailScreen() {
   const [preview, setPreview] = useState<string | null>(null);   // Foto-Vollbild
   const [voiceSheet, setVoiceSheet] = useState(false);
   const voiceNotes = useVoiceNotes({ trainingUnitId: id });
+  const tc = useCockpitT();
+  const { session } = useSession();
+  // «Für das nächste Mal» aus dieser Einheit (nur eigene Einheiten; Trainer-Sicht ohne).
+  const ownUnit = !isReadOnly && !!unit && unit.owner_id === session?.user.id;
+  const focuses = useServerTrainingFocuses(ownUnit ? session?.user.id : undefined, ownUnit ? unit!.dog_id : undefined);
+  const unitFocuses = ownUnit ? focuses.rows.filter(f => f.source_unit_id === unit!.id && f.text.trim()) : [];
 
   useEffect(() => {
     (async () => {
@@ -216,6 +226,8 @@ export default function UnitDetailScreen() {
               <View style={s.flex}>
                 <Text style={s.exName}>{ex.exercise_name}</Text>
                 <Text style={s.exDisc}>{ex.discipline}</Text>
+                {/* Einschätzung von heute, getrennt vom Ausbildungsstand rechts. */}
+                {assessmentOf(ex) ? <Text style={s.exAssessment}>{tc('assessmentShort')}: {tc(ASSESSMENT_KEY[assessmentOf(ex)!])}</Text> : null}
                 {ex.notes?.trim() ? <Text style={s.notesTxt}>{ex.notes}</Text> : null}
               </View>
               {(() => {
@@ -232,6 +244,18 @@ export default function UnitDetailScreen() {
               })()}
             </View>
           ))}
+
+          {unitFocuses.length > 0 && (
+            <>
+              <Text style={s.label}>{tc('savedFocus').toUpperCase()}</Text>
+              {unitFocuses.map(f => (
+                <View key={f.id} style={[s.notesBox, s.focusBox, isGlass && s.cardGlass]}>{isGlass && <Glass style={s.glassBg} />}
+                  {f.exercise_name_snapshot ? <Text style={s.exDisc}>{f.exercise_name_snapshot}</Text> : null}
+                  <Text style={s.notesTxt}>{f.text}</Text>
+                </View>
+              ))}
+            </>
+          )}
 
           {unit.notes ? (
             <>
@@ -390,6 +414,8 @@ const s = StyleSheet.create({
   exStars:  { flexDirection: 'row', alignItems: 'center', gap: 3 },
   exRating: { fontSize: 12, color: C.star, fontWeight: '700' },
 
+  exAssessment: { fontSize: 13, color: C.white, fontWeight: '600', marginTop: 2 },
+  focusBox: { gap: 4, marginBottom: 8 },
   notesBox: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 14 },
   notesTxt: { fontSize: 14, color: '#CFCFCF', lineHeight: 20 },
 

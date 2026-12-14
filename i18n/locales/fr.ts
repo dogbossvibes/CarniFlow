@@ -2674,7 +2674,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "training.editTraining": "Modifier l’entraînement",
   "training.documentTraining": "Documenter l’entraînement",
   "training.exercisesFor": "EXERCICES · {discipline}",
-  "training.selectedCount": "{count} sélectionnés",
+  "training.selectedCount": "Sélection ({count})",
   "training.saveChanges": "Enregistrer les modifications",
   "training.saveUnit": "Enregistrer la séance",
   "training.chooseDogSaveHint": "Choisis un chien en haut pour enregistrer.",

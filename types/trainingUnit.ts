@@ -50,6 +50,10 @@ export interface TrainingExercise {
   // Additiv (T-184): 'lernstufe' = rating ist Lernstufe 1/2/4/5.
   // Leer/fehlend = alte Sternebewertung 1–5, wird nie umgedeutet.
   rating_scale?: 'lernstufe' | null;
+  // Additiv (Trainingsdoku 14.12.2026): freiwillige Einschätzung des HEUTIGEN
+  // Trainings, getrennt vom Ausbildungsstand. Fehlt bei alten Einträgen und
+  // solange die Migration 20261229120000 nicht angewendet ist.
+  assessment?: 'sehr_gut' | 'gut' | 'durchzogen' | 'schwierig' | null;
   notes:         string | null;
   duration_sec:  number | null;
   seq_index:     number;

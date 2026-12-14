@@ -29,6 +29,8 @@ import { loadTrainingPreparation, type PreparationUnit } from '@/services/traini
 import { TrainingPreparation } from '@/components/training/TrainingPreparation';
 import { planFromHistory, lastExerciseHistory, performedExercises, localDay, measuredMinutes, type PlannedExercise } from '@/features/training/documentation/model';
 import { LEARNING_SCALE } from '@/features/training/documentation/learningLevel';
+import { assessmentOf, serverKnowsAssessment, type Assessment } from '@/features/training/documentation/assessment';
+import { ASSESSMENT_KEY, useCockpitT } from '@/features/training/cockpit/i18n';
 import { isConfirmedDocumentedRetry, trainingUnitFingerprint } from '@/features/training/documentation/retry';
 import { documentDraftKey, loadDocumentDraft, saveDocumentDraft, clearDocumentDraft } from '@/features/training/documentation/draft';
 import { SelectedExerciseCard } from '@/components/training/SelectedExerciseCard';
@@ -93,6 +95,7 @@ function draftFromIntent(draft: DocumentDraft, request: DocumentSave): DocumentD
       return { ...previous, key: e.id, name: e.exercise_name, discipline: e.discipline, disciplineKey: e.discipline_key,
         exerciseKey: e.exercise_identity_id ?? undefined, performed: true, rating: e.rating,
         ratingScale: e.rating_scale === LEARNING_SCALE ? LEARNING_SCALE : null,
+        assessment: assessmentOf(e), assessmentKnown: previous?.assessmentKnown || serverKnowsAssessment(e),
         legacyRating: previous?.legacyRating ?? (e.rating_scale === LEARNING_SCALE ? null : e.rating), notes: e.notes,
         durationSec: e.duration_sec, nextFocus: next?.text, nextFocusId: next?.id,
         identityNew: request.identityChanges?.some(change => change.request.id === e.exercise_identity_id) ?? false };
@@ -133,6 +136,7 @@ export default function DocumentScreen() {
 function DocumentForm() {
   const router = useRouter();
   const { t, locale } = useT();
+  const tc = useCockpitT();
   const { id, duration, dogId: dogIdParam, discipline: discParam, note: noteParam } =
     useLocalSearchParams<{ id?: string; duration?: string; dogId?: string; discipline?: string; note?: string }>();
   const editing = !!id;
@@ -200,6 +204,18 @@ function DocumentForm() {
   // Rückwärtskompatibilität geschrieben.
   const [contextOpen, setContextOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Kompakte Erfassung (Variante A): genau eine Übungskarte ist offen; die Eingaben
+  // aller Karten liegen in `selected` und bleiben beim Auf-/Zuklappen erhalten.
+  // undefined = automatisch: eine einzelne Übung (z. B. vom letzten Mal oder beim
+  // Bearbeiten) ist offen; null = bewusst alle zugeklappt.
+  const [openKeyState, setOpenKey] = useState<string | null | undefined>(undefined);
+  const openKey = openKeyState === undefined ? (selected.length === 1 ? selected[0].key : null) : openKeyState;
+  // Nach dem Auswählen zur geöffneten Karte scrollen (Lage aus onLayout).
+  const selectedListY = useRef(0);
+  const cardY = useRef(new Map<string, number>());
+  const scrollToKey = useRef<string | null>(null);
+  const latestSelected = useRef<PlannedExercise[]>([]);
+  useEffect(() => { latestSelected.current = selected; }, [selected]);
   const [saved, setSaved] = useState(false);
   const [otherDogDrafts, setOtherDogDrafts] = useState<NonNullable<DocumentDraft['otherDogs']>>({});
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -296,6 +312,7 @@ function DocumentForm() {
             setSelected((u.exercises ?? []).map((e, i) => ({
               key: e.id ?? `edit-${i}`, discipline: e.discipline, name: e.exercise_name,
               rating: e.rating ?? null, ratingScale: e.rating_scale === LEARNING_SCALE ? LEARNING_SCALE : null,
+              assessment: assessmentOf(e), assessmentKnown: serverKnowsAssessment(e),
               legacyRating: e.rating_scale === LEARNING_SCALE ? null : e.rating ?? null, notes: e.notes ?? null, performed: true, durationSec: e.duration_sec, exerciseKey: e.exercise_identity_id ?? undefined, disciplineKey: e.discipline_key,
             })));
             setDescription(u.notes ?? ''); setScore(u.score ?? 0);
@@ -419,14 +436,36 @@ function DocumentForm() {
     return !d || !d.exercises.includes(name);
   };
 
-  const toggleExercise = (label: string, name: string) => {
+  // Variante A: Auswahl im Dropdown fügt die Übung hinzu und öffnet ihre Karte.
+  // Ist sie schon gewählt (gleiche gespeicherte Übung oder gleicher Name in der
+  // Sparte), öffnet sich die bestehende Karte; es entsteht nie ungefragt ein
+  // doppelter Eintrag. Die Prüfung läuft im Updater auf dem aktuellen State, damit
+  // auch ein Doppeltipp vor dem nächsten Rendern nichts verdoppelt.
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const addOrOpenExercise = (matches: (e: PlannedExercise) => boolean, create: () => PlannedExercise) => {
     tapHaptic();
-    setSelected(prev =>
-      prev.some(e => e.discipline === label && e.name === name)
-        ? prev.filter(e => !(e.discipline === label && e.name === name))
-        : [...prev, { key: Crypto.randomUUID(), discipline: label, name, rating: null, notes: null, performed: true, exerciseKey: Crypto.randomUUID(), identityNew: true, disciplineKey: disc ? scopeKey(disc) : null }],
-    );
+    // latestSelected kennt auch eine im selben Rendern schon gewählte Übung (Doppeltipp).
+    const existing = latestSelected.current.find(matches);
+    const fresh = existing ? null : create();
+    const target = existing ?? fresh!;
+    if (fresh) {
+      latestSelected.current = [...latestSelected.current, fresh];
+      setSelected(prev => (prev.some(matches) ? prev : [...prev, fresh]));
+    }
+    setOpenKey(target.key);
+    scrollToKey.current = target.key;
+    setPickerOpen(false);
+    AccessibilityInfo.announceForAccessibility(existing ? tc('pickedAlready', { name: target.name }) : tc('picked', { name: target.name }));
+    // Bereits gemessene Karte: sofort hinscrollen; eine neue meldet sich über onLayout.
+    const y = cardY.current.get(target.key);
+    if (existing && y != null) scrollRef.current?.scrollTo({ y: Math.max(0, selectedListY.current + y - 12), animated: true });
   };
+  const newExercise = (label: string, name: string): PlannedExercise => ({
+    key: Crypto.randomUUID(), discipline: label, name, rating: null, notes: null, performed: true,
+    exerciseKey: Crypto.randomUUID(), identityNew: true, disciplineKey: disc ? scopeKey(disc) : null,
+  });
+  const pickByName = (label: string, name: string) =>
+    addOrOpenExercise(e => e.discipline === label && sameName(e.name, name), () => newExercise(label, name));
 
   const handleAddCustomExercise = async (name: string, saveForFuture: boolean) => {
     if (!disc) return;
@@ -435,11 +474,7 @@ function DocumentForm() {
     // neu rendert) darf dieselbe Übung nie zweimal einfügen — die Prüfung muss auf
     // dem tatsächlichen State zum Zeitpunkt der Anwendung laufen, nicht auf einem
     // möglicherweise veralteten `selected` aus dem Moment des Funktionsaufrufs.
-    setSelected(prev =>
-      prev.some(e => e.discipline === disc.label && e.name === name)
-        ? prev
-        : [...prev, { key: Crypto.randomUUID(), discipline: disc.label, name, rating: null, notes: null, performed: true, exerciseKey: Crypto.randomUUID(), identityNew: true, disciplineKey: disc ? scopeKey(disc) : null }],
-    );
+    pickByName(disc.label, name);
     setCustomSheetOpen(false);
     setPickerOpen(false);
     // Eigene Sparte + „für zukünftige Trainings speichern": dieselbe Persistenz
@@ -463,6 +498,9 @@ function DocumentForm() {
   };
   const setExerciseNotes = (idx: number, notes: string) => {
     setSelected(prev => prev.map((e, i) => (i === idx ? { ...e, notes } : e)));
+  };
+  const setExerciseAssessment = (idx: number, assessment: Assessment | null) => {
+    setSelected(prev => prev.map((e, i) => (i === idx ? { ...e, assessment } : e)));
   };
   const removeExercise = (idx: number) => {
     tapHaptic();
@@ -509,20 +547,35 @@ function DocumentForm() {
     setDescription(next.description); setScore(next.score); setDate(new Date(next.date)); setDurationMin(next.durationMin);
     setPhotos(next.photos); setVideos(next.videos); setAudio(next.audio); setMetrics(next.metrics); setShared(next.shared);
     setNextFocus(next.nextFocus ?? ''); setNextFocusDiscipline(next.nextFocusDiscipline ?? ''); setNextFocusDisciplineKey(next.nextFocusDisciplineKey ?? '');
-    setPickerOpen(false); setContextOpen(false); setCustomSheetOpen(false); setRecentNames([]);
+    setPickerOpen(false); setContextOpen(false); setCustomSheetOpen(false); setRecentNames([]); setOpenKey(undefined);
     sourceFingerprint.current = undefined; legacyCompletion.current = false; setLegacyCompleted(false);
   };
 
   const hintDiscipline = disciplines.find(d => d.key === activeDisc && selected.some(e => e.performed && e.discipline === d.label))
     ?? disciplines.find(d => selected.some(e => e.performed && e.discipline === d.label)) ?? disc;
-  const canSave = draftReady && editLoaded && !editConflict && !!dogId && dogs.some(d => d.id === dogId) && selected.some(e => e.performed);
+  // Eine Einheit braucht eine trainierte Übung ODER eine allgemeine Notiz (neu, nicht
+  // beim Bearbeiten: dort bleibt die bestehende Regel «mindestens eine Übung»).
+  const generalOnly = !editing && !selected.some(e => e.performed) && !!description.trim() && !!disc;
+  const canSave = draftReady && editLoaded && !editConflict && !!dogId && dogs.some(d => d.id === dogId) && (selected.some(e => e.performed) || generalOnly);
 
+  const selectedState = selected;
   const speichern = async () => {
     // Während eines Uploads nicht speichern: das laufende Medium fehlte sonst still im Eintrag.
     if (!canSave || !session?.user.id || saveLock.current || mediaBusyCount.current > 0) return;
     saveLock.current = true;
     Keyboard.dismiss();
     setSaving(true);
+    // Nur Notiz, keine Übung: als «Allgemeines Training» der gewählten Sparte speichern
+    // (bestehender Weg, Sparte bleibt erhalten). Ohne neue gespeicherte Übung (keine
+    // Identität), damit die Auswahl nicht mit Varianten wächst. Die Karte kommt in den
+    // Entwurf, damit ein Wiederholen denselben Speicherauftrag nutzt.
+    let selected = selectedState;
+    if (!selected.some(e => e.performed) && disc && description.trim()) {
+      const general: PlannedExercise = { key: Crypto.randomUUID(), discipline: disc.label, name: t('trainingFlow.generalTraining'),
+        rating: null, notes: null, performed: true, disciplineKey: scopeKey(disc) };
+      selected = [...selected, general];
+      setSelected(selected);
+    }
     try {
     const payload = {
       dog_id:       dogId!,
@@ -648,6 +701,7 @@ function DocumentForm() {
       <Text style={s.title} accessibilityRole="header" accessibilityLiveRegion="polite">{t('trainingFlow.saved')}</Text>
       <Text style={s.contextTitle}>{dogs.find(d => d.id === dogId)?.name} · {formatDate(date, undefined, locale ?? 'de')}</Text>
       {selected.filter(e => e.performed).map(e => <View key={e.key} style={s.focusEntry}><Text style={s.contextTitle}>{e.name} · {e.discipline}</Text>
+        {!!e.assessment && <Text style={s.flowHelp}>{tc('assessmentShort')}: {tc(ASSESSMENT_KEY[e.assessment])}</Text>}
         <Text style={s.fieldLabel}>{t('trainingFlow.observed')}</Text><Text style={s.flowHelp}>{e.notes?.trim() || t('trainingFlow.noObservation')}</Text>
         {!!e.nextFocus?.trim() && <><Text style={s.fieldLabel}>{t('trainingDoc.exerciseNextFocus')}</Text><Text style={s.flowHelp}>{e.nextFocus}</Text></>}
       </View>)}
@@ -710,7 +764,7 @@ function DocumentForm() {
                   {dogs.map(d => {
                     const aktiv = dogId === d.id;
                     return (
-                      <TouchableOpacity key={d.id} style={[s.chip, aktiv && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: aktiv }} accessibilityLabel={d.name} onPress={() => { if (dogId === d.id) return; if (!editing) { tapHaptic(); changeDog(d.id); return; } tapHaptic(); setDogId(d.id); setNextFocus(''); setNextFocusDiscipline(''); setNextFocusDisciplineKey(''); setRecentNames([]); setCustomSheetOpen(false); setSelected(prev => prev.map(e => ({ ...e, rating: null, ratingScale: null, notes: null, performed: false, durationSec: null, nextFocus: undefined, nextFocusId: undefined, sourceUnitId: undefined, sourceExerciseId: undefined })));  }} activeOpacity={0.8}>
+                      <TouchableOpacity key={d.id} style={[s.chip, aktiv && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: aktiv }} accessibilityLabel={d.name} onPress={() => { if (dogId === d.id) return; if (!editing) { tapHaptic(); changeDog(d.id); return; } tapHaptic(); setDogId(d.id); setNextFocus(''); setNextFocusDiscipline(''); setNextFocusDisciplineKey(''); setRecentNames([]); setCustomSheetOpen(false); setSelected(prev => prev.map(e => ({ ...e, rating: null, ratingScale: null, assessment: null, notes: null, performed: false, durationSec: null, nextFocus: undefined, nextFocusId: undefined, sourceUnitId: undefined, sourceExerciseId: undefined })));  }} activeOpacity={0.8}>
                         {aktiv && <LinearGradient colors={['#00FFCC', '#00FFCC']} style={StyleSheet.absoluteFill} />}
                         <Text style={[s.chipTxt, aktiv && s.chipTxtActive]}>{d.name}</Text>
                       </TouchableOpacity>
@@ -758,9 +812,16 @@ function DocumentForm() {
           {session?.user.id && dogId && disc && <TrainingFocusList preparation={!editing} key={`local:${historyScope}`} ownerId={session.user.id} dogId={dogId} discipline={disc.label}
             onOpenSource={unitId => router.push({ pathname: '/unit/detail', params: { id: unitId } })} availableUnitIds={new Set(visibleHistory.units.map(unit => unit.id))} />}
 
-          {/* Übungen von heute (früher Schritt 2) */}
-          {!editing && <><Text style={s.sectionTitle} onLayout={e => { trainedTodayY.current = e.nativeEvent.layout.y; }}>{t('trainingFlow.trainedToday')}</Text><TouchableOpacity style={s.contextToggle} accessibilityRole="button" accessibilityState={{ expanded: pickerOpen }} onPress={() => setPickerOpen(v => !v)}><Text style={s.actionText}>{t(selected.length ? 'trainingFlow.addExercise' : 'trainingFlow.chooseExercise')}</Text></TouchableOpacity></>}
-          {(editing || pickerOpen) && disc && session?.user.id && <ExerciseIdentityList key={`${session.user.id}:${disc.key}`} ownerId={session.user.id} disciplineKey={scopeKey(disc)}
+          {/* Übungen (Variante A): Dropdown wählt aus, die Karte öffnet sich direkt. */}
+          <Text style={s.sectionTitle} onLayout={e => { trainedTodayY.current = e.nativeEvent.layout.y; }} accessibilityRole="header">{tc('exercisesTitle')}</Text>
+          <TouchableOpacity style={[s.dropdown, pickerOpen && s.dropdownOpen]} accessibilityRole="button" accessibilityState={{ expanded: pickerOpen }}
+            accessibilityHint={tc('pickA11y')} disabled={saving || remoteCompleted} testID="exercise-dropdown"
+            onPress={() => { tapHaptic(); setPickerOpen(v => !v); }}>
+            <Ionicons name="add-circle-outline" size={22} color={C.accent} />
+            <Text style={s.dropdownTxt}>{tc(selected.length ? 'pickAnother' : 'pickExercise')}</Text>
+            <Ionicons name={pickerOpen ? 'chevron-up' : 'chevron-down'} size={20} color={C.textMuted} />
+          </TouchableOpacity>
+          {pickerOpen && disc && session?.user.id && <ExerciseIdentityList key={`${session.user.id}:${disc.key}`} ownerId={session.user.id} disciplineKey={scopeKey(disc)}
             disciplineLabel={disc.label} suggestions={[...(editing ? [] : [t('trainingFlow.generalTraining')]), ...disc.exercises.filter(e => e !== 'Eigene Übung'), ...recentNames]}
             historyByIdentity={Object.fromEntries(visibleHistory.units.filter(unit => unit.id !== id).reverse().flatMap(unit => (unit.exercises ?? [])
               .filter(exercise => !!exercise.exercise_identity_id)
@@ -770,25 +831,36 @@ function DocumentForm() {
             allowRename={editing}
             singleChoicePerName={!editing}
             disabled={saving || remoteCompleted}
-            onCreate={name => { toggleExercise(disc.label, name); setPickerOpen(false); }}
+            onCreate={name => pickByName(disc.label, name)}
             onAddCustom={() => { tapHaptic(); setCustomSheetOpen(true); }}
-            onSelect={identity => { setSelected(prev => !editing && prev.some(e => e.discipline === disc.label
-              && e.name.trim().toLowerCase() === identity.display_name.trim().toLowerCase()) ? prev
-              : prev.some(e => e.exerciseKey === identity.id) ? prev.filter(e => e.exerciseKey !== identity.id)
-              : [...prev, { key: Crypto.randomUUID(), discipline: disc.label, disciplineKey: identity.discipline_key,
-                name: identity.display_name, exerciseKey: identity.id, rating: null, notes: null, performed: !editing }]); setPickerOpen(false); }} />}
+            onSelect={identity => addOrOpenExercise(
+              e => e.exerciseKey === identity.id || (e.discipline === disc.label && sameName(e.name, identity.display_name)),
+              () => ({ key: Crypto.randomUUID(), discipline: disc.label, disciplineKey: identity.discipline_key,
+                name: identity.display_name, exerciseKey: identity.id, rating: null, notes: null, performed: true }))} />}
 
-          {/* Ausgewählte Übungen → Karten mit Bewertung + Notiz */}
+          {/* Gewählte Übungen: kompakt, aufklappbar */}
           {selected.length > 0 && (
             <>
               <Text style={s.label}>{t('training.selectedCount', { count: selected.length })}</Text>
-              <View style={s.selectedList}>
+              <View style={s.selectedList} onLayout={e => { selectedListY.current = e.nativeEvent.layout.y; }}>
                 {selected.map((e, i) => {
                   const previous = lastExerciseHistory(visibleHistory.units.filter(unit => unit.id !== id && unit.id !== ownUnitId
                     && (!editing || unit.session_date < localDay(date))), e)[0];
                   return (
+                  <View key={e.key} onLayout={ev => {
+                    cardY.current.set(e.key, ev.nativeEvent.layout.y);
+                    if (scrollToKey.current === e.key) {
+                      scrollToKey.current = null;
+                      scrollRef.current?.scrollTo({ y: Math.max(0, selectedListY.current + ev.nativeEvent.layout.y - 12), animated: true });
+                    }
+                  }}>
                   <SelectedExerciseCard
                     key={e.key}
+                    expanded={openKey === e.key}
+                    onToggleExpanded={() => setOpenKey(openKey === e.key ? null : e.key)}
+                    assessment={e.assessment ?? null}
+                    onAssessmentChange={value => setExerciseAssessment(i, value)}
+                    disciplineLabel={e.discipline}
                     name={e.name}
                     accentColor={disciplineColor(e.discipline)}
                     isCustom={isCustomExercise(e.discipline, e.name)}
@@ -818,10 +890,18 @@ function DocumentForm() {
                     historical={previous ? { date: previous.unit.session_date, rating: previous.exercise.rating, ratingScale: previous.exercise.rating_scale ?? null,
                       notes: previous.exercise.notes, trainingNotes: previous.unit.notes, onOpen: () => openHistory(previous.unit) } : undefined}
                   />
+                  </View>
                 ); })}
               </View>
             </>
           )}
+
+          {/* Einheit ohne bestimmte Übung: eine allgemeine Notiz reicht (gespeichert als
+              «Allgemeines Training» der gewählten Sparte, wie bisher über die Auswahl). */}
+          <Text style={s.label}>{tc('generalNoteLabel')}</Text>
+          <TextInput style={s.textarea} placeholder={t('training.descriptionPlaceholder')} placeholderTextColor={C.textMuted} value={description} onChangeText={setDescription} editable={!saving && !remoteCompleted} multiline
+            accessibilityLabel={tc('generalNoteLabel')} accessibilityHint={tc('generalNoteHint')} />
+          {!editing && !selected.some(e => e.performed) && <Text style={s.flowHelp}>{tc('generalNoteHint')}</Text>}
 
           {/* #114: Fährten des Tages zu diesem Training ankreuzen */}
           {!!session?.user.id && draftReady && editLoaded && <TrackLinkPicker key={id ?? ownUnitId} ownerId={session.user.id} unitId={id ?? ownUnitId} dogId={dogId}
@@ -835,10 +915,6 @@ function DocumentForm() {
             <Text style={s.actionText}>{t('trainingFlow.optionalDetails')}</Text>
           </TouchableOpacity>
           {details && <>
-          {/* Trainingsnotiz */}
-          <Text style={s.label}>{t('trainingDoc.sessionNotes')}</Text>
-          <TextInput style={s.textarea} placeholder={t('training.descriptionPlaceholder')} placeholderTextColor={C.textMuted} value={description} onChangeText={setDescription} editable={!saving && !remoteCompleted} multiline />
-
           {/* Datum + Dauer */}
           <Text style={s.label}>{t('training.dateLabel')}</Text>
           <DateField value={date} onChange={setDate} maximumDate={new Date()} />
@@ -897,7 +973,7 @@ function DocumentForm() {
 
       {/* Speichern — sticky/fixed CTA über dem Home Indicator */}
       <SafeAreaView edges={['bottom']} style={s.footer}>
-        {!canSave && draftReady && (dogId && dogs.some(d => d.id === dogId) && !editing && !selected.length ? (
+        {!canSave && draftReady && (dogId && dogs.some(d => d.id === dogId) && !editing && !selected.some(e => e.performed) ? (
           // Kein Training ohne Übung: deutlicher Hinweis, Tipp öffnet die Übungsauswahl.
           <TouchableOpacity style={s.saveHintButton} accessibilityRole="button" accessibilityHint={t('trainingFlow.chooseExercise')}
             disabled={saving || remoteCompleted || pendingSave}
@@ -906,7 +982,7 @@ function DocumentForm() {
               scrollRef.current?.scrollTo({ y: Math.max(0, trainedTodayY.current - 12), animated: true });
               AccessibilityInfo.announceForAccessibility(t('trainingFlow.chooseExercise'));
             }}>
-            <Text style={[s.saveHint, s.saveHintAction]}>{t('trainingFlow.chooseExerciseToSave')}</Text>
+            <Text style={[s.saveHint, s.saveHintAction]}>{tc('saveNeedsInput')}</Text>
           </TouchableOpacity>
         ) : (
           <Text style={s.saveHint}>
@@ -970,6 +1046,9 @@ const s = StyleSheet.create({
   addDogTxt: { fontSize: 13, color: C.accent, fontWeight: '700' },
 
   selectedList: { gap: 10 },
+  dropdown: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: C.borderLight, backgroundColor: C.input },
+  dropdownOpen: { borderColor: C.accent },
+  dropdownTxt: { flex: 1, fontSize: 16, color: C.white, fontWeight: '600' },
 
   textarea: { backgroundColor: C.input, borderRadius: 16, borderWidth: 1, borderColor: C.border, color: C.white, fontSize: 16, padding: 14, minHeight: 100, textAlignVertical: 'top' },
 

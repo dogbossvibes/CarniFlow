@@ -30,6 +30,7 @@ export function isConfirmedDocumentedRetry(existing: TrainingUnit, ownerId: stri
   const fields = (e: Omit<TrainingExercise, 'id' | 'unit_id' | 'created_at'>) => ({
     discipline: e.discipline, exercise_name: e.exercise_name, rating: e.rating ?? null,
     rating_scale: e.rating_scale ?? null,
+    assessment: e.assessment ?? null,
     notes: e.notes ?? null, duration_sec: e.duration_sec ?? null, seq_index: e.seq_index,
   });
   const sorted = (rows: readonly Omit<TrainingExercise, 'id' | 'unit_id' | 'created_at'>[]) =>
