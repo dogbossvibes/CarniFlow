@@ -16,7 +16,7 @@ import { formatAmount, formatClock, formatTarget, MAX_DOGS_PER_WALK, resolveGoal
 import { getActiveWalk, loadStoredWalk, pausedMsAt, subscribeActiveWalk } from './recorder';
 import { getLastDogs, pickStartDogs, setLastDogs } from './settings';
 import { useGassiWeek } from './useGassiWeek';
-import { ringsForDog, trainingItemsFromFeed, type Ring as ActivityRing, type RingKind } from './activity';
+import { autoGoal, ringsForDog, trainingItemsFromFeed, type Ring as ActivityRing, type RingKind } from './activity';
 import { routeLengthM, type RoutePlan } from '@/features/route-plans/model';
 import { getGassiPlanChoice, listRoutePlans, setGassiPlanChoice, takePickedRoutePlan } from '@/features/route-plans/storage';
 import { RoutePlanPicker } from '@/features/route-plans/RoutePlanPicker';
@@ -252,7 +252,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
   const ringsByDog: Record<string, ActivityRing[]> = {};
   for (const id of ringDogs) {
     const dog = dogs.find(d => d.id === id);
-    ringsByDog[id] = ringsForDog(id, resolveGoal(week.goals, id, dog?.birth_date ?? null, now), week.walks, training, week.pulls, now);
+    ringsByDog[id] = ringsForDog(id, resolveGoal(week.goals, id, dog?.birth_date ?? null, now, autoGoal(dog, now)), week.walks, training, week.pulls, now);
   }
   const kindsShown = (['walk', 'training', 'pull'] as const).filter(k => ringDogs.some(id => ringsByDog[id]?.some(r => r.kind === k)));
   return (

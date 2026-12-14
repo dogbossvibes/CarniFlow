@@ -5,6 +5,7 @@ import { useSession } from '@/hooks/useSession';
 import type { FeedItem } from '@/services/trainingFeed';
 import { listExamsForDog } from '@/features/exam-book/store';
 import { walkBadgeStats } from '@/features/gassi/model';
+import { autoGoal, type GoalDog } from '@/features/gassi/activity';
 import { useGassiWeek } from '@/features/gassi/useGassiWeek';
 import {
   activityFromFeedItem, computeBadges, examFromResult, mergeSeen, newlyEarned, sanitizeSeen,
@@ -36,7 +37,7 @@ async function writeSeenTiers(userId: string, seen: SeenTiers): Promise<void> {
 export function useBadges({ feed, dogIds: dogIdList, dogId = null, dogs = NO_DOGS }: {
   feed: readonly FeedItem[]; dogIds: readonly string[]; dogId?: string | null;
   /** Für das Gassi-Ziel nach Alter (Geburtsdatum); ohne Angabe gilt der Standardwert. */
-  dogs?: readonly { id: string; birth_date?: string | null }[];
+  dogs?: readonly ({ id: string } & GoalDog)[];
 }) {
   const { user } = useSession();
   const userId = user?.id ?? null;
@@ -72,10 +73,10 @@ export function useBadges({ feed, dogIds: dogIdList, dogId = null, dogs = NO_DOG
   // Spaziergänge (Gassi-Modus): eigener, gemeinsamer Stand, nicht Teil des Trainings-Feeds.
   const week = useGassiWeek(userId);
   const walkDogs = useMemo(
-    () => dogIdList.map(id => ({ id, birth_date: dogs.find(d => d.id === id)?.birth_date ?? null })), [dogIdList, dogs]);
-  const walksAll = useMemo(() => walkBadgeStats(week.walks, week.goals, walkDogs, null, week.at), [week.walks, week.goals, walkDogs, week.at]);
+    () => dogIdList.map(id => { const d = dogs.find(x => x.id === id); return { id, birth_date: d?.birth_date ?? null, breed: d?.breed ?? null, gender: d?.gender ?? null }; }), [dogIdList, dogs]);
+  const walksAll = useMemo(() => walkBadgeStats(week.walks, week.goals, walkDogs, null, week.at, d => autoGoal(d, week.at)), [week.walks, week.goals, walkDogs, week.at]);
   const walksDog = useMemo(
-    () => (dogId ? walkBadgeStats(week.walks, week.goals, walkDogs, dogId, week.at) : walksAll), [week.walks, week.goals, walkDogs, dogId, walksAll, week.at]);
+    () => (dogId ? walkBadgeStats(week.walks, week.goals, walkDogs, dogId, week.at, d => autoGoal(d, week.at)) : walksAll), [week.walks, week.goals, walkDogs, dogId, walksAll, week.at]);
   const summary = useMemo<BadgeSummary>(() => computeBadges(activities, exams, { dogId }, walksDog), [activities, exams, dogId, walksDog]);
   // «Neu» immer über alle Hunde, damit ein Hundefilter nichts als gesehen markiert.
   const overall = useMemo<BadgeSummary>(

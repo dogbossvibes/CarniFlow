@@ -5,7 +5,7 @@ import { formatAmount, resolveGoal, weekProgress, type WalkGoal } from './model'
 import { listWalks, type WalkSummary } from './repository';
 import { reminderBody, syncGoalReminder } from './reminder';
 import { loadGoalsResult, readCachedGoals, type GoalMap } from './settings';
-import { pullItemsFromRuns, type ActivityItem } from './activity';
+import { autoGoal, pullItemsFromRuns, type ActivityItem, type GoalDog } from './activity';
 import { listZughundRuns } from '@/features/zughund/history';
 
 // Gemeinsamer, nur lesender Stand für Startseite, Übersicht, Ziel-Seite und Abzeichen:
@@ -68,14 +68,14 @@ export function useGassiWeek(userId: string | null): GassiWeekState & { refresh:
   return { ...(s.userId === userId ? s : { ...EMPTY, userId }), refresh };
 }
 
-type DogLite = { id: string; name: string; birth_date?: string | null };
+type DogLite = { id: string; name: string } & GoalDog;
 
 /** Sonntags-Erinnerung neu planen (nur wenn eingeschaltet). Lädt vorher frisch. */
 export async function refreshGoalReminder(userId: string, dogs: readonly DogLite[], t: GassiT, comma = true): Promise<void> {
   const s = await refreshGassiWeek(userId, true);
   const now = Date.now();
   const rows = dogs.map(d => {
-    const goal = resolveGoal(s.goals, d.id, d.birth_date ?? null, now);
+    const goal = resolveGoal(s.goals, d.id, d.birth_date ?? null, now, autoGoal(d, now));
     const p = weekProgress(s.walks, d.id, goal, now);
     return { name: d.name, ratio: p.ratio, hasGoal: goal.unit !== 'none', leftText: formatAmount(Math.max(0, p.target - p.done), goal.unit, comma) };
   });
