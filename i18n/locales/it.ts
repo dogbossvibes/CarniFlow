@@ -1763,7 +1763,7 @@ export const it: Record<TranslationKey, string> & Record<string, string> = {
   "help.routesShort": "Disegna prima un giro sulla mappa e vedi quanto è lungo e quanto tempo ci vuole più o meno. Lo apri con «Pianifica e misura un percorso» negli sport di traino o nella scheda passeggiata con l’icona della mappa.",
   "help.routesBody1": "Tocca la mappa per mettere dei punti. Tieni premuto un punto e trascinalo per spostarlo. In alto puoi cercare un indirizzo o un luogo.",
   "help.routesBody2": "«Chiudi il giro» riporta alla partenza, «Andata e ritorno» raddoppia il percorso.",
-  "help.routesBody3": "I percorsi sono salvati solo su questo dispositivo. Alla partenza sceglierne uno è facoltativo; conta sempre la distanza percorsa davvero.",
+  "help.routesBody3": "I percorsi sono salvati solo su questo dispositivo. Alla partenza sceglierne uno è facoltativo; conta sempre la distanza percorsa davvero. Passeggiate e sport di traino usano gli stessi percorsi: con la matita ✎ modifichi un percorso direttamente dalla selezione e la modifica vale ovunque. Le passeggiate e le corse passate restano come erano.",
   "help.weatherTitle": "Scheda meteo",
   "help.weatherShort": "La scheda «Meteo» nella home mostra con un semaforo quanto è adatto il tempo per stare all’aperto oggi. Sotto ci sono parti per le tue discipline: pista (anche per IGP), mantrailing e sport di traino.",
   "help.weatherBody1": "Le parti mostrate dipendono da Profilo › «Le mie discipline».",

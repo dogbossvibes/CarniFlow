@@ -90,13 +90,17 @@ export async function setGassiPlanChoice(userId: string, id: string | null): Pro
   } catch { /* nur Komfort */ }
 }
 
-// Auswahl aus «Alle Strecken» bzw. nach «Neue zeichnen» an den Start-Bildschirm zurückgeben
-// (nur im Speicher, gilt für den nächsten Fokus).
-let picked: { ctx: string; id: string } | null = null;
-export function setPickedRoutePlan(ctx: string, id: string): void { picked = { ctx, id }; }
-export function takePickedRoutePlan(ctx: string): string | null {
+// Auswahl aus «Alle Strecken» bzw. nach «Neue zeichnen»/«Bearbeiten» an den Start-Bildschirm
+// zurückgeben (nur im Speicher, gilt für den nächsten Fokus). `saved` = die Strecke wurde
+// dabei gespeichert (Start-Bildschirm zeigt dann kurz «Strecke gespeichert»).
+let picked: { ctx: string; id: string; saved: boolean } | null = null;
+export function setPickedRoutePlan(ctx: string, id: string, saved = false): void { picked = { ctx, id, saved }; }
+export function takePickedRoutePlanInfo(ctx: string): { id: string; saved: boolean } | null {
   if (!picked || picked.ctx !== ctx) return null;
-  const id = picked.id;
+  const { id, saved } = picked;
   picked = null;
-  return id;
+  return { id, saved };
+}
+export function takePickedRoutePlan(ctx: string): string | null {
+  return takePickedRoutePlanInfo(ctx)?.id ?? null;
 }

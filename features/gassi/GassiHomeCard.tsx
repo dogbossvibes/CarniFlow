@@ -18,7 +18,7 @@ import { getLastDogs, pickStartDogs, setLastDogs } from './settings';
 import { useGassiWeek } from './useGassiWeek';
 import { autoGoal, ringsForDog, trainingItemsFromFeed, type Ring as ActivityRing, type RingKind } from './activity';
 import { routeLengthM, type RoutePlan } from '@/features/route-plans/model';
-import { getGassiPlanChoice, listRoutePlans, setGassiPlanChoice, takePickedRoutePlan } from '@/features/route-plans/storage';
+import { getGassiPlanChoice, listRoutePlans, setGassiPlanChoice, takePickedRoutePlanInfo } from '@/features/route-plans/storage';
 import { RoutePlanPicker } from '@/features/route-plans/RoutePlanPicker';
 import { useRoutePlansT } from '@/features/route-plans/i18n';
 import { formatKm } from '@/features/zughund/ui';
@@ -195,6 +195,13 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
   const [routePlans, setRoutePlans] = useState<RoutePlan[]>([]);
   const [planChoice, setPlanChoice] = useState<string | null>(null);
   const [planPicker, setPlanPicker] = useState(false);
+  // Nach «Strecke bearbeiten» bzw. «Neue zeichnen» kurz «Strecke gespeichert» zeigen.
+  const [savedNote, setSavedNote] = useState(false);
+  useEffect(() => {
+    if (!savedNote) return;
+    const id = setTimeout(() => setSavedNote(false), 4000);
+    return () => clearTimeout(id);
+  }, [savedNote]);
 
   // Beim Öffnen: zuletzt gewählte Hunde und ob noch ein unterbrochener Spaziergang wartet.
   useFocusEffect(useCallback(() => {
@@ -202,9 +209,10 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
     let alive = true;
     void getLastDogs(uid).then(v => { if (alive) setSaved(v); });
     void loadStoredWalk().then(w => { if (alive) setStoredActive(!!w && w.userId === uid); }).catch(() => {});
-    const picked = takePickedRoutePlan('gassi');
+    const picked = takePickedRoutePlanInfo('gassi');
+    if (picked?.saved) setSavedNote(true);
     void (async () => {
-      if (picked) await setGassiPlanChoice(uid, picked);
+      if (picked) await setGassiPlanChoice(uid, picked.id);
       const [list, choice] = await Promise.all([listRoutePlans(uid), getGassiPlanChoice(uid)]);
       if (alive) { setRoutePlans(list); setPlanChoice(choice); }
     })();
@@ -228,6 +236,13 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
     setPlanPicker(false);
     if (uid) void setGassiPlanChoice(uid, id);
   }, [uid]);
+
+  // Bestehende Strecke direkt im Zeichen-Bildschirm öffnen (gleiche Liste wie Zughundesport).
+  const editPlan = useCallback((id: string) => {
+    hapticTap();
+    setPlanPicker(false);
+    router.push(`/strecken?edit=${encodeURIComponent(id)}&pick=gassi&ctx=gassi` as never);
+  }, [router]);
 
   const go = useCallback((ids: string[]) => {
     if (!ids.length) return;
@@ -335,14 +350,43 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
             </TouchableOpacity>
           </View>
           <Text style={[s.muted, { marginTop: 8 }]} numberOfLines={2}>{t('withDogs', { names: startDogs.map(dogName).join(' + ') })}</Text>
-          <TouchableOpacity testID="gassi-home-route" accessibilityRole="button" style={s.routeRow} onPress={() => setPlanPicker(true)}
-            accessibilityLabel={`${tp('gassiPickTitle')}: ${plan ? plan.name : tp('pickNone')}`}>
-            <Ionicons name="map-outline" size={16} color={plan ? C.accent : C.textMuted} />
-            <Text style={s.routeText} numberOfLines={1}>
-              {plan ? <><Text style={{ fontWeight: '800' }}>{plan.name}</Text>{` · ${formatKm(routeLengthM(plan.points, plan.shape), comma)} km`}</> : tp('pickNone')}
-            </Text>
-            <Text style={s.routeLink}>{`${plan ? tp('change') : tp('choose')} ▾`}</Text>
-          </TouchableOpacity>
+          {plan ? (
+            <View style={s.routeBox} testID="gassi-home-route-box">
+              <View style={s.routeTop}>
+                <Ionicons name="map-outline" size={16} color={C.accent} />
+                <Text style={s.routeText} numberOfLines={1}>
+                  <Text style={{ fontWeight: '800' }}>{plan.name}</Text>{` · ${formatKm(routeLengthM(plan.points, plan.shape), comma)} km`}
+                </Text>
+              </View>
+              <View style={s.routeBtns}>
+                <TouchableOpacity testID="gassi-home-route-edit" accessibilityRole="button" accessibilityLabel={tp('editA11y', { name: plan.name })}
+                  style={s.routeEdit} onPress={() => editPlan(plan.id)}>
+                  <Ionicons name="pencil" size={14} color={C.accent} />
+                  <Text style={s.routeEditText} numberOfLines={1}>{tp('editRoute')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="gassi-home-route" accessibilityRole="button" style={s.routeSwitch} onPress={() => setPlanPicker(true)}
+                  accessibilityLabel={`${tp('gassiPickTitle')}: ${plan.name}, ${tp('switchRoute')}`}>
+                  <Text style={s.routeLink} numberOfLines={1}>{`${tp('switchRoute')} ▾`}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity testID="gassi-home-route" accessibilityRole="button" style={s.routeRow} onPress={() => setPlanPicker(true)}
+              accessibilityLabel={`${tp('gassiPickTitle')}: ${tp('pickNone')}`}>
+              <Ionicons name="map-outline" size={16} color={C.textMuted} />
+              <Text style={s.routeText} numberOfLines={1}>{tp('pickNone')}</Text>
+              <Text style={s.routeLink}>{`${tp('choose')} ▾`}</Text>
+            </TouchableOpacity>
+          )}
+          {savedNote ? (
+            <View style={s.savedNote} testID="gassi-home-route-saved" accessibilityLiveRegion="polite">
+              <Ionicons name="checkmark-circle" size={18} color={C.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.savedTitle}>{tp('savedToast')}</Text>
+                <Text style={s.savedSub}>{tp('savedToastSub')}</Text>
+              </View>
+            </View>
+          ) : null}
         </>
       )}
       <Modal visible={planPicker} transparent animationType="slide" onRequestClose={() => setPlanPicker(false)}>
@@ -352,7 +396,8 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
           <ScrollView style={{ maxHeight: 420 }}>
             <RoutePlanPicker plans={routePlans} selectedId={plan?.id ?? null} onSelect={choosePlan} t={tp} comma={comma} paceSecPerKm={null} max={6}
               onNew={() => { setPlanPicker(false); router.push('/strecken?new=1&pick=gassi&ctx=gassi' as never); }}
-              onAll={() => { setPlanPicker(false); router.push('/strecken?pick=gassi&ctx=gassi' as never); }} />
+              onAll={() => { setPlanPicker(false); router.push('/strecken?pick=gassi&ctx=gassi' as never); }}
+              onEdit={editPlan} linkedHint={tp('linkedHintGassi')} />
           </ScrollView>
           <TouchableOpacity style={s.cancelBtn} onPress={() => setPlanPicker(false)} accessibilityRole="button">
             <Text style={s.cancelText}>{t('cancel')}</Text>
@@ -404,6 +449,15 @@ const s = StyleSheet.create({
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)' },
   routeText: { color: C.white, fontSize: 13, flex: 1 },
   routeLink: { color: C.textMuted, fontSize: 12.5, fontWeight: '700' },
+  routeBox: { marginTop: 10, padding: 10, paddingLeft: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', gap: 8 },
+  routeTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  routeBtns: { flexDirection: 'row', gap: 8 },
+  routeEdit: { flex: 1, minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: 'rgba(0,255,204,0.12)', borderWidth: 1, borderColor: 'rgba(0,255,204,0.35)' },
+  routeEditText: { color: C.accent, fontSize: 13, fontWeight: '800', flexShrink: 1 },
+  routeSwitch: { minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,0.06)' },
+  savedNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, padding: 10, borderRadius: 12, backgroundColor: 'rgba(0,255,204,0.08)', borderWidth: 1, borderColor: 'rgba(0,255,204,0.3)' },
+  savedTitle: { color: C.white, fontSize: 13, fontWeight: '800' },
+  savedSub: { color: C.textMuted, fontSize: 12, marginTop: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { backgroundColor: '#121817', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 34 },
   sheetTitle: { color: C.white, fontSize: 19, fontWeight: '800', marginBottom: 4 },

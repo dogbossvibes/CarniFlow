@@ -724,7 +724,9 @@ export default function ZughundRunScreen() {
         <RoutePlanPicker plans={routePlans} selectedId={selectedPlan?.id ?? null} onSelect={setPlanId} t={tp} comma={comma}
           paceSecPerKm={ownPace?.paceSecPerKm ?? null}
           onNew={() => router.push('/strecken?new=1&pick=zughund' as never)}
-          onAll={() => router.push('/strecken?pick=zughund' as never)} />
+          onAll={() => router.push('/strecken?pick=zughund' as never)}
+          onEdit={id => router.push(`/strecken?edit=${encodeURIComponent(id)}&pick=zughund` as never)}
+          linkedHint={tp('linkedHintZughund')} />
 
         {asksTechnique(discipline) && (
           <View style={{ marginTop: 16 }} testID="zughund-technique">

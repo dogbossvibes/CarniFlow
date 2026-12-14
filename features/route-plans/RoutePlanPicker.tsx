@@ -37,18 +37,28 @@ export function routeMeta(plan: Pick<RoutePlan, 'points' | 'shape'>, t: RoutePla
   return `${base} · ${t('rowEst', { min: estimateMin(m, pace) })}`;
 }
 
-export function RoutePlanRow({ plan, active, onPress, t, comma, paceSecPerKm, testID }: {
-  plan: RoutePlan; active: boolean; onPress: () => void; t: RoutePlansT; comma: boolean; paceSecPerKm: number | null; testID?: string;
+/**
+ * Eine Strecke als Zeile. Mit `onEdit` kommt rechts ein Stift dazu: Zeile antippen wählt aus,
+ * Stift antippen öffnet die Strecke zum Bearbeiten (gleiche Liste für Gassi und Zughundesport).
+ */
+export function RoutePlanRow({ plan, active, onPress, onEdit, t, comma, paceSecPerKm, testID, radio = true }: {
+  plan: RoutePlan; active: boolean; onPress: () => void; onEdit?: () => void; t: RoutePlansT; comma: boolean; paceSecPerKm: number | null; testID?: string; radio?: boolean;
 }) {
   return (
-    <TouchableOpacity testID={testID} accessibilityRole="radio" accessibilityState={{ selected: active }} onPress={onPress}
+    <TouchableOpacity testID={testID} accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? { selected: active } : undefined} onPress={onPress}
       style={[s.row, active && s.rowActive]}>
       <RoutePlanThumb points={plan.points} shape={plan.shape} active={active} />
       <View style={{ flex: 1 }}>
         <Text style={s.name} numberOfLines={1}>{plan.name}</Text>
         <Text style={s.meta} numberOfLines={2}>{routeMeta(plan, t, comma, paceSecPerKm)}</Text>
       </View>
-      <Ionicons name={active ? 'radio-button-on' : 'radio-button-off'} size={22} color={active ? ACCENT : '#7d8c88'} />
+      {onEdit ? (
+        <TouchableOpacity testID={testID ? `${testID}-edit` : undefined} accessibilityRole="button" accessibilityLabel={t('editA11y', { name: plan.name })}
+          onPress={onEdit} hitSlop={6} style={s.editBtn}>
+          <Ionicons name="pencil" size={17} color="#cfdad6" />
+        </TouchableOpacity>
+      ) : null}
+      {radio ? <Ionicons name={active ? 'radio-button-on' : 'radio-button-off'} size={22} color={active ? ACCENT : '#7d8c88'} /> : null}
     </TouchableOpacity>
   );
 }
@@ -56,13 +66,16 @@ export function RoutePlanRow({ plan, active, onPress, t, comma, paceSecPerKm, te
 /**
  * Auswahl «Strecke (freiwillig)». Zeigt die drei zuletzt bearbeiteten Strecken (die gewählte
  * immer dabei), «Ohne Strecke» und «Neue zeichnen». Standard ist «Ohne Strecke».
+ * Mit `onEdit` hat jede Strecke einen Stift; `linkedHint` sagt, dass die Liste geteilt ist.
  */
-export function RoutePlanPicker({ plans, selectedId, onSelect, onNew, onAll, t, comma, paceSecPerKm, max = 3, title = true }: {
+export function RoutePlanPicker({ plans, selectedId, onSelect, onNew, onAll, onEdit, linkedHint, t, comma, paceSecPerKm, max = 3, title = true }: {
   plans: readonly RoutePlan[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onNew: () => void;
   onAll: () => void;
+  onEdit?: (id: string) => void;
+  linkedHint?: string;
   t: RoutePlansT;
   comma: boolean;
   paceSecPerKm: number | null;
@@ -84,7 +97,7 @@ export function RoutePlanPicker({ plans, selectedId, onSelect, onNew, onAll, t, 
       <View style={{ gap: 8, marginTop: title ? 10 : 0 }}>
         {shown.map(p => (
           <RoutePlanRow key={p.id} testID={`route-plan-${p.id}`} plan={p} active={p.id === selectedId} t={t} comma={comma} paceSecPerKm={paceSecPerKm}
-            onPress={() => onSelect(p.id === selectedId ? null : p.id)} />
+            onPress={() => onSelect(p.id === selectedId ? null : p.id)} onEdit={onEdit ? () => onEdit(p.id) : undefined} />
         ))}
         <View style={s.chips}>
           <TouchableOpacity testID="route-plan-none" accessibilityRole="radio" accessibilityState={{ selected: !selectedId }} onPress={() => onSelect(null)}
@@ -95,6 +108,12 @@ export function RoutePlanPicker({ plans, selectedId, onSelect, onNew, onAll, t, 
             <Text style={[s.chipText, { color: ACCENT }]}>{`＋ ${t('pickNew')}`}</Text>
           </TouchableOpacity>
         </View>
+        {linkedHint && plans.length > 0 ? (
+          <View style={s.linked} testID="route-plan-linked">
+            <Ionicons name="link" size={13} color="#9fb3ad" style={{ marginTop: 1 }} />
+            <Text style={[s.hint, { flex: 1 }]}>{linkedHint}</Text>
+          </View>
+        ) : null}
         {sel ? <Text style={s.hint}>{t('pickHint')}</Text> : null}
       </View>
     </View>
@@ -115,4 +134,6 @@ const s = StyleSheet.create({
   chipOn: { borderColor: 'rgba(0,255,204,0.5)' },
   chipText: { color: '#cfdad6', fontSize: 13, fontWeight: '700' },
   hint: { color: '#7f928d', fontSize: 11.5, lineHeight: 16 },
+  linked: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
+  editBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
 });

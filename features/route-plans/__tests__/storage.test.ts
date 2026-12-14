@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getGassiPlanChoice, listRoutePlans, removeRoutePlan, saveRoutePlan, setGassiPlanChoice, setPickedRoutePlan, takePickedRoutePlan } from '../storage';
+import { getGassiPlanChoice, listRoutePlans, removeRoutePlan, saveRoutePlan, setGassiPlanChoice, setPickedRoutePlan, takePickedRoutePlan, takePickedRoutePlanInfo } from '../storage';
 import { ROUTE_LIMITS } from '../model';
 
 const pts = [{ latitude: 47, longitude: 8.5 }, { latitude: 47.001, longitude: 8.5 }];
@@ -58,5 +58,14 @@ describe('Strecken-Speicher', () => {
     expect(takePickedRoutePlan('gassi')).toBeNull();
     expect(takePickedRoutePlan('zughund')).toBe('x');
     expect(takePickedRoutePlan('zughund')).toBeNull();
+  });
+
+  it('meldet, ob die zurückgegebene Strecke gespeichert wurde (Bearbeiten aus dem Gassi-Modus)', () => {
+    setPickedRoutePlan('gassi', 'a', true);
+    expect(takePickedRoutePlanInfo('zughund')).toBeNull();
+    expect(takePickedRoutePlanInfo('gassi')).toEqual({ id: 'a', saved: true });
+    expect(takePickedRoutePlanInfo('gassi')).toBeNull();
+    setPickedRoutePlan('gassi', 'b');
+    expect(takePickedRoutePlanInfo('gassi')).toEqual({ id: 'b', saved: false });
   });
 });
