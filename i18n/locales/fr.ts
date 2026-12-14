@@ -2101,7 +2101,7 @@ export const fr: Partial<Record<TranslationKey, string>> & Record<string, string
   "help.routesShort": "Dessine un tour sur la carte à l’avance et vois sa longueur et le temps qu’il te faudra à peu près. Tu l’ouvres avec « Planifier et mesurer un parcours » dans les sports de traction, ou sur la carte balade avec l’icône de carte.",
   "help.routesBody1": "Touche la carte pour placer des points. Maintiens un point et fais-le glisser pour le déplacer. En haut, tu peux chercher une adresse ou un lieu.",
   "help.routesBody2": "« Fermer la boucle » ramène au départ, « Aller-retour » double le parcours.",
-  "help.routesBody3": "Les parcours sont enregistrés uniquement sur cet appareil. Au départ, en choisir un est facultatif ; seule compte la distance réellement parcourue.",
+  "help.routesBody3": "Les parcours sont enregistrés uniquement sur cet appareil. Au départ, en choisir un est facultatif ; seule compte la distance réellement parcourue. Les balades et les sports de traction utilisent les mêmes parcours : avec le crayon ✎, tu modifies un parcours directement depuis la sélection, et la modification s’applique partout. Les balades et courses passées restent inchangées.",
   "help.weatherTitle": "Carte météo",
   "help.weatherShort": "La carte « Météo » de l’accueil indique avec un feu tricolore si le temps est bon pour sortir aujourd’hui. En dessous figurent des parties pour tes disciplines : pistage (aussi pour l’IGP), mantrailing et sports de traction.",
   "help.weatherBody1": "Les parties affichées dépendent de Profil › « Mes disciplines ».",

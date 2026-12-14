@@ -1764,7 +1764,7 @@ export const gswCH: Partial<Record<TranslationKey, string>> = {
   'help.routesShort': "Zeichne e Rundi vorher uf de Charte und lueg, wie lang sie isch und wie lang du öppe bruuchsch. Du öffnisch das über «Strecki plane und usmässe» im Zughundesport oder uf de Gassi-Charte über s Charte-Symbol.",
   'help.routesBody1': "Tipp uf d Charte, zum Pünkt setze. Heb en Punkt druckt und zieh en, zum en verschiebe. Obe suechsch e Adrässe oder en Ort.",
   'help.routesBody2': "«Rundi schlüüsse» füehrt zrugg zum Start, «Hi & zrugg» verdopplet d Strecki.",
-  'help.routesBody3': "Strecke sind nur uf dem Grät gspeicheret. Bim Start wählsch freiwillig eini us; zellt wird immer d Strecki, wo du würkli gasch.",
+  'help.routesBody3': "Strecke sind nur uf dem Grät gspeicheret. Bim Start wählsch freiwillig eini us; zellt wird immer d Strecki, wo du würkli gasch. Gassi und Zughundesport bruuched di gliiche Strecke: Mit em Stift ✎ änderisch e Strecki diräkt us de Uswahl, und d Änderig gilt überall. Früecheri Spaziergäng und Löif bliibed, wie si gsi sind.",
   'help.weatherTitle': "Wätter-Charte",
   'help.weatherShort': "D Charte «Wätter» uf de Startsiite zeigt mit ere Ample, wie guet s Wätter hüt für duss isch. Drunder stönd Teil für dini Sparte: Fährte (au bi IGP), Mantrailing und Zughundesport.",
   'help.weatherBody1': "Weli Teil erschiined, richtet sich nach Profil › «Mini Sparte».",

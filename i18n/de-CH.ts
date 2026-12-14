@@ -1799,7 +1799,7 @@ export const deCH = {
   'help.routesShort': "Zeichne eine Runde vorher auf der Karte und sieh, wie lang sie ist und wie lange du ungefähr brauchst. Du öffnest das über «Strecke planen und ausmessen» im Zughundesport oder auf der Gassi-Karte über das Karten-Symbol.",
   'help.routesBody1': "Tippe auf die Karte, um Punkte zu setzen. Halte einen Punkt gedrückt und ziehe ihn, um ihn zu verschieben. Oben suchst du eine Adresse oder einen Ort.",
   'help.routesBody2': "«Runde schliessen» führt zurück zum Start, «Hin & zurück» verdoppelt die Strecke.",
-  'help.routesBody3': "Strecken sind nur auf diesem Gerät gespeichert. Beim Start wählst du freiwillig eine aus; gezählt wird immer die Strecke, die du wirklich gehst.",
+  'help.routesBody3': "Strecken sind nur auf diesem Gerät gespeichert. Beim Start wählst du freiwillig eine aus; gezählt wird immer die Strecke, die du wirklich gehst. Gassi und Zughundesport nutzen dieselben Strecken: Mit dem Stift ✎ änderst du eine Strecke direkt aus der Auswahl, und die Änderung gilt überall. Bisherige Spaziergänge und Läufe bleiben, wie sie waren.",
   'help.weatherTitle': "Wetter-Karte",
   'help.weatherShort': "Die Karte «Wetter» auf der Startseite zeigt mit einer Ampel, wie gut das Wetter heute für draussen ist. Darunter stehen Teile für deine Sparten: Fährte (auch bei IGP), Mantrailing und Zughundesport.",
   'help.weatherBody1': "Welche Teile erscheinen, richtet sich nach Profil › «Meine Sparten».",

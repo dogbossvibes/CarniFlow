@@ -20,8 +20,10 @@ import { useRoutePlansT } from '@/features/route-plans/i18n';
 import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 // «Strecken»: geplante Strecken ansehen, neu zeichnen, bearbeiten, löschen.
-// Parameter: new=1 öffnet direkt eine neue Strecke; pick=<zughund|gassi> gibt die getippte
-// bzw. neu gespeicherte Strecke an den Start-Bildschirm zurück; ctx=gassi schätzt die Zeit zu Fuss.
+// Parameter: new=1 öffnet direkt eine neue Strecke; edit=<id> öffnet direkt eine bestehende
+// zum Bearbeiten; pick=<zughund|gassi> gibt die getippte bzw. gespeicherte Strecke an den
+// Start-Bildschirm zurück; ctx=gassi schätzt die Zeit zu Fuss. Direkt geöffnet (new/edit)
+// führen Speichern, Löschen und Zurück wieder zum aufrufenden Bildschirm.
 
 interface Draft { id: string; name: string; shape: RouteShape; edit: RouteEdit; isNew: boolean }
 const emptyEdit = (points: RoutePlan['points'] = []): RouteEdit => ({ points: [...points], undo: [], selected: null });
@@ -33,7 +35,7 @@ export default function RoutePlansScreen() {
   const comma = locale !== 'en';
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ new?: string; pick?: string; ctx?: string }>();
+  const params = useLocalSearchParams<{ new?: string; edit?: string; pick?: string; ctx?: string }>();
   const { session } = useSession();
   const uid = session?.user?.id ?? null;
   const [refresh, setRefresh] = useState(0);
@@ -49,21 +51,32 @@ export default function RoutePlansScreen() {
   const [busy, setBusy] = useState(false);
   const [allowLeave, setAllowLeave] = useState(false);
   const [sheetH, setSheetH] = useState(330);
+  // Direkt geöffnet (new=1 oder edit=<id>): Zurück/Speichern verlassen den Bildschirm.
+  const [direct, setDirect] = useState(params.new === '1');
+  const [editHandled, setEditHandled] = useState(!params.edit);
 
   const openNew = useCallback(() => { setDraft(newDraft()); setDirty(false); }, []);
 
-  const openPlan = (p: RoutePlan) => { setDraft({ id: p.id, name: p.name, shape: p.shape, edit: emptyEdit(p.points), isNew: false }); setDirty(false); };
+  const openPlan = useCallback((p: RoutePlan) => { setDraft({ id: p.id, name: p.name, shape: p.shape, edit: emptyEdit(p.points), isNew: false }); setDirty(false); }, []);
+  // edit=<id>: sobald die Liste geladen ist, diese Strecke einmal öffnen (Zustand während des
+  // Renderns angleichen, ohne Effekt). Gibt es sie nicht mehr (z. B. inzwischen gelöscht),
+  // bleibt die Liste sichtbar.
+  if (!editHandled && loaded) {
+    setEditHandled(true);
+    const p = plans.find(x => x.id === params.edit);
+    if (p) { openPlan(p); setDirect(true); }
+  }
   const dispatch = useCallback((a: RouteEditAction) => {
     if (a.type !== 'select') hapticTap();
     setDraft(d => (d ? { ...d, edit: editRoute(d.edit, a) } : d));
     if (a.type !== 'select') setDirty(true);
   }, []);
 
-  // Direkt geöffnet (new=1): Zurück verlässt den Bildschirm; sonst zurück zur Liste.
+  // Direkt geöffnet (new=1 / edit=<id>): Zurück verlässt den Bildschirm; sonst zurück zur Liste.
   const leaveEditor = useCallback(() => {
-    if (params.new === '1') { setAllowLeave(true); setTimeout(() => router.back(), 0); return; }
+    if (direct) { setAllowLeave(true); setTimeout(() => router.back(), 0); return; }
     setDraft(null); setDirty(false);
-  }, [params.new, router]);
+  }, [direct, router]);
   const close = () => {
     if (!dirty) { leaveEditor(); return; }
     Alert.alert(t('unsaved'), t('discardQuestion'), [
@@ -80,10 +93,11 @@ export default function RoutePlansScreen() {
     try {
       const saved = await saveRoutePlan(uid, { id: draft.id, name: draft.name, shape: draft.shape, points: draft.edit.points, updatedAt: 0 });
       hapticSuccess();
-      if (pick) setPickedRoutePlan(pick, saved.id);
+      // Neue oder direkt geöffnete Strecke an den Start-Bildschirm zurückgeben (bleibt gewählt).
+      if (pick && (draft.isNew || direct)) setPickedRoutePlan(pick, saved.id, true);
       setDirty(false);
       setRefresh(n => n + 1);
-      if (params.new === '1') { setAllowLeave(true); setTimeout(() => router.back(), 0); } else { setDraft(null); }
+      if (direct) { setAllowLeave(true); setTimeout(() => router.back(), 0); } else { setDraft(null); }
     } catch (e) {
       const code = e instanceof RoutePlanError ? e.message : 'STORAGE';
       Alert.alert(code === 'NAME' ? t('errName') : code === 'SHORT' || code === 'POINTS' ? t('errShort') : code === 'LIMIT' ? t('errLimit') : t('errStorage'));
@@ -93,7 +107,7 @@ export default function RoutePlansScreen() {
     if (!draft || !uid) return;
     Alert.alert(t('delete'), t('deleteQuestion', { name: draft.name }), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('delete'), style: 'destructive', onPress: () => { void removeRoutePlan(uid, draft.id).then(() => { setDirty(false); setDraft(null); setRefresh(n => n + 1); }).catch(() => Alert.alert(t('errStorage'))); } },
+      { text: t('delete'), style: 'destructive', onPress: () => { void removeRoutePlan(uid, draft.id).then(() => { setDirty(false); setRefresh(n => n + 1); if (direct) { setAllowLeave(true); setTimeout(() => router.back(), 0); } else setDraft(null); }).catch(() => Alert.alert(t('errStorage'))); } },
     ]);
   };
 
@@ -131,6 +145,12 @@ export default function RoutePlansScreen() {
         <KeyboardAvoidingView behavior={KEYBOARD_AVOIDING_BEHAVIOR} style={st.sheetWrap} pointerEvents="box-none">
           <View style={[st.sheet, { paddingBottom: insets.bottom + 14 }]} onLayout={e => setSheetH(e.nativeEvent.layout.height)}>
             {pts.length < 2 ? <Text style={st.intro}>{t('intro')}</Text> : null}
+            {!draft.isNew ? (
+              <View style={st.linked} testID="route-linked-edit">
+                <Ionicons name="link" size={14} color="#9fb3ad" style={{ marginTop: 1 }} />
+                <Text style={st.linkedText}>{t('linkedEdit')}</Text>
+              </View>
+            ) : null}
             <View style={st.btnRow}>
               <SmallBtn icon="arrow-undo" label={t('undo')} disabled={!draft.edit.undo.length} onPress={() => dispatch({ type: 'undo' })} />
               <SmallBtn icon="close" label={t('removePoint')} disabled={!pts.length} onPress={() => dispatch({ type: 'remove' })} testID="route-remove-point" />
@@ -147,7 +167,7 @@ export default function RoutePlansScreen() {
               accessibilityLabel={t('name')} maxLength={60} returnKeyType="done"
               onChangeText={v => { setDraft(d => (d ? { ...d, name: v } : d)); setDirty(true); }} />
             <TouchableOpacity testID="route-save" accessibilityRole="button" disabled={busy} onPress={() => { void save(); }} style={[st.primary, busy && { opacity: 0.6 }]}>
-              {busy ? <ActivityIndicator color={C.accentText} /> : <Text style={st.primaryText}>{t('save')}</Text>}
+              {busy ? <ActivityIndicator color={C.accentText} /> : <Text style={st.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t(direct && pick === 'gassi' ? 'saveBackGassi' : direct && pick ? 'saveBack' : 'save')}</Text>}
             </TouchableOpacity>
             {!draft.isNew && (
               <TouchableOpacity accessibilityRole="button" onPress={remove} style={st.deleteBtn}><Text style={st.deleteText}>{t('delete')}</Text></TouchableOpacity>
@@ -158,6 +178,9 @@ export default function RoutePlansScreen() {
       </View>
     );
   }
+
+  // Direkt zum Bearbeiten geöffnet: Liste nicht kurz aufblitzen lassen, solange sie lädt.
+  if (!editHandled) return <View style={st.safe} testID="route-edit-loading" />;
 
   // ── Liste ─────────────────────────────────────────────────────────────────
   return (
@@ -182,7 +205,8 @@ export default function RoutePlansScreen() {
         <View style={{ gap: 8, marginTop: 16 }}>
           {plans.map(p => (
             <RoutePlanRow key={p.id} plan={p} active={false} t={t} comma={comma} paceSecPerKm={paceSec}
-              onPress={() => { if (pick) { setPickedRoutePlan(pick, p.id); router.back(); } else openPlan(p); }} />
+              onPress={() => { if (pick) { setPickedRoutePlan(pick, p.id); router.back(); } else openPlan(p); }}
+              onEdit={pick ? () => openPlan(p) : undefined} testID={`route-row-${p.id}`} />
           ))}
         </View>
         {loaded && plans.length > 0 ? <Text style={st.foot}>{t('footnote')}</Text> : null}
@@ -221,6 +245,8 @@ const st = StyleSheet.create({
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: 'rgba(14,18,19,0.95)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 18, paddingTop: 14 },
   intro: { color: '#cfe0db', fontSize: 13, lineHeight: 18, marginBottom: 10 },
+  linked: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', marginBottom: 10 },
+  linkedText: { flex: 1, color: '#9fb3ad', fontSize: 12, lineHeight: 17 },
   btnRow: { flexDirection: 'row', gap: 8, marginBottom: 4 },
   smallBtn: { flex: 1, minHeight: 44, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 10 },
   smallBtnText: { color: '#fff', fontSize: 13, fontWeight: '700', flexShrink: 1 },

@@ -1733,7 +1733,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "help.routesShort": "Draw a loop on the map beforehand and see how long it is and roughly how long it takes. Open it via «Plan and measure a route» in pulling sports, or on the walk card via the map icon.",
   "help.routesBody1": "Tap the map to set points. Press and hold a point and drag it to move it. At the top you can search for an address or a place.",
   "help.routesBody2": "«Close the loop» leads back to the start, «Out & back» doubles the route.",
-  "help.routesBody3": "Routes are only saved on this device. When you start, choosing one is optional; what counts is always the distance you actually cover.",
+  "help.routesBody3": "Routes are only saved on this device. When you start, choosing one is optional; what counts is always the distance you actually cover. Walks and pulling sports share the same routes: tap the pencil ✎ to edit a route right from the selection, and the change applies everywhere. Past walks and runs stay as they were.",
   "help.weatherTitle": "Weather card",
   "help.weatherShort": "The «Weather» card on your home screen uses a traffic light to show how good the weather is for being outdoors today. Below it are parts for your disciplines: tracking (also for IGP), mantrailing and pulling sports.",
   "help.weatherBody1": "Which parts appear depends on Profile › «My disciplines».",
