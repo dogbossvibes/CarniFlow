@@ -9,6 +9,19 @@ const equal = (a: unknown, b: unknown): boolean => {
   }
   return false;
 };
+/**
+ * Später ergänzte, freiwillige Spalten an Übungen. Sind sie leer, zählen sie im Fingerabdruck
+ * nicht mit: Sonst sähe jede Einheit nach dem Ergänzen der Spalte «verändert» aus, und ein
+ * vorher begonnener Bearbeiten-Entwurf liesse sich nie mehr speichern. Ein gesetzter Wert
+ * zählt weiterhin (das ist eine echte Änderung).
+ */
+const OPTIONAL_EXERCISE_COLUMNS = ['assessment'] as const;
+const withoutEmptyOptional = (exercise: TrainingExercise): TrainingExercise => {
+  const row = { ...exercise } as Record<string, unknown>;
+  for (const key of OPTIONAL_EXERCISE_COLUMNS) if (row[key] == null) delete row[key];
+  return row as unknown as TrainingExercise;
+};
+
 export function trainingUnitFingerprint(unit: TrainingUnit): string {
   const canonical = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(canonical);
@@ -17,7 +30,7 @@ export function trainingUnitFingerprint(unit: TrainingUnit): string {
     return value;
   };
   const { dog: _dog, exercises, ...row } = unit;
-  return JSON.stringify(canonical({ row, exercises: [...(exercises ?? [])]
+  return JSON.stringify(canonical({ row, exercises: (exercises ?? []).map(withoutEmptyOptional)
     .sort((a, b) => (a.id ?? String(a.seq_index)).localeCompare(b.id ?? String(b.seq_index))) }));
 }
 // Conservative reconciliation for a lost create acknowledgement. A partial or

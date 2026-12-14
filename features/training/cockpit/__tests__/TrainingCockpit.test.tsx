@@ -16,7 +16,9 @@ jest.mock('../i18n', () => ({
 }));
 jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'me' } } }) }));
 let mockDogs: { id: string; name: string }[] = [];
-jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: mockDogs, loading: false }) }));
+let mockDogsError: string | null = null;
+const mockRefreshDogs = jest.fn();
+jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: mockDogs, loading: false, error: mockDogsError, refresh: mockRefreshDogs }) }));
 jest.mock('@/hooks/useCustomCategories', () => ({ useCustomCategories: () => ({ categories: [] }) }));
 jest.mock('@/components/training/SparteBadge', () => ({ SparteBadge: () => null, sparteKeyVonLabel: () => null }));
 jest.mock('@/components/ui/AnimatedPressable', () => {
@@ -53,6 +55,7 @@ async function render() {
 beforeEach(async () => {
   await AsyncStorage.clear(); mockPush.mockReset();
   mockDogs = [{ id: 'yam', name: 'Yam' }, { id: 'malu', name: 'Malu' }];
+  mockDogsError = null; mockRefreshDogs.mockClear();
   mockFeed = [unit('u-yam', 'yam', 'Fussarbeit', 'Yam ruhig'), unit('u-malu', 'malu', 'Platz', 'Malu verspielt')];
   mockFocuses = [{ id: 'f1', owner_id: 'me', dog_id: 'malu', discipline_key: 'system:unterordnung', source_unit_id: 'u-malu',
     source_unit_snapshot_id: 'u-malu', source_date_snapshot: today, exercise_name_snapshot: 'Platz', text: 'Platz länger halten', status: 'open', revision: 1 }];
@@ -93,4 +96,15 @@ it('ohne Hund: Hinweis und Hund anlegen', async () => {
   mockDogs = [];
   const node = await render();
   expect(strings(node)).toContain('noDog');
+});
+
+it('Hunde nicht ladbar (z. B. ohne Netz): eigener Hinweis mit «Erneut versuchen», nicht «Hund anlegen»', async () => {
+  mockDogs = [];
+  mockDogsError = 'network';
+  const node = await render();
+  expect(strings(node)).toContain('dogsError');
+  expect(strings(node)).not.toContain('noDog');
+  const retry = node.root.findAll(n => n.props.testID === 'cockpit-dogs-retry' && typeof n.props.onPress === 'function')[0];
+  act(() => retry.props.onPress());
+  expect(mockRefreshDogs).toHaveBeenCalledTimes(1);
 });

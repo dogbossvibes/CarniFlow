@@ -25,6 +25,8 @@ let mockParams: Record<string, string> = {};
 let mockOwner = 'owner-1';
 let mockDocumentFocused = true;
 
+// Der Server kennt die Einschätzung (Stand nach der Migration); die Abfrage selbst prüft assessmentSupport.test.ts.
+jest.mock('@/features/training/documentation/assessmentSupport', () => ({ useAssessmentSupported: () => true }));
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockUuidCounter++ === 0 ? 'unit-id' : `uuid-${mockUuidCounter}` }));
 jest.mock('expo-router', () => ({

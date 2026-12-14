@@ -30,6 +30,7 @@ import { TrainingPreparation } from '@/components/training/TrainingPreparation';
 import { planFromHistory, lastExerciseHistory, performedExercises, localDay, measuredMinutes, type PlannedExercise } from '@/features/training/documentation/model';
 import { LEARNING_SCALE } from '@/features/training/documentation/learningLevel';
 import { assessmentOf, serverKnowsAssessment, type Assessment } from '@/features/training/documentation/assessment';
+import { useAssessmentSupported } from '@/features/training/documentation/assessmentSupport';
 import { ASSESSMENT_KEY, useCockpitT } from '@/features/training/cockpit/i18n';
 import { isConfirmedDocumentedRetry, trainingUnitFingerprint } from '@/features/training/documentation/retry';
 import { documentDraftKey, loadDocumentDraft, saveDocumentDraft, clearDocumentDraft } from '@/features/training/documentation/draft';
@@ -499,6 +500,8 @@ function DocumentForm() {
   const setExerciseNotes = (idx: number, notes: string) => {
     setSelected(prev => prev.map((e, i) => (i === idx ? { ...e, notes } : e)));
   };
+  // Auswahl erst zeigen, wenn der Server die Spalte kennt (oder schon ein Wert da ist).
+  const assessmentEnabled = useAssessmentSupported(selected.some(e => e.assessmentKnown || !!e.assessment));
   const setExerciseAssessment = (idx: number, assessment: Assessment | null) => {
     setSelected(prev => prev.map((e, i) => (i === idx ? { ...e, assessment } : e)));
   };
@@ -859,7 +862,7 @@ function DocumentForm() {
                     expanded={openKey === e.key}
                     onToggleExpanded={() => setOpenKey(openKey === e.key ? null : e.key)}
                     assessment={e.assessment ?? null}
-                    onAssessmentChange={value => setExerciseAssessment(i, value)}
+                    onAssessmentChange={assessmentEnabled ? value => setExerciseAssessment(i, value) : undefined}
                     disciplineLabel={e.discipline}
                     name={e.name}
                     accentColor={disciplineColor(e.discipline)}
