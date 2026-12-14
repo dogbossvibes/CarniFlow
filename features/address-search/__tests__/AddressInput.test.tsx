@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { AddressInput } from '../AddressInput';
 import { MapPlaceSearch } from '../MapPlaceSearch';
+import { SuggestionList } from '../SuggestionList';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 const mockSearch = jest.fn();
@@ -101,5 +102,40 @@ describe('MapPlaceSearch', () => {
     await act(async () => { r.root.find(n => n.props.testID === 'm-clear' && n.props.onPress).props.onPress(); });
     expect(onClear).toHaveBeenCalled();
     expect(input(r, 'm').props.value).toBe('');
+  });
+});
+
+describe('Adresssuche: alte Treffer und Hinweis bei gesperrtem Geoapify', () => {
+  it('zeigt nach einem gewählten Vorschlag beim Weitertippen keine alten Treffer', async () => {
+    mockSearch.mockResolvedValueOnce([WIL]);
+    let r!: ReactTestRenderer;
+    await act(async () => { r = renderer.create(<Form />); });
+    await act(async () => { input(r).props.onFocus(); input(r).props.onChangeText('Bahnhofstr 12 Wi'); });
+    await act(async () => { jest.advanceTimersByTime(400); });
+    await act(async () => { r.root.find(n => n.props.testID === 'address-suggestion-ch:1' && n.props.onPress).props.onPress(); });
+    // Neue Suche antwortet noch nicht.
+    mockSearch.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => { input(r).props.onChangeText('Kirchweg 3 Rosenheim'); });
+    expect(r.root.findAll(n => n.props.testID === 'address-suggestion-ch:1')).toHaveLength(0);
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(r.root.findAll(n => n.props.testID === 'address-suggestion-ch:1')).toHaveLength(0);
+    // Die Liste zeigt nur «Suche läuft» (Testsprache Englisch), keinen alten Treffer.
+    expect(texts(r).some(x => x.startsWith('Searching'))).toBe(true);
+    expect(texts(r)).not.toContain('Bahnhofstrasse 12');
+  });
+
+  it('SuggestionList: ohne Live-Suche im Ausland steht der Hinweis auf «Suchen»', async () => {
+    const t = (k: string) => k;
+    let live!: ReactTestRenderer, blocked!: ReactTestRenderer;
+    await act(async () => {
+      live = renderer.create(<SuggestionList places={[WIL as never]} searching={false} searched="typed" onPick={() => {}} t={t as never} abroadLive />);
+      blocked = renderer.create(<SuggestionList places={[WIL as never]} searching={false} searched="typed" onPick={() => {}} t={t as never} abroadLive={false} />);
+    });
+    expect(texts(live)).not.toContain('moreAbroad');
+    expect(texts(blocked)).toContain('moreAbroad');
+    // Nichts gefunden: mit gesperrtem Geoapify der Text mit dem Hinweis auf «Suchen».
+    let none!: ReactTestRenderer;
+    await act(async () => { none = renderer.create(<SuggestionList places={[]} searching={false} searched="typed" onPick={() => {}} t={t as never} abroadLive={false} />); });
+    expect(texts(none)).toContain('noHitMore');
   });
 });
