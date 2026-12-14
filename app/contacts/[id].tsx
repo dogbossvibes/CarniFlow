@@ -14,6 +14,7 @@ import type { ConnectionPermissions, PermissionKey } from '@/types/connection';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs } from '@/features/contacts/contactStyles';
 import { useCommunityT } from '@/features/community/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -74,7 +75,7 @@ export default function ContactSharesScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={displayName} subtitle={t('contacts.title')} />
         {loading ? <View style={cs.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
           : !perm ? (

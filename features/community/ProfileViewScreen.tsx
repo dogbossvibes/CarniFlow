@@ -19,6 +19,7 @@ import { useCommunityT } from './i18n';
 import { ProfileAvatar } from './ProfileAvatar';
 import { useProfilePhoto } from './useProfilePhotos';
 import { initialOf, profileHasContent, sparteKeyOf, type CommunityProfileView } from './model';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const BADGE_ICON = new Map<string, IconName>(BADGES.map(b => [b.id, b.icon as IconName]));
@@ -57,7 +58,7 @@ export function ProfileViewScreen({ userId, fallbackName, connectionId }: {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={profile?.isSelf ? t('profileSelf') : t('profileTitle')}
           subtitle={profile?.isSelf ? t('mySubtitle') : t('profileSubtitle')} />
         {state === 'loading' ? (

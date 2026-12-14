@@ -17,6 +17,7 @@ import { ShareSheet } from '@/features/community/ShareSheet';
 import { useShareT } from '@/features/community/shareI18n';
 import { computeMilestones, type ShareDraft } from '@/features/community/shareModel';
 import { useSharesEnabled } from '@/features/community/useSharesEnabled';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const todayIso = () => {
   const d = new Date();
@@ -64,7 +65,7 @@ export default function ErfolgeScreen() {
   const chips = [{ id: null as string | null, label: t('allDogs') }, ...dogs.map(d => ({ id: d.id as string | null, label: d.name }))];
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <Pressable onPress={() => router.back()} style={s.backBtn} hitSlop={8}
           accessibilityRole="button" accessibilityLabel={tApp('common.back')}>

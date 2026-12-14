@@ -12,6 +12,7 @@ import {
   getAuthProvider,
   providerLabel,
 } from '@/features/auth/accountSecurity';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -50,7 +51,7 @@ export default function AccountSecurityScreen() {
   const isEmail = provider === 'email';
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

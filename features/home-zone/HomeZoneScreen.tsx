@@ -12,6 +12,7 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { HOME_ZONE_MAX, HOME_ZONE_RADII, type HomeZone } from './zones';
 import { saveHomeZones, useHomeZones } from './store';
 import { HOME_ZONE_NS } from './i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Center = { lat: number; lng: number };
 const FALLBACK: Center = { lat: 46.8, lng: 8.23 }; // Mitte Schweiz, nur als Kartenausschnitt.
@@ -72,7 +73,7 @@ export default function HomeZoneScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t('title')} />
         <ScrollView contentContainerStyle={s.content}>
           <Text style={s.body}>{t('intro')}</Text>

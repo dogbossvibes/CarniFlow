@@ -16,6 +16,7 @@ import { Chip } from './Chip';
 import { kindLabel, parsePoints, resultSectionsFor, suggestFromSections, validateResult, type ResultIssue } from './examLogic';
 import { formatExamDate } from './format';
 import { useClubExamT } from './i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const show = (n: number | null) => (n == null ? '' : String(n));
 
@@ -97,7 +98,7 @@ export default function GroupExamResultScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('resultEnter')} subtitle={exam ? `${exam.title} · ${formatExamDate(exam.examDate)}` : undefined} />
         <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
           {errorKey ? <Text style={[cs.body, { color: C.trackDanger }]} accessibilityRole="alert">{tg(errorKey)}</Text> : null}

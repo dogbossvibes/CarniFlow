@@ -8,6 +8,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useConnectAccount } from '@/features/connect/hooks/useConnectAccount';
 import { ConnectProfileHeader } from '@/features/connect/components/ConnectProfileHeader';
 import { ConnectLoading, ConnectErrorState } from '@/features/connect/components/ConnectStates';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -48,7 +49,7 @@ export function ConnectProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button">
           <Ionicons name="chevron-back" size={22} color={C.white} />

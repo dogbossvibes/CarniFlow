@@ -61,7 +61,9 @@ it('keeps the inset-protected Android footer outside the bounded scroll viewport
   expect(scroll.props.scrollEnabled).not.toBe(false);
   expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
   expect(scroll.props.keyboardDismissMode).toBe('on-drag');
-  expect(root().findByType(Native.KeyboardAvoidingView).props.behavior).toBeUndefined();
+  // Edge-to-Edge: Android verkleinert das Fenster nicht mehr für die Tastatur,
+  // ohne `behavior` bliebe der Inhalt darunter (Expo-Doku «Keyboard handling»).
+  expect(root().findByType(Native.KeyboardAvoidingView).props.behavior).toBe('padding');
 });
 
 it('preserves save/logbook callbacks and prevents another save while saving', () => {

@@ -13,6 +13,7 @@ import {
 import { dogLeadSetting } from '@/features/tracking/store/dogLeadSetting';
 import { HANDLER_DISTANCES_M } from '@/features/tracking/utils/searchGeometry';
 import { EXAM_TEMPLATES } from '@/features/tracking/utils/examTemplates';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 /** Fährten-Einstellungen je Hund. Jede Auswahl wird sofort gespeichert. */
 export default function DogTrackSettingsScreen() {
@@ -54,7 +55,7 @@ export default function DogTrackSettingsScreen() {
   const exam = settings.examTemplate ?? null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.top}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={24} color={C.trackText} />

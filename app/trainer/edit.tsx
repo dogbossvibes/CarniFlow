@@ -20,6 +20,7 @@ import type { TrainerProfile } from '@/types/trainer';
 import { useT } from '@/i18n';
 import { TrainerSearchSwitch } from '@/features/trainer-hub/TrainerSearchSwitch';
 import { AddressInput } from '@/features/address-search/AddressInput';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function TrainerEditScreen() {
   const router = useRouter();
@@ -85,7 +86,7 @@ export default function TrainerEditScreen() {
   if (!isTrainerModule && !existing) return null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />
@@ -96,7 +97,7 @@ export default function TrainerEditScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
         <ScrollView style={s.flex} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {existing && (
             <View style={s.codeCard}>

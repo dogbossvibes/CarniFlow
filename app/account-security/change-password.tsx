@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession';
 import { requestPasswordReauthentication, updatePassword } from '@/services/auth';
 import { canChangeAnyvoPassword, getAuthProvider, isLeakedPasswordError, isReauthenticationError, providerLabel, validateNewPassword } from '@/features/auth/accountSecurity';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
@@ -122,7 +123,7 @@ export default function ChangePasswordScreen() {
 
   function Shell({ title, children }: { title: string; children: ReactNode }) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.header}>
           <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
             <Ionicons name="chevron-back" size={22} color={C.white} />

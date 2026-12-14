@@ -17,6 +17,7 @@ import { RouteDrawMap } from '@/features/route-plans/RouteDrawMap';
 import { RoutePlanRow, useRoutePlans } from '@/features/route-plans/RoutePlanPicker';
 import { useOwnPace } from '@/features/route-plans/usePace';
 import { useRoutePlansT } from '@/features/route-plans/i18n';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 // «Strecken»: geplante Strecken ansehen, neu zeichnen, bearbeiten, löschen.
 // Parameter: new=1 öffnet direkt eine neue Strecke; pick=<zughund|gassi> gibt die getippte
@@ -127,7 +128,7 @@ export default function RoutePlansScreen() {
             </View>
           </View>
         </View>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.sheetWrap} pointerEvents="box-none">
+        <KeyboardAvoidingView behavior={KEYBOARD_AVOIDING_BEHAVIOR} style={st.sheetWrap} pointerEvents="box-none">
           <View style={[st.sheet, { paddingBottom: insets.bottom + 14 }]} onLayout={e => setSheetH(e.nativeEvent.layout.height)}>
             {pts.length < 2 ? <Text style={st.intro}>{t('intro')}</Text> : null}
             <View style={st.btnRow}>

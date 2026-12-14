@@ -7,6 +7,7 @@ import { C } from '@/constants/colors';
 import { DogGoalsCard } from '@/components/dogs/DogGoalsCard';
 import { getActiveDogGoal } from '@/services/dogHub';
 import type { DogGoal } from '@/components/dogs/types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 function toGoal(row: Awaited<ReturnType<typeof getActiveDogGoal>>): DogGoal {
   return row
@@ -34,7 +35,7 @@ export default function DogGoalsHub() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8} accessibilityRole="button">
             <Ionicons name="chevron-back" size={20} color={C.trackText} />

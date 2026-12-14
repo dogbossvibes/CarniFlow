@@ -13,6 +13,7 @@ import { submitHandover, type HandoverResult } from './groupTrackLocal';
 import { useTranslation } from 'react-i18next';
 import { localTrackNeedsHomeZoneWarning } from '@/features/home-zone/confirm';
 import { HOME_ZONE_NS } from '@/features/home-zone/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Phase = 'sending' | HandoverResult | 'failed' | 'zone';
 const TEXT: Record<Exclude<Phase, 'zone'>, TranslationKey> = {
@@ -79,7 +80,7 @@ export default function GroupHandoverScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t(own ? 'groups.ownTrackTitle' : 'groups.layForTitle')} />
         <View style={cs.scroll}>
           <AnyvoCard>

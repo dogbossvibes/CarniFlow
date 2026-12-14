@@ -33,6 +33,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { useDogs } from '@/hooks/useDogs';
 import { quotaAllowsNew } from '@/features/subscription/plans';
 import { useT, type TranslationKey } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Geschlecht = 'male' | 'female' | null;
 
@@ -197,7 +198,7 @@ export default function HundHinzufuegenScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.griff} />
 
       <View style={s.kopf}>

@@ -23,6 +23,7 @@ import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { readMantrailDetails } from '@/features/mantrailing/draft';
 import { setLocalMantrailDetails } from '@/features/mantrailing/localRepository';
 import { emptyMantrailData } from '@/features/mantrailing/model';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 /** Eine Fährte im Gruppentraining aus Sicht von Hundeführer:in (Absuchen) oder Leger:in (Ansehen). */
 export default function GroupTrackScreen() {
@@ -128,7 +129,7 @@ export default function GroupTrackScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('groups.trackScreenTitle', { dog })}
           subtitle={track ? [own ? t(handler ? 'groups.trackOwnSub' : 'groups.trackOwnTag') : handler ? t('groups.trackBy', { name: layerName }) : t('groups.trackByYou'), track.blind ? t('groups.blind') : null].filter(Boolean).join(' · ') : undefined} />
         <ScrollView contentContainerStyle={cs.scroll}>

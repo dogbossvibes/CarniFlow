@@ -29,6 +29,7 @@ import { useSession } from '@/hooks/useSession';
 import { useInternalTester } from '@/hooks/useInternalTester';
 import { unlockedParamsForPurchase } from '@/features/subscription/unlocked/purchaseParams';
 import { ClubPlansCard } from '@/features/club-hub/ClubPlansCard';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Apple 3.1.2 (Auto-Renewable Subscriptions): funktionierende Links zu den
 // Nutzungsbedingungen (Apple Standard-EULA) und zum Datenschutz direkt auf der
@@ -339,7 +340,7 @@ export default function PremiumScreen() {
   };
 
   return (
-    <SafeAreaView style={S.safe} edges={['top']}>
+    <SafeAreaView style={S.safe} edges={STACK_SCREEN_EDGES}>
       <TouchableOpacity style={S.closeBtn} onPress={() => router.back()} activeOpacity={0.7}>
         <Ionicons name="close" size={20} color={C.muted} />
       </TouchableOpacity>

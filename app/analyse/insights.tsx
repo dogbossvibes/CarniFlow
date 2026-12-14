@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { HelpButton } from '@/components/help/HelpButton';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -37,7 +38,7 @@ export default function InsightsScreen() {
   if (!capLoading && !isPro) return null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8} activeOpacity={0.8}>
           <Ionicons name="chevron-back" size={20} color={C.white} />

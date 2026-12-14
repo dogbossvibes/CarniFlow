@@ -22,6 +22,7 @@ import { getGassiPlanChoice, listRoutePlans, setGassiPlanChoice, takePickedRoute
 import { RoutePlanPicker } from '@/features/route-plans/RoutePlanPicker';
 import { useRoutePlansT } from '@/features/route-plans/i18n';
 import { formatKm } from '@/features/zughund/ui';
+import { useBottomPaddingAboveSystemBar } from '@/lib/safeAreaEdges';
 
 // Startseiten-Karte «Gassi»: ein Tipp startet den Spaziergang mit den zuletzt gewählten
 // Hunden. Aktivitätsringe je Hund (Variante A, 13.12.2026): Spazieren aussen, Training und
@@ -80,13 +81,14 @@ export function GassiDogPicker({ visible, dogs, initial, t, onClose, onGo }: {
   visible: boolean; dogs: readonly Dog[]; initial: readonly string[]; t: GassiT;
   onClose: () => void; onGo: (ids: string[]) => void;
 }) {
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(34);
   // Startwert bei jedem Öffnen: der Aufrufer setzt einen neuen key, dann beginnt die Auswahl frisch.
   const [sel, setSel] = useState<string[]>(() => [...initial]);
   const atMax = sel.length >= MAX_DOGS_PER_WALK;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel={t('cancel')} />
-      <View style={s.sheet}>
+      <View style={[s.sheet, { paddingBottom: sheetPadBottom }]}>
         <Text style={s.sheetTitle} accessibilityRole="header">{t('pickTitle')}</Text>
         <Text style={s.muted}>{t('pickHint')}</Text>
         <ScrollView style={{ maxHeight: 340, marginTop: 10 }}>
@@ -121,12 +123,13 @@ export function GassiActivitySheet({ dogId, dogs, ringDogs, ringsByDog, t, comma
   dogId: string | null; dogs: readonly Dog[]; ringDogs: readonly string[]; ringsByDog: Readonly<Record<string, ActivityRing[]>>;
   t: GassiT; comma: boolean; onPick: (id: string) => void; onClose: () => void; onEdit: (id: string) => void;
 }) {
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(34);
   const name = (id: string) => dogs.find(d => d.id === id)?.name ?? '—';
   const rings = dogId ? ringsByDog[dogId] ?? [] : [];
   return (
     <Modal visible={!!dogId} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel={t('cancel')} />
-      <View style={s.sheet}>
+      <View style={[s.sheet, { paddingBottom: sheetPadBottom }]}>
         {dogId && (
           <>
             <Text style={s.sheetTitle} accessibilityRole="header">{t('sheetTitle', { name: name(dogId) })}</Text>
@@ -174,6 +177,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
   const t = useGassiT();
   const { locale } = useT();
   const router = useRouter();
+  const sheetPadBottom = useBottomPaddingAboveSystemBar(34);
   const { session } = useSession();
   const uid = session?.user?.id ?? null;
   const comma = locale !== 'en';
@@ -343,7 +347,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
       )}
       <Modal visible={planPicker} transparent animationType="slide" onRequestClose={() => setPlanPicker(false)}>
         <Pressable style={s.backdrop} onPress={() => setPlanPicker(false)} accessibilityLabel={t('cancel')} />
-        <View style={s.sheet}>
+        <View style={[s.sheet, { paddingBottom: sheetPadBottom }]}>
           <Text style={s.sheetTitle} accessibilityRole="header">{tp('gassiPickTitle')}</Text>
           <ScrollView style={{ maxHeight: 420 }}>
             <RoutePlanPicker plans={routePlans} selectedId={plan?.id ?? null} onSelect={choosePlan} t={tp} comma={comma} paceSecPerKm={null} max={6}

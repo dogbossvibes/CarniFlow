@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
 import { useT } from '@/i18n';
 import { isEnglishLegal, LEGAL_EN_NOTE, ACCOUNT_DELETION_EN, ACCOUNT_DELETION_EN_UPDATED } from '@/features/legal/legalEn';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const UPDATED = '9. Dezember 2026';
 
@@ -51,7 +52,7 @@ export default function KontoLoeschenScreen() {
   const sections = en ? ACCOUNT_DELETION_EN : SECTIONS;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

@@ -7,6 +7,7 @@ import { C } from '@/constants/colors';
 import { getPermissions, updatePermission } from '@/services/connectionService';
 import { tapHaptic } from '@/lib/haptics';
 import type { ConnectionPermissions, PermissionKey } from '@/types/connection';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const FLAGS: { key: PermissionKey; icon: React.ComponentProps<typeof Ionicons>['name']; label: string; sub: string }[] = [
   { key: 'view_trainings',     icon: 'barbell-outline',       label: 'Trainings',        sub: 'Einheiten inkl. Bewertung & Notizen' },
@@ -38,7 +39,7 @@ export default function ConnectionPermissionsScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         <View style={{ flex: 1 }}>

@@ -19,6 +19,7 @@ import type { GroupErrorCode } from '../groups/groupRpc';
 import { canManageGroup, parseGroup, parseSession } from '../groups/groupModels';
 import { GroupPositionsMap } from './components/GroupPositionsMap';
 import './integrationI18n';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 function errorKey(code: GroupErrorCode | null): string | null {
   if (!code) return null;
@@ -92,7 +93,7 @@ export default function GroupTrainingScreen() {
       { text: t('leaveSession'), style: 'destructive', onPress: () => { void stopThen(s => s.leaveSession(sessionId, participationId)); } }]);
   };
   return <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => router.back()}><Text style={styles.action}>{t('back')}</Text></Pressable>
         <Pressable accessibilityRole="button" style={styles.button} disabled={data.busy} onPress={refresh}><Text style={styles.action}>{t('refresh')}</Text></Pressable>

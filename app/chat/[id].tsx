@@ -34,6 +34,7 @@ import { blockContact } from '@/services/contactService';
 import type { ChatMessage, ChatMessageType } from '@/types/chat';
 import { CHAT_VIDEO_MAX_BYTES, megabytes } from '@/lib/mediaLimits';
 import { ChatImageViewer } from '@/components/ui/ChatImageViewer';
+import { BOTTOM_BAR_SCREEN_EDGES, KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 
 // Dateigrösse in Bytes: zuerst die Angabe der Auswahl, sonst vom Dateisystem.
 // null = unbekannt (dann wird nicht blockiert, der Server prüft selbst).
@@ -248,7 +249,7 @@ export default function ChatThreadScreen() {
   ] : [];
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={BOTTOM_BAR_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={22} color={C.white} /></TouchableOpacity>
         {counterpartPhoto && counterpartId ? (
@@ -269,7 +270,7 @@ export default function ChatThreadScreen() {
         title={selected ? messageExcerpt(selected.message_type, selected.content, labels) : tc('selectHint')}
         actions={menuActions} />
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_AVOIDING_BEHAVIOR} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
         {loading ? (
           <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} />
         ) : (

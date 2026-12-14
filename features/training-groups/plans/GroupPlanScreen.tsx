@@ -23,6 +23,7 @@ import { reminderKey, type ReminderMinutes } from './reminder';
 import { useTrainerHub3T } from '@/features/trainer-hub/i18nStage3';
 import { PlanSignupBar } from '@/features/trainings/PlanSignupBar';
 import { canEditEntries, canEditPlan, canRespond, entryState, KIND_KEY, moveEntry, myEntries, nextPosition, STATUS_KEY } from './planLogic';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 /** Trainingstag (Spec 04, PR B): Plan, Startliste, eigene Zusage, Planen für Organisator:innen. */
 export default function GroupPlanScreen() {
@@ -99,7 +100,7 @@ export default function GroupPlanScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={plan?.title ?? t('plans.sectionTitle')}
           subtitle={plan ? `${new Date(plan.startsAtMs).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · ${formatTime(new Date(plan.startsAtMs))}` : undefined} />
         <ScrollView contentContainerStyle={cs.scroll} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={C.trackPrimary} />}>

@@ -12,6 +12,7 @@ import { useUmfrageT } from '@/features/umfrage/i18n';
 import { listState, type ListState } from '@/features/umfrage/createModel';
 import { bestDate, localDate, type PollDate, type PollResults } from '@/features/umfrage/model';
 import type { TrainerUmfrage } from '@/types/umfrage';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Tab = 'open' | 'fixed' | 'all';
 // Rücklauf nur für die neuesten Umfragen nachladen, damit die Liste schnell bleibt.
@@ -65,7 +66,7 @@ export default function MeineUmfragenScreen() {
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/trainer-hub'); };
 
   return (
-    <SafeAreaView style={S.container} edges={['top']}>
+    <SafeAreaView style={S.container} edges={STACK_SCREEN_EDGES}>
       <View style={S.topBar}>
         <TouchableOpacity onPress={back} style={S.back} hitSlop={8} accessibilityRole="button" accessibilityLabel={tApp('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

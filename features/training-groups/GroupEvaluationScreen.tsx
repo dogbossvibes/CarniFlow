@@ -12,6 +12,7 @@ import type { EvalPoint, EvaluationDetail } from '@/features/tracking-exchange/g
 import type { GroupErrorCode } from '@/features/tracking-exchange/groups/groupRpc';
 import { groupErrorCode, groupErrorText, useGroupServices } from './groupHub';
 import { formatEvalDuration } from './evaluationFormat';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 /** Linie in Stücke teilen, damit Unterbrüche nicht als gerade Verbindung erscheinen. */
 export function splitAtBreaks(points: readonly EvalPoint[]): EvalPoint[][] {
@@ -61,7 +62,7 @@ export default function GroupEvaluationScreen() {
   const start = detail?.laid[0];
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={detail ? `${detail.dogName} · ${detail.handlerName}` : t('groups.evaluations')}
           subtitle={detail ? t('groups.evalLaidBy', { name: detail.layerName }) : undefined} />
         <ScrollView contentContainerStyle={cs.scroll}

@@ -11,6 +11,7 @@ import { useDogs } from '@/hooks/useDogs';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useSemanticTrainingSearch } from '@/features/ai/hooks/useSemanticTrainingSearch';
 import type { SemanticSearchResult, EmbeddingSourceType } from '@/features/ai/services/semanticSearchService';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const CATEGORIES = ['Fährte', 'Unterordnung', 'Schutzdienst'];
 
@@ -80,7 +81,7 @@ export default function SmartSearchScreen() {
   if (!capLoading && !isPro) return null;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} hitSlop={8} activeOpacity={0.8}>
           <Ionicons name="chevron-back" size={20} color={C.white} />
@@ -91,7 +92,7 @@ export default function SmartSearchScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
         {/* Suchfeld */}
         <View style={s.searchRow}>
           <Ionicons name="sparkles" size={17} color={C.accent} />

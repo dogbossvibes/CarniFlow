@@ -11,6 +11,7 @@ import { useKnowledge } from '@/features/knowledge/useKnowledge';
 import type { KnowledgeTopic } from '@/features/knowledge/types';
 import { ks } from '@/features/knowledge/ui/styles';
 import type { TranslationKey } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const TOPICS: readonly KnowledgeTopic[] = ['zulassung', 'bewertung', 'ablauf', 'faehrte', 'unterordnung', 'schutzdienst'];
 
@@ -24,7 +25,7 @@ export default function KnowledgeScreen() {
   const modules = moduleStates(k.progress);
 
   return (
-    <SafeAreaView style={ks.safe} edges={['top']}>
+    <SafeAreaView style={ks.safe} edges={STACK_SCREEN_EDGES}>
       <View style={ks.header}>
         <TouchableOpacity style={ks.back} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('knowledge.quiz.close')}>
           <Ionicons name="chevron-back" size={20} color={C.white} />

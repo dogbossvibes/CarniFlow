@@ -10,6 +10,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { ROLE_GUIDE_STEPS, resolveTarget, type RoleGuideAudience, type RoleGuideTopic } from './roleGuideModel';
 import { useRoleGuideT, type RoleGuideKey } from './roleGuideI18n';
 import { GuideShareCard, GuideShareHeaderButton, shareGuide, type GuideShareId } from '../guideShare/guideShare';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 /** Abschnitt der Webseite anyvo.app/anleitungen je Anleitung und Tab. */
 const SHARE_ID: Record<RoleGuideTopic, Record<RoleGuideAudience, GuideShareId>> = {
@@ -34,7 +35,7 @@ export default function RoleGuideScreen({ topic }: { topic: RoleGuideTopic }) {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t(k(`title_${topic}`))}
           right={<GuideShareHeaderButton label={t('share_btn')} onPress={share} testID="role-guide-share-icon" />} />
         <ScrollView contentContainerStyle={s.scroll} testID="role-guide-scroll">

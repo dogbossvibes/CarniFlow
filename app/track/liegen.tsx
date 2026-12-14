@@ -32,6 +32,7 @@ import {
   segmentDisplayLabel,
   type TrackSegment,
 } from '@/features/tracking/utils/trackSegments';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Liegezeit als h:mm:ss (ab 1 h) bzw. mm:ss — die Fährte kann Stunden reifen.
 function fmtAge(sec: number) {
@@ -335,7 +336,7 @@ function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
 
   return (
     <View className="flex-1 bg-ft-bg">
-      <SafeAreaView edges={['top']} className="flex-1">
+      <SafeAreaView edges={STACK_SCREEN_EDGES} className="flex-1">
         {/* Top-Bar */}
         <View className="flex-row items-center gap-3 px-[18px] pb-[10px]">
           <Pressable className="w-9 h-9 rounded-[11px] border border-ft-line-strong bg-white/5 items-center justify-center" onPress={() => router.replace('/track' as never)} hitSlop={8}>

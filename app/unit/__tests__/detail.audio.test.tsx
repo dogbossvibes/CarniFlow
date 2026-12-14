@@ -24,7 +24,11 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) => children }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: ({ children }: { children?: React.ReactNode }) => <View>{children}</View> };
+  const { createContext } = jest.requireActual('react');
+  return {
+    SafeAreaView: ({ children }: { children?: React.ReactNode }) => <View>{children}</View>,
+    SafeAreaInsetsContext: createContext(null),
+  };
 });
 jest.mock('@/components/ui/KeyboardAwareScrollView', () => {
   const { ScrollView } = jest.requireActual('react-native');

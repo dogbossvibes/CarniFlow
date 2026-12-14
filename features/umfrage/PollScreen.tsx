@@ -15,6 +15,7 @@ import { erinnernUmfrage, festlegenUmfrage, getUmfrageResults, saveAntwort, setT
 import type { Antwort } from '@/types/umfrage';
 import { useUmfrageT } from './i18n';
 import { bestDate, localDate, peopleInGroup, pollTitle, unanswered, type PollDate, type PollResults } from './model';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const ANSWERS: { v: Antwort; key: 'yes' | 'maybe' | 'no'; color: string; fg: string }[] = [
   { v: 'ja', key: 'yes', color: C.accent, fg: C.accentText },
@@ -130,7 +131,7 @@ export function PollScreen({ umfrageId }: { umfrageId: string }) {
   const title = data ? pollTitle(data, tApp('poll.title')) : tApp('poll.title');
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.iconBtn} onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={tApp('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

@@ -35,6 +35,7 @@ import { useSession } from '@/hooks/useSession';
 import { haptic } from '@/lib/haptics';
 import { useT, type TranslationKey } from '@/i18n';
 import type { Dog } from '@/types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type Geschlecht = 'male' | 'female' | null;
 
@@ -210,7 +211,7 @@ export default function HundBearbeitenScreen() {
 
   if (laden) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.mitte}>
           <ActivityIndicator size="large" color={C.accent} />
         </View>
@@ -219,7 +220,7 @@ export default function HundBearbeitenScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.griff} />
 
       <View style={s.kopf}>

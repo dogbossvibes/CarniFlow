@@ -21,6 +21,7 @@ import { ProfileAvatar } from '@/features/community/ProfileAvatar';
 import { invalidateProfilePhotos, useProfilePhoto } from '@/features/community/useProfilePhotos';
 import { cleanupOwnPhotoFiles, clearOwnProfilePhoto, setOwnProfilePhoto } from '@/services/profilePhotoService';
 import { hasCameraUsage } from '@/modules/anyvo-session-activity';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const PROVIDER_LABEL: Record<string, string> = { apple: 'Apple', google: 'Google' };
 
@@ -241,7 +242,7 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

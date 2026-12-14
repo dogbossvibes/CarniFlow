@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { signOut, updatePassword } from '@/services/auth';
 import { isLeakedPasswordError, validateNewPassword } from '@/features/auth/accountSecurity';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function PasswordRecoveryScreen() {
   const router = useRouter();
@@ -82,7 +83,7 @@ export default function PasswordRecoveryScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.replace('/(auth)/login')} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

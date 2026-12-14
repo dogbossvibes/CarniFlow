@@ -25,6 +25,7 @@ import { useSession } from '@/hooks/useSession';
 import { hideGuideCard, useGuideCardsHidden } from '@/stores/guideCardsHidden';
 import { shareGuide } from '@/features/help/guideShare/guideShare';
 import { useRoleGuideT } from '@/features/help/roleGuide/roleGuideI18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -83,7 +84,7 @@ export default function ClubHubScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t('title')} subtitle={subtitle} />
         <ScrollView contentContainerStyle={s.scroll} testID="club-hub-scroll"
           refreshControl={<RefreshControl refreshing={hub.status === 'loading' && hub.entries.length > 0} onRefresh={() => { void hub.reload(); }} tintColor={C.trackPrimary} />}>

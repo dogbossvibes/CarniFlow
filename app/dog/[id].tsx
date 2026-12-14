@@ -35,6 +35,7 @@ import type { DogDocument, DogTrainingItem } from '@/components/dogs/types';
 import type { Dog } from '@/types';
 import { useExamBook } from '@/features/exam-book/useExamBook';
 import { examProgress } from '@/features/exam-book/model';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Dünner Wrapper: lädt Hund + Trainings-Feed, baut das Dog-Hub-VM und rendert den
 // DogHubScreen. Route/Params/Deep-Links bleiben unverändert (`/dog/[id]`).
@@ -273,7 +274,7 @@ export default function DogHubRoute() {
   }
   if (error || !vm) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
+      <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
         <View style={s.mitte}>
           <Text style={s.err}>{error ?? 'Hund nicht gefunden'}</Text>
           <TouchableOpacity onPress={() => router.back()} style={s.back}><Text style={s.backTxt}>Zurück</Text></TouchableOpacity>

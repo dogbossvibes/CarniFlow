@@ -7,6 +7,7 @@ import { useConnectAccount } from '@/features/connect/hooks/useConnectAccount';
 import { ConnectProfileHeader } from '@/features/connect/components/ConnectProfileHeader';
 import { ConnectDogVisibilityCard } from '@/features/connect/components/ConnectDogVisibilityCard';
 import { ConnectLoading, ConnectErrorState, ConnectEmptyState } from '@/features/connect/components/ConnectStates';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Öffentliche Vorschau: zeigt, was ANDERE von deinem Profil sehen — gefiltert nach
 // deinen Datenschutz-Einstellungen (Sichtbarkeit, Region-Anzeige, sichtbare Hunde).
@@ -25,7 +26,7 @@ export function ConnectPublicPreviewScreen() {
   const visibleDogs = acc.dogs.filter(d => acc.isDogVisible(d.id));
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button">
           <Ionicons name="chevron-back" size={22} color={C.white} />

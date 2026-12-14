@@ -7,6 +7,7 @@ import type { TranslationKey } from '@/i18n/de-CH';
 import { supabase } from '@/lib/supabase';
 import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { eventTotal, eventsBy, isoWeek, parseUsageStats, subscriptionShare, type UsageStats } from '@/features/usage/usageStatsData';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Seite «Zahlen» (Mockup nutzungsmessung/mockup.png, 12.12.2026): nur für das ANYVO-Team
 // (Server: app_admins). Zeigt nur Summen und Prozente; Gruppen unter 5 Konten liefert der
@@ -44,7 +45,7 @@ export default function ZahlenScreen() {
   const neuLaden = async () => { setRefreshing(true); setZustand(await ladeZahlen(wochen)); setRefreshing(false); };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <ContactScreenHeader title={t('zahlen.title')} subtitle={t('zahlen.subtitle')} />
       <ScrollView
         contentContainerStyle={s.inhalt}

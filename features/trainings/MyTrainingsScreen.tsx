@@ -13,6 +13,7 @@ import { daysUntil, groupByMonth, nextTraining, type MyPlan, type OpenPoll, type
 import { SignupButton } from './SignupButton';
 import { ts } from './styles';
 import { useMyTrainings } from './useMyTrainings';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const TONE: Record<Tone, object> = { ok: {}, warn: ts.pillWarn, muted: ts.pillMuted };
 
@@ -40,7 +41,7 @@ export function MyTrainingsScreen({ now: nowProp }: { now?: number }) {
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/home'); };
 
   return (
-    <SafeAreaView style={ts.safe} edges={['top']}>
+    <SafeAreaView style={ts.safe} edges={STACK_SCREEN_EDGES}>
       <View style={ts.header}>
         <TouchableOpacity style={ts.iconBtn} onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={tc('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

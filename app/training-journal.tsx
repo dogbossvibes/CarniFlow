@@ -26,6 +26,7 @@ import {
 } from '@/features/training/journal';
 import { parseDay } from '@/features/dogs/dateInput';
 import { SparteBadge, sparteKeyVonLabel } from '@/components/training/SparteBadge';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const discIcon = (label: string): IconName => (DISCIPLINES.find(d => d.label === label)?.icon as IconName) ?? 'paw';
@@ -238,7 +239,7 @@ export default function TrainingJournalScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         {/* Top-Bar */}
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.back')}>

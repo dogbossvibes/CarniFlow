@@ -9,6 +9,7 @@ import { ConnectVisibilityPicker } from '@/features/connect/components/ConnectVi
 import { ConnectPrivacySection, ConnectToggleRow } from '@/features/connect/components/ConnectPrivacySection';
 import { ConnectLoading, ConnectErrorState } from '@/features/connect/components/ConnectStates';
 import type { ConnectPrivacySettings, ConnectProfileVisibility } from '@/features/connect/types/connect.types';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Datenschutz-Einstellungen: Profil-Sichtbarkeit, Standard-Trainingssichtbarkeit,
 // Region/Online-Status, Anfragen. Standardwerte sind datenschutzfreundlich
@@ -27,7 +28,7 @@ export function ConnectPrivacyScreen() {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button">
           <Ionicons name="chevron-back" size={22} color={C.white} />

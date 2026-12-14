@@ -16,6 +16,7 @@ import { reportShare } from '@/services/communityShareService';
 import { reportProfilePhoto } from '@/services/profilePhotoService';
 import { useShareT } from '@/features/community/shareI18n';
 import { haptic } from '@/lib/haptics';
+import { KEYBOARD_AVOIDING_BEHAVIOR, STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Meldung an das ANYVO-Team: eine Nachricht (messageId), ein geteilter Erfolg
 // (shareId) oder eine Person.
@@ -66,9 +67,9 @@ export default function CommunityReportScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={shareId ? tShare('reportShareTitle') : isMessage ? t('reportTitleMessage') : t('reportTitlePerson')} subtitle={t('reportSubtitle')} />
-        <KeyboardAvoidingView style={cs.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={cs.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
           <ScrollView contentContainerStyle={cs.scroll} keyboardShouldPersistTaps="handled">
             {isMessage && excerpt ? (
               <AnyvoCard><Text style={cs.body}>«{excerpt}»</Text></AnyvoCard>

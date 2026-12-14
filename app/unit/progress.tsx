@@ -11,6 +11,7 @@ import { useDogTrainingHistory, useDogTrainingSummary } from '@/hooks/useDogTrai
 import { LastTrainingCard } from '@/components/training/LastTrainingCard';
 import { buildMatrix, type MatrixCell } from '@/features/training/continue/matrix';
 import type { LearningLevel } from '@/features/training/documentation/learningLevel';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // Trainingsdoku neu, Etappe 3 (T-184): Verlauf mit Übungs-Matrix – nur lesend.
 // Etappe 3b „Ein Ort pro Hund“: dieselbe Route ist die Seite „Training von <Hund>“
@@ -65,7 +66,7 @@ export default function ProgressScreen() {
     : c.kind === 'unrated' ? t('progress.unrated') : t('progress.notTrained');
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.back} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

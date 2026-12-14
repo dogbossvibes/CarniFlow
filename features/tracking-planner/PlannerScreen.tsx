@@ -9,6 +9,7 @@ import { editPlan, parsePlan, plannedDistance, PlanError, type PlanEdit, type St
 import { usePlannerScope } from './usePlannerScope';
 import { PlannerMap } from './PlannerMap';
 import './i18n';
+import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/lib/safeAreaEdges';
 function Action({ title, onPress, disabled = false, primary = false }: { title: string; onPress(): void; disabled?: boolean; primary?: boolean }) {
  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
   style={[s.button, primary && s.primary, disabled && s.disabled]}><Text style={[s.action, primary && s.primaryText]}>{title}</Text></Pressable>;
@@ -66,7 +67,7 @@ function PlannerContent({ userId, epoch, repository, scope }: ReturnType<typeof 
     .catch(() => { if (current()) setMessage(t('error')); }).finally(() => { mutation.current = false; if (current()) setBusy(false); });
   } }]);
  };
- return <SafeAreaView style={s.safe}><KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+ return <SafeAreaView style={s.safe}><KeyboardAvoidingView style={s.flex} behavior={KEYBOARD_AVOIDING_BEHAVIOR}>
   <View style={s.header}><Action title={t('back')} disabled={busy} onPress={() => draft ? close() : router.back()} /><Text accessibilityRole="header" style={s.title}>{t('title')}</Text></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
    <Text style={s.caption}>{t('local')}</Text>

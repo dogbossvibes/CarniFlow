@@ -21,6 +21,7 @@ import { DEFAULT_OFFLINE_SOURCE, OFFLINE_DETAIL_LEVELS, type OfflineDetail } fro
 import { expoTileFs, sourceCachePath } from './storage';
 import { approxAreaKm2, regionToBounds, type Bounds } from './tiles';
 import { OFFLINE_MAPS_NS } from './i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 type MapRegion = { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
 const START: MapRegion = { latitude: 51.0, longitude: 10.3, latitudeDelta: 0.05, longitudeDelta: 0.05 };
@@ -130,7 +131,7 @@ export default function OfflineMapsScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t('title')} />
         <ScrollView contentContainerStyle={s.content}>
           <Text style={s.body}>{t('intro')}</Text>

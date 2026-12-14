@@ -16,6 +16,7 @@ import { buildDataExport, exportRootName, ExportCancelled, type ExportProgress, 
 import { createTarget, listOwnFiles, openStorageFile, pruneOldExports, readLocal, shareExport, SHARE_KIND } from './exportPlatform';
 import { DATA_EXPORT_NS } from './i18n';
 import { cooldownUntil, markExportFinished } from './cooldown';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const KEEP_AWAKE_TAG = 'anyvo-data-export';
 type State =
@@ -125,7 +126,7 @@ export default function DataExportScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t('title')} subtitle={state.kind === 'working' ? t('working') : t('subtitle')} />
         <ScrollView contentContainerStyle={s.content}>
           {state.kind === 'intro' || state.kind === 'error' ? (

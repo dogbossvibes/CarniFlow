@@ -7,6 +7,7 @@ import { C } from '@/constants/colors';
 import { DogCommandsCard } from '@/components/dogs/DogCommandsCard';
 import { getCommands, toggleFavorite, type DogCommand } from '@/features/dogs/dogCommands';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 export default function DogCommandsHubRoute() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function DogCommandsHubRoute() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <View style={s.header}>
           <TouchableOpacity style={s.iconButton} onPress={() => router.back()} hitSlop={8}>
             <Ionicons name="chevron-back" size={20} color={C.trackText} />

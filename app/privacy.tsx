@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink } from '@/lib/openLink';
 import { useT } from '@/i18n';
 import { isEnglishLegal, LEGAL_EN_NOTE, PRIVACY_EN, PRIVACY_EN_UPDATED } from '@/features/legal/legalEn';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const UPDATED = '14. Dezember 2026';
 
@@ -85,7 +86,7 @@ export default function PrivacyScreen() {
   const sections = en ? PRIVACY_EN : SECTIONS;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

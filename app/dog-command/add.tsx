@@ -9,6 +9,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { NEWBIE_COMMAND_LIMIT } from '@/features/subscription/plans';
 import { tapHaptic, successHaptic, haptic } from '@/lib/haptics';
 import { addCommand, type CommandCategory } from '@/features/dogs/dogCommands';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const SPORT = C.trackPrimary;   // Mint
 const PRIVAT = C.trackPurple;   // Violett
@@ -56,7 +57,7 @@ export default function DogCommandAdd() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={{ flex: 1 }}>
         <View style={s.bar}>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.back()} hitSlop={8}><Ionicons name="chevron-back" size={20} color={C.trackText} /></TouchableOpacity>
           <Text style={s.barTitle}>{t('commands.add')}</Text>

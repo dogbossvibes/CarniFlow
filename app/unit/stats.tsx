@@ -14,6 +14,7 @@ import {
   type StatsDogChoice,
 } from '@/services/statsDogFilter';
 import { useT } from '@/i18n';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 function formatDur(sec: number): string {
   const m = Math.round(sec / 60);
@@ -82,7 +83,7 @@ export default function StatsScreen() {
   const maxDisc = Math.max(1, ...stats.byDiscipline.map(d => d.count));
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

@@ -19,6 +19,7 @@ import { ContactScreenHeader } from '@/features/contacts/ContactScreenHeader';
 import { contactStyles as cs, initial } from '@/features/contacts/contactStyles';
 import { ProfileAvatar } from '@/features/community/ProfileAvatar';
 import { useProfilePhotos } from '@/features/community/useProfilePhotos';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 const VIA_LABEL: Record<ContactVia, TranslationKey> = {
   code: 'contacts.viaCode', username: 'contacts.viaUsername', professional: 'contacts.viaProfessional',
@@ -103,7 +104,7 @@ export default function ContactsScreen() {
 
   return (
     <View style={cs.root}>
-      <SafeAreaView edges={['top']} style={cs.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={cs.flex}>
         <ContactScreenHeader title={t('contacts.title')} />
         {loading ? <View style={cs.center}><ActivityIndicator size="large" color={C.trackPrimary} /></View>
           : loadError ? (

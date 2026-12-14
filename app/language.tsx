@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 // „Automatisch"-Label je aktueller Sprache (proper nouns bleiben nativ).
 const AUTO_LABEL: Record<AppLocale, string> = {
@@ -36,7 +37,7 @@ export default function LanguageScreen() {
   ];
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={STACK_SCREEN_EDGES}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={C.white} />

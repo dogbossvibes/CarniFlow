@@ -15,6 +15,7 @@ import {
 import { useClubGuideT, type ClubGuideKey } from './guideI18n';
 import { useClubHub } from './useClubHub';
 import { GuideShareCard, GuideShareHeaderButton, shareGuide } from '@/features/help/guideShare/guideShare';
+import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
 interface Step {
   key: string;
@@ -96,7 +97,7 @@ export default function ClubGuideScreen() {
 
   return (
     <View style={s.root}>
-      <SafeAreaView edges={['top']} style={s.flex}>
+      <SafeAreaView edges={STACK_SCREEN_EDGES} style={s.flex}>
         <ContactScreenHeader title={t('title')} subtitle={entry?.club ? entry.title : undefined}
           right={<GuideShareHeaderButton label={t('share_btn')} onPress={share} testID="club-guide-share-icon" />} />
         <ScrollView contentContainerStyle={s.scroll} testID="club-guide-scroll">
