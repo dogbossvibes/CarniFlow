@@ -85,7 +85,7 @@ it('shows the active mode, saves changes and ends it after confirmation', async 
   mockLoad.mockResolvedValue({ ...on, lost_until: new Date().toISOString() });
   const confirm = (alert.mock.calls.at(-1)?.[2] ?? []).find(b => b.text === 'emergency.lostFound:Bluna');
   await act(async () => { confirm?.onPress?.(); });
-  expect(mockEnd).toHaveBeenCalledWith('c1', on.lost_since);
+  expect(mockEnd).toHaveBeenCalledWith('c1');
   expect(toast).toHaveBeenLastCalledWith('emergency.lostEnded:Bluna');
   expect(text()).toContain('emergency.lostIntro');
 });

@@ -93,7 +93,7 @@ export function EmergencyLostCard({
         if (busy) return;
         setBusy(true);
         try {
-          const result = await endLostMode(cardId, lost.lost_since);
+          const result = await endLostMode(cardId);
           if (result.error) { showToast(t('emergency.saveFailed')); return; }
           await load();
           showToast(t('emergency.lostEnded', { name: dogName }));

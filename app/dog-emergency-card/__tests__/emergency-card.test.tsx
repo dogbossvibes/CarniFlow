@@ -6,7 +6,7 @@ import DogEmergencyCardRoute from '../[id]';
 
 const mockDog = jest.fn(); const mockCards = jest.fn(); const mockCreate = jest.fn(); const mockToken = jest.fn(); const mockToast = jest.fn();
 const mockRevoke = jest.fn(); const mockUpdate = jest.fn(); const mockGaps = jest.fn(); const mockPush = jest.fn();
-const mockLost = jest.fn(); const mockStartLost = jest.fn();
+const mockLost = jest.fn(); const mockStartLost = jest.fn(); const mockEndLost = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: 'owner' } }) }));
 jest.mock('@/i18n', () => ({ useT: () => ({ t: (key: string) => key }) }));
@@ -33,6 +33,7 @@ jest.mock('@/services/emergencyCardService', () => ({
   loadEmergencyCardGaps: (...a: unknown[]) => mockGaps(...a),
   loadEmergencyLost: (...a: unknown[]) => mockLost(...a),
   startLostMode: (...a: unknown[]) => mockStartLost(...a),
+  endLostMode: (...a: unknown[]) => mockEndLost(...a),
 }));
 
 let node: ReactTestRenderer;
@@ -51,7 +52,7 @@ beforeEach(() => {
   mockToken.mockReset().mockResolvedValue(null); mockToast.mockReset();
   mockRevoke.mockReset().mockResolvedValue({ error: null }); mockUpdate.mockReset().mockResolvedValue({ error: null });
   mockGaps.mockReset().mockResolvedValue({}); mockPush.mockReset();
-  mockLost.mockReset().mockResolvedValue(null); mockStartLost.mockReset().mockResolvedValue({ data: {}, error: null });
+  mockLost.mockReset().mockResolvedValue(null); mockStartLost.mockReset().mockResolvedValue({ data: {}, error: null }); mockEndLost.mockReset().mockResolvedValue({ error: null });
 });
 afterEach(() => { if (node) act(() => node.unmount()); jest.restoreAllMocks(); });
 
@@ -269,6 +270,28 @@ describe('missing mode when replacing a card', () => {
     expect(mockStartLost).toHaveBeenCalledWith('new', { phone: '079', area: 'Wald', note: '' }, lost);
     expect(mockStartLost.mock.invocationCallOrder[0]).toBeLessThan(mockRevoke.mock.invocationCallOrder[0]);
     expect(mockRevoke).toHaveBeenCalledWith('old');
+    // Review Charge 69 S1: alte Karte vor dem Sperren beenden.
+    expect(mockEndLost).toHaveBeenCalledWith('old');
+    expect(mockEndLost.mock.invocationCallOrder[0]).toBeLessThan(mockRevoke.mock.invocationCallOrder[0]);
+  });
+
+  it('ends the missing mode on the old card even when blocking it fails', async () => {
+    mockLost.mockImplementation(async (id: string) => (id === 'old' ? lost : null));
+    mockRevoke.mockResolvedValue({ error: { message: 'x' } });
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    await confirmAlert('emergency.replace');
+    expect(mockEndLost).toHaveBeenCalledWith('old');
+    expect(mockEndLost).not.toHaveBeenCalledWith('new');
+    expect(mockToast).toHaveBeenLastCalledWith('emergency.replaceRevokeFailed');
+  });
+
+  it('still replaces the card when ending the old missing mode throws', async () => {
+    mockLost.mockImplementation(async (id: string) => (id === 'old' ? lost : null));
+    mockEndLost.mockRejectedValue(new Error('net'));
+    await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
+    await confirmAlert('emergency.replace');
+    expect(mockRevoke).toHaveBeenCalledWith('old');
+    expect(mockToast).toHaveBeenLastCalledWith('emergency.created');
   });
 
   it('keeps the old card valid when the missing mode cannot be moved', async () => {
@@ -286,6 +309,7 @@ describe('missing mode when replacing a card', () => {
     await act(async () => { node = TestRenderer.create(<DogEmergencyCardRoute />); });
     await confirmAlert('emergency.replace');
     expect(mockStartLost).not.toHaveBeenCalled();
+    expect(mockEndLost).not.toHaveBeenCalled();
     expect(mockRevoke).toHaveBeenCalledWith('old');
   });
 });

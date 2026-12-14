@@ -117,9 +117,9 @@ describe('missing mode', () => {
     expect(Date.parse(patch.lost_until) - Date.parse(patch.lost_since)).toBe(14 * 86_400_000);
     expect(Date.parse(patch.lost_since)).toBeGreaterThanOrEqual(before);
     expect(started.data).toEqual(patch);
-    const future = new Date(Date.now() + 60_000).toISOString();
-    await service.endLostMode('c1', future);
-    expect(mockUpdate.mock.calls[1][0]).toEqual({ lost_until: future });
+    await service.endLostMode('c1');
+    // Beginn und Ende leer: sofort aus, unabhängig von der Geräteuhr; Angaben bleiben.
+    expect(mockUpdate.mock.calls[1][0]).toEqual({ lost_since: null, lost_until: null });
   });
 
   it('keeps start and end when moving the missing mode to a new card', async () => {
