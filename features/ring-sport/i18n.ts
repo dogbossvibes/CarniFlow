@@ -102,6 +102,7 @@ const de = {
   // Fortschritt
   progressTitle: 'Fortschritt',
   history: 'Letzte Trainings',
+  progressUpsell: 'Ganzer Verlauf mit Active',
   historyItem: '{cls} · {count} Übungen · {points}/{max}',
   perExercise: 'Übungen im Schnitt (90 Tage)',
   avgGrade: 'Ø Note {grade}',
@@ -117,6 +118,7 @@ const gsw: Dict = {
   whatToday: 'Was üebed ihr hüt?',
   finish: 'Training abschlüsse',
   noScoresYet: 'No kei Üebige bewertet. Start es Training, denn gsehsch da din Stand.',
+  progressUpsell: 'Ganze Verlauf mit Active',
 };
 
 const en: Dict = {
@@ -212,6 +214,7 @@ const en: Dict = {
   summaryPartial: 'Scored {points}/{max}',
   progressTitle: 'Progress',
   history: 'Recent trainings',
+  progressUpsell: 'Full history with Active',
   historyItem: '{cls} · {count} exercises · {points}/{max}',
   perExercise: 'Exercise averages (90 days)',
   avgGrade: 'Avg. grade {grade}',
@@ -314,6 +317,7 @@ const fr: Dict = {
   summaryPartial: 'Noté {points}/{max}',
   progressTitle: 'Progression',
   history: 'Derniers entraînements',
+  progressUpsell: 'Historique complet avec Active',
   historyItem: '{cls} · {count} exercices · {points}/{max}',
   perExercise: 'Moyenne par exercice (90 jours)',
   avgGrade: 'Note moy. {grade}',
@@ -416,6 +420,7 @@ const it: Dict = {
   summaryPartial: 'Valutato {points}/{max}',
   progressTitle: 'Progressi',
   history: 'Ultimi allenamenti',
+  progressUpsell: 'Cronologia completa con Active',
   historyItem: '{cls} · {count} esercizi · {points}/{max}',
   perExercise: 'Media per esercizio (90 giorni)',
   avgGrade: 'Voto medio {grade}',

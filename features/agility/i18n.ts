@@ -106,6 +106,8 @@ const de = {
   // Fortschritt
   progressTitle: 'Agility',
   progress30: 'Letzte 30 Tage',
+  progressLast3: 'Letzte 3 Trainings',
+  progressUpsell: 'Ganzer Verlauf mit Active',
   kpiRuns: 'Läufe',
   kpiClean: 'fehlerfrei',
   kpiBest: 'Bestzeit',
@@ -143,6 +145,8 @@ const gsw: Dict = {
   readyHint: 'Tipp uf Start, sobald din Hund losrennt.',
   pauseFor: 'Pause für {dog}',
   finish: 'Training abschlüsse',
+  progressLast3: 'Letschti 3 Trainings',
+  progressUpsell: 'Ganze Verlauf mit Active',
 };
 
 const en: Dict = {
@@ -242,6 +246,8 @@ const en: Dict = {
   retry: 'Try again',
   progressTitle: 'Agility',
   progress30: 'Last 30 days',
+  progressLast3: 'Last 3 trainings',
+  progressUpsell: 'Full history with Active',
   kpiRuns: 'runs',
   kpiClean: 'clean',
   kpiBest: 'best time',
@@ -366,6 +372,8 @@ const fr: Dict = {
   loadError: 'Impossible de charger les données d’agility.',
   retry: 'Réessayer',
   progress30: '30 derniers jours',
+  progressLast3: '3 derniers entraînements',
+  progressUpsell: 'Historique complet avec Active',
   kpiRuns: 'parcours',
   kpiClean: 'sans faute',
   kpiBest: 'meilleur temps',
@@ -489,6 +497,8 @@ const it: Dict = {
   loadError: 'Impossibile caricare i dati di agility.',
   retry: 'Riprova',
   progress30: 'Ultimi 30 giorni',
+  progressLast3: 'Ultimi 3 allenamenti',
+  progressUpsell: 'Cronologia completa con Active',
   kpiRuns: 'percorsi',
   kpiClean: 'netti',
   kpiBest: 'miglior tempo',

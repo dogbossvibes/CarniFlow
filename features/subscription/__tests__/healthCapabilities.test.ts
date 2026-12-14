@@ -11,14 +11,15 @@ const DEWORM: Capability = 'dogs.dewormingSchedule';
 // Finale HEALTH-Trennung: weiterführende Funktionen premium, Basiswerte frei.
 
 describe('Health-Capabilities sind premium-only (weiterführende Funktionen)', () => {
-  it('beide neuen Capabilities sind als PREMIUM registriert (nicht BASE)', () => {
-    expect(PREMIUM_CAPABILITIES).toEqual(expect.arrayContaining([WEIGHT, DEWORM]));
-    expect(BASE_CAPABILITIES).not.toContain(WEIGHT);
+  it('Entwurmungsrhythmus ist PREMIUM, Gewichtsverlauf seit 15.12.2026 BASIS', () => {
+    expect(PREMIUM_CAPABILITIES).toContain(DEWORM);
+    expect(PREMIUM_CAPABILITIES).not.toContain(WEIGHT);
+    expect(BASE_CAPABILITIES).toContain(WEIGHT);
     expect(BASE_CAPABILITIES).not.toContain(DEWORM);
   });
 
-  it('NEWBIE: KEIN Gewichtsverlauf, KEIN Entwurmungsrhythmus', () => {
-    expect(hasCapability(sub('newbie', 'trialing'), WEIGHT)).toBe(false);
+  it('NEWBIE: Gewichtsverlauf ja, Entwurmungsrhythmus nein', () => {
+    expect(hasCapability(sub('newbie', 'trialing'), WEIGHT)).toBe(true);
     expect(hasCapability(sub('newbie', 'trialing'), DEWORM)).toBe(false);
   });
 
@@ -39,8 +40,7 @@ describe('Health-Capabilities sind premium-only (weiterführende Funktionen)', (
 });
 
 describe('runtimeGrantsCapability — granular pro Bereich (keine pauschale isPro-Sperre)', () => {
-  it('NEWBIE-Flags → false', () => {
-    expect(runtimeGrantsCapability({ pro_member: false, trainer_module: false }, WEIGHT)).toBe(false);
+  it('NEWBIE-Flags → Entwurmungsrhythmus false (Gewichtsverlauf prüft der Screen nicht mehr)', () => {
     expect(runtimeGrantsCapability({ pro_member: false, trainer_module: false }, DEWORM)).toBe(false);
   });
   it('pro_member → beide true', () => {
@@ -82,8 +82,7 @@ describe('Upgrade/Downgrade — Capability toggelt, Daten bleiben (nur Kapazitä
       subscriptionCapabilities: { pro_member: false, trainer_module: false },
       entitlements,
     });
-    expect(eff.capabilities).not.toContain(WEIGHT);
-    expect(eff.capabilities).not.toContain(DEWORM);
+    expect(eff.capabilities).not.toContain(DEWORM);   // Gewichtsverlauf bleibt (seit 15.12.2026 Basis)
     // resolveEffectiveCapabilities ist rein (liest nur) → berührt keine gespeicherten Daten.
   });
 });
