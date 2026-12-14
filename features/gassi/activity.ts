@@ -40,6 +40,20 @@ export function energyGoal(energy: Energy, birthDate: string | null | undefined,
   return clampGoal({ unit: 'min', target: senior ? target * 0.7 : target });
 }
 
+/** Hund mit den Angaben, die das Startziel braucht. */
+export type GoalDog = { birth_date?: string | null; breed?: string | null; gender?: 'male' | 'female' | null };
+
+/**
+ * Startziel, solange kein eigenes Ziel gespeichert ist (Wunsch Nutzerin 14.12.): der Richtwert
+ * des Bewegungstyps, der zur Rasse passt (Welpe und Senior wie bei energyGoal). Ohne erkannte
+ * Rasse der Startwert nach Alter. Setzt bewusst keinen Bewegungstyp: der bleibt eine eigene Wahl.
+ */
+export function autoGoal(dog: GoalDog | null | undefined, nowMs: number): WalkGoal {
+  const birth = dog?.birth_date ?? null;
+  const energy = suggestedEnergy(dog?.breed ?? null, dog?.gender ?? null);
+  return energy ? energyGoal(energy, birth, nowMs) : defaultGoal(birth, nowMs);
+}
+
 /**
  * Bewegungstyp antippen (rein). Regeln:
  * - Derselbe Typ nochmals: abwählen. Das Spazier-Ziel bleibt.
