@@ -204,3 +204,17 @@ describe('Gassi: Anzeige', () => {
     expect(formatClock(3912)).toBe('1:05:12');
   });
 });
+
+describe('parseGoal / clampGoal mit «automatisch» (Review Charge 67 S1)', () => {
+  const { parseGoal, clampGoal } = jest.requireActual('../model') as typeof import('../model');
+  it('Konto-Zeile mit leerem unit wird «automatisch» mit Zusatzangaben', () => {
+    expect(parseGoal({ unit: null, target: 0, training: 3 })).toEqual({ unit: 'min', target: 0, auto: true, training: 3 });
+  });
+  it('fehlendes oder unbekanntes unit bleibt ungültig', () => {
+    expect(parseGoal({ target: 300 })).toBeNull();
+    expect(parseGoal({ unit: 'h', target: 3 })).toBeNull();
+  });
+  it('clampGoal behält «automatisch» als Platzhalter', () => {
+    expect(clampGoal({ unit: 'min', target: 840, auto: true, pullKm: 10 })).toEqual({ unit: 'min', target: 0, auto: true, pullKm: 10 });
+  });
+});

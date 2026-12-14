@@ -149,11 +149,14 @@ export default function GassiGoalScreen() {
   const save = async () => {
     if (!uid || !dogId || !ready) return;
     setSaving(true);
-    const clean = clampGoal(goal);
+    let clean = clampGoal(goal);
     // Nur mitschicken, was hier bewusst gesetzt wurde. Alles andere bleibt im Konto, wie es
     // ist. Das gilt immer, auch wenn der Kontostand inzwischen gelesen wurde: Der Entwurf
     // kann vorher (ohne Netz) begonnen worden sein und kennt den Stand im Konto dann nicht.
     const keep = keepUntouched(touched);
+    // Ziel nicht gewählt und noch kein eigenes vorhanden: «automatisch» bleiben, nicht den
+    // gezeigten Richtwert als eigenes Ziel festschreiben (Review Charge 67 S1).
+    if (!touched.includes('goal') && (!stored || stored.auto)) clean = clampGoal({ ...clean, auto: true });
     const ok = await saveGoal(uid, dogId, clean, keep).catch(() => false);
     setGoalInWeek(dogId, clean);
     setDraft(null);
@@ -185,13 +188,16 @@ export default function GassiGoalScreen() {
   }
 
   const limits = goal.unit === 'none' ? null : GOAL_LIMITS[goal.unit];
-  const changed = !!draft && (draft.unit !== stored?.unit || draft.target !== stored?.target
+  // Bei «automatisch» mit dem gezeigten Richtwert vergleichen (gespeichert sind nur Platzhalter).
+  const storedShown = stored?.auto ? resolveGoal(week.goals, dogId ?? '', birth, now, autoGoal(dog, now)) : stored;
+  const changed = !!draft && ((!!stored?.auto && touched.includes('goal')) || draft.unit !== storedShown?.unit || draft.target !== storedShown?.target
     || (draft.energy ?? null) !== (stored?.energy ?? null) || (draft.training ?? null) !== (stored?.training ?? null)
     || (draft.pullKm ?? null) !== (stored?.pullKm ?? null));
   const suggested = suggestedEnergy(dog.breed, dog.gender);
   const energyShown = goal.energy ?? null;
 
-  const isDefault = !stored && !draft;
+  // Hinweis «Richtwert» zeigen, solange kein eigenes Spazier-Ziel gilt und keines gewählt wird.
+  const isDefault = (!stored || !!stored.auto) && !touched.includes('goal');
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
