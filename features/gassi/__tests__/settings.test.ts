@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { goalRow, loadGoalsResult, parseGoalCache, mergePending, saveGoal, untouchedExtras, untouchedGoalParts } from '../settings';
+import { goalRow, keepUntouched, loadGoalsResult, parseGoalCache, mergePending, saveGoal, untouchedExtras } from '../settings';
 
 // Zusatzziele (Bewegungstyp, Training, Zughund) dürfen im Konto nicht mit «automatisch»
 // überschrieben werden, wenn ein Gerät den Stand im Konto gar nicht gelesen hat.
@@ -140,10 +140,12 @@ describe('saveGoal und Nachreichen', () => {
 // Auch das Spazier-Ziel selbst (Einheit + Wert) darf im Konto nicht mit dem blossen
 // Vorschlag überschrieben werden, wenn das Gerät den Kontostand nicht kennt.
 describe('Spazier-Ziel ohne gelesenen Kontostand', () => {
-  it('untouchedGoalParts: nennt `goal` nur, wenn das Ziel auf der Seite nicht angefasst wurde', () => {
-    expect(untouchedGoalParts({ unit: 'min', target: 300, training: 3 }, undefined, false)).toEqual(['energy', 'pullKm', 'goal']);
-    // Bewusst gesetzt (z. B. Richtwert über den Bewegungstyp), auch wenn der Wert gleich bleibt: mitschicken.
-    expect(untouchedGoalParts({ unit: 'min', target: 300, energy: 'calm' }, undefined, true)).toEqual(['training', 'pullKm']);
+  it('keepUntouched: alles ausser dem bewusst Gesetzten bleibt im Konto', () => {
+    expect(keepUntouched([])).toEqual(['energy', 'training', 'pullKm', 'goal']);
+    expect(keepUntouched(['training'])).toEqual(['energy', 'pullKm', 'goal']);
+    // Bewegungstyp gewählt: setzt auch das Ziel auf den Richtwert.
+    expect(keepUntouched(['goal', 'energy'])).toEqual(['training', 'pullKm']);
+    expect(keepUntouched(['goal', 'energy', 'training', 'pullKm'])).toEqual([]);
   });
 
   it('mergePending: nicht angefasste Angaben kommen aus dem Konto, angefasste vom Gerät', () => {
