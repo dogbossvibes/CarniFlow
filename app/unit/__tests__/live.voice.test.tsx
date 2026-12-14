@@ -96,8 +96,8 @@ it('hört im Modus «training», solange das Training offen und der Screen vorne
 
 it('zeigt Schalter-Karte und Mikrofon-Knopf', () => {
   const n = render();
-  expect(n.root.findAllByProps({ testID: 'training-voice-card' }).length).toBeGreaterThan(0);
-  expect(n.root.findAllByProps({ testID: 'training-voice-toggle' }).length).toBeGreaterThan(0);
+  expect(n.root.findAll((x) => x.props.testID === 'training-voice-card').length).toBeGreaterThan(0);
+  expect(n.root.findAll((x) => x.props.testID === 'training-voice-toggle').length).toBeGreaterThan(0);
 });
 
 it('«Pause» pausiert wie die Taste, «Weiter» setzt fort', () => {
@@ -131,7 +131,7 @@ it('«Ja» führt wie die Taste zur Zusammenfassung mit der Dauer', () => {
 it('Rückfrage antippen beendet ebenfalls', () => {
   mockAskingEnd = true;
   const n = render();
-  const yes = n.root.findAllByProps({ testID: 'voice-end-confirm-yes' })[0];
+  const yes = n.root.findAll((x) => x.props.testID === 'voice-end-confirm-yes')[0];
   act(() => { yes.props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/unit/summary', params: { duration: '754' } });
 });
