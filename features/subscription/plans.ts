@@ -30,6 +30,9 @@ export type Capability =
 export const BASE_CAPABILITIES: Capability[] = [
   'training.create', 'dogs.manage', 'calendar.use', 'voice.notes',
   'dogs.backpack', 'dogs.commands',
+  // Gewichtsverlauf seit 15.12.2026 frei (Newbie-Entscheid): Abnahme-Warnung und Welpenkurve
+  // sind Gesundheitsfunktionen und gehören nicht hinter eine Bezahlschranke.
+  'dogs.weightHistory',
 ];
 // Premium-only. NEWBIE erhält KEINE davon: Smart Coach/Analyse (training.analytics,
 // ai.feedback) sowie die Hunde-Zusatzfunktionen Läufigkeit/Heat-Tracking
@@ -42,13 +45,13 @@ export const BASE_CAPABILITIES: Capability[] = [
 // (erfassen/ändern, inkl. Messdatum) und die LETZTE Entwurmung (inkl. optionalem
 // Präparat) bleiben BASIS (auch NEWBIE) — dafür gibt es bewusst KEINE Capability.
 // Premium-only sind nur die WEITERFÜHRENDEN Health-Funktionen:
-//   • dogs.weightHistory      → Gewichtsverlauf/-diagramm/-trend, Veränderung seit letzter Messung
+//   • (dogs.weightHistory ist seit 15.12.2026 BASIS, siehe oben)
 //   • dogs.dewormingSchedule  → Entwurmungsverlauf, -rhythmus/Intervallplanung, nächste Entwurmung
 // Läufigkeit bleibt dogs.heat (unverändert premium).
 export const PREMIUM_CAPABILITIES: Capability[] = [
   'training.analytics', 'ai.feedback',
   'dogs.heat', 'dogs.goal',
-  'dogs.weightHistory', 'dogs.dewormingSchedule',
+  'dogs.dewormingSchedule',
 ];
 // ACTIVE = BASE + PREMIUM (Kompat-Export für Anzeige/Übersicht).
 export const ACTIVE_CAPABILITIES: Capability[] = [...BASE_CAPABILITIES, ...PREMIUM_CAPABILITIES];
