@@ -12,7 +12,7 @@ import { useHomeZones } from '@/features/home-zone/store';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { useGassiT, type GassiKey } from '@/features/gassi/i18n';
 import {
-  ENERGIES, energyGoal, PULL_LIMITS, suggestedEnergy, TRAINING_LIMITS, type Energy,
+  ENERGIES, energyGoal, pickEnergyResult, PULL_LIMITS, suggestedEnergy, TRAINING_LIMITS, type Energy,
 } from '@/features/gassi/activity';
 import { KIND_COLORS } from '@/features/gassi/GassiHomeCard';
 import {
@@ -81,6 +81,8 @@ export default function GassiGoalScreen() {
   const [reminderDenied, setReminderDeniedState] = useState(false);
   const [routeMode, setRouteModeState] = useState<RouteMode | null>(null);
   const [energyApplied, setEnergyApplied] = useState<string | null>(null);
+  // Richtwert in Minuten, der nur angeboten wird (Ziel in Kilometern oder «Kein Ziel»).
+  const [energyOffer, setEnergyOffer] = useState<number | null>(null);
 
   useEffect(() => {
     if (!uid) return;
@@ -112,12 +114,22 @@ export default function GassiGoalScreen() {
     hapticTap();
     setDraft(clampGoal({ ...goal, target: goal.target + dir * GOAL_LIMITS[goal.unit].step }), 'goal');
   };
-  // Bewegungstyp wählen: Spazier-Ziel auf den Richtwert setzen (in Minuten), danach frei änderbar.
+  // Bewegungstyp antippen: Regeln in pickEnergyResult. Ein Ziel in Minuten geht auf den Richtwert;
+  // ein Ziel in Kilometern bleibt, der Richtwert wird nur angeboten. Nochmals antippen wählt ab.
   const pickEnergy = (energy: Energy) => {
+    if (!ready) return;
     hapticTap();
-    const g = energyGoal(energy, dog?.birth_date ?? null, now);
-    setDraft(clampGoal({ ...goal, energy, unit: 'min', target: g.target }), 'goal', 'energy');
-    setEnergyApplied(formatTarget(g.target, 'min', comma));
+    const r = pickEnergyResult(goal, energy, dog?.birth_date ?? null, now);
+    setDraft(r.goal, ...r.touched);
+    setEnergyApplied(r.applied === null ? null : formatTarget(r.applied, 'min', comma));
+    setEnergyOffer(r.offer);
+  };
+  const applyEnergyOffer = () => {
+    if (energyOffer === null) return;
+    hapticTap();
+    setDraft(clampGoal({ ...goal, unit: 'min', target: energyOffer }), 'goal');
+    setEnergyApplied(formatTarget(energyOffer, 'min', comma));
+    setEnergyOffer(null);
   };
   const setAct = (field: 'training' | 'pullKm', mode: ActMode) => {
     hapticTap();
@@ -198,17 +210,26 @@ export default function GassiGoalScreen() {
               const on = energyShown === e;
               return (
                 <TouchableOpacity key={e} style={[s.energyRow, on && s.energyOn]} onPress={() => pickEnergy(e)}
-                  accessibilityRole="radio" accessibilityState={{ selected: on }} testID={`gassi-energy-${e}`}>
+                  accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityHint={on ? t('energyDeselectHint') : undefined} testID={`gassi-energy-${e}`}>
                   <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.accent : C.textMuted} />
                   <View style={{ flex: 1 }}>
                     <Text style={s.val}>{t(ENERGY_KEYS[e].label)}</Text>
                     <Text style={s.muted}>{t(ENERGY_KEYS[e].hint)}</Text>
                   </View>
                   {!energyShown && suggested === e && <Text style={s.badge}>{t('energySuggested')}</Text>}
+                  {on && <Ionicons name="close" size={18} color={C.textMuted} />}
                 </TouchableOpacity>
               );
             })}
           </View>
+          {energyOffer !== null && energyShown && goal.unit !== 'min' && (
+            <View style={s.offerRow}>
+              <Text style={[s.muted, { flex: 1 }]} accessibilityLiveRegion="polite">{t('energyOffer', { value: formatTarget(energyOffer, 'min', comma) })}</Text>
+              <TouchableOpacity style={s.offerBtn} onPress={applyEnergyOffer} accessibilityRole="button" testID="gassi-energy-apply">
+                <Text style={s.offerBtnText}>{t('energyUse')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {energyApplied && <Text style={[s.muted, { marginTop: 6, color: C.accent }]} accessibilityLiveRegion="polite">{t('energyApplied', { value: energyApplied })}</Text>}
           <Text style={[s.note, { marginTop: 8 }]}>{t('energyNote')}</Text>
         </View>
@@ -390,6 +411,9 @@ const s = StyleSheet.create({
   day: { color: C.textMuted, fontSize: 11, marginTop: 4 },
   energyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: 'transparent' },
   energyOn: { borderColor: C.accent, backgroundColor: 'rgba(0,255,204,0.06)' },
+  offerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  offerBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  offerBtnText: { color: C.accent, fontSize: 13, fontWeight: '700' },
   badge: { color: C.accent, fontSize: 11, fontWeight: '800', maxWidth: 90, textAlign: 'right' },
   note: { color: C.textMuted, fontSize: 11.5, lineHeight: 16 },
   kindLbl: { marginTop: 6, marginBottom: -4, paddingHorizontal: 4 },
