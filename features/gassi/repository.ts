@@ -68,7 +68,7 @@ export async function saveManualWalk(input: SaveWalkInput): Promise<string> {
     }
     // Auf einem anderen Gerät gelöscht (Löschvermerk im Konto) und hier nichts offen: nicht
     // per Upload neu entstehen lassen.
-    if (await isDeletedElsewhere(input.userId, input.localId)) throw new Error('GASSI_NOT_EDITABLE');
+    if (await isDeletedElsewhere(input.userId, input.localId)) throw new Error('GASSI_DELETED_ELSEWHERE');
   } else {
     await assertRemoteManualOrAbsent(input.localId, input.userId, !!input.edit);
     await createLocalTrainingSession({
@@ -171,7 +171,17 @@ export async function loadManualWalk(localId: string, userId: string): Promise<M
 }
 
 /** Wie viele Ids höchstens in einer Abfrage der Löschvermerke stehen. */
-const TOMBSTONE_CHUNK = 200;
+const TOMBSTONE_CHUNK = 100;
+/** So lange wartet eine Abfrage zum Löschvermerk höchstens; danach gilt «kein Vermerk». */
+export const TOMBSTONE_WAIT_MS = 3500;
+
+/** `work` mit Zeitgrenze: Dauert es zu lange oder scheitert es, gilt `fallback`. */
+function withinMs<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>(resolve => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    work.then(v => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(fallback); });
+  });
+}
 
 /**
  * Löschvermerke aus dem Konto für die genannten eigenen Gassi-Sitzungen. Ein Vermerk heisst:
@@ -180,8 +190,13 @@ const TOMBSTONE_CHUNK = 200;
  * gibt: leer, dann bleibt alles wie bisher sichtbar. Nur lesend.
  */
 async function remoteDeletedWalkIds(userId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (!userId || !ids.length) return new Set();
+  // Mit Zeitgrenze: Bei schlechtem Empfang darf weder die Liste noch das Speichern hängen.
+  return withinMs(readDeletedWalkIds(userId, ids), TOMBSTONE_WAIT_MS, new Set<string>());
+}
+
+async function readDeletedWalkIds(userId: string, ids: readonly string[]): Promise<Set<string>> {
   const out = new Set<string>();
-  if (!userId || !ids.length) return out;
   try {
     for (let i = 0; i < ids.length; i += TOMBSTONE_CHUNK) {
       const { data, error } = await supabase.from('training_session_tombstones')
@@ -193,10 +208,22 @@ async function remoteDeletedWalkIds(userId: string, ids: readonly string[]): Pro
   return out;
 }
 
-/** Fertig hochgeladen, lokal nichts offen, und im Konto als gelöscht vermerkt. */
+/**
+ * Fertig hochgeladen, lokal nichts offen, im Konto als gelöscht vermerkt UND auf dem Server
+ * nachweislich nicht mehr vorhanden (wie in Liste und Laden). Jede Unsicherheit (ohne Netz,
+ * Fehler, Zeitgrenze) heisst «nicht gelöscht»: Dann wird wie bisher lokal gespeichert.
+ */
 async function isDeletedElsewhere(userId: string, localId: string): Promise<boolean> {
   const settled = await settledWalkIds(userId, localId).then(ids => ids.has(localId)).catch(() => false);
-  return settled ? (await remoteDeletedWalkIds(userId, [localId])).has(localId) : false;
+  if (!settled) return false;
+  if (!(await remoteDeletedWalkIds(userId, [localId])).has(localId)) return false;
+  return withinMs(serverRowAbsent(localId), TOMBSTONE_WAIT_MS, false);
+}
+
+/** true nur, wenn der Server ohne Fehler antwortet und die Sitzung dort nicht (mehr) steht. */
+async function serverRowAbsent(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('training_sessions').select('id').eq('id', id).maybeSingle();
+  return !error && !data;
 }
 
 /**

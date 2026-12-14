@@ -4,7 +4,7 @@ import { MIGRATIONS } from '@/lib/localDb/migrations';
 // Nachtragen mit echten lokalen Migrationen in In-Memory-SQLite (wie Agility/Zughund).
 let mockDb: DatabaseSync;
 const mockEnqueue = jest.fn(async (_op?: unknown) => undefined);
-const mockRemote: { row: unknown; error: unknown; list: unknown[]; tombstones: string[]; tombstoneError: unknown } = { row: null, error: null, list: [], tombstones: [], tombstoneError: null };
+const mockRemote: { row: unknown; error: unknown; list: unknown[]; tombstones: string[]; tombstoneError: unknown; tombstoneHang: boolean } = { row: null, error: null, list: [], tombstones: [], tombstoneError: null, tombstoneHang: false };
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000001' }));
 jest.mock('@/features/tracking/storage/gpsCaptureScope', () => ({ invalidateGpsCaptures: jest.fn() }));
 jest.mock('@/features/sync/repositories/syncQueueRepository', () => ({ enqueueSyncOperation: (op: unknown) => mockEnqueue(op) }));
@@ -16,7 +16,7 @@ jest.mock('@/lib/supabase', () => {
   // Löschvermerke: eigene Kette, Antwort nach .in(...).
   const t: any = {};
   for (const k of ['select', 'eq']) t[k] = () => t;
-  t.in = async (_col: string, ids: string[]) => (mockRemote.tombstoneError
+  t.in = async (_col: string, ids: string[]) => (mockRemote.tombstoneHang ? new Promise(() => {}) : mockRemote.tombstoneError
     ? { data: null, error: mockRemote.tombstoneError }
     : { data: mockRemote.tombstones.filter(id => ids.includes(id)).map(session_id => ({ session_id })), error: null });
   return { supabase: { from: (table: string) => (table === 'training_session_tombstones' ? t : q) } };
@@ -28,7 +28,7 @@ jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
   runAsync: async (sql: string, ...args: any[]) => mockDb.prepare(sql).run(...args),
 }) }));
 
-import { listWalks, loadManualWalk, mergeWalks, saveLocalWalk, saveManualWalk, type WalkSummary } from '../repository';
+import { listWalks, loadManualWalk, mergeWalks, saveLocalWalk, saveManualWalk, TOMBSTONE_WAIT_MS, type WalkSummary } from '../repository';
 import { buildManualWalk } from '../model';
 
 const NOW = new Date(2026, 11, 13, 21, 0).getTime();
@@ -53,6 +53,7 @@ beforeEach(() => {
   mockRemote.list = [];
   mockRemote.tombstones = [];
   mockRemote.tombstoneError = null;
+  mockRemote.tombstoneHang = false;
 });
 afterEach(() => mockDb.close());
 
@@ -259,7 +260,7 @@ describe('Nachtrag auf einem anderen Gerät gelöscht (Löschvermerk)', () => {
     mockRemote.tombstones = ['m-1'];
     expect(await listWalks('owner')).toHaveLength(0);
     expect(await loadManualWalk('m-1', 'owner')).toBeNull();
-    await expect(edit('m-1')).rejects.toThrow('GASSI_NOT_EDITABLE');
+    await expect(edit('m-1')).rejects.toThrow('GASSI_DELETED_ELSEWHERE');
     expect(mockEnqueue).not.toHaveBeenCalled();
     // Die lokale Zeile wird nicht angefasst (kein Löschen, kein Ändern).
     expect(row('m-1')).toMatchObject({ duration_seconds: 2700, sync_status: 'synced', deleted_at: null });
@@ -309,6 +310,52 @@ describe('Nachtrag auf einem anderen Gerät gelöscht (Löschvermerk)', () => {
     mockRemote.tombstones = ['gps-1', 'igp-1'];
     expect((await listWalks('owner')).map(w => w.id)).toEqual(['gps-1']);
     expect(row('igp-1')).toMatchObject({ sync_status: 'synced', deleted_at: null });
+  });
+
+  it('Bearbeiten: veralteter Vermerk, die Sitzung steht aber noch auf dem Server → wird gespeichert', async () => {
+    await save('m-1');
+    synced('m-1');
+    const r = built();
+    mockRemote.tombstones = ['m-1'];
+    mockRemote.row = { id: 'm-1', owner_id: 'owner', type: 'gassi', started_at: r.startedAt, gassi: r.data };
+    await expect(edit('m-1')).resolves.toBe('m-1');
+    expect(row('m-1')).toMatchObject({ duration_seconds: 3000 });
+  });
+
+  it('Bearbeiten: Server-Zeile nicht lesbar (Fehler) → wird gespeichert, nichts geht verloren', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockRemote.tombstones = ['m-1'];
+    mockRemote.error = { message: 'network' };
+    await expect(edit('m-1')).resolves.toBe('m-1');
+    expect(row('m-1')).toMatchObject({ duration_seconds: 3000 });
+  });
+
+  it('Bearbeiten bei hängender Verbindung: nach der Zeitgrenze wird lokal gespeichert', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockRemote.tombstones = ['m-1'];
+    mockRemote.tombstoneHang = true;
+    jest.useFakeTimers();
+    try {
+      const p = edit('m-1');
+      await jest.advanceTimersByTimeAsync(TOMBSTONE_WAIT_MS + 10);
+      await expect(p).resolves.toBe('m-1');
+    } finally { jest.useRealTimers(); }
+    expect(row('m-1')).toMatchObject({ duration_seconds: 3000 });
+  });
+
+  it('Liste bei hängender Verbindung: nach der Zeitgrenze bleibt der Eintrag sichtbar', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockRemote.tombstones = ['m-1'];
+    mockRemote.tombstoneHang = true;
+    jest.useFakeTimers();
+    try {
+      const p = listWalks('owner');
+      await jest.advanceTimersByTimeAsync(TOMBSTONE_WAIT_MS + 10);
+      expect(await p).toHaveLength(1);
+    } finally { jest.useRealTimers(); }
   });
 
   it('mergeWalks: Vermerk wirkt nur bei nachgetragen, fertig hochgeladen und nicht auf dem Server', () => {

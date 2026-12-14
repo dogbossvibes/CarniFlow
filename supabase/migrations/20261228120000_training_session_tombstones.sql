@@ -12,6 +12,10 @@
 -- Kein Inhalt, keine Route, kein Hund. Lesen nur durch das eigene Konto; schreiben kann
 -- niemand direkt, nur der Trigger. Beim Löschen des Kontos verschwinden die Vermerke mit.
 -- Vermerke älter als 400 Tage räumt der Trigger beiläufig weg (die App zeigt 400 Tage).
+--
+-- Ein Vermerk entsteht nur, wenn die Sitzung selbst gelöscht wird. Verschwindet sie, weil
+-- ihr Hund gelöscht wird (Kaskade), entsteht keiner: Ein Spaziergang mit mehreren Hunden
+-- hängt am ersten Hund und soll auf den Geräten für die anderen Hunde stehen bleiben.
 
 create table if not exists public.training_session_tombstones (
   session_id  uuid primary key,
@@ -32,8 +36,8 @@ create policy training_session_tombstones_select on public.training_session_tomb
 revoke all on public.training_session_tombstones from anon, authenticated;
 grant select on public.training_session_tombstones to authenticated;
 
--- Nach dem Löschen einer Sitzung: Vermerk schreiben. Wird das Konto selbst gerade gelöscht
--- (Kaskade), gibt es das Konto nicht mehr: dann kein Vermerk.
+-- Nach dem Löschen einer Sitzung: Vermerk schreiben. Wird das Konto oder der Hund gerade
+-- gelöscht (Kaskade), gibt es Konto bzw. Hund nicht mehr: dann kein Vermerk.
 create or replace function public.training_session_note_deleted()
 returns trigger
 language plpgsql
@@ -45,9 +49,13 @@ begin
     insert into public.training_session_tombstones (session_id, owner_id, kind)
     select old.id, old.owner_id, old.type
     where exists (select 1 from auth.users u where u.id = old.owner_id)
+      and exists (select 1 from public.dogs d where d.id = old.dog_id)
     on conflict (session_id) do update set deleted_at = now(), kind = excluded.kind;
-    delete from public.training_session_tombstones
-      where owner_id = old.owner_id and deleted_at < now() - interval '400 days';
+    -- Aufräumen nur, wenn eben ein Vermerk entstand (nicht je Zeile einer Massenlöschung).
+    if found then
+      delete from public.training_session_tombstones
+        where owner_id = old.owner_id and deleted_at < now() - interval '400 days';
+    end if;
   exception when others then
     null; -- Der Vermerk darf ein Löschen nie verhindern.
   end;
