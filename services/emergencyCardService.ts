@@ -148,3 +148,80 @@ export async function loadEmergencyCardGaps(dogId: string, ownerId: string, dog:
     return null;
   }
 }
+
+// ── Vermisst-Modus (14.12.2026, Migration 20261230120000) ───────────────────
+// Eigene Abfrage, damit die Notfallkarte auch ohne die neuen Spalten (Migration
+// noch nicht eingespielt) wie bisher funktioniert: dann bleibt der Vermisst-Modus
+// einfach verborgen.
+
+export const LOST_DAYS = 14;
+export const LOST_LIMITS = { phone: 40, area: 80, note: 200 } as const;
+
+export interface EmergencyLost {
+  lost_since: string | null; lost_until: string | null;
+  lost_phone: string | null; lost_area: string | null; lost_note: string | null;
+}
+export interface LostDetails { phone: string; area: string; note: string }
+
+const LOST_COLUMNS = 'lost_since,lost_until,lost_phone,lost_area,lost_note';
+
+export function isLostActive(lost: Pick<EmergencyLost, 'lost_since' | 'lost_until'> | null | undefined, now = Date.now()): boolean {
+  return !!lost?.lost_since && !!lost.lost_until && Date.parse(lost.lost_until) > now;
+}
+
+/** Leere Eingaben werden null, alles gekürzt auf die Grenzen der Datenbank. */
+export function cleanLostDetails(details: LostDetails): Pick<EmergencyLost, 'lost_phone' | 'lost_area' | 'lost_note'> {
+  const clean = (value: string, max: number) => { const v = value.trim().slice(0, max).trim(); return v ? v : null; };
+  return {
+    lost_phone: clean(details.phone, LOST_LIMITS.phone),
+    lost_area: clean(details.area, LOST_LIMITS.area),
+    lost_note: clean(details.note, LOST_LIMITS.note),
+  };
+}
+
+/** Telefonnummer aus dem Freitext «Notfallkontakt» (gleiche Regel wie die Webseite). */
+export function phoneFromContact(contact: string | null | undefined): string {
+  const match = String(contact ?? '').match(/\+?[0-9][0-9 ()/.-]{6,}[0-9]/);
+  return match ? match[0].trim() : '';
+}
+
+/** null = Spalten fehlen oder Lesefehler → Vermisst-Modus nicht anbieten. */
+export async function loadEmergencyLost(cardId: string): Promise<EmergencyLost | null> {
+  try {
+    const result = await supabase.from('dog_emergency_cards').select(LOST_COLUMNS).eq('id', cardId).maybeSingle();
+    if (result.error || !result.data) return null;
+    return result.data as unknown as EmergencyLost;
+  } catch {
+    return null;
+  }
+}
+
+/** Einschalten: ab jetzt für LOST_DAYS Tage. `since`/`until` nur beim Übertragen auf eine neue Karte. */
+export async function startLostMode(cardId: string, details: LostDetails, keep?: Pick<EmergencyLost, 'lost_since' | 'lost_until'>): Promise<{ data: EmergencyLost | null; error: { message: string } | null }> {
+  const now = new Date();
+  const until = new Date(now.getTime() + LOST_DAYS * 86_400_000);
+  const patch: EmergencyLost = {
+    lost_since: keep?.lost_since ?? now.toISOString(),
+    lost_until: keep?.lost_until ?? until.toISOString(),
+    ...cleanLostDetails(details),
+  };
+  const result = await supabase.from('dog_emergency_cards').update(patch).eq('id', cardId);
+  return { data: result.error ? null : patch, error: result.error };
+}
+
+export async function updateLostDetails(cardId: string, details: LostDetails): Promise<{ error: { message: string } | null }> {
+  const result = await supabase.from('dog_emergency_cards').update(cleanLostDetails(details)).eq('id', cardId);
+  return { error: result.error };
+}
+
+/**
+ * Ausschalten: Ende = jetzt (nie vor dem Beginn). Telefon/Gegend/Hinweis bleiben
+ * gespeichert (nicht mehr öffentlich, beim nächsten Mal vorausgefüllt).
+ */
+export async function endLostMode(cardId: string, since: string | null): Promise<{ error: { message: string } | null }> {
+  const sinceMs = since ? Date.parse(since) : NaN;
+  const end = new Date(Math.max(Date.now(), Number.isFinite(sinceMs) ? sinceMs : 0));
+  const result = await supabase.from('dog_emergency_cards')
+    .update({ lost_until: end.toISOString() }).eq('id', cardId);
+  return { error: result.error };
+}
