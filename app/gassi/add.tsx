@@ -143,10 +143,11 @@ export default function GassiAddScreen() {
       void syncNow().catch(() => {});
       await refreshGassiWeek(uid, true).catch(() => null);
       router.back();   // Sperre bleibt zu: der Bildschirm wird verlassen
-    } catch {
+    } catch (e) {
       savingRef.current = false;
       setSaving(false);
-      Alert.alert(t('saveFailed'));
+      // Auf einem anderen Gerät gelöscht: Nochmals versuchen hilft nicht, also eigener Text.
+      Alert.alert(t(e instanceof Error && e.message === 'GASSI_DELETED_ELSEWHERE' ? 'deletedElsewhere' : 'saveFailed'));
     }
   };
 
