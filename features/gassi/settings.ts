@@ -81,14 +81,17 @@ export async function readCachedGoals(userId: string): Promise<GoalMap> {
  */
 export function goalRow(userId: string, dogId: string, goal: WalkGoal, withExtras: boolean, keep: readonly GoalKeep[] = []): Record<string, unknown> {
   const row: Record<string, unknown> = { dog_id: dogId, owner_id: userId, updated_at: new Date().toISOString() };
-  if (!keep.includes('goal')) { row.unit = goal.unit; row.target = goal.target; }
+  if (!keep.includes('goal')) {
+    // «automatisch»: kein eigenes Spazier-Ziel, darum unit leer (Richtwert gilt in der App).
+    if (goal.auto) { row.unit = null; row.target = 0; } else { row.unit = goal.unit; row.target = goal.target; }
+  }
   if (withExtras) for (const f of GOAL_EXTRAS) if (!keep.includes(f)) row[EXTRA_COLUMN[f]] = goal[f] ?? null;
   return row;
 }
 
 /** Fehler «Spalte unbekannt» (Migration 20261227120000 noch nicht auf dem Server). */
 const missingColumn = (error: { code?: string; message?: string } | null) =>
-  !!error && (error.code === 'PGRST204' || error.code === '42703' || /column/i.test(error.message ?? ''));
+  !!error && error.code !== '23502' && (error.code === 'PGRST204' || error.code === '42703' || /column/i.test(error.message ?? ''));
 
 async function upsertGoal(userId: string, dogId: string, goal: WalkGoal, keep: readonly GoalKeep[] = []): Promise<boolean> {
   try {
@@ -98,9 +101,14 @@ async function upsertGoal(userId: string, dogId: string, goal: WalkGoal, keep: r
       // dort auch nichts überschrieben werden: dann unten normal mit dem Ziel anlegen.
       const done = await updateExistingGoal(userId, dogId, goal, keep);
       if (done !== 'absent') return done === 'ok';
+      // Keine Zeile im Konto und Ziel nicht gewählt: als «automatisch» anlegen, nicht den
+      // Richtwert als eigenes Ziel festschreiben (Review Charge 67 S1).
       keep = keep.filter(f => f !== 'goal');
+      goal = { ...goal, auto: true };
     }
     const first = await supabase.from('dog_walk_goals').upsert(goalRow(userId, dogId, goal, true, keep), { onConflict: 'dog_id' });
+    // Datenbank ohne Migration 20261231120000 (unit noch Pflicht): Die Änderung bleibt auf dem
+    // Gerät wartend und wird beim nächsten Laden erneut gesendet. Nichts geht verloren.
     if (!first.error) return true;
     if (!missingColumn(first.error)) return false;
     // Ältere Datenbank ohne Zusatzspalten: Gassi-Ziel trotzdem sichern, Rest bleibt auf dem Gerät.
@@ -192,7 +200,10 @@ export async function loadGoalsResult(userId: string): Promise<{ goals: GoalMap;
 export function mergePending(local: WalkGoal, server: WalkGoal | undefined, keep: readonly GoalKeep[]): WalkGoal {
   if (!server || !keep.length) return local;
   const out: WalkGoal = { ...local };
-  if (keep.includes('goal')) { out.unit = server.unit; out.target = server.target; }
+  if (keep.includes('goal')) {
+    out.unit = server.unit; out.target = server.target;
+    if (server.auto) out.auto = true; else delete out.auto;
+  }
   if (keep.includes('energy')) out.energy = server.energy;
   if (keep.includes('training')) out.training = server.training;
   if (keep.includes('pullKm')) out.pullKm = server.pullKm;

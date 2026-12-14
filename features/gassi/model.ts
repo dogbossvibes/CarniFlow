@@ -342,7 +342,17 @@ export interface WalkGoal {
   training?: number | null;
   /** Zughundesport: km pro Woche. null/fehlt = automatisch, 0 = aus. */
   pullKm?: number | null;
+  /**
+   * Kein eigenes Spazier-Ziel gewählt: Es gilt der Richtwert nach Rasse und Alter
+   * (`resolveGoal`). `unit`/`target` sind dann nur Platzhalter (`AUTO_GOAL`). Im Konto:
+   * Zeile mit leerem `unit` (Migration 20261231120000), damit Training/Zughund/Bewegungstyp
+   * gespeichert werden können, ohne den Richtwert als eigenes Ziel festzuschreiben.
+   */
+  auto?: true;
 }
+
+/** Platzhalter für ein Ziel «automatisch» (nie direkt anzeigen, immer über `resolveGoal`). */
+export const AUTO_GOAL: WalkGoal = { unit: 'min', target: 0, auto: true };
 
 const ENERGY_VALUES = ['calm', 'medium', 'active'] as const;
 const extraNum = (v: unknown, max: number): number | null => {
@@ -368,6 +378,7 @@ export const GOAL_LIMITS: Record<Exclude<GoalUnit, 'none'>, { min: number; max: 
 
 export function clampGoal(goal: WalkGoal): WalkGoal {
   const extras = goalExtras(goal);
+  if (goal.auto) return { ...AUTO_GOAL, ...extras };
   if (goal.unit === 'none') return { unit: 'none', target: 0, ...extras };
   const l = GOAL_LIMITS[goal.unit];
   const t = Number.isFinite(goal.target) ? goal.target : l.min;
@@ -375,6 +386,8 @@ export function clampGoal(goal: WalkGoal): WalkGoal {
 }
 
 export function parseGoal(raw: unknown): WalkGoal | null {
+  // «automatisch»: Konto-Zeile mit leerem unit oder Geräte-Kopie mit auto-Markierung.
+  if (isObj(raw) && (raw.auto === true || raw.unit === null)) return { ...AUTO_GOAL, ...goalExtras(raw) };
   if (!isObj(raw) || !GOAL_UNITS.includes(raw.unit as GoalUnit)) return null;
   const target = typeof raw.target === 'number' ? raw.target : typeof raw.target === 'string' ? Number(raw.target) : NaN;
   if (raw.unit !== 'none' && !Number.isFinite(target)) return null;
@@ -540,7 +553,11 @@ export function formatClock(seconds: number): string {
 export function resolveGoal(
   goals: Readonly<Record<string, WalkGoal>>, dogId: string, birthDate: string | null | undefined, nowMs: number, fallback?: WalkGoal,
 ): WalkGoal {
-  return goals[dogId] ?? fallback ?? defaultGoal(birthDate, nowMs);
+  const stored = goals[dogId];
+  if (stored && !stored.auto) return stored;
+  const base = fallback ?? defaultGoal(birthDate, nowMs);
+  // «automatisch»: Richtwert, aber gespeicherte Zusatzangaben (Training, Zughund, Bewegungstyp) behalten.
+  return stored ? { ...base, ...goalExtras(stored) } : base;
 }
 
 /**
