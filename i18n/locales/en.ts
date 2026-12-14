@@ -2330,7 +2330,7 @@ export const en: Record<TranslationKey, string> & Record<string, string> = {
   "training.editTraining": "training edit",
   "training.documentTraining": "Document training",
   "training.exercisesFor": "Training exercises for {discipline}",
-  "training.selectedCount": "Training selected count {count}",
+  "training.selectedCount": "Selected ({count})",
   "training.saveChanges": "Save changes",
   "training.saveUnit": "session save",
   "training.chooseDogSaveHint": "Choose a dog above to save.",

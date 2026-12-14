@@ -20,8 +20,12 @@ jest.mock('@/components/training/SpartenList', () => {
   const { Text } = jest.requireActual('react-native');
   return { SpartenList: ({ onDragChange }: { onDragChange?: (d: boolean) => void }) => { mockDragChange = onDragChange; return <Text testID="spartenList">SPARTEN_LISTE</Text>; } };
 });
-// T-184 Etappe 2: Abschnitt „Weitermachen“ hat eigene Tests.
-jest.mock('@/components/training/ContinueTrainingSection', () => ({ ContinueTrainingSection: () => null }));
+// Trainings-Cockpit (Hund, Erfassen, Stoppuhr, Fokus, Ring, Verlauf) hat eigene Tests
+// (features/training/cockpit/__tests__); hier nur Platzhalter.
+jest.mock('@/features/training/cockpit/TrainingCockpit', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { TrainingCockpit: () => <Text testID="trainingCockpit">COCKPIT</Text> };
+});
 
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
@@ -80,10 +84,6 @@ function textOf(card: CardInstance): string {
     .join(' ');
 }
 
-function pressableTexts(node: ReactTestRenderer): string[] {
-  return Array.from(new Set(cards(node).map(textOf)));
-}
-
 function cardContaining(node: ReactTestRenderer, needle: string): CardInstance | undefined {
   return cards(node).find((card) => textOf(card).includes(needle));
 }
@@ -98,14 +98,10 @@ describe('Training-Tab — Trainingstagebuch-Karte', () => {
     expect(s).toContain(deCH['training.journalSub']);
   });
 
-  it('korrekte Position: nach "Training dokumentieren", danach folgt die Sparten-Liste', () => {
+  it('korrekte Position: nach dem Cockpit, danach folgt die Sparten-Liste', () => {
     const node = render(deCH as unknown as Record<string, string>);
-    const texts = pressableTexts(node);
-    const idx = texts.findIndex((t) => t.includes(deCH['training.journal']));
-    expect(idx).toBeGreaterThan(-1);
-    expect(texts[idx - 1]).toContain(deCH['training.document']);
-    expect(idx).toBe(texts.length - 1);
     const all = allStrings(node);
+    expect(all.indexOf(deCH['training.journal'])).toBeGreaterThan(all.indexOf('COCKPIT'));
     expect(all.indexOf('SPARTEN_LISTE')).toBeGreaterThan(all.indexOf(deCH['training.journalSub']));
   });
 
@@ -125,7 +121,7 @@ describe('Training-Tab — Trainingstagebuch-Karte', () => {
     ['EN', en as unknown as Record<string, string>],
   ])('zeigt korrekte Übersetzung (%s) ohne rohe Keys', (_label, labels) => {
     const node = render(labels);
-    const s = allStrings(node).filter((x) => x !== 'SPARTEN_LISTE');
+    const s = allStrings(node).filter((x) => x !== 'SPARTEN_LISTE' && x !== 'COCKPIT');
     expect(s).toContain(labels['training.journal']);
     expect(s).toContain(labels['training.journalSub']);
     const rawKeys = s.filter((x) => /^[a-z]+\.(?:[a-zA-Z0-9]+\.?)+$/.test(x));
@@ -136,32 +132,15 @@ describe('Training-Tab — Trainingstagebuch-Karte', () => {
 describe('Training-Tab — überarbeitete Darstellung ohne neue Geschäftslogik', () => {
   beforeEach(() => { mockPush.mockReset(); });
 
-  it.each([
-    ['Timer', 'training.startTimer', '/unit/timer'],
-    ['Dokumentation', 'training.document', '/unit/document'],
-    ['Journal', 'training.journal', '/training-journal'],
-  ])('behält die Navigation für %s bei', (_name, key, route) => {
+  it('behält die Navigation zum Journal bei; Stoppuhr und Erfassen liegen im Cockpit', () => {
     const labels = deCH as unknown as Record<string, string>;
     const node = render(labels);
-    const card = cardContaining(node, labels[key]);
+    const card = cardContaining(node, labels['training.journal']);
     expect(card).toBeDefined();
     act(() => { card?.props.onPress?.(); });
-    expect(mockPush).toHaveBeenCalledWith(route);
-  });
-
-  it('bietet den Timer-Hinweis übersetzt und die drei Aktionskarten als Buttons an', () => {
-    const labels = deCH as unknown as Record<string, string>;
-    const node = render(labels);
-    expect(allStrings(node)).toContain(labels['training.timerHint']);
-    // React Native's Pressable may expose several renderer nodes per single button.
-    // Count distinct visible actions, not testID occurrences in the Fiber tree.
-    expect(pressableTexts(node)).toHaveLength(3);
-    for (const key of ['training.startTimer', 'training.document', 'training.journal']) {
-      const accessible = cards(node).some((card) =>
-        textOf(card).includes(labels[key]) &&
-        (card as unknown as { props: { accessibilityRole?: string } }).props.accessibilityRole === 'button');
-      expect(accessible).toBe(true);
-    }
+    expect(mockPush).toHaveBeenCalledWith('/training-journal');
+    expect(node.root.findAll((n) => n.props.testID === 'trainingCockpit').length).toBeGreaterThan(0);
+    expect((card as unknown as { props: { accessibilityRole?: string } }).props.accessibilityRole).toBe('button');
   });
 
   it('öffnet die Trainingsstatistik über ihren eigenen Button', () => {

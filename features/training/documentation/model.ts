@@ -1,5 +1,6 @@
 import type { TrainingExercise, TrainingUnit } from '@/types/trainingUnit';
 import { LEARNING_SCALE, levelOf, LEVEL_VALUE, type RatingScale } from './learningLevel';
+import { assessmentField, type Assessment } from './assessment';
 
 export type PlannedExercise = {
   key: string;
@@ -12,6 +13,10 @@ export type PlannedExercise = {
   // wenn eine neu gesetzte Lernstufe wieder entfernt wird (kein Datenverlust).
   legacyRating?: number | null;
   notes: string | null;
+  // Einschätzung des heutigen Trainings (getrennt vom Ausbildungsstand).
+  assessment?: Assessment | null;
+  // Der Server hat das Feld für diese Übung schon geliefert (Spalte vorhanden).
+  assessmentKnown?: boolean;
   performed: boolean;
   durationSec?: number | null;
   nextFocus?: string;
@@ -77,6 +82,7 @@ export function performedExercises(selected: readonly PlannedExercise[]) {
     // Zurücksetzen auf Sterne bzw. Löschen einer Stufe muss sie aber entfernen.
     // Setzt die rating_scale-Migration voraus (td_request kennt das Feld erst danach).
     rating_scale: e.ratingScale === LEARNING_SCALE && e.rating != null ? LEARNING_SCALE : null,
+    ...assessmentField(e.assessment, e.assessmentKnown),
     notes: e.notes?.trim() || null, duration_sec: e.durationSec ?? null, seq_index: i,
   }));
 }

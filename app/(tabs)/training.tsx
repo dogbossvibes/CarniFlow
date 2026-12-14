@@ -7,15 +7,15 @@ import { useTabScrollToTop } from '@/hooks/useTabScrollToTop';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { ContinueTrainingSection } from '@/components/training/ContinueTrainingSection';
+import { TrainingCockpit } from '@/features/training/cockpit/TrainingCockpit';
 import { SpartenList } from '@/components/training/SpartenList';
 import { useTabContentBottomInset } from '@/hooks/useTabContentBottomInset';
 import { useWideLayout } from '@/hooks/useWideLayout';
 
 
-// Training-Hub: fokussiert auf Timer + Fährten-Tool (+ nachträglich
-// dokumentieren). Der vollständige Verlauf (/unit/history) wurde app-weit
-// entfernt — Verlauf gibt es nur noch als Mini-Vorschau auf Home.
+// Training-Tab = Trainings-Cockpit (Trainingsdoku 14.12.2026): Hund wählen,
+// Training erfassen, nächster Fokus, Trainingsring und chronologischer Verlauf;
+// darunter Trainingsjournal aller Hunde und die Sparten.
 export default function TrainingScreen() {
   const router = useRouter();
   const scrollRef = useTabScrollToTop();
@@ -42,32 +42,11 @@ export default function TrainingScreen() {
 
         <View style={wide ? s.spalten : undefined}>
         <View style={wide ? s.spalte : undefined}>
-        {/* T-184 Etappe 2: Weitermachen (nur lesend) */}
-        <ContinueTrainingSection />
-
-        <AnimatedPressable accessibilityRole="button" accessibilityLabel={t('training.startTimer')} style={s.heroWrap} scale={0.98} onPress={() => router.push('/unit/timer')}>
-          <View style={s.heroHeading}>
-            <Ionicons name="stopwatch-outline" size={36} color={C.accent} />
-            <View style={s.flex}>
-              <Text style={s.heroTitle}>{t('training.start')}</Text>
-              <Text style={s.docSub}>{t('training.timerHint')}</Text>
-            </View>
-          </View>
-          <View style={s.heroBtn}>
-            <Ionicons name="play" size={18} color={C.accentText} />
-            <Text style={s.heroBtnTxt}>{t('training.startTimer')}</Text>
-          </View>
-        </AnimatedPressable>
-
-        {/* Nachträglich dokumentieren */}
-        <AnimatedPressable accessibilityRole="button" style={s.docBtn} scale={0.98} onPress={() => router.push('/unit/document')}>
-          <View style={s.actionIcon}><Ionicons name="create-outline" size={28} color={C.accent} /></View>
-          <View style={s.flex}>
-            <Text style={s.docTitel}>{t('training.document')}</Text>
-            <Text style={s.docSub}>{t('training.documentSub')}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={C.muted} />
-        </AnimatedPressable>
+        {/* Trainings-Cockpit (14.12.2026): Hund, «Bereit für euer Training?» mit
+            Erfassen und Stoppuhr, nächster Fokus, Trainingsring, Verlauf. Ersetzt die
+            frühere Hundeliste und die Einzelkarten Stoppuhr/Dokumentieren (beide
+            Funktionen stehen im Cockpit). */}
+        <TrainingCockpit />
 
         {/* Trainingstagebuch */}
         <AnimatedPressable accessibilityRole="button" style={[s.faehrteCard, { marginBottom: 12 }]} scale={0.98} onPress={() => router.push('/training-journal')}>

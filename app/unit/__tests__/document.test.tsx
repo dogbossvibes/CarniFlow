@@ -171,9 +171,12 @@ async function openExercisePicker(node: ReactTestRenderer) {
     await act(async () => { await saveButton(node).props.onPress(); });
     await flush();
   }
-  const label = strings(node).includes('trainingFlow.addExercise') ? 'trainingFlow.addExercise' : 'trainingFlow.chooseExercise';
-  if (!strings(node).includes('training.exercisesFor') && pressableWithText(node, label)) { tap(node, label); await flush(); }
+  // Variante A: Dropdown «Übung auswählen» öffnet die Liste.
+  if (!strings(node).includes('training.exercisesFor')) { act(() => { exerciseDropdown(node).props.onPress(); }); await flush(); }
   await flush();
+}
+function exerciseDropdown(node: ReactTestRenderer) {
+  return (node.root as unknown as { findByProps: (p: { testID: string }) => { props: { onPress: () => void } } }).findByProps({ testID: 'exercise-dropdown' });
 }
 async function selectExercise(node: ReactTestRenderer) {
   await openExercisePicker(node);
@@ -1141,7 +1144,7 @@ describe('DocumentScreen — unified saved exercise selection', () => {
     expect(strings(node).filter(text => text === 'Übung')).toHaveLength(1);
     await selectExercise(node);
     expect(node.root.findAll(child => String(child.props.testID).startsWith('exercise-variant-'))).toHaveLength(0);
-    expect(strings(node)).toContain('trainingFlow.trainedToday');
+    expect(strings(node)).toContain('Exercises');
     await submitTraining(node); await flush();
     expect(mockAtomicSave).toHaveBeenCalledTimes(1);
     expect(mockAtomicSave.mock.calls[0][3]).toEqual([expect.objectContaining({ exercise_identity_id: 'a', exercise_name: 'Übung' })]);
@@ -1338,9 +1341,9 @@ describe('DocumentScreen — Speicher-Hinweis und Allgemeines Training (T-184)',
   it('ohne Übung: deutlicher Hinweis, Tipp öffnet die Übungsauswahl; Speichern bleibt aus', async () => {
     const node = render(); await flush();
     expect(saveButton(node).props.disabled).toBe(true);
-    expect(strings(node)).toContain('trainingFlow.chooseExerciseToSave');
+    expect(strings(node)).toContain('Choose an exercise or write a training note to save');
     expect(strings(node)).not.toContain('training.exercisesFor');
-    tap(node, 'trainingFlow.chooseExerciseToSave'); await flush();
+    tap(node, 'Choose an exercise or write a training note to save'); await flush();
     expect(strings(node)).toContain('training.exercisesFor');
     expect(mockAtomicSave).not.toHaveBeenCalled();
   });
@@ -1350,7 +1353,7 @@ describe('DocumentScreen — Speicher-Hinweis und Allgemeines Training (T-184)',
     expect(groups[0].props.accessibilityLabel).toBe('trainingFlow.generalTraining');
     tap(node, 'trainingFlow.generalTraining'); await flush();
     expect(saveButton(node).props.disabled).toBe(false);
-    expect(strings(node)).not.toContain('trainingFlow.chooseExerciseToSave');
+    expect(strings(node)).not.toContain('Choose an exercise or write a training note to save');
     await submitTraining(node);
     expect(mockAtomicSave.mock.calls[0][3]).toEqual([expect.objectContaining({ exercise_name: 'trainingFlow.generalTraining', discipline: 'Fährte' })]);
   });
@@ -1370,6 +1373,96 @@ describe('DocumentScreen — Speicher-Hinweis und Allgemeines Training (T-184)',
       exercises: [{ id: 'row', discipline: 'Fährte', exercise_name: 'Übung', rating: 3, notes: null, duration_sec: null, seq_index: 0 }] }, error: null });
     const node = render(); await flush();
     expect(strings(node)).not.toContain('trainingFlow.generalTraining');
-    expect(strings(node)).not.toContain('trainingFlow.chooseExerciseToSave');
+    expect(strings(node)).not.toContain('Choose an exercise or write a training note to save');
+  });
+});
+
+describe('DocumentScreen — kompakte Erfassung Variante A (14.12.2026)', () => {
+  beforeEach(() => {
+    mockDogs = [{ id: 'dog-1', name: 'Yam' }]; mockDogsLoading = false; mockCategories = []; mockParams = { dogId: 'dog-1' };
+    mockCreateDocumentedUnit.mockReset().mockResolvedValue({ data: { id: 'unit-id' }, error: null });
+    mockListIdentities.mockResolvedValue({ data: [
+      { id: 'fa', owner_id: 'owner-1', discipline_key: 'system:faehrte', display_name: 'Fussarbeit', revision: 1, archived_at: null },
+      { id: 'si', owner_id: 'owner-1', discipline_key: 'system:faehrte', display_name: 'Sitz', revision: 1, archived_at: null },
+    ], error: null });
+  });
+  const noteInputs = (node: ReactTestRenderer) => (node.root as unknown as {
+    findAllByType: (type: unknown) => { props: { placeholder?: string; value?: string; onChangeText: (v: string) => void } }[];
+  }).findAllByType(TextInput).filter(i => i.props.placeholder === 'training.exerciseNotePlaceholder');
+  const pick = async (node: ReactTestRenderer, name: string) => {
+    await openExercisePicker(node);
+    tap(node, name); await flush();
+  };
+
+  it('Dropdown öffnet die Karte sofort, zweite Übung erhält die erste Eingabe, erneute Wahl öffnet die bestehende Karte', async () => {
+    const node = render(); await flush();
+    await pick(node, 'Fussarbeit');
+    // Liste schliesst sich, die Karte von Fussarbeit ist offen (kein zusätzlicher Knopf nötig).
+    expect(strings(node)).not.toContain('training.exercisesFor');
+    expect(noteInputs(node)).toHaveLength(1);
+    act(() => noteInputs(node)[0].props.onChangeText('Schön aufmerksam'));
+    const good = node.root.findAll(n => n.props.accessibilityRole === 'radio' && n.props.accessibilityLabel === 'Fussarbeit: Good' && typeof n.props.onPress === 'function')[0];
+    act(() => good.props.onPress()); await flush();
+
+    await pick(node, 'Sitz');
+    // Nur die Karte von Sitz ist offen; Fussarbeit ist zugeklappt, aber nicht verloren.
+    expect(noteInputs(node)).toHaveLength(1);
+    expect(noteInputs(node)[0].props.value).toBe('');
+    expect(strings(node).join(' ')).toContain('Today: Good · Observation');
+
+    await pick(node, 'Fussarbeit');
+    expect(noteInputs(node)).toHaveLength(1);
+    expect(noteInputs(node)[0].props.value).toBe('Schön aufmerksam');
+
+    await submitTraining(node);
+    const exercises = mockAtomicSave.mock.calls[0][3];
+    expect(exercises).toHaveLength(2);
+    expect(exercises[0]).toEqual(expect.objectContaining({ exercise_identity_id: 'fa', notes: 'Schön aufmerksam', assessment: 'gut' }));
+    // Ohne Einschätzung wird das Feld weggelassen: speichert auch ohne die neue Spalte.
+    expect(exercises[1]).toEqual(expect.objectContaining({ exercise_identity_id: 'si' }));
+    expect(exercises[1]).not.toHaveProperty('assessment');
+  });
+
+  it('Einschätzung ist vom Ausbildungsstand getrennt und erneutes Antippen löscht sie', async () => {
+    const node = render(); await flush();
+    await pick(node, 'Fussarbeit');
+    const radio = (label: string) => node.root.findAll(n => n.props.accessibilityRole === 'radio' && n.props.accessibilityLabel === `Fussarbeit: ${label}` && typeof n.props.onPress === 'function')[0];
+    act(() => radio('Difficult').props.onPress()); await flush();
+    act(() => radio('trainingLevel.festigen').props.onPress()); await flush();
+    expect(radio('Difficult').props.accessibilityState).toEqual({ checked: true });
+    act(() => radio('Difficult').props.onPress()); await flush();
+    expect(radio('Difficult').props.accessibilityState).toEqual({ checked: false });
+    await submitTraining(node);
+    const saved = mockAtomicSave.mock.calls[0][3][0];
+    expect(saved).toEqual(expect.objectContaining({ rating: 4, rating_scale: 'lernstufe' }));
+    expect(saved).not.toHaveProperty('assessment');
+  });
+
+  it('nur eine allgemeine Notiz: speichert als «Allgemeines Training» der Sparte ohne neue Übungsidentität', async () => {
+    const node = render(); await flush();
+    expect(saveButton(node).props.disabled).toBe(true);
+    act(() => inputByPlaceholder(node, 'training.descriptionPlaceholder').props.onChangeText('Kurz am Platz geübt'));
+    await flush();
+    expect(saveButton(node).props.disabled).toBe(false);
+    await submitTraining(node);
+    expect(mockAtomicSave).toHaveBeenCalledTimes(1);
+    expect(mockAtomicSave.mock.calls[0][2]).toEqual(expect.objectContaining({ notes: 'Kurz am Platz geübt' }));
+    expect(mockAtomicSave.mock.calls[0][3]).toEqual([expect.objectContaining({
+      exercise_name: 'trainingFlow.generalTraining', discipline: 'Fährte', discipline_key: 'system:faehrte', exercise_identity_id: null,
+    })]);
+    expect(mockAtomicSave.mock.calls[0][5].identityChanges).toEqual([]);
+  });
+
+  it('Bearbeiten: eine gespeicherte Einschätzung wird geladen und beim Löschen ausdrücklich als null gesendet', async () => {
+    mockParams = { id: 'existing' };
+    mockGetTrainingUnitById.mockReset().mockResolvedValue({ data: { id: 'existing', owner_id: 'owner-1', dog_id: 'dog-1', status: 'completed', session_date: '2026-12-10',
+      notes: null, duration_sec: 60, photos: [], videos: [], audio_files: [], score: null,
+      exercises: [{ id: 'row', discipline: 'Fährte', exercise_name: 'Übung', rating: null, rating_scale: null, assessment: 'sehr_gut', notes: null, duration_sec: null, seq_index: 0 }] }, error: null });
+    const node = render(); await flush();
+    const radio = node.root.findAll(n => n.props.accessibilityRole === 'radio' && n.props.accessibilityLabel === 'Übung: Very good' && typeof n.props.onPress === 'function')[0];
+    expect(radio.props.accessibilityState).toEqual({ checked: true });
+    act(() => radio.props.onPress()); await flush();
+    await submitTraining(node);
+    expect(mockUpdateDocumentedUnit.mock.calls[0][2][0]).toEqual(expect.objectContaining({ assessment: null }));
   });
 });
