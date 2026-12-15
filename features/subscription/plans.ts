@@ -17,7 +17,7 @@ export type Capability =
   | 'training.create' | 'training.analytics' | 'dogs.manage' | 'ai.feedback'
   | 'calendar.use' | 'voice.notes'
   | 'dogs.backpack' | 'dogs.heat' | 'dogs.commands' | 'dogs.goal'
-  | 'dogs.weightHistory' | 'dogs.dewormingSchedule'
+  | 'dogs.dewormingSchedule'
   | 'trainer.dashboard' | 'trainer.clients' | 'trainer.surveys' | 'trainer.comments' | 'trainer.plans';
 
 // Funktions-Capabilities, die auch NEWBIE (kostenlos) hat. Die ANZAHL neuer
@@ -38,17 +38,18 @@ export const BASE_CAPABILITIES: Capability[] = [
 // Gesundheit nicht mit der Läufigkeit gekoppelt/mitgesperrt wird.
 // ACTIVE/FOUNDER/TRAINER (und Lifetime) erhalten alle Premium-Capabilities.
 //
-// HEALTH-Granularität (final): Allgemeine Gesundheitsdaten, das AKTUELLE Gewicht
-// (erfassen/ändern, inkl. Messdatum) und die LETZTE Entwurmung (inkl. optionalem
-// Präparat) bleiben BASIS (auch NEWBIE) — dafür gibt es bewusst KEINE Capability.
-// Premium-only sind nur die WEITERFÜHRENDEN Health-Funktionen:
-//   • dogs.weightHistory      → Gewichtsverlauf/-diagramm/-trend, Veränderung seit letzter Messung
+// HEALTH-Granularität: Allgemeine Gesundheitsdaten, Gewicht UND Gewichtsverlauf
+// (Trend, Wohlfühlbereich, Körperzustand, Welpenkurve, Abnahme-Warnung) und die
+// LETZTE Entwurmung bleiben BASIS (auch NEWBIE) — dafür gibt es bewusst KEINE
+// Capability. Entscheid der Nutzerin 2026-12-15: Gewichtsverlauf ist gratis
+// (Gesundheitsfunktion, nicht hinter einer Bezahlschranke).
+// Premium-only bleibt nur:
 //   • dogs.dewormingSchedule  → Entwurmungsverlauf, -rhythmus/Intervallplanung, nächste Entwurmung
 // Läufigkeit bleibt dogs.heat (unverändert premium).
 export const PREMIUM_CAPABILITIES: Capability[] = [
   'training.analytics', 'ai.feedback',
   'dogs.heat', 'dogs.goal',
-  'dogs.weightHistory', 'dogs.dewormingSchedule',
+  'dogs.dewormingSchedule',
 ];
 // ACTIVE = BASE + PREMIUM (Kompat-Export für Anzeige/Übersicht).
 export const ACTIVE_CAPABILITIES: Capability[] = [...BASE_CAPABILITIES, ...PREMIUM_CAPABILITIES];
@@ -243,6 +244,11 @@ export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, tr
 // Nur auf dem Gerät (Kacheln liegen lokal, kein Server); bereits gespeicherte Gebiete bleiben.
 export const NEWBIE_OFFLINE_REGION_LIMIT = 1;
 
+// Geplante Strecken (Entscheid der Nutzerin 2026-12-15): NEWBIE speichert höchstens 2 NEUE
+// Strecken pro Kalendermonat. Nur auf dem Gerät gezählt (Strecken liegen nur dort, kein Server).
+// Bestehende Strecken bleiben sichtbar, bearbeitbar und wählbar; Löschen gibt nichts zurück.
+export const NEWBIE_ROUTE_PLANS_PER_MONTH = 2;
+
 export function quotaLimit(isPro: boolean, kind: QuotaKind): number {
   return isPro ? Infinity : NEWBIE_QUOTA[kind];
 }
@@ -299,7 +305,7 @@ function capabilitiesFromRuntime(runtime: RuntimeCapabilities): Capability[] {
 }
 
 // Granulare Capability-Prüfung aus den Runtime-Flags (pro_member/trainer_module).
-// Für einzelne UI-Bereiche (z. B. Gewichtsverlauf) statt einer pauschalen isPro-
+// Für einzelne UI-Bereiche (z. B. Entwurmungsrhythmus) statt einer pauschalen isPro-
 // Sperre des ganzen Screens. Reine Funktion, nutzt dieselbe Capability-Matrix.
 export function runtimeGrantsCapability(
   runtime: RuntimeCapabilities | null | undefined,

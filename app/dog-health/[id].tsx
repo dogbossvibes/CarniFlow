@@ -39,7 +39,6 @@ function DogHealthEditorContent() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { can, loading: capabilitiesLoading } = useCapabilities();
-  const canWeightHistory = can('dogs.weightHistory');
   const canDewormingSchedule = can('dogs.dewormingSchedule');
 
   const [weight, setWeight] = useState('');
@@ -59,13 +58,13 @@ function DogHealthEditorContent() {
 
   const reloadHealthData = useCallback(() => {
     if (!dogId) return;
-    const weights = canWeightHistory ? getDogWeightHistory(dogId).catch(() => []) : Promise.resolve([]);
+    const weights = getDogWeightHistory(dogId).catch(() => []);
     const deworming = getRecentDogDewormings(dogId).catch(() => []);
     Promise.all([weights, deworming]).then(([nextWeights, nextDewormings]) => {
       setWeightHistory(nextWeights);
       setDewormings(nextDewormings);
     });
-  }, [canWeightHistory, dogId]);
+  }, [dogId]);
 
   useFocusEffect(useCallback(() => {
     reloadHealthData();
@@ -168,20 +167,17 @@ function DogHealthEditorContent() {
 
             <View style={s.divider} />
             <Text style={s.sectionTitle}>{t('health.weightHistory')}</Text>
-            {!capabilitiesLoading && (canWeightHistory ? (
-              measurements.length ? (
-                <View style={s.historyCard}>
-                  <TrendLine points={measurements.map(entry => ({ date: entry.entry_date, score: entry.weight_kg! }))} width={chartWidth} />
-                  <Text style={s.historyText}>
-                    {trend?.delta == null
-                      ? t('health.weightFirstMeasurement')
-                      : t('health.weightChange', { value: signedKg(trend.delta) })}
-                  </Text>
-                </View>
-              ) : <Text style={s.emptyText}>{t('health.noWeightHistory')}</Text>
-            ) : (
-              <PremiumInlineUpsell title={t('health.weightHistoryUpsell')} />
-            ))}
+            {/* Gewichtsverlauf ist für alle Stufen frei (Entscheid 2026-12-15). */}
+            {measurements.length ? (
+              <View style={s.historyCard}>
+                <TrendLine points={measurements.map(entry => ({ date: entry.entry_date, score: entry.weight_kg! }))} width={chartWidth} />
+                <Text style={s.historyText}>
+                  {trend?.delta == null
+                    ? t('health.weightFirstMeasurement')
+                    : t('health.weightChange', { value: signedKg(trend.delta) })}
+                </Text>
+              </View>
+            ) : <Text style={s.emptyText}>{t('health.noWeightHistory')}</Text>}
 
             <Text style={s.sectionTitle}>{t('health.dewormingHistory')}</Text>
             {!capabilitiesLoading && (canDewormingSchedule ? (

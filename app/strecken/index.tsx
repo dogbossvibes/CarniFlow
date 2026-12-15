@@ -1,5 +1,5 @@
 import { HelpButton } from '@/components/help/HelpButton';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -9,10 +9,12 @@ import * as Crypto from 'expo-crypto';
 import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { NEWBIE_ROUTE_PLANS_PER_MONTH } from '@/features/subscription/plans';
 import { hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
 import { formatKm, formatPace } from '@/features/zughund/ui';
 import { closingM, editRoute, estimateMin, routeLengthM, RoutePlanError, WALK_KMH, type RouteEdit, type RouteEditAction, type RoutePlan, type RouteShape } from '@/features/route-plans/model';
-import { removeRoutePlan, saveRoutePlan, setPickedRoutePlan } from '@/features/route-plans/storage';
+import { newRoutePlansThisMonth, removeRoutePlan, saveRoutePlan, setPickedRoutePlan } from '@/features/route-plans/storage';
 import { RouteDrawMap } from '@/features/route-plans/RouteDrawMap';
 import { RoutePlanRow, useRoutePlans } from '@/features/route-plans/RoutePlanPicker';
 import { useOwnPace } from '@/features/route-plans/usePace';
@@ -55,7 +57,31 @@ export default function RoutePlansScreen() {
   const [direct, setDirect] = useState(params.new === '1');
   const [editHandled, setEditHandled] = useState(!params.edit);
 
-  const openNew = useCallback(() => { setDraft(newDraft()); setDirty(false); }, []);
+  // Newbie: höchstens NEWBIE_ROUTE_PLANS_PER_MONTH neue Strecken pro Monat (Entscheid 2026-12-15).
+  // Bestehende Strecken bleiben wählbar und bearbeitbar. Solange das Abo noch lädt: kein Limit
+  // anzeigen; das Speichern prüft trotzdem (saveRoutePlan, monthlyNewLimit).
+  const { isPro, loading: capLoading } = useCapabilities();
+  const monthlyNewLimit = !capLoading && !isPro ? NEWBIE_ROUTE_PLANS_PER_MONTH : undefined;
+  const [usedThisMonth, setUsedThisMonth] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void newRoutePlansThisMonth(uid).then(n => { if (alive) setUsedThisMonth(n); }).catch(() => { if (alive) setUsedThisMonth(0); });
+    return () => { alive = false; };
+  }, [uid, refresh]);
+  const newLeft = monthlyNewLimit != null && usedThisMonth != null ? Math.max(0, monthlyNewLimit - usedThisMonth) : null;
+  // leaveOnClose: der Bildschirm wurde nur für eine neue Strecke geöffnet (new=1) und wird
+  // danach verlassen; «Active ansehen» ersetzt ihn dann durch die Abo-Seite.
+  const showMonthLimit = useCallback((leaveOnClose = false) => {
+    Alert.alert(t('monthLimitTitle'), t('monthLimitBody', { max: NEWBIE_ROUTE_PLANS_PER_MONTH }), [
+      { text: t('cancel'), style: 'cancel', onPress: leaveOnClose ? () => { setAllowLeave(true); setTimeout(() => router.back(), 0); } : undefined },
+      { text: t('seeActive'), onPress: () => { if (leaveOnClose) { setAllowLeave(true); router.replace('/premium' as never); } else router.push('/premium' as never); } },
+    ], { cancelable: !leaveOnClose });
+  }, [t, router]);
+
+  const openNew = useCallback(() => {
+    if (newLeft === 0) { showMonthLimit(); return; }
+    setDraft(newDraft()); setDirty(false);
+  }, [newLeft, showMonthLimit]);
 
   const openPlan = useCallback((p: RoutePlan) => { setDraft({ id: p.id, name: p.name, shape: p.shape, edit: emptyEdit(p.points), isNew: false }); setDirty(false); }, []);
   // edit=<id>: sobald die Liste geladen ist, diese Strecke einmal öffnen (Zustand während des
@@ -66,6 +92,12 @@ export default function RoutePlansScreen() {
     const p = plans.find(x => x.id === params.edit);
     if (p) { openPlan(p); setDirect(true); }
   }
+  // Direkt mit new=1 geöffnet, aber kein Kontingent mehr: Hinweis zeigen, bevor gezeichnet wird.
+  const blockedNew = direct && !!draft?.isNew && !dirty && newLeft === 0;
+  useEffect(() => {
+    if (!blockedNew) return;
+    showMonthLimit(true);
+  }, [blockedNew, showMonthLimit]);
   const dispatch = useCallback((a: RouteEditAction) => {
     if (a.type !== 'select') hapticTap();
     setDraft(d => (d ? { ...d, edit: editRoute(d.edit, a) } : d));
@@ -91,7 +123,7 @@ export default function RoutePlansScreen() {
     if (!draft || !uid || busy) return;
     setBusy(true);
     try {
-      const saved = await saveRoutePlan(uid, { id: draft.id, name: draft.name, shape: draft.shape, points: draft.edit.points, updatedAt: 0 });
+      const saved = await saveRoutePlan(uid, { id: draft.id, name: draft.name, shape: draft.shape, points: draft.edit.points, updatedAt: 0 }, Date.now(), { monthlyNewLimit });
       hapticSuccess();
       // Neue oder direkt geöffnete Strecke an den Start-Bildschirm zurückgeben (bleibt gewählt).
       if (pick && (draft.isNew || direct)) setPickedRoutePlan(pick, saved.id, true);
@@ -100,6 +132,7 @@ export default function RoutePlansScreen() {
       if (direct) { setAllowLeave(true); setTimeout(() => router.back(), 0); } else { setDraft(null); }
     } catch (e) {
       const code = e instanceof RoutePlanError ? e.message : 'STORAGE';
+      if (code === 'MONTH_LIMIT') { showMonthLimit(); return; }
       Alert.alert(code === 'NAME' ? t('errName') : code === 'SHORT' || code === 'POINTS' ? t('errShort') : code === 'LIMIT' ? t('errLimit') : t('errStorage'));
     } finally { setBusy(false); }
   };
@@ -200,6 +233,7 @@ export default function RoutePlansScreen() {
           <Ionicons name="add" size={20} color={C.accentText} />
           <Text style={st.primaryText}>{t('newRoute')}</Text>
         </TouchableOpacity>
+        {newLeft != null ? <Text style={st.quota} testID="route-newbie-left">{t('newbieLeft', { n: newLeft, max: NEWBIE_ROUTE_PLANS_PER_MONTH })}</Text> : null}
         {!loaded ? <ActivityIndicator color={C.accent} style={{ marginTop: 24 }} /> : null}
         {loaded && !plans.length ? <Text style={st.empty}>{t('empty')}</Text> : null}
         <View style={{ gap: 8, marginTop: 16 }}>
@@ -259,4 +293,5 @@ const st = StyleSheet.create({
   deleteBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   deleteText: { color: '#ff7b7b', fontSize: 14, fontWeight: '700' },
   foot: { color: '#7f928d', fontSize: 11.5, textAlign: 'center', marginTop: 8 },
+  quota: { color: C.muted, fontSize: 12.5, textAlign: 'center', marginTop: 10 },
 });

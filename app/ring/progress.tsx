@@ -7,6 +7,9 @@ import { useT } from '@/i18n';
 import { formatDate } from '@/i18n/format';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { progressSessionsFor } from '@/features/subscription/progressPreview';
+import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
 import { classById, exerciseById, nameOf, type RingSport } from '@/features/ring-sport/catalog';
 import { formatPoints, isComplete, totals } from '@/features/ring-sport/model';
 import { listRingSessions, type RingSession } from '@/features/ring-sport/repository';
@@ -28,13 +31,16 @@ export default function RingProgressScreen() {
   const { dogs } = useDogs();
   const dogId = params.dogId || null;
   const dog = dogs.find(d => d.id === dogId);
-  const [sessions, setSessions] = useState<RingSession[] | null>(null);
+  const [loaded, setLoaded] = useState<RingSession[] | null>(null);
+  const { isPro, loading: capLoading } = useCapabilities();
+  // Newbie: nur die letzten 3 Trainings (Entscheid 2026-12-15). Bis das Abo bekannt ist: laden.
+  const sessions = useMemo(() => (loaded == null || capLoading ? null : progressSessionsFor(loaded, isPro)), [loaded, capLoading, isPro]);
   const [now] = useState(() => Date.now());
 
   useFocusEffect(useCallback(() => {
-    if (!uid || !dogId) { setSessions([]); return; }
+    if (!uid || !dogId) { setLoaded([]); return; }
     let alive = true;
-    void listRingSessions(uid, sport, dogId).then(l => { if (alive) setSessions(l); }).catch(() => { if (alive) setSessions([]); });
+    void listRingSessions(uid, sport, dogId).then(l => { if (alive) setLoaded(l); }).catch(() => { if (alive) setLoaded([]); });
     return () => { alive = false; };
   }, [uid, dogId, sport]));
 
@@ -88,6 +94,11 @@ export default function RingProgressScreen() {
                 );
               })}
             </View>
+            {!isPro && (
+              <View style={{ marginTop: 14 }} testID="ring-progress-upsell">
+                <PremiumInlineUpsell title={tc('premiumUpsell.fullProgress')} subtitle={tc('premiumUpsell.fullProgressSub')} ctaLabel={tc('premiumUpsell.ctaShort')} />
+              </View>
+            )}
           </>
         )}
       </ScrollView>

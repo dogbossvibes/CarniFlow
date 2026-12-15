@@ -7,6 +7,9 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { progressSessionsFor } from '@/features/subscription/progressPreview';
+import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
 import { useAgilityT } from '@/features/agility/i18n';
 import { bestPerWeek, formatRunTime, runsSince, statsFor } from '@/features/agility/model';
 import { listAgilitySessions, type AgilitySession } from '@/features/agility/repository';
@@ -24,12 +27,15 @@ export default function AgilityProgressScreen() {
   const uid = session?.user?.id ?? null;
   const { dogs } = useDogs();
   const dog = dogs.find(d => d.id === dogId);
-  const [sessions, setSessions] = useState<AgilitySession[] | null>(null);
+  const [loaded, setLoaded] = useState<AgilitySession[] | null>(null);
+  const { isPro, loading: capLoading } = useCapabilities();
+  // Newbie: nur die letzten 3 Trainings (Entscheid 2026-12-15). Bis das Abo bekannt ist: laden.
+  const sessions = useMemo(() => (loaded == null || capLoading ? null : progressSessionsFor(loaded, isPro)), [loaded, capLoading, isPro]);
 
   useFocusEffect(useCallback(() => {
     if (!uid || !dogId) return;
     let alive = true;
-    void listAgilitySessions(uid, dogId).then(l => { if (alive) setSessions(l); }).catch(() => { if (alive) setSessions([]); });
+    void listAgilitySessions(uid, dogId).then(l => { if (alive) setLoaded(l); }).catch(() => { if (alive) setLoaded([]); });
     return () => { alive = false; };
   }, [uid, dogId]));
 
@@ -78,6 +84,11 @@ export default function AgilityProgressScreen() {
               </TouchableOpacity>
             )}
           </>
+        )}
+        {sessions != null && !isPro && (
+          <View style={{ marginTop: 14 }} testID="agility-progress-upsell">
+            <PremiumInlineUpsell title={tc('premiumUpsell.fullProgress')} subtitle={tc('premiumUpsell.fullProgressSub')} ctaLabel={tc('premiumUpsell.ctaShort')} />
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>

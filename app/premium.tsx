@@ -51,12 +51,12 @@ const CARDS: CardDef[] = [
   // TRAINER (featureTrainerConnect) ist von BE A TRAINER (Trainer-Plan,
   // Trainerbereich/Kundenverwaltung/Trainer-Code) strikt getrennt; siehe
   // Customer Release Phase 8.
-  { plan: 'newbie', badgeKey: 'premium.badgeStart', features: ['premium.featureOneDog', 'premium.featureTwoTrainingsMonth', 'premium.featureOneTrackMonth', 'premium.featureOneTrailMonth', 'premium.featureTwoPullRunsMonth', 'premium.featureOneOfflineArea', 'premium.featureJoinGroups', 'premium.featureCommunityFree', 'premium.featureEmergencyCard', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpackNewbie', 'premium.featureFiveCommands', 'premium.featureCalendarTimer'] },
+  { plan: 'newbie', badgeKey: 'premium.badgeStart', features: ['premium.featureOneDog', 'premium.featureTwoTrainingsMonth', 'premium.featureOneTrackMonth', 'premium.featureOneTrailMonth', 'premium.featureTwoPullRunsMonth', 'premium.featureOneOfflineArea', 'premium.featureTwoRoutesMonth', 'premium.featureEverydayFree', 'premium.featureJoinGroups', 'premium.featureCommunityFree', 'premium.featureEmergencyCard', 'premium.featureDataExport', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpackNewbie', 'premium.featureFiveCommands', 'premium.featureCalendarTimer'] },
   // ACTIVE bekommt dieselbe Trainerverbindung wie NEWBIE (kein Trainer-Plan
   // nötig) — NIE mehr „Kein Trainerzugang". Der professionelle Trainerbereich
   // bleibt ausschliesslich dem Trainer-Plan vorbehalten (trainer-hub.tsx,
   // eigenes trainer_module-Gate).
-  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureUnlimitedTrailsRuns', 'premium.featureUnlimitedOfflineAreas', 'premium.featureCreateGroups', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands', 'premium.featureSmartAnalysis'] },
+  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureUnlimitedTrailsRuns', 'premium.featureUnlimitedOfflineAreas', 'premium.featureUnlimitedRoutes', 'premium.featureCoachWeek', 'premium.featureSmartAnalysis', 'premium.featureHeatGoals', 'premium.featureFullProgress', 'premium.featureExamBookPdf', 'premium.featureCreateGroups', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands'] },
   { plan: 'trainer', badgeKey: 'premium.badgePro', features: ['premium.featureAllActive', 'premium.featureGroupTools', 'premium.featureTrainerCode', 'premium.featureClientPlans', 'premium.featurePollsFeedback', 'premium.featureTrainerDashboard'] },
 ];
 
