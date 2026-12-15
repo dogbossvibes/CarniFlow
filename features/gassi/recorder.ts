@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
+import { watchWalkPosition } from './androidStart';
 import {
   GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, ROUTE_MODES,
   type Fix, type MarkKind, type RouteMode, type WalkMark,
@@ -183,7 +184,7 @@ export interface WatchOptions { notificationTitle: string; notificationBody: str
 /** Startet die GPS-Quellen. Liefert, ob der Hintergrund aktiv ist. */
 export async function startWalkWatchers(opts: WatchOptions): Promise<{ background: boolean }> {
   if (!foreground) {
-    foreground = await Location.watchPositionAsync(
+    foreground = await watchWalkPosition(
       { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 5 },
       loc => { void deliver([locationToFix(loc)], false); },
     );

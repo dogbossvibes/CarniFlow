@@ -19,6 +19,7 @@ import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { loadHomeZones, useHomeZones } from '@/features/home-zone/store';
 import { insideHomeZone, type HomeZone } from '@/features/home-zone/zones';
+import { askWalkNotificationOnce } from '@/features/gassi/androidStart';
 import { ZughundLocationDisclosure } from '@/features/zughund/ui';
 import { startLiveStatus, stopLiveStatus, updateLiveStatus } from '@/features/zughund/liveStatus';
 import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
@@ -102,11 +103,12 @@ export default function GassiRunScreen() {
     if (!uid) return;
     const ids = startDogs.current;
     const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
-    if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); router.back(); return; }
+    if (fg?.status !== 'granted') { Alert.alert(t('permissionDeniedTitle'), t('permissionDenied')); router.back(); return; }
     if (allowBackground) {
       const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
       if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
     }
+    await askWalkNotificationOnce();
     const walkId = Crypto.randomUUID();
     const routeMode = await getRouteMode(uid);
     // Freiwillig gewählte Strecke (nur Anzeige); fehlt sie inzwischen, startet der Spaziergang ohne.
@@ -121,7 +123,7 @@ export default function GassiRunScreen() {
       setBackground(r.background);
     } catch {
       setBackground(false);
-      Alert.alert(t('permissionDenied'));
+      Alert.alert(t('permissionDeniedTitle'), t('permissionDenied'));
     }
     // Wetter erst nach dem Start: der Start wartet nie auf das Netz.
     void (async () => {
