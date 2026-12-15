@@ -56,7 +56,7 @@ const CARDS: CardDef[] = [
   // nötig) — NIE mehr „Kein Trainerzugang". Der professionelle Trainerbereich
   // bleibt ausschliesslich dem Trainer-Plan vorbehalten (trainer-hub.tsx,
   // eigenes trainer_module-Gate).
-  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureUnlimitedTrailsRuns', 'premium.featureUnlimitedOfflineAreas', 'premium.featureCreateGroups', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands', 'premium.featureSmartAnalysis', 'premium.featureHeat', 'premium.featureTrainingGoal', 'premium.featureCoachWeek', 'premium.featureExamBookPdf', 'premium.featureFullProgress'] },
+  { plan: 'active', features: ['premium.featureUnlimitedDogs', 'premium.featureUnlimitedTrainings', 'premium.featureUnlimitedTracks', 'premium.featureUnlimitedTrailsRuns', 'premium.featureUnlimitedOfflineAreas', 'premium.featureUnlimitedRoutes', 'premium.featureCreateGroups', 'premium.featureTrainerConnect', 'premium.featureHealthRecord', 'premium.featureHealthSharing', 'premium.featureBackpack', 'premium.featureUnlimitedCommands', 'premium.featureSmartAnalysis', 'premium.featureHeat', 'premium.featureTrainingGoal', 'premium.featureCoachWeek', 'premium.featureExamBookPdf', 'premium.featureFullProgress'] },
   { plan: 'trainer', badgeKey: 'premium.badgePro', features: ['premium.featureAllActive', 'premium.featureGroupTools', 'premium.featureTrainerCode', 'premium.featureClientPlans', 'premium.featurePollsFeedback', 'premium.featureTrainerDashboard'] },
 ];
 

@@ -246,6 +246,11 @@ export const NEWBIE_QUOTA: Record<QuotaKind, number> = { dog: 1, training: 2, tr
 // Nur auf dem Gerät (Kacheln liegen lokal, kein Server); bereits gespeicherte Gebiete bleiben.
 export const NEWBIE_OFFLINE_REGION_LIMIT = 1;
 
+// Geplante Strecken (Entscheid der Nutzerin 2026-12-15): NEWBIE speichert höchstens 2 NEUE
+// Strecken pro Kalendermonat. Nur auf dem Gerät gezählt (Strecken liegen nur dort, kein Server).
+// Bestehende Strecken bleiben sichtbar, bearbeitbar und wählbar; Löschen gibt nichts zurück.
+export const NEWBIE_ROUTE_PLANS_PER_MONTH = 2;
+
 export function quotaLimit(isPro: boolean, kind: QuotaKind): number {
   return isPro ? Infinity : NEWBIE_QUOTA[kind];
 }

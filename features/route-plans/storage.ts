@@ -7,6 +7,31 @@ import { parseRoutePlan, ROUTE_LIMITS, RoutePlanError, validateRoutePlan, type R
 
 const plansKey = (userId: string) => `anyvo.routePlans.v1.${userId}`;
 const gassiPlanKey = (userId: string) => `anyvo.routePlans.gassiChoice.v1.${userId}`;
+// Neu angelegte Strecken je Kalendermonat (Newbie-Kontingent, Entscheid 2026-12-15).
+const createdKey = (userId: string) => `anyvo.routePlans.created.v1.${userId}`;
+
+/** Kalendermonat in Ortszeit, z. B. '2026-12'. */
+export function routeMonthKey(now: number): string {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+interface CreatedLog { month: string; ids: string[] }
+async function readCreated(userId: string, now: number): Promise<CreatedLog> {
+  const month = routeMonthKey(now);
+  try {
+    const raw = await AsyncStorage.getItem(createdKey(userId));
+    const o = raw ? JSON.parse(raw) as Partial<CreatedLog> : null;
+    if (o && o.month === month && Array.isArray(o.ids)) return { month, ids: o.ids.filter((x): x is string => typeof x === 'string').slice(0, 1000) };
+  } catch { /* unlesbar: neu beginnen */ }
+  return { month, ids: [] };
+}
+
+/** Wie viele neue Strecken in diesem Kalendermonat schon gespeichert wurden. */
+export async function newRoutePlansThisMonth(userId: string | null, now = Date.now()): Promise<number> {
+  if (!userId) return 0;
+  return (await readCreated(userId, now)).ids.length;
+}
 
 let queue: Promise<unknown> = Promise.resolve();
 function serialize<T>(fn: () => Promise<T>): Promise<T> {
@@ -37,11 +62,15 @@ export async function getRoutePlan(userId: string | null, id: string | null | un
 
 /**
  * Speichert eine neue oder geänderte Strecke. Wirft RoutePlanError ('NAME' | 'POINTS' |
- * 'SHORT' | 'LIMIT' | 'STORAGE'). Andere Strecken bleiben unverändert erhalten, auch
+ * 'SHORT' | 'LIMIT' | 'MONTH_LIMIT' | 'STORAGE'). monthlyNewLimit (nur Newbie) begrenzt
+ * NEUE Strecken pro Kalendermonat; Bearbeiten bestehender Strecken ist immer erlaubt. Andere Strecken bleiben unverändert erhalten, auch
  * Einträge, die diese Version nicht lesen kann; ein unlesbarer Speicher wird nie
  * überschrieben (STORAGE).
  */
-export function saveRoutePlan(userId: string, plan: RoutePlan, now = Date.now()): Promise<RoutePlan> {
+export function saveRoutePlan(
+  userId: string, plan: RoutePlan, now = Date.now(),
+  opts: { monthlyNewLimit?: number } = {},
+): Promise<RoutePlan> {
   const valid = { ...validateRoutePlan(plan), updatedAt: now };
   return serialize(async () => {
     let raw: string | null;
@@ -59,8 +88,15 @@ export function saveRoutePlan(userId: string, plan: RoutePlan, now = Date.now())
     const exists = rawList.some(hasId);
     const readable = rawList.filter(p => !!parseRoutePlan(p)).length;
     if (!exists && readable >= ROUTE_LIMITS.plans) throw new RoutePlanError('LIMIT');
+    const created = exists ? null : await readCreated(userId, now);
+    if (created && opts.monthlyNewLimit != null && created.ids.length >= opts.monthlyNewLimit) throw new RoutePlanError('MONTH_LIMIT');
     const next = exists ? rawList.map(p => (hasId(p) ? valid : p)) : [...rawList, valid];
     try { await AsyncStorage.setItem(plansKey(userId), JSON.stringify(next)); } catch { throw new RoutePlanError('STORAGE'); }
+    // Zählen erst nach dem Speichern (ein Fehler kostet nichts). Fehler beim Zählen ändern
+    // die gespeicherte Strecke nicht.
+    if (created) {
+      try { await AsyncStorage.setItem(createdKey(userId), JSON.stringify({ month: created.month, ids: [...created.ids, valid.id] })); } catch { /* nur Zähler */ }
+    }
     return valid;
   });
 }
