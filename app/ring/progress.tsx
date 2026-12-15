@@ -7,18 +7,19 @@ import { useT } from '@/i18n';
 import { formatDate } from '@/i18n/format';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
-import { useCapabilities } from '@/hooks/useCapabilities';
-import { progressSessionsFor } from '@/features/subscription/progressPreview';
-import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
 import { classById, exerciseById, nameOf, type RingSport } from '@/features/ring-sport/catalog';
 import { formatPoints, isComplete, totals } from '@/features/ring-sport/model';
 import { listRingSessions, type RingSession } from '@/features/ring-sport/repository';
 import { exerciseAverages } from '@/features/ring-sport/progress';
 import { useRingT } from '@/features/ring-sport/i18n';
+import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { Header, ScoreBar, StatRow, ringStyles as s } from '@/features/ring-sport/ui';
 
 // Ganzer Fortschritt eines Hundes in Obedience bzw. Mondioring: Schnitt je Übung
 // (letzte 90 Tage, schwächste zuerst) und die letzten Trainings.
+// Newbie (Entscheid 15.12.2026): nur die letzten 3 Trainings; der ganze Verlauf ist Active
+// (gleiche Logik wie Analyse). Gespeichert bleibt alles.
 export default function RingProgressScreen() {
   const params = useLocalSearchParams<{ sport?: string; dogId?: string }>();
   const sport: RingSport = params.sport === 'mondioring' ? 'mondioring' : 'obedience';
@@ -31,20 +32,21 @@ export default function RingProgressScreen() {
   const { dogs } = useDogs();
   const dogId = params.dogId || null;
   const dog = dogs.find(d => d.id === dogId);
-  const [loaded, setLoaded] = useState<RingSession[] | null>(null);
-  const { isPro, loading: capLoading } = useCapabilities();
-  // Newbie: nur die letzten 3 Trainings (Entscheid 2026-12-15). Bis das Abo bekannt ist: laden.
-  const sessions = useMemo(() => (loaded == null || capLoading ? null : progressSessionsFor(loaded, isPro)), [loaded, capLoading, isPro]);
+  const [sessions, setSessions] = useState<RingSession[] | null>(null);
   const [now] = useState(() => Date.now());
+  const { can, loading: capLoading } = useCapabilities();
+  const full = can('training.analytics');
+  // Neueste zuerst (Repository sortiert); Newbie sieht die letzten 3 Trainings.
+  const shown = useMemo(() => (sessions == null ? null : full ? sessions : sessions.slice(0, 3)), [sessions, full]);
 
   useFocusEffect(useCallback(() => {
-    if (!uid || !dogId) { setLoaded([]); return; }
+    if (!uid || !dogId) { setSessions([]); return; }
     let alive = true;
-    void listRingSessions(uid, sport, dogId).then(l => { if (alive) setLoaded(l); }).catch(() => { if (alive) setLoaded([]); });
+    void listRingSessions(uid, sport, dogId).then(l => { if (alive) setSessions(l); }).catch(() => { if (alive) setSessions([]); });
     return () => { alive = false; };
   }, [uid, dogId, sport]));
 
-  const averages = useMemo(() => exerciseAverages((sessions ?? []).map(x => x.data), now - 90 * 86400_000), [sessions, now]);
+  const averages = useMemo(() => exerciseAverages((shown ?? []).map(x => x.data), now - 90 * 86400_000), [shown, now]);
   const back = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/ring', params: { sport } } as never));
 
   return (
@@ -52,7 +54,7 @@ export default function RingProgressScreen() {
       <Header title={`${t(`${p}.title`)} · ${t('progressTitle')}`} onBack={back} backLabel={tc('common.back')} />
       <ScrollView contentContainerStyle={s.content}>
         {dog && <Text style={s.small}>{dog.name}</Text>}
-        {sessions == null ? <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} /> : (
+        {shown == null || capLoading ? <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} /> : (
           <>
             {averages.length > 0 && (
               <>
@@ -82,7 +84,7 @@ export default function RingProgressScreen() {
             )}
             <Text style={[s.small, { marginTop: 12 }]}>{t('history')}</Text>
             <View style={s.card}>
-              {sessions.length === 0 ? <Text style={s.muted}>{t('noScoresYet')}</Text> : sessions.slice(0, 30).map(x => {
+              {shown.length === 0 ? <Text style={s.muted}>{t('noScoresYet')}</Text> : shown.slice(0, 30).map(x => {
                 const cls = classById(x.data.classId);
                 const tot = totals(x.data);
                 return (
@@ -94,11 +96,7 @@ export default function RingProgressScreen() {
                 );
               })}
             </View>
-            {!isPro && (
-              <View style={{ marginTop: 14 }} testID="ring-progress-upsell">
-                <PremiumInlineUpsell title={tc('premiumUpsell.fullProgress')} subtitle={tc('premiumUpsell.fullProgressSub')} ctaLabel={tc('premiumUpsell.ctaShort')} />
-              </View>
-            )}
+            {!full && <View style={{ marginTop: 12 }}><PremiumInlineUpsell title={t('progressUpsell')} /></View>}
           </>
         )}
       </ScrollView>

@@ -27,8 +27,8 @@ export function PremiumInlineUpsell({ title, subtitle, ctaLabel, onPress }: Prem
         <Ionicons name="lock-closed" size={15} color={C.accent} />
       </View>
       <View style={s.body}>
-        <Text style={s.title} numberOfLines={2}>{title}</Text>
-        <Text style={s.sub} numberOfLines={3}>{subtitle ?? t('premiumUpsell.subtitle')}</Text>
+        <Text style={s.title} numberOfLines={1}>{title}</Text>
+        <Text style={s.sub} numberOfLines={2}>{subtitle ?? t('premiumUpsell.subtitle')}</Text>
       </View>
       <View style={s.cta}>
         <Text style={s.ctaTxt}>{ctaLabel ?? t('premiumUpsell.cta')}</Text>

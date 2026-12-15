@@ -39,6 +39,8 @@ function DogHealthEditorContent() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { can, loading: capabilitiesLoading } = useCapabilities();
+  // Gewichtsverlauf ist seit 15.12.2026 für alle frei (Newbie-Entscheid): Abnahme-Warnung
+  // und Welpenkurve sind Gesundheitsfunktionen. Die Gesundheitsakte zeigte ihn schon allen.
   const canDewormingSchedule = can('dogs.dewormingSchedule');
 
   const [weight, setWeight] = useState('');
@@ -167,17 +169,16 @@ function DogHealthEditorContent() {
 
             <View style={s.divider} />
             <Text style={s.sectionTitle}>{t('health.weightHistory')}</Text>
-            {/* Gewichtsverlauf ist für alle Stufen frei (Entscheid 2026-12-15). */}
             {measurements.length ? (
-              <View style={s.historyCard}>
-                <TrendLine points={measurements.map(entry => ({ date: entry.entry_date, score: entry.weight_kg! }))} width={chartWidth} />
-                <Text style={s.historyText}>
-                  {trend?.delta == null
-                    ? t('health.weightFirstMeasurement')
-                    : t('health.weightChange', { value: signedKg(trend.delta) })}
-                </Text>
-              </View>
-            ) : <Text style={s.emptyText}>{t('health.noWeightHistory')}</Text>}
+                <View style={s.historyCard}>
+                  <TrendLine points={measurements.map(entry => ({ date: entry.entry_date, score: entry.weight_kg! }))} width={chartWidth} />
+                  <Text style={s.historyText}>
+                    {trend?.delta == null
+                      ? t('health.weightFirstMeasurement')
+                      : t('health.weightChange', { value: signedKg(trend.delta) })}
+                  </Text>
+                </View>
+              ) : <Text style={s.emptyText}>{t('health.noWeightHistory')}</Text>}
 
             <Text style={s.sectionTitle}>{t('health.dewormingHistory')}</Text>
             {!capabilitiesLoading && (canDewormingSchedule ? (

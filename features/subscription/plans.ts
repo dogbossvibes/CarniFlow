@@ -17,7 +17,7 @@ export type Capability =
   | 'training.create' | 'training.analytics' | 'dogs.manage' | 'ai.feedback'
   | 'calendar.use' | 'voice.notes'
   | 'dogs.backpack' | 'dogs.heat' | 'dogs.commands' | 'dogs.goal'
-  | 'dogs.dewormingSchedule'
+  | 'dogs.weightHistory' | 'dogs.dewormingSchedule'
   | 'trainer.dashboard' | 'trainer.clients' | 'trainer.surveys' | 'trainer.comments' | 'trainer.plans';
 
 // Funktions-Capabilities, die auch NEWBIE (kostenlos) hat. Die ANZAHL neuer
@@ -30,6 +30,9 @@ export type Capability =
 export const BASE_CAPABILITIES: Capability[] = [
   'training.create', 'dogs.manage', 'calendar.use', 'voice.notes',
   'dogs.backpack', 'dogs.commands',
+  // Gewichtsverlauf seit 15.12.2026 frei (Newbie-Entscheid): Abnahme-Warnung und Welpenkurve
+  // sind Gesundheitsfunktionen und gehören nicht hinter eine Bezahlschranke.
+  'dogs.weightHistory',
 ];
 // Premium-only. NEWBIE erhält KEINE davon: Smart Coach/Analyse (training.analytics,
 // ai.feedback) sowie die Hunde-Zusatzfunktionen Läufigkeit/Heat-Tracking
@@ -38,12 +41,11 @@ export const BASE_CAPABILITIES: Capability[] = [
 // Gesundheit nicht mit der Läufigkeit gekoppelt/mitgesperrt wird.
 // ACTIVE/FOUNDER/TRAINER (und Lifetime) erhalten alle Premium-Capabilities.
 //
-// HEALTH-Granularität: Allgemeine Gesundheitsdaten, Gewicht UND Gewichtsverlauf
-// (Trend, Wohlfühlbereich, Körperzustand, Welpenkurve, Abnahme-Warnung) und die
-// LETZTE Entwurmung bleiben BASIS (auch NEWBIE) — dafür gibt es bewusst KEINE
-// Capability. Entscheid der Nutzerin 2026-12-15: Gewichtsverlauf ist gratis
-// (Gesundheitsfunktion, nicht hinter einer Bezahlschranke).
-// Premium-only bleibt nur:
+// HEALTH-Granularität (final): Allgemeine Gesundheitsdaten, das AKTUELLE Gewicht
+// (erfassen/ändern, inkl. Messdatum) und die LETZTE Entwurmung (inkl. optionalem
+// Präparat) bleiben BASIS (auch NEWBIE) — dafür gibt es bewusst KEINE Capability.
+// Premium-only sind nur die WEITERFÜHRENDEN Health-Funktionen:
+//   • (dogs.weightHistory ist seit 15.12.2026 BASIS, siehe oben)
 //   • dogs.dewormingSchedule  → Entwurmungsverlauf, -rhythmus/Intervallplanung, nächste Entwurmung
 // Läufigkeit bleibt dogs.heat (unverändert premium).
 export const PREMIUM_CAPABILITIES: Capability[] = [
@@ -305,7 +307,7 @@ function capabilitiesFromRuntime(runtime: RuntimeCapabilities): Capability[] {
 }
 
 // Granulare Capability-Prüfung aus den Runtime-Flags (pro_member/trainer_module).
-// Für einzelne UI-Bereiche (z. B. Entwurmungsrhythmus) statt einer pauschalen isPro-
+// Für einzelne UI-Bereiche (z. B. Gewichtsverlauf) statt einer pauschalen isPro-
 // Sperre des ganzen Screens. Reine Funktion, nutzt dieselbe Capability-Matrix.
 export function runtimeGrantsCapability(
   runtime: RuntimeCapabilities | null | undefined,

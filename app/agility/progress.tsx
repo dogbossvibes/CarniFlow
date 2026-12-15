@@ -7,16 +7,17 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
-import { useCapabilities } from '@/hooks/useCapabilities';
-import { progressSessionsFor } from '@/features/subscription/progressPreview';
-import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
 import { useAgilityT } from '@/features/agility/i18n';
 import { bestPerWeek, formatRunTime, runsSince, statsFor } from '@/features/agility/model';
 import { listAgilitySessions, type AgilitySession } from '@/features/agility/repository';
+import { PremiumInlineUpsell } from '@/components/subscription/PremiumInlineUpsell';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { HotspotBars, KpiRow, WeekChart, agilityStyles, useHotspotLabel } from '@/features/agility/ui';
 
 // Fortschritt eines Hundes: Läufe, Anteil fehlerfrei, Bestzeit (30 Tage), Bestzeit je
 // Woche und wo die Fehler passieren. Von dort direkt gezielt das Problemgerät üben.
+// Newbie (Entscheid 15.12.2026): nur die letzten 3 Trainings, ohne Wochenverlauf; der
+// ganze Verlauf ist Active (gleiche Logik wie Analyse). Gespeichert bleibt alles.
 export default function AgilityProgressScreen() {
   const t = useAgilityT();
   const { t: tc, locale } = useT();
@@ -27,20 +28,21 @@ export default function AgilityProgressScreen() {
   const uid = session?.user?.id ?? null;
   const { dogs } = useDogs();
   const dog = dogs.find(d => d.id === dogId);
-  const [loaded, setLoaded] = useState<AgilitySession[] | null>(null);
-  const { isPro, loading: capLoading } = useCapabilities();
-  // Newbie: nur die letzten 3 Trainings (Entscheid 2026-12-15). Bis das Abo bekannt ist: laden.
-  const sessions = useMemo(() => (loaded == null || capLoading ? null : progressSessionsFor(loaded, isPro)), [loaded, capLoading, isPro]);
+  const [sessions, setSessions] = useState<AgilitySession[] | null>(null);
+  const { can, loading: capLoading } = useCapabilities();
+  const full = can('training.analytics');
 
   useFocusEffect(useCallback(() => {
     if (!uid || !dogId) return;
     let alive = true;
-    void listAgilitySessions(uid, dogId).then(l => { if (alive) setLoaded(l); }).catch(() => { if (alive) setLoaded([]); });
+    void listAgilitySessions(uid, dogId).then(l => { if (alive) setSessions(l); }).catch(() => { if (alive) setSessions([]); });
     return () => { alive = false; };
   }, [uid, dogId]));
 
-  const runs = useMemo(() => (sessions ?? []).flatMap(s => s.data.runs), [sessions]);
-  const recent = useMemo(() => runsSince(runs, 30), [runs]);
+  // Neueste zuerst (Repository sortiert); Newbie sieht die letzten 3 Trainings.
+  const shown = useMemo(() => (full ? sessions ?? [] : (sessions ?? []).slice(0, 3)), [sessions, full]);
+  const runs = useMemo(() => shown.flatMap(s => s.data.runs), [shown]);
+  const recent = useMemo(() => (full ? runsSince(runs, 30) : runs), [runs, full]);
   const stats = useMemo(() => statsFor(recent), [recent]);
   const weeks = useMemo(() => bestPerWeek(runs, 6), [runs]);
   const top = stats.hotspots[0];
@@ -57,8 +59,8 @@ export default function AgilityProgressScreen() {
       </View>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.eyebrow}>{`${dog?.name ?? ''} · ${t('progressTitle')}`}</Text>
-        <Text style={s.h1} accessibilityRole="header">{t('progress30')}</Text>
-        {sessions == null ? <ActivityIndicator color={C.accent} /> : runs.length === 0 ? (
+        <Text style={s.h1} accessibilityRole="header">{t(full ? 'progress30' : 'progressLast3')}</Text>
+        {sessions == null || capLoading ? <ActivityIndicator color={C.accent} /> : runs.length === 0 ? (
           <View style={agilityStyles.card}><Text style={agilityStyles.muted}>{t('noRunsYet')}</Text></View>
         ) : (
           <>
@@ -67,7 +69,7 @@ export default function AgilityProgressScreen() {
               { value: stats.cleanPct != null ? `${stats.cleanPct} %` : '–', label: t('kpiClean'), accent: true },
               { value: stats.bestTimeMs != null ? `${formatRunTime(stats.bestTimeMs, loc)} ${t('sec')}` : '–', label: t('kpiBest') },
             ]} />
-            {weeks.length > 0 && (
+            {full && weeks.length > 0 && (
               <View style={agilityStyles.card} testID="agility-week-chart">
                 <Text style={agilityStyles.cardTitle}>{t('bestPerWeek')}</Text>
                 <View style={{ marginTop: 8 }}><WeekChart weeks={weeks} locale={loc} width={Math.min(width, 520) - 70} /></View>
@@ -83,12 +85,8 @@ export default function AgilityProgressScreen() {
                 <Text style={s.goalTxt}>{t('practiceSpot', { spot: hotspotLabel(top) })}</Text>
               </TouchableOpacity>
             )}
+            {!full && <View style={{ marginTop: 12 }}><PremiumInlineUpsell title={t('progressUpsell')} /></View>}
           </>
-        )}
-        {sessions != null && !isPro && (
-          <View style={{ marginTop: 14 }} testID="agility-progress-upsell">
-            <PremiumInlineUpsell title={tc('premiumUpsell.fullProgress')} subtitle={tc('premiumUpsell.fullProgressSub')} ctaLabel={tc('premiumUpsell.ctaShort')} />
-          </View>
         )}
       </ScrollView>
     </SafeAreaView>

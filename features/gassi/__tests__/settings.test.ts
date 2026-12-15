@@ -183,13 +183,28 @@ describe('Spazier-Ziel ohne gelesenen Kontostand', () => {
     expect((await cache()).pending).toEqual([]);
   });
 
-  it('noch keine Zeile im Konto: legt normal mit dem Ziel an', async () => {
+  // Review Charge 67 S1: Der gezeigte Richtwert darf nicht als eigenes Ziel ins Konto.
+  it('noch keine Zeile im Konto: legt «automatisch» an (unit leer), nicht den Richtwert', async () => {
     mockUpdate.mockResolvedValueOnce({ data: [], error: null });
     mockUpsert.mockResolvedValueOnce({ error: null });
     expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal'])).toBe(true);
     const sent = mockUpsert.mock.calls[0][0] as Record<string, unknown>;
-    expect(sent).toMatchObject({ dog_id: 'd1', unit: 'min', target: 300, training_target: 3 });
+    expect(sent).toMatchObject({ dog_id: 'd1', unit: null, target: 0, training_target: 3 });
     expect('energy' in sent || 'pull_km_target' in sent).toBe(false);
+  });
+
+  it('Datenbank noch ohne Migration (unit Pflicht): bleibt wartend, nichts geht verloren', async () => {
+    mockUpdate.mockResolvedValueOnce({ data: [], error: null });
+    mockUpsert.mockResolvedValueOnce({ error: { code: '23502', message: 'null value in column "unit"' } });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 300, training: 3 }, ['energy', 'pullKm', 'goal'])).toBe(false);
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(await cache()).toMatchObject({ pending: ['d1'], keep: { d1: ['energy', 'pullKm', 'goal'] } });
+  });
+
+  it('gewähltes Ziel: wird wie bisher als eigenes Ziel angelegt', async () => {
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    expect(await saveGoal('u1', 'd1', { unit: 'min', target: 420 }, ['energy', 'training', 'pullKm'])).toBe(true);
+    expect(mockUpsert.mock.calls[0][0]).toMatchObject({ unit: 'min', target: 420 });
   });
 
   it('ohne Netz: bleibt wartend mit `goal` in der Merkliste und wird später ohne Ziel nachgereicht', async () => {
@@ -266,5 +281,37 @@ describe('Lesen und Speichern gleichzeitig', () => {
     const res = await loadGoalsResult('u1');
     expect(res).toMatchObject({ fromServer: true, goals: { d1: { unit: 'km', target: 25 } } });
     expect((await cache()).pending).toEqual([]);
+  });
+});
+
+describe('Spazier-Ziel «automatisch» (Review Charge 67 S1)', () => {
+  it('goalRow: «automatisch» schreibt unit leer und target 0', () => {
+    expect(goalRow('u1', 'd1', { unit: 'min', target: 0, auto: true, training: 2 }, true)).toMatchObject({ unit: null, target: 0, training_target: 2 });
+  });
+
+  it('Konto-Zeile ohne unit: wird als «automatisch» gelesen, Zusatzangaben bleiben', async () => {
+    mockSelectEq.mockResolvedValueOnce({ data: [{ dog_id: 'd1', unit: null, target: 0, energy: 'calm', training_target: 3, pull_km_target: 12 }], error: null });
+    const res = await loadGoalsResult('u1');
+    expect(res.goals.d1).toEqual({ unit: 'min', target: 0, auto: true, energy: 'calm', training: 3, pullKm: 12 });
+    expect((await cache()).goals.d1.auto).toBe(true);
+  });
+
+  it('bestehende eigene Ziele werden unverändert gelesen', async () => {
+    mockSelectEq.mockResolvedValueOnce({ data: [
+      { dog_id: 'd1', unit: 'min', target: 840 }, { dog_id: 'd2', unit: 'km', target: 20 }, { dog_id: 'd3', unit: 'none', target: 0 },
+    ], error: null });
+    const res = await loadGoalsResult('u1');
+    expect(res.goals).toEqual({ d1: { unit: 'min', target: 840 }, d2: { unit: 'km', target: 20 }, d3: { unit: 'none', target: 0 } });
+  });
+
+  it('Geräte-Kopie: «automatisch» bleibt beim Lesen erhalten, alte Kopien unverändert', () => {
+    expect(parseGoalCache({ goals: { d1: { unit: 'min', target: 0, auto: true, training: 2 }, d2: { unit: 'min', target: 300 } }, pending: [] }).goals)
+      .toEqual({ d1: { unit: 'min', target: 0, auto: true, training: 2 }, d2: { unit: 'min', target: 300 } });
+  });
+
+  it('mergePending: Ziel aus dem Konto übernimmt auch «automatisch» bzw. hebt es auf', () => {
+    const local = { unit: 'min' as const, target: 0, auto: true as const, training: 3 };
+    expect(mergePending(local, { unit: 'km', target: 25 }, ['goal'])).toEqual({ unit: 'km', target: 25, training: 3 });
+    expect(mergePending({ unit: 'min', target: 600, training: 3 }, { unit: 'min', target: 0, auto: true }, ['goal'])).toEqual({ unit: 'min', target: 0, auto: true, training: 3 });
   });
 });

@@ -145,7 +145,7 @@ describe('NEWBIE Gesundheit erlaubt, Läufigkeit (Heat) gesperrt', () => {
     const src = readFileSync('app/dog-health/[id].tsx', 'utf8');
     expect(src).not.toMatch(/router\.replace\('\/premium'/);
     expect(src).toContain('useCapabilities');
-    expect(src).not.toContain("can('dogs.weightHistory')"); // Gewichtsverlauf frei (2026-12-15)
+    expect(src).not.toContain("can('dogs.weightHistory')");   // seit 15.12.2026 für alle frei
     expect(src).toContain("can('dogs.dewormingSchedule')");
     expect(src).toContain('PremiumInlineUpsell');
   });
