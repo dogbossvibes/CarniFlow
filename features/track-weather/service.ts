@@ -89,7 +89,8 @@ async function currentCoords(): Promise<{ lat: number; lng: number } | 'noPermis
     if (perm.status !== 'granted') return 'noPermission';
     const last = await Location.getLastKnownPositionAsync({ maxAge: 3 * HOUR_MS, requiredAccuracy: 5000 }).catch(() => null);
     const pos = last ?? await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+      // Die Karte lädt von selbst: nie Androids Frage nach der «Standortgenauigkeit» auslösen (iOS kennt sie nicht).
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low, mayShowUserSettingsDialog: false }),
       new Promise<null>(resolve => setTimeout(() => resolve(null), 8000)),
     ]).catch(() => null);
     if (!pos) return null;
