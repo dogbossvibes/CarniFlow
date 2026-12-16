@@ -19,7 +19,7 @@ import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
 import { loadHomeZones, useHomeZones } from '@/features/home-zone/store';
 import { insideHomeZone, type HomeZone } from '@/features/home-zone/zones';
-import { askWalkNotificationOnce } from '@/features/gassi/androidStart';
+import { askWalkNotificationOnce, weatherPosition } from '@/features/gassi/androidStart';
 import { ZughundLocationDisclosure } from '@/features/zughund/ui';
 import { startLiveStatus, stopLiveStatus, updateLiveStatus } from '@/features/zughund/liveStatus';
 import { useVoiceSession } from '@/features/voice/hooks/useVoiceSession';
@@ -128,7 +128,7 @@ export default function GassiRunScreen() {
     // Wetter erst nach dem Start: der Start wartet nie auf das Netz.
     void (async () => {
       try {
-        const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+        const pos = await weatherPosition();
         const w = pos ? await fetchCurrentWeather(pos.coords.latitude, pos.coords.longitude) : null;
         if (w && Number.isFinite(w.temperature)) await setWalkTemp(walkId, w.temperature);
       } catch { /* Wetter ist optional */ }
