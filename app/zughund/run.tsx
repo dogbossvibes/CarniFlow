@@ -36,6 +36,7 @@ import { listZughundRuns, toLoadRuns } from '@/features/zughund/history';
 import { addCheckToHealthRecord } from '@/features/zughund/health';
 import { useZughundT, type ZughundKey } from '@/features/zughund/i18n';
 import { activeFaehrteRecording, alertFaehrteBusy } from '@/features/zughund/recordingLock';
+import { askWalkNotificationOnce, weatherPosition } from '@/features/gassi/androidStart';
 import { alertGassiBusy, isGassiWalkActive } from '@/features/gassi/lock';
 import {
   Chip, formatClock, formatKm, formatOneDecimal, formatPace, HeatBanner, Metric, Segmented, ZughundLocationDisclosure,
@@ -168,7 +169,7 @@ export default function ZughundRunScreen() {
       try {
         const perm = await Location.getForegroundPermissionsAsync();
         if (perm.status !== 'granted') { if (alive) setHeat({ status: 'unknown' }); return; }
-        const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+        const pos = await weatherPosition();
         const w = pos ? await fetchCurrentWeather(pos.coords.latitude, pos.coords.longitude) : null;
         if (alive) setHeat(w ? { status: 'ok', tempC: w.temperature, humidity: Number.isFinite(w.humidity) ? w.humidity : null } : { status: 'unknown' });
       } catch { if (alive) setHeat({ status: 'unknown' }); }
@@ -327,11 +328,12 @@ export default function ZughundRunScreen() {
       // Ebenso nicht parallel zu einem Spaziergang (Gassi-Modus). Rein lesend.
       if (await isGassiWalkActive()) { alertGassiBusy(router); return; }
       const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
-      if (fg?.status !== 'granted') { Alert.alert(t('permissionDenied')); return; }
+      if (fg?.status !== 'granted') { Alert.alert(t('permissionDeniedTitle'), t('permissionDenied')); return; }
       if (allowBackground) {
         const bg = await Location.getBackgroundPermissionsAsync().catch(() => null);
         if (bg?.status !== 'granted') await Location.requestBackgroundPermissionsAsync().catch(() => null);
       }
+      await askWalkNotificationOnce();
       // NEWBIE-Kontingent 'zughund' (2 Läufe/Monat, Entscheid 2026-12-08). Der Server entscheidet
       // (Active/Verein Plus: kein Verbrauch). Die Lauf-ID ist die Buchung: gleiche ID bucht nie doppelt.
       // Fortsetzen nach Neustart läuft nicht hier durch und bucht nichts.
@@ -357,7 +359,7 @@ export default function ZughundRunScreen() {
         setBackground(r.background);
       } catch {
         setBackground(false);
-        Alert.alert(t('permissionDenied'));
+        Alert.alert(t('permissionDeniedTitle'), t('permissionDenied'));
       }
     } finally {
       beginLock.current = false;

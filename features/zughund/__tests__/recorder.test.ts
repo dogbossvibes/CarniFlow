@@ -10,15 +10,21 @@ const mockStartUpdates = jest.fn(async (..._a: unknown[]) => undefined);
 const mockStopUpdates = jest.fn(async (..._a: unknown[]) => undefined);
 let mockStarted = false;
 jest.mock('expo-task-manager', () => ({ defineTask: (name: string, fn: (body: unknown) => Promise<void>) => { mockTaskName = name; mockTask = fn; } }));
+let mockAccuracyDeclined = false;
 jest.mock('expo-location', () => ({
   Accuracy: { BestForNavigation: 6 }, ActivityType: { Fitness: 3 },
-  watchPositionAsync: async (_o: unknown, cb: (loc: unknown) => void) => { mockWatchCb = cb; return { remove: mockWatchRemove }; },
+  watchPositionAsync: async (o: { mayShowUserSettingsDialog?: boolean }, cb: (loc: unknown) => void) => {
+    if (mockAccuracyDeclined && o.mayShowUserSettingsDialog !== false) throw new Error('unsatisfied device settings');
+    mockWatchCb = cb; return { remove: mockWatchRemove };
+  },
+  hasServicesEnabledAsync: async () => true,
   getBackgroundPermissionsAsync: async () => ({ status: mockBgStatus }),
   startLocationUpdatesAsync: async (...a: unknown[]) => { mockStarted = true; return mockStartUpdates(...a); },
   hasStartedLocationUpdatesAsync: async () => mockStarted,
   stopLocationUpdatesAsync: async (...a: unknown[]) => { mockStarted = false; return mockStopUpdates(...a); },
 }));
 
+import { Platform } from 'react-native';
 import type { ActiveRun } from '../recorder';
 
 // Erst nach den Mock-Variablen laden (defineTask läuft beim Import).
@@ -64,6 +70,22 @@ it('ohne Hintergrund-Freigabe nur Vordergrund', async () => {
   await beginRun(meta);
   expect((await startWatchers({ notificationTitle: 'x', notificationBody: 'y', allowBackground: true })).background).toBe(false);
   expect(mockStartUpdates).not.toHaveBeenCalled();
+});
+
+it('Android, Standortgenauigkeit abgelehnt: der Lauf wird trotzdem aufgezeichnet', async () => {
+  const os = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+  mockAccuracyDeclined = true;
+  try {
+    await beginRun(meta);
+    await startWatchers({ notificationTitle: 'x', notificationBody: 'y', allowBackground: false });
+    mockWatchCb!(loc(0, 1_001_000));
+    await flush();
+    expect(getActiveRun()!.points).toHaveLength(1);
+  } finally {
+    mockAccuracyDeclined = false;
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+  }
 });
 
 it('während der Pause werden keine Punkte gezählt; Pausenzeit wird festgehalten', async () => {

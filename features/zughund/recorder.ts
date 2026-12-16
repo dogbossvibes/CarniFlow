@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { watchWalkPosition } from '@/features/gassi/androidStart';
 import {
   HEAT_LEVELS, judgeFix, MAX_DOGS_PER_RUN, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SKI_TECHNIQUES,
   type DogMode, type Fix, type HeatSnapshot, type PullDiscipline, type PullGear, type PullSurface, type SkiTechnique,
@@ -245,7 +246,7 @@ export interface WatchOptions { notificationTitle: string; notificationBody: str
 /** Startet die GPS-Quellen. Liefert, ob der Hintergrund aktiv ist. */
 export async function startWatchers(opts: WatchOptions): Promise<{ background: boolean }> {
   if (!foreground) {
-    foreground = await Location.watchPositionAsync(
+    foreground = await watchWalkPosition(
       { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
       loc => { void deliver([locationToFix(loc)], false); },
     );

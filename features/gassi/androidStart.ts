@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
 // ──────────────────────────────────────────────────────────────────────────
-// Zwei Android-Eigenheiten beim Start eines Spaziergangs. iOS bleibt unverändert.
+// Android-Eigenheiten beim Start von Spaziergang und Zughund-Lauf. iOS bleibt unverändert.
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
@@ -22,12 +22,21 @@ export async function watchWalkPosition(
   }
 }
 
+/**
+ * Standort für das Wetter. Das Wetter ist Beiwerk und darf nie nach der «Standortgenauigkeit» fragen,
+ * sonst kommt diese Android-Frage ein zweites Mal. `mayShowUserSettingsDialog` wirkt nur auf Android.
+ */
+export async function weatherPosition(): Promise<Location.LocationObject | null> {
+  return (await Location.getLastKnownPositionAsync())
+    ?? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
+}
+
 const ASKED_KEY = 'anyvo.gassi.notificationAsked.v1';
 
 /**
- * Ab Android 13 ist die laufende Gassi-Mitteilung nur mit Erlaubnis sichtbar. Genau einmal fragen; ein Nein gilt.
+ * Ab Android 13 ist die laufende Mitteilung (Gassi, Zughund) nur mit Erlaubnis sichtbar. Genau einmal fragen; ein Nein gilt.
  * Achtung: Android meldet «nie gefragt» ebenfalls als 'denied', darum der eigene Merker statt des Status.
- * Wirft nie: der Spaziergang startet in jedem Fall.
+ * Wirft nie: die Aufnahme startet in jedem Fall.
  */
 export async function askWalkNotificationOnce(): Promise<void> {
   if (Platform.OS !== 'android') return;

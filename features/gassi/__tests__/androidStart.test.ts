@@ -1,12 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { askWalkNotificationOnce, watchWalkPosition } from '../androidStart';
+import { askWalkNotificationOnce, watchWalkPosition, weatherPosition } from '../androidStart';
 
 const mockWatch = jest.fn();
 const mockServices = jest.fn();
+const mockLast = jest.fn();
+const mockCurrent = jest.fn();
 jest.mock('expo-location', () => ({
   watchPositionAsync: (...a: unknown[]) => mockWatch(...a),
   hasServicesEnabledAsync: () => mockServices(),
+  Accuracy: { Balanced: 3 },
+  getLastKnownPositionAsync: () => mockLast(),
+  getCurrentPositionAsync: (o: unknown) => mockCurrent(o),
 }));
 const mockGet = jest.fn();
 const mockRequest = jest.fn();
@@ -21,7 +26,7 @@ const options = { timeInterval: 3000, distanceInterval: 5 };
 const onLocation = jest.fn();
 const sub = { remove: jest.fn() };
 
-beforeEach(() => { [mockWatch, mockServices, mockGet, mockRequest].forEach(m => m.mockReset()); setOS('android'); mockServices.mockResolvedValue(true); });
+beforeEach(() => { [mockWatch, mockServices, mockLast, mockCurrent, mockGet, mockRequest].forEach(m => m.mockReset()); setOS('android'); mockServices.mockResolvedValue(true); });
 afterAll(() => setOS(realOS));
 
 describe('watchWalkPosition', () => {
@@ -46,6 +51,20 @@ describe('watchWalkPosition', () => {
     mockWatch.mockRejectedValue(new Error('nein'));
     await expect(watchWalkPosition(options, onLocation)).rejects.toThrow('nein');
     expect(mockWatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('weatherPosition', () => {
+  it('nimmt die letzte bekannte Position, ohne neu zu messen', async () => {
+    mockLast.mockResolvedValue({ coords: {} });
+    await expect(weatherPosition()).resolves.toEqual({ coords: {} });
+    expect(mockCurrent).not.toHaveBeenCalled();
+  });
+  it('ohne letzte Position: misst, aber fragt nie nach der Standortgenauigkeit', async () => {
+    mockLast.mockResolvedValue(null);
+    mockCurrent.mockResolvedValue({ coords: {} });
+    await weatherPosition();
+    expect(mockCurrent).toHaveBeenCalledWith({ accuracy: 3, mayShowUserSettingsDialog: false });
   });
 });
 
