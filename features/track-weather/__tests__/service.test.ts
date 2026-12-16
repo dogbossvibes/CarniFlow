@@ -71,6 +71,15 @@ describe('loadTrackWeather', () => {
     expect(loc.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 
+  it('ohne letzte Position: misst, aber fragt nie nach der Standortgenauigkeit', async () => {
+    grant();
+    loc.getLastKnownPositionAsync.mockResolvedValue(null);
+    loc.getCurrentPositionAsync.mockResolvedValue({ coords: { latitude: 46.948123, longitude: 7.444119 } } as never);
+    invoke.mockResolvedValue({ data: null, error: new Error('404') });
+    await loadTrackWeather();
+    expect(loc.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 2, mayShowUserSettingsDialog: false });
+  });
+
   it('sendet nur gerundete Koordinaten und speichert die Antwort lokal', async () => {
     grant();
     const now = Date.now();
