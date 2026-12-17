@@ -208,6 +208,24 @@ const de = {
   lockMantrailBody: 'Gerade wird ein Mantrail aufgezeichnet. Beende ihn zuerst, dann kannst du Gassi starten. Der Mantrail bleibt unverändert.',
   lockZughundBody: 'Gerade wird ein Zughund-Lauf aufgezeichnet. Beende ihn zuerst, dann kannst du Gassi starten.',
   lockOpenRecording: 'Zur Aufzeichnung',
+  // Spaziergang ansehen (17.12.)
+  walkTitle: 'Spaziergang',
+  openWalkHint: 'Öffnet den Spaziergang mit Karte',
+  pace: 'Tempo',
+  paceUnit: 'min/km',
+  dogsLabel: 'Hunde',
+  plannedLabel: 'Geplante Strecke',
+  noteLabel: 'Notiz',
+  noRouteTitle: 'Keine Strecke gespeichert',
+  noRouteNone: 'Für diesen Spaziergang war «{setting}» eingestellt.',
+  noRouteHome: 'Der ganze Spaziergang lag in deiner Heimzone. Diese Strecke wird nicht gespeichert.',
+  noRouteOther: 'Für diesen Spaziergang gibt es keine GPS-Punkte.',
+  changeSetting: 'Einstellung ändern',
+  homeHidden: 'Heimzone ausgeblendet',
+  deleteWalk: 'Spaziergang löschen',
+  walkNotFound: 'Dieser Spaziergang wurde nicht gefunden. Vielleicht wurde er gelöscht, oder es fehlt gerade das Internet.',
+  leaveEndTitle: 'Spaziergang speichern?',
+  leaveEndBody: 'Du hast den Spaziergang beendet, aber noch nicht gespeichert.',
 };
 
 type Dict = typeof de;
@@ -285,6 +303,18 @@ const gsw: Dict = {
   lockWalkTitle: 'Spaziergang lauft',
   lockOtherTitle: 'Es lauft scho e Ufzeichnig',
   lockOpenRecording: 'Zur Ufzeichnig',
+  walkTitle: 'Spaziergang',
+  openWalkHint: 'Macht de Spaziergang mit de Charte uf',
+  noRouteTitle: 'Kei Strecki gspeicheret',
+  noRouteNone: 'Für dä Spaziergang isch «{setting}» igstellt gsi.',
+  noRouteHome: 'De ganz Spaziergang isch i dinere Heimzone gsi. Die Strecki wird nöd gspeicheret.',
+  noRouteOther: 'Für dä Spaziergang gits kei GPS-Pünkt.',
+  changeSetting: 'Istellig ändere',
+  homeHidden: 'Heimzone usbländet',
+  deleteWalk: 'Spaziergang lösche',
+  walkNotFound: 'Dä Spaziergang isch nöd gfunde worde. Vilicht isch er glöscht worde, oder s Internet fehlt grad.',
+  leaveEndTitle: 'Spaziergang speichere?',
+  leaveEndBody: 'Du häsch de Spaziergang beändet, aber no nöd gspeicheret.',
 };
 
 const en: Dict = {
@@ -484,6 +514,24 @@ const en: Dict = {
   lockMantrailBody: 'A mantrail is being recorded. Finish it first, then you can start a walk. The mantrail stays unchanged.',
   lockZughundBody: 'A dog pulling run is being recorded. Finish it first, then you can start a walk.',
   lockOpenRecording: 'Open recording',
+  // View a walk (17.12.)
+  walkTitle: 'Walk',
+  openWalkHint: 'Opens the walk with its map',
+  pace: 'Pace',
+  paceUnit: 'min/km',
+  dogsLabel: 'Dogs',
+  plannedLabel: 'Planned route',
+  noteLabel: 'Note',
+  noRouteTitle: 'No route saved',
+  noRouteNone: 'This walk was set to “{setting}”.',
+  noRouteHome: 'The whole walk was inside your home zone. That part is never saved.',
+  noRouteOther: 'There are no GPS points for this walk.',
+  changeSetting: 'Change setting',
+  homeHidden: 'Home zone hidden',
+  deleteWalk: 'Delete walk',
+  walkNotFound: 'This walk could not be found. It may have been deleted, or you are offline.',
+  leaveEndTitle: 'Save this walk?',
+  leaveEndBody: 'You ended the walk but haven’t saved it yet.',
 };
 
 const fr: Dict = {
@@ -683,6 +731,24 @@ const fr: Dict = {
   lockMantrailBody: 'Un mantrailing est en cours d’enregistrement. Termine-le d’abord, puis lance la promenade. Il reste inchangé.',
   lockZughundBody: 'Une sortie de traction est en cours d’enregistrement. Termine-la d’abord, puis lance la promenade.',
   lockOpenRecording: 'Ouvrir l’enregistrement',
+  // Voir une promenade (17.12.)
+  walkTitle: 'Promenade',
+  openWalkHint: 'Ouvre la promenade avec la carte',
+  pace: 'Allure',
+  paceUnit: 'min/km',
+  dogsLabel: 'Chiens',
+  plannedLabel: 'Parcours prévu',
+  noteLabel: 'Note',
+  noRouteTitle: 'Aucun parcours enregistré',
+  noRouteNone: 'Pour cette promenade, « {setting} » était choisi.',
+  noRouteHome: 'Toute la promenade était dans ta zone domicile. Ce parcours n’est jamais enregistré.',
+  noRouteOther: 'Il n’y a pas de points GPS pour cette promenade.',
+  changeSetting: 'Modifier le réglage',
+  homeHidden: 'Zone domicile masquée',
+  deleteWalk: 'Supprimer la promenade',
+  walkNotFound: 'Promenade introuvable. Elle a peut-être été supprimée, ou tu es hors ligne.',
+  leaveEndTitle: 'Enregistrer la promenade ?',
+  leaveEndBody: 'Tu as terminé la promenade, mais elle n’est pas encore enregistrée.',
 };
 
 const it: Dict = {
@@ -882,6 +948,24 @@ const it: Dict = {
   lockMantrailBody: 'Si sta registrando un mantrailing. Terminalo prima, poi puoi iniziare la passeggiata. Resta invariato.',
   lockZughundBody: 'Si sta registrando una corsa di sport di traino. Terminala prima, poi puoi iniziare la passeggiata.',
   lockOpenRecording: 'Apri registrazione',
+  // Vedere una passeggiata (17.12.)
+  walkTitle: 'Passeggiata',
+  openWalkHint: 'Apre la passeggiata con la mappa',
+  pace: 'Ritmo',
+  paceUnit: 'min/km',
+  dogsLabel: 'Cani',
+  plannedLabel: 'Percorso pianificato',
+  noteLabel: 'Nota',
+  noRouteTitle: 'Nessun percorso salvato',
+  noRouteNone: 'Per questa passeggiata era impostato «{setting}».',
+  noRouteHome: 'Tutta la passeggiata era nella tua zona casa. Questo tratto non viene mai salvato.',
+  noRouteOther: 'Per questa passeggiata non ci sono punti GPS.',
+  changeSetting: 'Modifica impostazione',
+  homeHidden: 'Zona casa nascosta',
+  deleteWalk: 'Elimina passeggiata',
+  walkNotFound: 'Passeggiata non trovata. Forse è stata eliminata, oppure sei offline.',
+  leaveEndTitle: 'Salvare la passeggiata?',
+  leaveEndBody: 'Hai terminato la passeggiata, ma non l’hai ancora salvata.',
 };
 
 export const GASSI_NS = 'gassi';
