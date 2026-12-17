@@ -70,6 +70,29 @@ it('abgebrochen oder gleicher Stand: still, nichts wird aktiviert', async () => 
   expect(onConfirmed).not.toHaveBeenCalled();
   expect(onPending).not.toHaveBeenCalled();
 });
+it('abgebrochen, aber Abo verlängert sich (neues Ablaufdatum): keine Erfolgsmeldung', async () => {
+  api.arm('u1', active as never);
+  mockStore.mockResolvedValue({ ...active, expiration: '2027-04-18' });
+  await act(async () => { mockStoreEvent(); });
+  await front(); await act(async () => { jest.advanceTimersByTime(REDEEM_RETRY_MS); });
+  expect(mockActivate).not.toHaveBeenCalled();
+  expect(onConfirmed).not.toHaveBeenCalled();
+});
+it('nach Rückkehr ohne neuen Stand und einer Nachfrage ist Schluss', async () => {
+  api.arm('u1', none as never);
+  await front(); await act(async () => { jest.advanceTimersByTime(REDEEM_RETRY_MS); });
+  expect(mockStore).toHaveBeenCalledTimes(2);
+  mockStore.mockResolvedValue(active);
+  await act(async () => { mockStoreEvent(); }); await front();
+  expect(mockStore).toHaveBeenCalledTimes(2);
+  expect(mockActivate).not.toHaveBeenCalled();
+});
+it('Trainer statt Active ist ein neuer Plan', async () => {
+  api.arm('u1', active as never);
+  mockStore.mockResolvedValue({ ...active, plan: 'trainer' });
+  await front();
+  expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ plan: 'trainer' }));
+});
 it('Server-Bestätigung offen: Hinweis statt Erfolg', async () => {
   mockActivate.mockResolvedValue({ error: 'SUBSCRIPTION_SYNC_PENDING', pending: true });
   api.arm('u1', none as never);

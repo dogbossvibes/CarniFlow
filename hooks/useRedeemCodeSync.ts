@@ -36,7 +36,8 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
   }, []);
 
-  const check = useCallback(async function run(retry: boolean): Promise<void> {
+  // 'return' = App wieder vorne, 'last' = letzte Nachfrage danach, 'event' = Store meldet etwas.
+  const check = useCallback(async function run(mode: 'return' | 'last' | 'event'): Promise<void> {
     const job = armed.current;
     if (!job || busy.current) return;
     if (job.checks >= REDEEM_MAX_CHECKS) { disarm(); return; }
@@ -45,9 +46,13 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
     try {
       const now = await getCurrentStoreSubscription(job.uid);
       if (armed.current !== job || !isPurchaseAccountCurrent(job.uid)) return;
-      const changed = now.ok && !!now.plan && (now.plan !== job.before?.plan || now.expiration !== job.before?.expiration);
+      // Nur ein anderer Plan zählt als eingelöst. Ein neues Ablaufdatum allein ist meist eine normale
+      // Verlängerung (in TestFlight alle paar Minuten) und darf nach «Abbrechen» keine Erfolgsmeldung geben.
+      const changed = now.ok && !!now.plan && now.plan !== job.before?.plan;
       if (!changed) {
-        if (retry) timer.current = setTimeout(() => { timer.current = null; void run(false); }, REDEEM_RETRY_MS);
+        // Zurück in der App ohne neuen Stand: noch einmal kurz warten, dann aufhören.
+        if (mode === 'return') timer.current = setTimeout(() => { timer.current = null; void run('last'); }, REDEEM_RETRY_MS);
+        else if (mode === 'last') disarm();
         return;
       }
       const plan = now.plan as SubscriptionPlan;
@@ -62,8 +67,8 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
   }, [disarm]);
 
   useEffect(() => {
-    const app = AppState.addEventListener('change', state => { if (state === 'active') void check(true); });
-    const off = onStoreSubscriptionUpdate(() => { void check(false); });
+    const app = AppState.addEventListener('change', state => { if (state === 'active') void check('return'); });
+    const off = onStoreSubscriptionUpdate(() => { void check('event'); });
     return () => { app.remove(); off(); disarm(); };
   }, [uid, check, disarm]);
 

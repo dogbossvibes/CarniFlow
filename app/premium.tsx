@@ -337,8 +337,8 @@ export default function PremiumScreen() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
     if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
-    // Nur mit bekanntem bisherigem Stand vergleichen, sonst gäbe es nach «Abbrechen» eine falsche Erfolgsmeldung.
-    const before = storeRead?.ok ? storeRead : await getCurrentStoreSubscription(user.id);
+    // Mit dem frischen Stand direkt vor dem Öffnen vergleichen, sonst gäbe es nach «Abbrechen» eine falsche Erfolgsmeldung.
+    const before = await getCurrentStoreSubscription(user.id);
     if (before.ok) redeemSync.arm(user.id, before);
     if (!await presentOfferCodeRedemption(user.id)) {
       redeemSync.disarm();
