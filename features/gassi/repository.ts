@@ -409,13 +409,16 @@ export async function setWalkTraining(localId: string, userId: string, training:
   const clean = training ? parseGassiTraining(training) : null;
   if (training && !clean) return false;
   const db = await getLocalDb();
-  let row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null }>(
+  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null }>(
     'select type, user_id, deleted_at, payload_json from local_training_sessions where local_id = ?', localId);
   if (row && (row.type !== GASSI_SESSION_TYPE || row.user_id !== userId || row.deleted_at)) return false;
-  if (!row) {
+  // Auf einem anderen Gerät gelöscht und hier nichts offen: nicht per Upload neu entstehen lassen.
+  if (row && await isDeletedElsewhere(userId, localId)) return false;
+  // Ohne lesbare Gassi-Daten (nur im Konto, oder ein früheres Holen brach ab): Stand aus dem Konto holen.
+  if (!row || !parseGassiData(parseJson(row.payload_json).gassi)) {
     const remote = await loadWalkDetail(userId, localId);
     if (!remote || remote.source !== 'remote') return false;
-    await createLocalTrainingSession({
+    if (!row) await createLocalTrainingSession({
       local_id: localId, user_id: userId, dog_id: remote.data.dogIds[0] ?? null,
       type: GASSI_SESSION_TYPE, category: GASSI_CATEGORY, title: 'Gassi', status: 'completed',
       started_at: remote.startedAt ?? new Date().toISOString(), ended_at: remote.endedAt, duration_seconds: remote.data.durationS,
@@ -423,10 +426,9 @@ export async function setWalkTraining(localId: string, userId: string, training:
     });
     await db.runAsync(
       `update local_training_sessions
-          set payload_json = json_set(json_set(coalesce(payload_json, '{}'), '$.gassi', json(?)), '$.distanceMeters', ?)
+          set payload_json = json_set(json_set(case when json_valid(payload_json) then payload_json else '{}' end, '$.gassi', json(?)), '$.distanceMeters', ?)
         where local_id = ? and type = ? and user_id = ? and deleted_at is null`,
       JSON.stringify(remote.data), remote.data.distanceM, localId, GASSI_SESSION_TYPE, userId);
-    row = { type: GASSI_SESSION_TYPE, user_id: userId, deleted_at: null, payload_json: null };
   }
   const res = await db.runAsync(
     `update local_training_sessions

@@ -15,7 +15,7 @@ import { useT } from '@/i18n';
 import { isEnglishLegal, LEGAL_EN_NOTE, PRIVACY_EN, PRIVACY_EN_UPDATED } from '@/features/legal/legalEn';
 import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 
-const UPDATED = '14. Dezember 2026';
+const UPDATED = '17. Dezember 2026';
 
 // Verantwortliche Stelle (revDSG: Identität der verantwortlichen Person).
 const CONTROLLER_NAME    = LEGAL_PROVIDER_NAME;

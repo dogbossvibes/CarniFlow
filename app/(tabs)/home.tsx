@@ -25,6 +25,7 @@ import { TrackWeatherCard } from "@/features/track-weather/components";
 import { useWeatherSportsForHome } from "@/features/track-weather/lastSparten";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
+import { isWalkFeedItem, walkRoute } from "@/features/gassi/feedGuard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
 import { selectableSparteQuickActions } from "@/lib/availableSparten";
 import { DEFAULT_SPARTEN } from "@/constants/sparten";
@@ -127,13 +128,15 @@ export default function HomeScreen() {
   const openFeedItem = (item: FeedItem) => {
     if      (item.source === 'unit')  router.push({ pathname: '/unit/detail', params: { id: item.id } });
     else if (item.source === 'track') router.push(`/track/${item.id}` as never);
+    else if (isWalkFeedItem(item))     router.push(walkRoute(item.id) as never);
     else                              router.push(`/training/${item.id}` as never);
   };
 
   // Schnellmenü (langer Druck) für «Letzte Einheiten»: nur Abkürzungen zu
   // bestehenden Wegen. Bearbeiten nutzt dieselben Routen wie das Logbuch
   // (Fährten haben kein Bearbeiten); Löschen zeigt dieselbe Rückfrage wie
-  // das Wischen und ruft danach denselben Löschweg.
+  // das Wischen und ruft danach denselben Löschweg. Spaziergänge («Als Training
+  // zählen») nur öffnen: Ändern und Löschen gibt es auf der Spaziergang-Seite.
   const [menuItem, setMenuItem] = useState<FeedItem | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const feedItemActions = (item: FeedItem): AnyvoMenuAction[] => [
@@ -152,7 +155,7 @@ export default function HomeScreen() {
         { text: t("common.delete"), style: "destructive", onPress: () => { void deleteItem(item); } },
       ]),
     },
-  ];
+  ].filter(a => a.key === "open" || !isWalkFeedItem(item)) as AnyvoMenuAction[];
   const feedItemTitle = (item: FeedItem) => {
     const [y, mo, day] = item.session_date.split("-");
     const date = y && mo && day ? `${day}.${mo}.${y}` : item.session_date;
@@ -239,6 +242,7 @@ export default function HomeScreen() {
               <SwipeableTrainingItem
                 key={`${item.source}-${item.id}`}
                 trainingId={item.id}
+                enabled={!isWalkFeedItem(item)}
                 onDelete={() => deleteItem(item)}
               >
                 <UnitListCard unit={item} onPress={() => openFeedItem(item)}

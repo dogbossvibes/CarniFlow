@@ -28,7 +28,7 @@ jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => ({
   runAsync: async (sql: string, ...args: any[]) => mockDb.prepare(sql).run(...args),
 }) }));
 
-import { listWalks, loadManualWalk, mergeWalks, saveLocalWalk, saveManualWalk, TOMBSTONE_WAIT_MS, type WalkSummary } from '../repository';
+import { listWalks, loadManualWalk, mergeWalks, saveLocalWalk, saveManualWalk, setWalkTraining, TOMBSTONE_WAIT_MS, type WalkSummary } from '../repository';
 import { buildManualWalk } from '../model';
 
 const NOW = new Date(2026, 11, 13, 21, 0).getTime();
@@ -264,6 +264,29 @@ describe('Nachtrag auf einem anderen Gerät gelöscht (Löschvermerk)', () => {
     expect(mockEnqueue).not.toHaveBeenCalled();
     // Die lokale Zeile wird nicht angefasst (kein Löschen, kein Ändern).
     expect(row('m-1')).toMatchObject({ duration_seconds: 2700, sync_status: 'synced', deleted_at: null });
+  });
+
+  it('mit Vermerk: «Als Training zählen» legt den gelöschten Spaziergang nicht neu an', async () => {
+    await save('m-1');
+    synced('m-1');
+    mockEnqueue.mockClear();
+    mockRemote.tombstones = ['m-1'];
+    const before = row('m-1');
+    expect(await setWalkTraining('m-1', 'owner', { discipline: 'UO', note: null })).toBe(false);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(row('m-1')).toEqual(before);
+  });
+
+  it('«Als Training zählen» ein und aus: alle übrigen Daten bleiben Wort für Wort gleich', async () => {
+    await save('m-1', built({ note: 'Wald' }));
+    const before = row('m-1');
+    expect(await setWalkTraining('m-1', 'owner', { discipline: 'UO', note: 'Fuss' })).toBe(true);
+    const on = JSON.parse(row('m-1').payload_json);
+    expect(on.gassi.training).toEqual({ discipline: 'UO', note: 'Fuss' });
+    expect(await setWalkTraining('m-1', 'owner', null)).toBe(true);
+    const after = row('m-1');
+    expect(JSON.parse(after.payload_json)).toEqual(JSON.parse(before.payload_json));
+    for (const k of ['title', 'notes', 'started_at', 'ended_at', 'duration_seconds', 'dog_id']) expect(after[k]).toEqual(before[k]);
   });
 
   it('ohne Vermerk: die lokale Zeile bleibt sichtbar und bearbeitbar (z. B. Server-Liste leer)', async () => {
