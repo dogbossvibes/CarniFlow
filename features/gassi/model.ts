@@ -538,6 +538,21 @@ export function formatAmount(v: number, unit: GoalUnit, comma: boolean): string 
   return formatMinutes(v);
 }
 
+/** Tempo «18:14» (min/km). Unter 100 m oder ohne Dauer: null (wäre nicht aussagekräftig). */
+export function formatWalkPace(distanceM: number, durationS: number): string | null {
+  if (!(distanceM >= 100) || !(durationS > 0)) return null;
+  const secPerKm = Math.round(durationS / (distanceM / 1000));
+  if (secPerKm > 99 * 60) return null;
+  return `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')}`;
+}
+
+/** Warum es keine Karte gibt (null = Route vorhanden). */
+export function missingRouteReason(d: Pick<GassiData, 'routeMode' | 'route' | 'homeCut'>): 'none' | 'home' | 'other' | null {
+  if (d.route.some(seg => seg.length >= 2)) return null;
+  if (d.routeMode === 'none') return 'none';
+  return d.homeCut ? 'home' : 'other';
+}
+
 /** Uhr «23:41» bzw. «1:05:12». */
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));

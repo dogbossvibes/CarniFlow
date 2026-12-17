@@ -59,3 +59,21 @@ export function planThumb(
     end: last ? { x: r1(x(last[1])), y: r1(y(last[0])) } : null,
   };
 }
+
+/**
+ * Route für kleine Vorschauen ausdünnen (rein): höchstens `max` Punkte insgesamt, jedes
+ * Teilstück behält Anfang und Ende. Die gespeicherte Route bleibt unverändert.
+ */
+export function thinRoute(route: readonly (readonly RouteTuple[])[], max: number): RouteTuple[][] {
+  const segs = route.filter(s => s.length >= 2);
+  const total = segs.reduce((n, s) => n + s.length, 0);
+  if (total <= max) return segs.map(s => s.map(p => [p[0], p[1], p[2]] as RouteTuple));
+  const step = total / Math.max(2, max);
+  return segs.map(seg => {
+    const out: RouteTuple[] = [];
+    for (let i = 0; i < seg.length; i += step) out.push([...seg[Math.floor(i)]] as RouteTuple);
+    const last = seg[seg.length - 1];
+    if (out[out.length - 1]?.[2] !== last[2] || out.length < 2) out.push([...last] as RouteTuple);
+    return out;
+  });
+}

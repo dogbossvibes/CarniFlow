@@ -1,11 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import { getLocalDb } from '@/lib/localDb/client';
-import { createLocalTrainingSession, getLocalTrainingSessions } from '@/features/training/repositories/localTrainingRepository';
+import { createLocalTrainingSession, getLocalTrainingSessionById, getLocalTrainingSessions } from '@/features/training/repositories/localTrainingRepository';
 import { enqueueSyncOperation } from '@/features/sync/repositories/syncQueueRepository';
 import {
   countMarks, GASSI_CATEGORY, GASSI_SESSION_TYPE, parseDogIds, parseGassiData, parseMarks,
-  type GassiData, type MarkKind, type WalkLite,
+  ROUTE_MODES, type GassiData, type MarkKind, type RouteMode, type RouteTuple, type WalkLite,
 } from './model';
+import { thinRoute } from './thumb';
 
 // Speicher für Spaziergänge. Nutzt die bestehende Tabelle local_training_sessions und
 // den bestehenden Sync (training_session/create, idempotenter Upsert), wie Zughund.
@@ -259,7 +260,14 @@ export async function deleteLocalWalk(localId: string, userId: string): Promise<
 export interface WalkSummary extends WalkLite {
   marks: Record<MarkKind, number>;
   source: 'local' | 'remote';
+  /** Wie viel Route gespeichert wurde (fehlt bei sehr alten Serverzeilen). */
+  routeMode?: RouteMode;
+  /** Ausgedünnte Route für die kleine Vorschau in der Liste (nur, wenn sie auf dem Gerät liegt). */
+  preview?: RouteTuple[][];
 }
+
+/** Höchstens so viele Punkte je Vorschau in der Liste. */
+export const PREVIEW_POINTS = 60;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null);
@@ -274,6 +282,8 @@ export function summarizeLocalWalk(row: { local_id: string; dog_id: string | nul
     dogIds: d?.dogIds.length ? d.dogIds : row.dog_id ? [row.dog_id] : [],
     distanceM: d?.distanceM ?? 0, durationS: d?.durationS ?? 0, marks: countMarks(d?.marks ?? []),
     ...(d?.manual ? { manual: true } : {}),
+    ...(d ? { routeMode: d.routeMode } : {}),
+    ...(d?.route.some(seg => seg.length >= 2) ? { preview: thinRoute(d.route, PREVIEW_POINTS) } : {}),
   };
 }
 
@@ -287,6 +297,7 @@ export function summarizeRemoteWalk(row: Obj): WalkSummary | null {
     dogIds: dogIds.length ? dogIds : typeof row.dog_id === 'string' ? [row.dog_id] : [],
     distanceM: num(row.distance_meters), durationS: num(row.duration_seconds), marks: countMarks(parseMarks(row.marks)),
     ...(row.manual === true ? { manual: true } : {}),
+    ...(ROUTE_MODES.includes(row.route_mode as RouteMode) ? { routeMode: row.route_mode as RouteMode } : {}),
   };
 }
 
@@ -333,7 +344,7 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   try {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const { data, error } = await supabase.from('training_sessions')
-      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks, manual:track_data->gassi->manual')
+      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks, manual:track_data->gassi->manual, route_mode:track_data->gassi->routeMode')
       .eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).gte('started_at', since)
       .order('started_at', { ascending: false }).limit(1000);
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteWalk(r as unknown as Obj)).filter((s): s is WalkSummary => !!s);
@@ -345,4 +356,38 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   const missing = local.filter(l => l.manual && settled.has(l.id) && !onServer.has(l.id)).map(l => l.id);
   const deletedElsewhere = missing.length ? await remoteDeletedWalkIds(userId, missing) : new Set<string>();
   return mergeWalks(local, remote, deleted, settled, deletedElsewhere);
+}
+
+export interface WalkDetail {
+  id: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  data: GassiData;
+  source: 'local' | 'remote';
+}
+
+/**
+ * Einen eigenen Spaziergang mit Route zum Ansehen laden (17.12.). Nur lesend.
+ * Lokal zuerst (kann Ungesichertes enthalten), sonst aus dem Konto (z. B. anderes Gerät).
+ * Lokal gelöscht → null (der Server folgt). Fremde oder andere Sitzungen → null.
+ */
+export async function loadWalkDetail(userId: string, id: string): Promise<WalkDetail | null> {
+  if (!userId || !id) return null;
+  const local = await getLocalTrainingSessionById(id).catch(() => null);
+  if (local && local.type === GASSI_SESSION_TYPE && local.deleted_at) return null;
+  if (local && local.type === GASSI_SESSION_TYPE && local.user_id === userId) {
+    const data = parseGassiData(parseJson(local.payload_json).gassi);
+    if (data) return { id, startedAt: local.started_at ?? local.created_at ?? null, endedAt: local.ended_at ?? null, data, source: 'local' };
+  }
+  try {
+    const { data, error } = await supabase.from('training_sessions')
+      .select('id, owner_id, type, started_at, ended_at, created_at, gassi:track_data->gassi')
+      .eq('id', id).eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).maybeSingle();
+    const row = obj(data);
+    if (error || !row) return null;
+    const parsed = parseGassiData(row.gassi);
+    if (!parsed) return null;
+    const str = (v: unknown) => (typeof v === 'string' ? v : null);
+    return { id, startedAt: str(row.started_at) ?? str(row.created_at), endedAt: str(row.ended_at), data: parsed, source: 'remote' };
+  } catch { return null; }
 }
