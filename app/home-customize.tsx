@@ -9,6 +9,10 @@ import {
   MAX_QUICK_ACTIONS,
   actionIdOf,
   addDogBackpackQuickAction,
+  generalQuickActionCount,
+  isSparteQuickAction,
+  moveQuickActionInGroup,
+  sparteOfQuickAction,
   backpackWidgetDogIds,
   moveInArray,
   resetHomeScreenConfigDeferred,
@@ -35,6 +39,11 @@ import {
   type QuickActionId,
 } from '@/stores/homeScreenConfig';
 import { ActionListModal } from '@/components/home/ActionListModal';
+import { quickActionLabelKey } from '@/components/home/QuickActionsWidget';
+import { SparteBadge } from '@/components/training/SparteBadge';
+import { DEFAULT_SPARTEN } from '@/constants/sparten';
+import { useProfile } from '@/hooks/useProfile';
+import { selectableSparteQuickActions } from '@/lib/availableSparten';
 import { WIDGET_DESC_KEY, WIDGET_LABEL_KEY } from '@/components/home/HomeEditMode';
 import { DogAvatar } from '@/components/dogs/DogAvatar';
 import { useDogs } from '@/hooks/useDogs';
@@ -59,18 +68,6 @@ const LAYOUT_LABEL_KEY: Record<HomeLayoutMode, TranslationKey> = {
   compact: 'home.layoutCompact',
 };
 
-const QUICK_ACTION_LABEL_KEY: Record<HomeQuickActionId, TranslationKey> = {
-  add_dog: 'home.actionAddDog',
-  start_timer: 'home.actionStartTimer',
-  track_gps: 'home.actionTrackGps',
-  lay_track: 'home.actionLayTrack',
-  document_training: 'home.actionDocumentTraining',
-  start_obedience: 'home.actionStartObedience',
-  show_analysis: 'home.actionShowAnalysis',
-  training_journal: 'home.actionTrainingJournal',
-  dog_backpack: 'home.actionDogBackpack',
-};
-
 export default function HomeCustomizeScreen() {
   const router = useRouter();
   const { t } = useT();
@@ -81,9 +78,16 @@ export default function HomeCustomizeScreen() {
   const config = useHomeScreenConfig(user?.id);
   const [quickPickerOpen, setQuickPickerOpen] = useState(false);
 
-  const activeActions = config.quickActions;
-  const inactiveActions = ALL_QUICK_ACTIONS.filter((a) => a !== 'dog_backpack' && !activeActions.some(entry => actionIdOf(entry) === a));
-  const atMax = activeActions.length >= MAX_QUICK_ACTIONS;
+  const { profile } = useProfile();
+
+  // Allgemeine Kacheln (max. MAX_QUICK_ACTIONS) und Sparten (alle aus dem Profil
+  // wählbar, ohne Höchstzahl) stehen in einer Liste, werden aber getrennt gezeigt.
+  const activeActions = config.quickActions.filter(entry => !isSparteQuickAction(entry));
+  const inactiveActions = ALL_QUICK_ACTIONS.filter((a) => a !== 'dog_backpack' && !sparteOfQuickAction(a) && !config.quickActions.some(entry => actionIdOf(entry) === a));
+  const atMax = generalQuickActionCount(config.quickActions) >= MAX_QUICK_ACTIONS;
+  const selectableSparten = selectableSparteQuickActions(profile?.aktive_sparten ?? DEFAULT_SPARTEN);
+  const activeSparten = config.quickActions.filter(isSparteQuickAction);
+  const inactiveSparten = selectableSparten.filter(a => !config.quickActions.some(entry => actionIdOf(entry) === a || (a === 'track_gps' && actionIdOf(entry) === 'lay_track')));
 
   // Schnellbutton (global): aktivierte Aktionen in Nutzer-Reihenfolge.
   const quickActions = quickButtonActionIdsOf(config, dogs);
@@ -100,8 +104,7 @@ export default function HomeCustomizeScreen() {
     setHomeScreenConfig(setWidgetVisible(config, id, visible));
 
   const moveAction = (entry: HomeScreenConfig['quickActions'][number], dir: -1 | 1) => {
-    const idx = config.quickActions.indexOf(entry);
-    setHomeScreenConfig({ ...config, quickActions: moveInArray(config.quickActions, idx, dir) });
+    setHomeScreenConfig(moveQuickActionInGroup(config, entry, dir));
   };
   const toggleAction = (entry: HomeScreenConfig['quickActions'][number]) => {
     if (typeof entry !== 'string') {
@@ -287,7 +290,7 @@ export default function HomeCustomizeScreen() {
             const id = actionIdOf(entry);
             const meta = HOME_QUICK_ACTIONS_META[id];
             const dog = typeof entry !== 'string' && entry.dogId ? dogs.find(item => item.id === entry.dogId) : undefined;
-            const label = id === 'dog_backpack' ? (dog ? t('backpack.ownTitle', { name: dog.name }) : t('home.dogUnavailable')) : t(QUICK_ACTION_LABEL_KEY[id]);
+            const label = id === 'dog_backpack' ? (dog ? t('backpack.ownTitle', { name: dog.name }) : t('home.dogUnavailable')) : t(quickActionLabelKey(id));
             const entryKey = typeof entry === 'string' ? entry : entry.instanceId;
             return (
               <View key={entryKey} style={[s.zeile, i < activeActions.length - 1 && s.zeileTrenner]}>
@@ -354,7 +357,7 @@ export default function HomeCustomizeScreen() {
             <View style={s.karte}>
               {inactiveActions.map((id, i) => {
                 const meta = HOME_QUICK_ACTIONS_META[id];
-                const label = t(QUICK_ACTION_LABEL_KEY[id]);
+                const label = t(quickActionLabelKey(id));
                 return (
                   <View key={id} style={[s.zeile, i < inactiveActions.length - 1 && s.zeileTrenner]}>
                     <View style={s.zeileIcon}>
@@ -378,6 +381,72 @@ export default function HomeCustomizeScreen() {
             </View>
           </>
         )}
+
+        {/* ── SPARTEN (eigene Liste im Widget «Schnell starten») ── */}
+        <Text style={[s.hint, { marginTop: 16 }]}>{t('home.quickSpartenHint')}</Text>
+        <View style={s.karte}>
+          {activeSparten.map((entry, i) => {
+            const id = actionIdOf(entry);
+            const sparte = sparteOfQuickAction(id) ?? 'eigene';
+            const label = t(quickActionLabelKey(id));
+            const notInProfile = !selectableSparten.includes(id === 'lay_track' ? 'track_gps' : id);
+            const entryKey = typeof entry === 'string' ? entry : entry.instanceId;
+            const last = i === activeSparten.length - 1 && inactiveSparten.length === 0;
+            return (
+              <View key={entryKey} style={[s.zeile, !last && s.zeileTrenner]}>
+                <View style={s.reorder}>
+                  <TouchableOpacity
+                    onPress={() => moveAction(entry, -1)}
+                    disabled={i === 0}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('home.moveUp', { label })}
+                  >
+                    <Ionicons name="chevron-up" size={18} color={i === 0 ? C.border : C.muted} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => moveAction(entry, 1)}
+                    disabled={i === activeSparten.length - 1}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('home.moveDown', { label })}
+                  >
+                    <Ionicons name="chevron-down" size={18} color={i === activeSparten.length - 1 ? C.border : C.muted} />
+                  </TouchableOpacity>
+                </View>
+                <SparteBadge sparteKey={sparte} size={36} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.zeileLabel}>{label}</Text>
+                  {notInProfile && <Text style={s.zeileSub}>{t('home.quickSparteNotInProfile')}</Text>}
+                </View>
+                <Switch
+                  value
+                  onValueChange={() => toggleAction(entry)}
+                  trackColor={{ false: C.cardAlt, true: C.accent }}
+                  thumbColor={C.white}
+                  accessibilityLabel={t('home.quickActionLabel', { label })}
+                />
+              </View>
+            );
+          })}
+          {inactiveSparten.map((id, i) => {
+            const label = t(quickActionLabelKey(id));
+            return (
+              <View key={id} style={[s.zeile, i < inactiveSparten.length - 1 && s.zeileTrenner]}>
+                <View style={[s.reorder, { width: 18 }]} />
+                <SparteBadge sparteKey={sparteOfQuickAction(id) ?? 'eigene'} size={36} />
+                <Text style={[s.zeileLabel, { flex: 1 }]}>{label}</Text>
+                <Switch
+                  value={false}
+                  onValueChange={() => toggleAction(id)}
+                  trackColor={{ false: C.cardAlt, true: C.accent }}
+                  thumbColor={C.white}
+                  accessibilityLabel={t('home.quickActionAddLabel', { label })}
+                />
+              </View>
+            );
+          })}
+        </View>
 
         {/* ── SCHNELLBUTTON (global, alle Hauptseiten) ── */}
         <Text style={s.sectionLabel}>{t('quickButton.title')}</Text>
@@ -591,7 +660,7 @@ function HomePreview({ config }: { config: ReturnType<typeof useHomeScreenConfig
                       <Ionicons name={HOME_QUICK_ACTIONS_META[actionIdOf(a)].icon as IconName} size={12} color={C.accent} />
                       {config.layout === 'list' && (
                         <Text style={s.previewChipText} numberOfLines={1}>
-                          {t(QUICK_ACTION_LABEL_KEY[actionIdOf(a)])}
+                          {t(quickActionLabelKey(actionIdOf(a)))}
                         </Text>
                       )}
                     </View>

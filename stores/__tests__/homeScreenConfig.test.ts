@@ -15,6 +15,11 @@ import {
   DEFAULT_QUICK_BUTTON_POSITION,
   addDogBackpackQuickAction,
   actionIdOf,
+  generalQuickActionCount,
+  isSparteQuickAction,
+  moveQuickActionInGroup,
+  sparteOfQuickAction,
+  SPARTE_QUICK_ACTION,
   backpackWidgetDogIds,
   DEFAULT_HOME_CONFIG,
   HOME_LAYOUT_MODES,
@@ -157,16 +162,51 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
     expect(removed.quickActions).toEqual(['show_analysis']);
   });
 
-  // 11) max 6 aktive Schnellaktionen erzwungen
-  it('11) mehr als 6 Schnellaktionen werden blockiert/gekappt', () => {
-    const six: HomeScreenConfig = { ...DEFAULT_HOME_CONFIG, quickActions: ALL_QUICK_ACTIONS.slice(0, MAX_QUICK_ACTIONS) };
-    expect(six.quickActions.length).toBe(6);
-    const seventh = ALL_QUICK_ACTIONS[6];
-    const out = toggleQuickAction(six, seventh);
-    expect(out.quickActions.length).toBe(6); // 7. wird blockiert
-    expect(out.quickActions).not.toContain(seventh);
-    // Sanitizer kappt ebenfalls auf 6
-    expect(sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, quickActions: ALL_QUICK_ACTIONS }).quickActions.length).toBe(6);
+  // 11) max 6 allgemeine Schnellaktionen erzwungen; Sparten zählen seit 17.12.2026 nicht mit
+  it('11) mehr als 6 allgemeine Schnellaktionen werden blockiert/gekappt, Sparten nicht', () => {
+    const general = ALL_QUICK_ACTIONS.filter(a => !sparteOfQuickAction(a));
+    const six: HomeScreenConfig = { ...DEFAULT_HOME_CONFIG, quickActions: ['add_dog', 'start_timer', 'document_training', 'show_analysis', 'training_journal', 'track_gps', 'start_obedience'] };
+    // 5 allgemeine + Backpack = 6 allgemeine; 2 Sparten zählen nicht
+    const full = addDogBackpackQuickAction(six, 'dog-1');
+    expect(generalQuickActionCount(full.quickActions)).toBe(MAX_QUICK_ACTIONS);
+    expect(addDogBackpackQuickAction(full, 'dog-2')).toBe(full); // 7. allgemeine blockiert
+    // Sparten lassen sich trotzdem dazu wählen
+    const withZughund = toggleQuickAction(full, 'sparte_zughund');
+    expect(withZughund.quickActions.map(actionIdOf)).toContain('sparte_zughund');
+    // Sanitizer kappt nur die allgemeinen auf 6, alle Sparten bleiben
+    const all = sanitizeHomeScreenConfig({ ...DEFAULT_HOME_CONFIG, quickActions: ALL_QUICK_ACTIONS }).quickActions;
+    expect(generalQuickActionCount(all)).toBe(Math.min(MAX_QUICK_ACTIONS, general.filter(a => a !== 'dog_backpack').length));
+    expect(all.filter(isSparteQuickAction).map(actionIdOf)).toEqual(ALL_QUICK_ACTIONS.filter(a => !!sparteOfQuickAction(a)));
+  });
+
+  it('11b) alte gespeicherte Startseite (5 Aktionen inkl. Fährten/Unterordnung) bleibt unverändert', () => {
+    const legacy = { ...DEFAULT_HOME_CONFIG, quickActions: ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience'] };
+    expect(sanitizeHomeScreenConfig(legacy).quickActions).toEqual(legacy.quickActions);
+    // 6 allgemeine + 2 Sparten aus alter Fassung (damals max. 6 gesamt) gehen nicht verloren
+    const six = { ...DEFAULT_HOME_CONFIG, quickActions: ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience', 'show_analysis'] };
+    expect(sanitizeHomeScreenConfig(six).quickActions).toEqual(six.quickActions);
+  });
+
+  it('11c) Pfeile verschieben nur innerhalb der eigenen Gruppe (Kacheln bzw. Sparten)', () => {
+    const cfg: HomeScreenConfig = { ...DEFAULT_HOME_CONFIG, quickActions: ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience', 'sparte_zughund'] };
+    // «Dokumentieren» hoch: springt über «Fährten» und tauscht mit «Timer starten»
+    expect(moveQuickActionInGroup(cfg, 'document_training', -1).quickActions)
+      .toEqual(['add_dog', 'document_training', 'track_gps', 'start_timer', 'start_obedience', 'sparte_zughund']);
+    // «Zughundesport» hoch: tauscht mit «Unterordnung»
+    expect(moveQuickActionInGroup(cfg, 'sparte_zughund', -1).quickActions)
+      .toEqual(['add_dog', 'start_timer', 'track_gps', 'document_training', 'sparte_zughund', 'start_obedience']);
+    // Rand: erste Sparte kann nicht weiter hoch, letzte Kachel nicht weiter runter
+    expect(moveQuickActionInGroup(cfg, 'track_gps', -1)).toBe(cfg);
+    expect(moveQuickActionInGroup(cfg, 'document_training', 1)).toBe(cfg);
+  });
+
+  it('11d) jede Sparte mit Schnellzugriff hat ein Ziel wie im Training-Tab', () => {
+    expect(HOME_QUICK_ACTIONS_META.sparte_zughund.route).toBe('/zughund');
+    expect(HOME_QUICK_ACTIONS_META.sparte_agility.route).toBe('/agility');
+    expect(HOME_QUICK_ACTIONS_META.sparte_mantrailing.route).toBe('/mantrail');
+    expect(HOME_QUICK_ACTIONS_META.sparte_obedience.route).toBe('/ring?sport=obedience');
+    expect(HOME_QUICK_ACTIONS_META.sparte_mondioring.route).toBe('/ring?sport=mondioring');
+    for (const [key, id] of Object.entries(SPARTE_QUICK_ACTION)) expect(sparteOfQuickAction(id)).toBe(key);
   });
 
   // 3) Reihenfolge ändern (Reorder)
