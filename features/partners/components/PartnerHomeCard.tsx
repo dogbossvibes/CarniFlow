@@ -5,7 +5,8 @@ import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
 import { useSession } from '@/lib/session-context';
 import { usePartnerT } from '../i18n';
-import { primaryOffer, type PartnerOffer } from '../offers';
+import type { PartnerOffer } from '../offers';
+import { useActiveOffers } from '../useActiveOffers';
 import { isHomeNoticeSeen, markHomeNoticeSeen } from '../storage';
 import { AdLabel } from './PartnerOfferCard';
 
@@ -16,16 +17,15 @@ export function PartnerHomeCard() {
   const uid = user?.id ?? null;
   const pt = usePartnerT();
   const router = useRouter();
+  const current = useActiveOffers()[0] ?? null;
   const [offer, setOffer] = useState<PartnerOffer | null>(null);
 
   useEffect(() => {
-    if (!uid) return;
-    const current = primaryOffer();
-    if (!current) return;
+    if (!uid || !current) return;
     let alive = true;
     void isHomeNoticeSeen(uid).then(seen => { if (alive && !seen) setOffer(current); });
     return () => { alive = false; };
-  }, [uid]);
+  }, [uid, current]);
 
   if (!offer || !uid) return null;
   const hide = () => { setOffer(null); void markHomeNoticeSeen(uid); };

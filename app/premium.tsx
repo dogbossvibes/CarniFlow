@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
@@ -22,8 +22,9 @@ import {
 } from '@/features/subscription/plans';
 import { useT } from '@/i18n';
 import { usePartnerT } from '@/features/partners/i18n';
+import { useRedeemCodeSync } from '@/hooks/useRedeemCodeSync';
 import { OfferCodeRedeemBox } from '@/features/partners/components/OfferCodeRedeemBox';
-import { activeOffers } from '@/features/partners/offers';
+import { useActiveOffers } from '@/features/partners/useActiveOffers';
 import type { TranslationKey } from '@/i18n/de-CH';
 
 import { useAccess } from '@/hooks/useAccess';
@@ -68,7 +69,7 @@ export default function PremiumScreen() {
   const router = useRouter();
   const { t } = useT();
   const pt = usePartnerT();
-  const hasPartnerOffer = useMemo(() => activeOffers().length > 0, []);
+  const hasPartnerOffer = useActiveOffers().length > 0;
   // Nutzungsstatistik: Abo-Seite gesehen (nur mit Einwilligung, 1× pro Tag).
   useEffect(() => { void trackUsage('paywall_viewed', 'active', { oncePerDay: true }); }, []);
   const [laden, setLaden] = useState<SubscriptionPlan | null>(null);
@@ -191,7 +192,15 @@ export default function PremiumScreen() {
     Alert.alert(t('premium.activeTitle', { plan: PLAN_META[plan].name }), t('premium.unlocked'), [{ text: t('trainer.letsGo'), onPress: () => router.back() }]);
   };
 
+  // iPhone: nach «Code einlösen» den neuen Stand selbst abholen und vom Server bestätigen lassen.
+  const redeemSync = useRedeemCodeSync({
+    uid,
+    onConfirmed: plan => finish(plan),
+    onPending: () => Alert.alert(t('common.notice'), t('premium.syncPending')),
+  });
+
   const choose = async (plan: SubscriptionPlan) => {
+    redeemSync.disarm();
     // Permanent ACTIVE needs no second ACTIVE purchase; TRAINER remains optional.
     if (activeLifetime && plan !== 'trainer') return;
     // Interner Tester: Premium ist bereits über die Berechtigungslogik
@@ -328,10 +337,17 @@ export default function PremiumScreen() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
     if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
-    if (!await presentOfferCodeRedemption(user.id)) Alert.alert(t('common.notice'), pt('redeemUnavailable'));
+    // Nur mit bekanntem bisherigem Stand vergleichen, sonst gäbe es nach «Abbrechen» eine falsche Erfolgsmeldung.
+    const before = storeRead?.ok ? storeRead : await getCurrentStoreSubscription(user.id);
+    if (before.ok) redeemSync.arm(user.id, before);
+    if (!await presentOfferCodeRedemption(user.id)) {
+      redeemSync.disarm();
+      Alert.alert(t('common.notice'), pt('redeemUnavailable'));
+    }
   };
 
   const handleRestore = async () => {
+    redeemSync.disarm();
     setLaden('active');
     try {
       const { data: { user } } = await supabase.auth.getUser();

@@ -285,7 +285,7 @@ export async function restorePurchases(userId: string): Promise<EntitlementResul
   }
 }
 
-/** Apple-Angebotscode einlösen (z. B. ANYVOAPP für 3 Monate Active, 17.12.2026).
+/** Apple-Angebotscode einlösen (Partner-Aktion, 17.12.2026). Codes stehen nie im Programmcode.
  * Öffnet nur Apples eigenes Einlöse-Fenster; freigeschaltet wird wie bei jedem
  * Kauf über Store → RevenueCat → Server, nie hier. Nur iOS: Google-Codes werden
  * im Google-Kauffenster eingelöst. Läuft im Konto der angemeldeten Person. */
@@ -297,6 +297,15 @@ export async function presentOfferCodeRedemption(userId: string): Promise<boolea
   } catch {
     return false;
   }
+}
+
+/** Meldet, wenn der Store einen neuen Abo-Stand liefert (nur als Anstoss zum Nachfragen,
+ * der gemeldete Inhalt wird nicht verwendet). Gibt die Abmeldung zurück. */
+export function onStoreSubscriptionUpdate(listener: () => void): () => void {
+  if (!Purchases || !purchasesApiKey() || typeof Purchases.addCustomerInfoUpdateListener !== 'function') return () => {};
+  const handler = () => listener();
+  try { Purchases.addCustomerInfoUpdateListener(handler); } catch { return () => {}; }
+  return () => { try { Purchases.removeCustomerInfoUpdateListener?.(handler); } catch { /* bereits abgemeldet */ } };
 }
 
 /** Fresh Store state is used only to present purchase actions, never to grant
