@@ -317,9 +317,12 @@ export default function GassiRunScreen() {
       return;
     }
     setPhase('saving');
-    // Heimzone frisch lesen: geschützt wird immer mit dem aktuellen Stand.
-    let zonesNow: HomeZone[];
-    try { zonesNow = await loadHomeZones(); } catch { setPhase('end'); Alert.alert(t('saveFailed')); return; }
+    // Seit 17.12. wird immer die ganze Route gespeichert (routeMode 'full' oder 'none'); die Heimzone
+    // braucht es nur noch für den Altwert 'noHome' und darf das Speichern sonst nie blockieren.
+    let zonesNow: HomeZone[] = [];
+    if (w.routeMode === 'noHome') {
+      try { zonesNow = await loadHomeZones(); } catch { setPhase('end'); Alert.alert(t('saveFailed')); return; }
+    }
     const { route, homeCut } = routeForStorage(w.points, w.startedAt, w.routeMode, zonesNow);
     const data: GassiData = {
       version: GASSI_DATA_VERSION, dogIds: w.dogIds, distanceM: walkDistanceM(w.points), durationS,

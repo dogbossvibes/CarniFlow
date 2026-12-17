@@ -51,10 +51,20 @@ export const MARK_KINDS: readonly MarkKind[] = ['pee', 'poo'];
 /** t = Sekunden seit Start. Ohne Ort (null), wenn die Route nicht gespeichert wird oder er in der Heimzone liegt. */
 export interface WalkMark { kind: MarkKind; t: number; lat: number | null; lng: number | null }
 
-/** Wie viel von der Route gespeichert wird. Standard: ohne Heimzone. */
+/**
+ * Wie viel von der Route gespeichert wird. Seit 17.12. (Entscheid Nutzerin) immer die ganze
+ * Route oder bewusst gar keine. 'noHome' bleibt nur als Altwert: ältere Spaziergänge tragen ihn
+ * weiter (dort fehlt das Stück in der Heimzone), neue Aufnahmen und die Einstellung nie.
+ */
 export type RouteMode = 'full' | 'noHome' | 'none';
 export const ROUTE_MODES: readonly RouteMode[] = ['full', 'noHome', 'none'];
-export const DEFAULT_ROUTE_MODE: RouteMode = 'noHome';
+/** Was man unter «Route speichern» wählen kann. */
+export const SETTABLE_ROUTE_MODES: readonly RouteMode[] = ['full', 'none'];
+export const DEFAULT_ROUTE_MODE: RouteMode = 'full';
+/** Gespeicherte Einstellung oder laufende Aufnahme → was ab jetzt gilt: alles ausser «Nur Zeit + km» heisst ganz. */
+export function effectiveRouteMode(raw: unknown): RouteMode {
+  return raw === 'none' ? 'none' : 'full';
+}
 
 /** Kompakter Routenpunkt: [lat, lng, Sekunden seit Start]. */
 export type RouteTuple = [number, number, number];
@@ -77,6 +87,20 @@ export interface GassiData {
   plannedRoute?: PlannedSummary | null;
   /** Nachträglich von Hand eingetragen (13.12.), ohne GPS und ohne Route. Fehlt bei aufgezeichneten Spaziergängen. */
   manual?: true;
+  /** Freiwillig «Als Training zählen» (17.12.): Sparte (Label wie in der Trainingsdoku) und was geübt wurde. Fehlt = kein Training. */
+  training?: GassiTraining | null;
+}
+
+export interface GassiTraining { discipline: string; note: string | null }
+export const TRAINING_NOTE_MAX = 300;
+
+/** «Als Training zählen» robust lesen (fremde/kaputte Werte → null). Rein. */
+export function parseGassiTraining(raw: unknown): GassiTraining | null {
+  if (!isObj(raw) || typeof raw.discipline !== 'string') return null;
+  const discipline = raw.discipline.trim().slice(0, 60);
+  if (!discipline) return null;
+  const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, TRAINING_NOTE_MAX) : null;
+  return { discipline, note };
 }
 
 // ── GPS ──────────────────────────────────────────────────────────────────────
@@ -253,7 +277,8 @@ export function parseGassiData(raw: unknown): GassiData | null {
     distanceM: num(raw.distanceM, 0, 1_000_000) ?? 0,
     durationS: num(raw.durationS, 0, 7 * 86_400) ?? 0,
     tempC: num(raw.tempC, -60, 60),
-    routeMode: ROUTE_MODES.includes(raw.routeMode as RouteMode) ? raw.routeMode as RouteMode : DEFAULT_ROUTE_MODE,
+    // Gespeicherte Spaziergänge behalten ihren Wert (Altwert 'noHome' erklärt fehlende Heimzonen-Stücke).
+    routeMode: ROUTE_MODES.includes(raw.routeMode as RouteMode) ? raw.routeMode as RouteMode : 'noHome',
     route: parseRoute(raw.route),
     homeCut: raw.homeCut === true,
     marks: parseMarks(raw.marks),
@@ -262,6 +287,7 @@ export function parseGassiData(raw: unknown): GassiData | null {
     ...(() => { const planned = parsePlannedSummary(raw.plannedRoute); return planned ? { plannedRoute: planned } : {}; })(),
     // Nachgetragen: nur das Kennzeichen übernehmen, wenn es ausdrücklich gesetzt ist.
     ...(raw.manual === true ? { manual: true as const } : {}),
+    ...(() => { const training = parseGassiTraining(raw.training); return training ? { training } : {}; })(),
   };
 }
 

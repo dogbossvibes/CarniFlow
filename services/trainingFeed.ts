@@ -2,7 +2,8 @@ import type { TrainingUnit, TrainingExercise } from '@/types/trainingUnit';
 import type { TrainingSession } from '@/types';
 import { isSpartePageSessionType } from '@/features/sparte-page/sessionTypes';
 // Spaziergänge (Gassi-Modus) sind kein Training: nicht im Trainingsverlauf.
-import { isGassiSessionType } from '@/features/gassi/model';
+// Ausnahme (17.12.): «Als Training zählen» eingeschaltet → als Training der gewählten Sparte.
+import { isGassiSessionType, parseGassiData } from '@/features/gassi/model';
 
 // Nicht-destruktive Lese-Vereinheitlichung: altes (training_sessions), neues
 // (training_units) und GPS-Fährten (track_sessions) werden zu EINER
@@ -22,6 +23,8 @@ export interface FeedItem extends TrainingUnit {
   localOnly?: boolean;
   /** Nur Alt-Sitzungen (training_sessions): Sitzungstyp, z. B. 'zughund' für einen Zughund-Lauf. */
   sessionType?: string | null;
+  /** Nur Spaziergänge (sessionType 'gassi'): alle Hunde des Spaziergangs; training = zählt als Training. */
+  walk?: { dogIds: string[]; training: boolean };
 }
 
 export function sessionToFeedItem(s: TrainingSession): FeedItem {
@@ -73,6 +76,24 @@ function sessionType(s: TrainingSession): string | null {
 function sessionDistance(s: TrainingSession): number | null {
   const v = (s as { distance_meters?: unknown }).distance_meters;
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/** Spaziergang mit «Als Training zählen» → Training der gewählten Sparte. Sonst null (bleibt draussen). */
+export function gassiTrainingToFeedItem(s: TrainingSession): FeedItem | null {
+  const track = (s as { track_data?: unknown }).track_data;
+  const data = parseGassiData(track && typeof track === 'object' ? (track as { gassi?: unknown }).gassi : null);
+  if (!data?.training) return null;
+  const base = sessionToFeedItem(s);
+  const durationSec = data.durationS > 0 ? Math.round(data.durationS) : base.duration_sec;
+  return {
+    ...base,
+    duration_sec: durationSec,
+    notes: data.training.note,
+    exercises: [{ discipline: data.training.discipline, exercise_name: data.training.note ?? data.training.discipline, rating: null, notes: data.training.note, duration_sec: durationSec, seq_index: 0 }],
+    sessionType: 'gassi',
+    distance_meters: data.distanceM,
+    walk: { dogIds: data.dogIds.length ? data.dogIds : base.dog_id ? [base.dog_id] : [], training: true },
+  };
 }
 
 export function unitToFeedItem(u: TrainingUnit): FeedItem {
@@ -137,6 +158,8 @@ export function buildFeed(
     // Abschliessen in der normalen Trainingsdoku entsteht (dort stehen Dauer und Läufe).
     // Die Läufe selbst zeigt die Agility-Seite; so erscheint ein Training nicht doppelt.
     ...sessions.filter((s) => { const type = (s as { type?: string }).type; return type !== 'track' && !isSpartePageSessionType(type) && !isGassiSessionType(type); }).map(sessionToFeedItem),
+    // Spaziergänge nur, wenn «Als Training zählen» eingeschaltet ist.
+    ...sessions.filter((s) => isGassiSessionType((s as { type?: string }).type)).map(gassiTrainingToFeedItem).filter((it): it is FeedItem => !!it),
     ...tracks.map(trackRowToFeedItem),
   ];
   return items.sort((a, b) => {

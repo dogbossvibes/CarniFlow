@@ -8,7 +8,6 @@ import { C } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
-import { useHomeZones } from '@/features/home-zone/store';
 import { hapticTap } from '@/features/tracking/utils/haptics';
 import { useGassiT, type GassiKey } from '@/features/gassi/i18n';
 import {
@@ -17,7 +16,7 @@ import {
 import { KIND_COLORS } from '@/features/gassi/GassiHomeCard';
 import {
   clampGoal, currentStreak, dailyAmounts, defaultGoal, formatAmount, formatTarget, GOAL_LIMITS, longestStreak, resolveGoal,
-  ROUTE_MODES, weekProgress, type GoalUnit, type RouteMode, type WalkGoal,
+  SETTABLE_ROUTE_MODES, weekProgress, type GoalUnit, type RouteMode, type WalkGoal,
 } from '@/features/gassi/model';
 import { getRouteMode, keepUntouched, saveGoal, setRouteMode, type GoalKeep } from '@/features/gassi/settings';
 import { reminderEnabled, setReminderEnabled } from '@/features/gassi/reminder';
@@ -55,7 +54,6 @@ export default function GassiGoalScreen() {
   const { dogs } = useDogs();
   const dog = dogs.find(d => d.id === dogId) ?? null;
   const week = useGassiWeek(uid);
-  const zones = useHomeZones();
   const comma = locale !== 'en';
   const [now] = useState(() => Date.now());
 
@@ -356,7 +354,7 @@ export default function GassiGoalScreen() {
         <View style={s.card}>
           <Text style={[s.lbl, { marginBottom: 8 }]}>{t('routeTitle')}</Text>
           <View accessibilityRole="radiogroup">
-            {ROUTE_MODES.map(m => {
+            {SETTABLE_ROUTE_MODES.map(m => {
               const on = routeMode === m;
               return (
                 <TouchableOpacity key={m} style={s.radioRow} onPress={() => pickRoute(m)}
@@ -368,11 +366,6 @@ export default function GassiGoalScreen() {
             })}
           </View>
           {routeMode && <Text style={[s.muted, { marginTop: 8 }]}>{t(ROUTE_KEYS[routeMode].hint)}</Text>}
-          {routeMode === 'noHome' && zones && !zones.length && (
-            <TouchableOpacity onPress={() => router.push('/home-zone' as never)} accessibilityRole="link" style={{ marginTop: 6 }}>
-              <Text style={s.muted}>{t('noZoneInfo')} <Text style={s.link}>{t('setZone')}</Text></Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {offline && <Text style={[s.muted, { marginTop: 4 }]}>{t('savedOffline')}</Text>}

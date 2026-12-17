@@ -121,6 +121,10 @@ function mk(over: Partial<FeedItem> = {}): FeedItem {
 const mounted: ReactTestRenderer[] = [];
 afterEach(() => { act(() => { for (const node of mounted.splice(0)) node.unmount(); }); });
 jest.mock('@/lib/monitoring', () => ({ captureError: jest.fn() }));
+// Gassi-Liste (17.12.): Spaziergänge im Journal, ohne Supabase/Gerätespeicher.
+let mockWalks: unknown[] = [];
+jest.mock('@/features/gassi/useGassiWeek', () => ({ useGassiWeek: () => ({ walks: mockWalks, loaded: true }) }));
+
 function render(): ReactTestRenderer {
   let node!: ReactTestRenderer;
   act(() => { node = TestRenderer.create(<TrainingJournalScreen />); });
@@ -346,4 +350,57 @@ describe('Journal — alle Sparten und erneutes Öffnen', () => {
     spy.mockRestore();
   });
 
+});
+
+describe('Journal — Spaziergänge (17.12.)', () => {
+  const walk = (extra: Record<string, unknown> = {}) => ({
+    id: 'walk1', startedAt: '2026-12-16T07:30:00.000Z', dogIds: ['dogA', 'dogB'], distanceM: 2400, durationS: 1800,
+    marks: { pee: 0, poo: 0 }, source: 'local', ...extra,
+  });
+  const walkCards = (node: ReactTestRenderer) => node.root.findAllByType(TouchableOpacity).filter(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('journal-walk-'));
+  const press = (node: ReactTestRenderer, label: string) => {
+    const button = node.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0];
+    act(() => button.props.onPress());
+  };
+  afterEach(() => { mockWalks = []; });
+
+  it('zeigt den Spaziergang mit beiden Hunden, öffnet ihn mit Karte und zählt ihn nicht als Training', () => {
+    mockPush.mockReset();
+    mockFeed = [mk({ id: 'gps' })];
+    mockWalks = [walk()];
+    const node = render();
+    expect(walkCards(node)).toHaveLength(1);
+    const s = allStrings(node);
+    expect(s).toContain('Malu, Yam');
+    expect(s).toMatch(/🐾 (Spaziergang|Walk)\b/);   // Gassi-Texte laufen im Test über i18next (Englisch)
+    act(() => { walkCards(node)[0].props.onPress(); });
+    expect(mockPush).toHaveBeenCalledWith('/gassi/walk1');
+  });
+
+  it('Filter «Spaziergänge» zeigt nur Spaziergänge, nachgetragene öffnen die Bearbeiten-Seite', () => {
+    mockPush.mockReset();
+    mockFeed = [mk({ id: 'gps' })];
+    mockWalks = [walk({ id: 'm1', manual: true })];
+    const node = render();
+    const chip = node.root.findAll(n => typeof n.props.label === 'string' && n.props.label.startsWith('🐾') && typeof n.props.onPress === 'function')[0];
+    expect(chip).toBeTruthy();
+    act(() => chip.props.onPress());
+    expect(trackCards(node)).toHaveLength(0);
+    expect(walkCards(node)).toHaveLength(1);
+    act(() => { walkCards(node)[0].props.onPress(); });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/gassi/add', params: { id: 'm1' } });
+    press(node, 'Alle Sparten');
+    expect(trackCards(node)).toHaveLength(1);
+  });
+
+  it('als Training gezählt: Sparte steht am Spaziergang, Eintrag aus der Zeitleiste erscheint nicht doppelt', () => {
+    const training = { discipline: 'Unterordnung', note: 'Fuss am Waldrand' };
+    mockFeed = [mk({ id: 'walk1', source: 'session', sessionType: 'gassi', walk: { dogIds: ['dogA', 'dogB'], training: true } } as Partial<FeedItem>)];
+    mockWalks = [walk({ training })];
+    const node = render();
+    expect(walkCards(node)).toHaveLength(1);
+    const s = allStrings(node);
+    expect(s).toContain('Unterordnung');
+    expect(s).toContain('Fuss am Waldrand');
+  });
 });
