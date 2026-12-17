@@ -1,6 +1,7 @@
 import { DISCIPLINES, type Discipline } from '@/constants/disciplines';
 import { MANTRAIL_CATEGORY } from '@/features/mantrailing/model';
-import { SPARTE_QUICK_ACTION, type HomeQuickActionId } from '@/stores/homeScreenConfig';
+import type { HomeQuickActionId } from '@/stores/homeScreenConfig';
+import { SPARTE_QUICK_ACTION } from '@/stores/sparteQuickActions';
 
 // Welche Sparten jemand sieht: Fährte immer, sonst die unter «Meine Sparten» im
 // Profil aktiven (profiles.aktive_sparten), «Eigene» zuletzt. Eine Quelle für den

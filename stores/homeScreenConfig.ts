@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { TranslationKey } from '@/i18n';
+import { SPARTE_QUICK_ACTION } from '@/stores/sparteQuickActions';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Personalisierbarer Startbildschirm — zentrale Konfiguration (pro Benutzer).
@@ -99,21 +100,8 @@ export const LEGACY_QUICK_ACTION_ALIAS: Partial<Record<string, HomeQuickActionId
 // «Sparten» im Widget, eine Zeile je Sparte.
 export const MAX_QUICK_ACTIONS = 6;
 
-// Sparten-Schnellzugriffe: Sparten-Schlüssel (constants/disciplines) → Aktion.
-// Fährten und Unterordnung behalten ihre bisherigen IDs, damit gespeicherte
-// Startseiten unverändert weiterlaufen. Gewählt werden können nur Sparten, die
-// im Profil unter «Meine Sparten» aktiv sind (siehe availableSparten).
-export const SPARTE_QUICK_ACTION: Record<string, HomeQuickActionId> = {
-  faehrte:      'track_gps',
-  unterordnung: 'start_obedience',
-  schutzdienst: 'sparte_schutzdienst',
-  obedience:    'sparte_obedience',
-  agility:      'sparte_agility',
-  rally:        'sparte_rally',
-  mondioring:   'sparte_mondioring',
-  mantrailing:  'sparte_mantrailing',
-  zughund:      'sparte_zughund',
-};
+// Sparten-Schnellzugriffe (Zuordnung Sparte → Aktion in stores/sparteQuickActions).
+export { SPARTE_QUICK_ACTION };
 export const QUICK_ACTION_SPARTE: Partial<Record<HomeQuickActionId, string>> = {
   ...Object.fromEntries(Object.entries(SPARTE_QUICK_ACTION).map(([k, v]) => [v, k])),
   lay_track: 'faehrte',
