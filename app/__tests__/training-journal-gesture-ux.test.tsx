@@ -69,6 +69,10 @@ function mkTrack(over: Partial<FeedItem> = {}): FeedItem {
 const mounted: ReactTestRenderer[] = [];
 afterEach(() => { act(() => { for (const node of mounted.splice(0)) node.unmount(); }); });
 jest.mock('@/lib/monitoring', () => ({ captureError: jest.fn() }));
+// Gassi-Liste (17.12.): Spaziergänge im Journal, ohne Supabase/Gerätespeicher.
+let mockWalks: unknown[] = [];
+jest.mock('@/features/gassi/useGassiWeek', () => ({ useGassiWeek: () => ({ walks: mockWalks, loaded: true }) }));
+
 function render(): ReactTestRenderer {
   let node!: ReactTestRenderer;
   act(() => { node = TestRenderer.create(<TrainingJournalScreen />); });

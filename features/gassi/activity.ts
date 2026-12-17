@@ -176,10 +176,16 @@ export function ringsForDog(
 }
 
 /** Trainings-Zeitleiste → Einheiten je Hund (ohne Zughund-Läufe, die haben ihren Ring). */
-export function trainingItemsFromFeed(feed: readonly { dog_id?: string | null; session_date?: string | null; sessionType?: string | null }[]): ActivityItem[] {
+export function trainingItemsFromFeed(feed: readonly { dog_id?: string | null; session_date?: string | null; sessionType?: string | null; walk?: { dogIds: readonly string[]; training: boolean } }[]): ActivityItem[] {
   const out: ActivityItem[] = [];
   for (const f of feed) {
-    if (!f.dog_id || f.sessionType === 'zughund' || f.sessionType === 'gassi') continue;
+    if (f.sessionType === 'zughund') continue;
+    // Spaziergang nur mit «Als Training zählen», dann für alle Hunde dabei (17.12.).
+    if (f.sessionType === 'gassi') {
+      if (f.walk?.training && f.walk.dogIds.length) out.push({ dogIds: [...f.walk.dogIds], at: f.session_date ?? null, amount: 1 });
+      continue;
+    }
+    if (!f.dog_id) continue;
     out.push({ dogIds: [f.dog_id], at: f.session_date ?? null, amount: 1 });
   }
   return out;

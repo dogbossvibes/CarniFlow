@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
-import { clampGoal, DEFAULT_ROUTE_MODE, parseGoal, ROUTE_MODES, type RouteMode, type WalkGoal } from './model';
+import { clampGoal, DEFAULT_ROUTE_MODE, effectiveRouteMode, parseGoal, type RouteMode, type WalkGoal } from './model';
 
 // Einstellungen des Gassi-Modus.
 //
@@ -252,7 +252,8 @@ export function keepUntouched(touched: readonly GoalKeep[]): GoalKeep[] {
 export async function getRouteMode(userId: string): Promise<RouteMode> {
   try {
     const v = await AsyncStorage.getItem(routeKey(userId));
-    return ROUTE_MODES.includes(v as RouteMode) ? v as RouteMode : DEFAULT_ROUTE_MODE;
+    // Früher gewähltes «Ohne Heimzone» gilt ab jetzt als «Ganz»; nur «Nur Zeit + km» bleibt.
+    return v == null ? DEFAULT_ROUTE_MODE : effectiveRouteMode(v);
   } catch { return DEFAULT_ROUTE_MODE; }
 }
 

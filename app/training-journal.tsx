@@ -27,6 +27,11 @@ import {
 import { parseDay } from '@/features/dogs/dateInput';
 import { SparteBadge, sparteKeyVonLabel } from '@/components/training/SparteBadge';
 import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
+import { useGassiWeek } from '@/features/gassi/useGassiWeek';
+import { useGassiT } from '@/features/gassi/i18n';
+import { MiniRouteThumb } from '@/features/gassi/RouteThumb';
+import { formatAmount, formatKm } from '@/features/gassi/model';
+import { countsAsTraining, forDogFilter, isWalkItem, mergeJournal, walkToFeedItem, WALK_FILTER, type WalkFeedItem } from '@/features/gassi/journal';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const discIcon = (label: string): IconName => (DISCIPLINES.find(d => d.label === label)?.icon as IconName) ?? 'paw';
@@ -71,14 +76,29 @@ export default function TrainingJournalScreen() {
   const currentFocuses = focusData.owner === ownerId ? focusData.items : [];
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const year = new Date().getFullYear();
-  const summary = useMemo(() => summarize(feed, year), [feed, year]);
-  const disciplines = useMemo(() => disciplinesOf(feed), [feed]);
-
-  const filtered = useMemo(
-    () => filterFeed(feed, { dogId: dogFilter, discipline: discFilter, period, query }),
-    [feed, dogFilter, discFilter, period, query],
+  // Spaziergänge (17.12.): aus der Gassi-Liste (lokal + Konto). Zählen nur mit «Als Training zählen».
+  const tg = useGassiT();
+  const week = useGassiWeek(ownerId ?? null);
+  const dogNames = useMemo(() => Object.fromEntries(dogs.map(d => [d.id, d.name])), [dogs]);
+  const walkItems = useMemo(
+    () => week.walks.map(w => walkToFeedItem(w, tg('walkTitle'), dogNames)).filter((it): it is WalkFeedItem => !!it),
+    [week.walks, tg, dogNames],
   );
+  const all = useMemo(() => mergeJournal(feed, walkItems), [feed, walkItems]);
+  const trainingsOnly = useMemo(() => all.filter(countsAsTraining), [all]);
+
+  const year = new Date().getFullYear();
+  const summary = useMemo(() => summarize(trainingsOnly, year), [trainingsOnly, year]);
+  const disciplines = useMemo(() => disciplinesOf(trainingsOnly), [trainingsOnly]);
+  const hasWalks = all.some(isWalkItem);
+
+  const filtered = useMemo(() => {
+    const walksOnly = discFilter === WALK_FILTER;
+    const base = walksOnly ? all.filter(isWalkItem) : all;
+    return filterFeed(forDogFilter(base, dogFilter), { dogId: dogFilter, discipline: walksOnly ? null : discFilter, period, query });
+  }, [all, dogFilter, discFilter, period, query]);
+  // Bericht = Trainingsbericht: Spaziergänge nur, wenn sie als Training zählen.
+  const reportItems = useMemo(() => filtered.filter(countsAsTraining), [filtered]);
   const windowed = useMemo(() => paginate(filtered, page), [filtered, page]);
   const groups = useMemo(() => groupFeed(windowed), [windowed]);
   const filtersActive = dogFilter !== null || discFilter !== null || period !== 'all' || query.trim() !== '';
@@ -104,6 +124,7 @@ export default function TrainingJournalScreen() {
     if      (it.source === 'unit')  router.push({ pathname: '/unit/detail', params: { id: it.id } });
     else if (it.source === 'track') router.push(`/track/${it.id}` as never);
     else if (it.sessionType === 'zughund') router.push(`/zughund/${it.id}` as never);
+    else if (it.sessionType === 'gassi') router.push(`/gassi/${encodeURIComponent(it.id)}` as never);
     else                            router.push(`/training/${it.id}` as never);
   };
 
@@ -186,7 +207,7 @@ export default function TrainingJournalScreen() {
       const dog = dogFilter ? dogs.find(d => d.id === dogFilter)?.name ?? null : null;
       const today = new Date();
       const todayLabel = `${String(today.getDate()).padStart(2, '0')}.${String(today.getMonth() + 1).padStart(2, '0')}.${today.getFullYear()}`;
-      const model = buildReportModel(filtered, {
+      const model = buildReportModel(reportItems, {
         includeNotes,
         withDogName: !dog,
         labels: {
@@ -212,16 +233,16 @@ export default function TrainingJournalScreen() {
     } finally {
       setReportBusy(false);
     }
-  }, [reportBusy, dogFilter, dogs, filtered, t]);
+  }, [reportBusy, dogFilter, dogs, reportItems, t]);
 
   const askReport = useCallback(() => {
-    if (filtered.length === 0) { Alert.alert(t('report.emptyTitle'), t('report.emptyBody')); return; }
-    Alert.alert(t('report.askTitle'), t('report.askBody', { count: filtered.length }), [
+    if (reportItems.length === 0) { Alert.alert(t('report.emptyTitle'), t('report.emptyBody')); return; }
+    Alert.alert(t('report.askTitle'), t('report.askBody', { count: reportItems.length }), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('report.withoutNotes'), onPress: () => { void createReport(false); } },
       { text: t('report.withNotes'), onPress: () => { void createReport(true); } },
     ]);
-  }, [filtered.length, t, createReport]);
+  }, [reportItems.length, t, createReport]);
 
   const groupLabel = (g: JournalGroup): string => {
     if (g.kind === 'today')     return t('journal.group.today');
@@ -344,12 +365,15 @@ export default function TrainingJournalScreen() {
           ) : null}
 
           {/* Sparten-Filter */}
-          {disciplines.length > 1 ? (
+          {disciplines.length > 1 || hasWalks ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
               <FilterChip label={t('journal.allDisciplines')} active={discFilter === null} onPress={() => { setDiscFilter(null); setPage(1); }} />
               {disciplines.map(d => (
                 <FilterChip key={d} label={d} active={discFilter === d} dotColor={disciplineColor(d)} onPress={() => { setDiscFilter(d); setPage(1); }} />
               ))}
+              {hasWalks ? (
+                <FilterChip label={`🐾 ${tg('historyTitle')}`} active={discFilter === WALK_FILTER} onPress={() => { setDiscFilter(WALK_FILTER); setPage(1); }} />
+              ) : null}
             </ScrollView>
           ) : null}
 
@@ -364,9 +388,9 @@ export default function TrainingJournalScreen() {
 
           {feedError && <TouchableOpacity onPress={onRefresh} style={s.loadMore} accessibilityRole="button"><Text style={s.cardNote}>{t('trainingDoc.historyError')}</Text></TouchableOpacity>}
           {/* Inhalt */}
-          {loading && feed.length === 0 ? (
+          {loading && all.length === 0 ? (
             <ActivityIndicator color={C.trackPrimary} style={{ marginTop: 40 }} />
-          ) : feed.length === 0 && feedError ? null : feed.length === 0 ? (
+          ) : all.length === 0 && feedError ? null : all.length === 0 ? (
             <EmptyState
               icon="book-outline"
               title={t('journal.emptyTitle')}
@@ -388,7 +412,16 @@ export default function TrainingJournalScreen() {
                 <View key={g.key} style={{ marginTop: 8 }}>
                   <Text style={s.groupLabel}>{groupLabel(g)}</Text>
                   <View style={{ gap: 10 }}>
-                    {g.items.map(it => (
+                    {g.items.map(it => isWalkItem(it) ? (
+                      <WalkJournalCard
+                        key={`walk-${it.id}`}
+                        item={it}
+                        dogsLabel={it.walk.dogIds.map(id => dogNames[id]).filter(Boolean).join(', ') || itemDogName(it) || ''}
+                        localeTag={intlLocale(locale)}
+                        comma={locale !== 'en'}
+                        onPress={() => router.push(it.walk.manual ? { pathname: '/gassi/add', params: { id: it.id } } as never : `/gassi/${encodeURIComponent(it.id)}` as never)}
+                      />
+                    ) : (
                       <JournalCard
                         key={`${it.source}-${it.id}`}
                         item={it}
@@ -456,6 +489,37 @@ function EmptyState({ icon, title, text, ctaLabel, onCta }: { icon: IconName; ti
         <Text style={s.emptyCtaTxt}>{ctaLabel}</Text>
       </TouchableOpacity>
     </View>
+  );
+}
+
+// Spaziergang im Journal (17.12.): eigene, schlichte Karte. Tipp öffnet die Seite mit
+// Karte (nachgetragene: Bearbeiten). Löschen und «Als Training zählen» gibt es dort.
+function WalkJournalCard({ item, dogsLabel, localeTag, comma, onPress }: {
+  item: WalkFeedItem; dogsLabel: string; localeTag: string; comma: boolean; onPress: () => void;
+}) {
+  const tg = useGassiT();
+  const started = item.started_at ? new Date(item.started_at) : parseDay(item.session_date);
+  const when = `${started.toLocaleDateString(localeTag, { day: '2-digit', month: 'short' })}${item.started_at ? ` · ${started.toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' })}` : ''}`;
+  const dur = item.duration_sec != null ? formatAmount(item.duration_sec / 60, 'min', comma) : null;
+  const km = item.distance_meters != null && item.distance_meters > 0 ? `${formatKm(item.distance_meters, comma)} km` : null;
+  const meta = [when, dur, km].filter(Boolean).join(' · ');
+  const training = item.walk.training ? item.exercises?.[0]?.discipline ?? null : null;
+  const tag = training ? tg('journalTrainingTag', { discipline: training }) : tg('journalWalkTag');
+  const note = item.walk.training ? item.notes : null;
+  return (
+    <TouchableOpacity style={[s.card, s.walkCard]} onPress={onPress} activeOpacity={0.85} testID={`journal-walk-${item.id}`}
+      accessibilityRole="button" accessibilityLabel={`${tag}. ${dogsLabel}. ${meta}`} accessibilityHint={tg('openWalkHint')}>
+      {item.walk.preview?.length
+        ? <MiniRouteThumb route={item.walk.preview} size={38} />
+        : <View style={[s.cardIcon, s.walkIcon]}><Text style={{ fontSize: 16 }}>{item.walk.manual ? '✎' : '🐾'}</Text></View>}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.cardTitle} numberOfLines={1}>{dogsLabel || tg('walkTitle')}</Text>
+        <View style={s.walkTag}><Text style={s.walkTagTxt} numberOfLines={1}>{`🐾 ${tag}`}</Text></View>
+        <Text style={s.cardMeta} numberOfLines={1}>{meta}</Text>
+        {note ? <Text style={s.cardNote} numberOfLines={1}>{note}</Text> : null}
+      </View>
+      <View style={s.cardRight}><Ionicons name="chevron-forward" size={16} color={C.trackTextMut} /></View>
+    </TouchableOpacity>
   );
 }
 
@@ -661,6 +725,10 @@ const s = StyleSheet.create({
   cardMeta:  { fontSize: 12, color: C.trackTextSec, fontWeight: '600', marginTop: 2 },
   cardNote:  { fontSize: 12, color: C.trackTextMut, fontWeight: '500', marginTop: 2 },
   cardRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  walkCard:  { borderColor: '#1f3a35', backgroundColor: '#0d1715' },
+  walkIcon:  { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.1)' },
+  walkTag:   { alignSelf: 'flex-start', backgroundColor: 'rgba(0,245,212,0.12)', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, marginTop: 3, marginBottom: 2, maxWidth: '100%' },
+  walkTagTxt: { color: '#00f5d4', fontSize: 11, fontWeight: '800' },
   cardDelete:{ width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   pill:      { borderRadius: 9, borderWidth: 1, borderColor: C.accentMid, backgroundColor: C.accentDim, paddingHorizontal: 9, paddingVertical: 4 },
   pillTxt:   { fontSize: 12, color: C.trackPrimary, fontWeight: '800' },

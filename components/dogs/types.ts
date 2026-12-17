@@ -29,6 +29,8 @@ export interface DogTrainingItem {
   discipline: string;
   dateLabel:  string;
   points:     number | null;   // 0..100
+  /** Nur Alt-Sitzungen: z. B. 'zughund' oder 'gassi' (eigene Detailseite). */
+  sessionType?: string | null;
 }
 
 export interface DogFaehrteSummary {
