@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
@@ -23,6 +23,7 @@ import {
 import { useT } from '@/i18n';
 import { usePartnerT } from '@/features/partners/i18n';
 import { OfferCodeRedeemBox } from '@/features/partners/components/OfferCodeRedeemBox';
+import { activeOffers } from '@/features/partners/offers';
 import type { TranslationKey } from '@/i18n/de-CH';
 
 import { useAccess } from '@/hooks/useAccess';
@@ -67,6 +68,7 @@ export default function PremiumScreen() {
   const router = useRouter();
   const { t } = useT();
   const pt = usePartnerT();
+  const hasPartnerOffer = useMemo(() => activeOffers().length > 0, []);
   // Nutzungsstatistik: Abo-Seite gesehen (nur mit Einwilligung, 1× pro Tag).
   useEffect(() => { void trackUsage('paywall_viewed', 'active', { oncePerDay: true }); }, []);
   const [laden, setLaden] = useState<SubscriptionPlan | null>(null);
@@ -537,7 +539,7 @@ export default function PremiumScreen() {
         })}
 
         {/* Partner-Codes (Pokusa, 17.12.2026): iPhone = Apple-Einlösefenster, Android = Hinweis aufs Google-Kauffenster. */}
-        {Platform.OS !== 'web' && <OfferCodeRedeemBox onPress={() => { void handleRedeemCode(); }} disabled={laden !== null} />}
+        {Platform.OS !== 'web' && hasPartnerOffer && <OfferCodeRedeemBox onPress={() => { void handleRedeemCode(); }} disabled={laden !== null} />}
         <TouchableOpacity onPress={handleRestore} disabled={laden !== null} style={S.restoreBtn} activeOpacity={0.7}>
           <Text style={S.restoreTxt}>{t('premium.restore')}</Text>
         </TouchableOpacity>

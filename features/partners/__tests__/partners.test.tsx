@@ -37,6 +37,11 @@ describe('Partner-Angebote: Regeln', () => {
     expect(isOfferActive(o, new Date(2026, 11, 17, 0, 0))).toBe(true);
     expect(isOfferActive(o, new Date(2027, 11, 31, 23, 59))).toBe(true);
     expect(isOfferActive(o, new Date(2028, 0, 1, 0, 0))).toBe(false);
+    const noon = { startsOn: '2026-12-18T12:00:00+01:00', endsOn: '2027-12-31' };
+    expect(isOfferActive(noon, new Date(Date.parse('2026-12-18T11:59:00+01:00')))).toBe(false);
+    expect(isOfferActive(noon, new Date(Date.parse('2026-12-18T12:00:00+01:00')))).toBe(true);
+    expect(activeOffers(new Date(Date.parse('2026-12-17T22:00:00+01:00')))).toHaveLength(0);
+    expect(activeOffers(new Date(Date.parse('2026-12-18T12:30:00+01:00')))).toHaveLength(1);
     expect(localDayKey(new Date(2027, 0, 5))).toBe('2027-01-05');
   });
 
