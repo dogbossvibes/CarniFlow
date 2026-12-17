@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
 import { watchWalkPosition } from './androidStart';
 import {
-  GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, ROUTE_MODES,
+  GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, effectiveRouteMode,
   type Fix, type MarkKind, type RouteMode, type WalkMark,
 } from './model';
 
@@ -68,7 +68,8 @@ export function parseActiveWalk(raw: unknown): ActiveWalk | null {
   return {
     version: 1, walkId: r.walkId, userId: r.userId,
     dogIds: parseDogIds(r.dogIds).slice(0, MAX_DOGS_PER_WALK),
-    routeMode: ROUTE_MODES.includes(r.routeMode as RouteMode) ? r.routeMode as RouteMode : 'noHome',
+    // Auch eine vor dem Update mit «Ohne Heimzone» gestartete Aufnahme speichert die ganze Route.
+    routeMode: effectiveRouteMode(r.routeMode),
     tempC: finite(r.tempC) ? r.tempC : null,
     startedAt: r.startedAt,
     points: fixList(r.points, MAX_ACTIVE_POINTS),
