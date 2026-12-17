@@ -3,6 +3,7 @@ import { C } from '@/constants/colors';
 import {
   HOME_QUICK_ACTIONS_META,
   actionIdOf,
+  sparteOfQuickAction,
   type HomeLayoutMode,
   type HomeQuickActionEntry,
   type HomeQuickActionId,
@@ -26,31 +27,48 @@ const QUICK_ACTION_LABEL_KEY: Record<HomeQuickActionId, TranslationKey> = {
   show_analysis: 'home.actionShowAnalysis',
   training_journal: 'home.actionTrainingJournal',
   dog_backpack: 'home.actionDogBackpack',
+  sparte_schutzdienst: 'home.actionSparteSchutzdienst',
+  sparte_obedience: 'home.actionSparteObedience',
+  sparte_agility: 'home.actionSparteAgility',
+  sparte_rally: 'home.actionSparteRally',
+  sparte_mondioring: 'home.actionSparteMondioring',
+  sparte_mantrailing: 'home.actionSparteMantrailing',
+  sparte_zughund: 'home.actionSparteZughund',
 };
+
+/** Übersetzungs-Schlüssel des Namens einer Schnellzugriff-Aktion (auch für «Startbildschirm anpassen»). */
+export function quickActionLabelKey(id: HomeQuickActionId): TranslationKey {
+  return QUICK_ACTION_LABEL_KEY[id];
+}
 
 // Sparten-Aktionen (Entscheid Nutzerin 2026-12-02, Idee 2 «Gruppen»): bekommen
 // den Sparten-Buchstaben und Farbstreifen und stehen als eigene Gruppe unter
-// den allgemeinen Aktionen.
-const SPARTE_OF: Partial<Record<HomeQuickActionId, string>> = {
-  track_gps: 'faehrte',
-  lay_track: 'faehrte',
-  start_obedience: 'unterordnung',
-};
+// den allgemeinen Aktionen. Seit 17.12.2026 jede Sparte aus dem Profil.
+const SPARTE_OF = (id: HomeQuickActionId) => sparteOfQuickAction(id);
 
 // Schnellzugriffe-Widget: rendert die konfigurierten Aktionen aus der zentralen
 // Registry in einem der drei Layouts. Reine Darstellung — jede Aktion nutzt die
 // bestehende Route (kein doppelter Screen, keine Business-Logik hier).
 export function QuickActionsWidget({
-  actions,
+  actions: allActions,
   layout,
   dogs,
+  availableSparten,
 }: {
   actions: HomeQuickActionEntry[];
   layout: HomeLayoutMode;
   dogs: { id: string; name: string }[];
+  /** Im Profil aktive Sparten-Aktionen; gewählte Sparten ausserhalb davon werden nicht gezeigt (nicht gelöscht). Fehlt = alle zeigen. */
+  availableSparten?: readonly HomeQuickActionId[];
 }) {
   const router = useRouter();
   const { t } = useT();
+  const actions = availableSparten
+    ? allActions.filter(entry => {
+        const id = actionIdOf(entry);
+        return !SPARTE_OF(id) || availableSparten.includes(id === 'lay_track' ? 'track_gps' : id);
+      })
+    : allActions;
   if (actions.length === 0) return null;
 
   const go = (entry: HomeQuickActionEntry) => {
@@ -71,7 +89,7 @@ export function QuickActionsWidget({
 
   const sparteRow = (entry: HomeQuickActionEntry, key: string) => {
     const id = actionIdOf(entry);
-    const sparte = SPARTE_OF[id]!;
+    const sparte = SPARTE_OF(id)!;
     const farbe = sparteStil(sparte).buchstabenFarbe;
     const label = t(QUICK_ACTION_LABEL_KEY[id]);
     return (
@@ -93,8 +111,8 @@ export function QuickActionsWidget({
 
   if (layout !== 'list') {
     const known = actions.filter(entry => !!HOME_QUICK_ACTIONS_META[actionIdOf(entry)]);
-    const general = known.filter(entry => !SPARTE_OF[actionIdOf(entry)]);
-    const sparten = known.filter(entry => !!SPARTE_OF[actionIdOf(entry)]);
+    const general = known.filter(entry => !SPARTE_OF(actionIdOf(entry)));
+    const sparten = known.filter(entry => !!SPARTE_OF(actionIdOf(entry)));
     const keyOf = (entry: HomeQuickActionEntry) => (typeof entry === 'string' ? entry : entry.instanceId);
     return (
       <View style={s.wrap}>
@@ -150,7 +168,7 @@ export function QuickActionsWidget({
           const instanceId = typeof entry === 'string' ? entry : entry.instanceId;
 
           if (layout === 'list') {
-            if (SPARTE_OF[id]) return sparteRow(entry, instanceId);
+            if (SPARTE_OF(id)) return sparteRow(entry, instanceId);
             return (
               <AnimatedPressable
                 key={instanceId}
@@ -244,8 +262,10 @@ const s = StyleSheet.create({
   // Gruppen (Raster/Kompakt): allgemeine Aktionen in einer Reihe, Sparten darunter
   rowScrollWrap: { marginHorizontal: -20 },
   rowScroll: { paddingHorizontal: 20, gap: 10 },
+  // Breite wächst mit dem Namen (bis 136), damit lange Wörter wie «Dokumentieren»
+  // nicht mitten im Wort umbrechen; zwei Zeilen bleiben für «Hund hinzufügen».
   smallTile: {
-    width: 98, minHeight: 92,
+    minWidth: 98, maxWidth: 136, minHeight: 92,
     backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 18,
     paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', gap: 8,
   },

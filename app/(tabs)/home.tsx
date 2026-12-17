@@ -26,6 +26,8 @@ import { useWeatherSportsForHome } from "@/features/track-weather/lastSparten";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
+import { selectableSparteQuickActions } from "@/lib/availableSparten";
+import { DEFAULT_SPARTEN } from "@/constants/sparten";
 import { DogBackpackWidget } from "@/components/home/DogBackpackWidget";
 import { HelpButton } from "@/components/help/HelpButton";
 import { toISODate } from "@/features/dogs/dateInput";
@@ -163,6 +165,13 @@ export default function HomeScreen() {
   // Sparten-Teile der Wetter-Karte nur für Sparten, die unter «Meine Sparten» aktiv sind.
   // Solange das Profil lädt, keine Teile; ohne ladbares Profil die zuletzt gemerkte Wahl (siehe lastSparten.ts).
   const weatherSportList = useWeatherSportsForHome(user?.id, homeProfile, profileLoading);
+  // Sparten-Schnellzugriffe nur für Sparten, die im Profil aktiv sind. Ohne geladenes
+  // Profil (lädt noch / offline) bleibt alles Gewählte sichtbar, damit nichts verschwindet.
+  const homeSpartenKey = homeProfile ? JSON.stringify(homeProfile.aktive_sparten ?? DEFAULT_SPARTEN) : null;
+  const quickSparten = useMemo(
+    () => (homeSpartenKey ? selectableSparteQuickActions(JSON.parse(homeSpartenKey) as string[]) : undefined),
+    [homeSpartenKey],
+  );
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
   const dueSoon = due.soonCount;
   const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
@@ -216,6 +225,7 @@ export default function HomeScreen() {
             actions={config.quickActions}
             layout={config.layout}
             dogs={dogs}
+            availableSparten={quickSparten}
           />
         );
       case "recent_sessions":

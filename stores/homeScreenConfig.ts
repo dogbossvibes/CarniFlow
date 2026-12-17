@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { TranslationKey } from '@/i18n';
+import { SPARTE_QUICK_ACTION } from '@/stores/sparteQuickActions';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Personalisierbarer Startbildschirm — zentrale Konfiguration (pro Benutzer).
@@ -11,7 +12,8 @@ import type { TranslationKey } from '@/i18n';
 
 export type HomeLayoutMode   = 'grid' | 'list' | 'compact';
 export type HomeWidgetId      = 'gassi' | 'heat' | 'caring' | 'due' | 'connect' | 'club' | 'trainings' | 'week' | 'track_weather' | 'smart_analysis' | 'quick_actions' | 'recent_sessions' | 'badges' | 'dogs' | 'dog_backpack';
-export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack';
+export type HomeQuickActionId = 'add_dog' | 'start_timer' | 'track_gps' | 'lay_track' | 'document_training' | 'start_obedience' | 'show_analysis' | 'training_journal' | 'dog_backpack'
+  | 'sparte_schutzdienst' | 'sparte_obedience' | 'sparte_agility' | 'sparte_rally' | 'sparte_mondioring' | 'sparte_mantrailing' | 'sparte_zughund';
 // Personalisierbarer Startseiten-FAB: eine der Aktionen ODER 'hidden' (Button
 // ausblenden — von älteren Configs akzeptiert; renderseitig wie fabVisible=false).
 export type HomeFabActionId   = 'start_training' | 'document_training' | 'training_journal' | 'start_track' | 'create_appointment' | 'add_dog' | 'open_dog' | 'open_backpack' | 'hidden';
@@ -87,9 +89,34 @@ export const ALL_HOME_WIDGETS: HomeWidgetId[]       = ['gassi', 'connect', 'club
 // doppelt neben «Fährten»). Die Fährten-Übersicht (/track) hat «Fährte legen» als
 // Hauptknopf, es geht also kein Weg verloren. Gespeicherte Configs mit lay_track
 // werden beim Laden auf track_gps («Fährten») umgestellt, siehe LEGACY_QUICK_ACTION_ALIAS.
-export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = ['add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack'];
+export const ALL_QUICK_ACTIONS: HomeQuickActionId[] = [
+  'add_dog', 'start_timer', 'track_gps', 'document_training', 'start_obedience', 'show_analysis', 'training_journal', 'dog_backpack',
+  'sparte_schutzdienst', 'sparte_obedience', 'sparte_agility', 'sparte_rally', 'sparte_mondioring', 'sparte_mantrailing', 'sparte_zughund',
+];
 export const LEGACY_QUICK_ACTION_ALIAS: Partial<Record<string, HomeQuickActionId>> = { lay_track: 'track_gps' };
+// Höchstzahl der allgemeinen Kacheln (Hund hinzufügen, Timer, Dokumentieren …).
+// Sparten-Schnellzugriffe zählen seit 17.12.2026 NICHT mehr mit (Nutzerin: alle
+// im Profil aktiven Sparten sollen wählbar sein); sie stehen als eigene Liste
+// «Sparten» im Widget, eine Zeile je Sparte.
 export const MAX_QUICK_ACTIONS = 6;
+
+// Sparten-Schnellzugriffe (Zuordnung Sparte → Aktion in stores/sparteQuickActions).
+export { SPARTE_QUICK_ACTION };
+export const QUICK_ACTION_SPARTE: Partial<Record<HomeQuickActionId, string>> = {
+  ...Object.fromEntries(Object.entries(SPARTE_QUICK_ACTION).map(([k, v]) => [v, k])),
+  lay_track: 'faehrte',
+};
+/** Sparten-Schlüssel einer Aktion, oder undefined für allgemeine Kacheln. */
+export function sparteOfQuickAction(id: HomeQuickActionId): string | undefined {
+  return QUICK_ACTION_SPARTE[id];
+}
+export function isSparteQuickAction(entry: HomeQuickActionEntry): boolean {
+  return !!sparteOfQuickAction(actionIdOf(entry));
+}
+/** Anzahl der allgemeinen Kacheln (zählt für MAX_QUICK_ACTIONS). */
+export function generalQuickActionCount(actions: readonly HomeQuickActionEntry[]): number {
+  return actions.filter(entry => !isSparteQuickAction(entry)).length;
+}
 
 // Alle wählbaren FAB-Aktionen inkl. 'hidden' (Sanitize-Akzeptanz). Reihenfolge
 // = Reihenfolge im Auswahl-Dialog.
@@ -130,6 +157,15 @@ export const HOME_QUICK_ACTIONS_META: Record<HomeQuickActionId, { label: string;
   show_analysis:     { label: 'Analyse',         icon: 'sparkles-outline',    route: '/analyse/insights' },
   training_journal:  { label: 'Journal',         icon: 'book-outline',        route: '/training-journal' },
   dog_backpack:     { label: 'Backpack',         icon: 'bag-handle-outline',   route: '/dog-backpack/[id]' },
+  // Sparten (17.12.2026): gleiche Ziele wie ein Tipp auf die Sparte im Training-Tab
+  // (components/training/SpartenList). Ohne eigene Seite: neue Erfassung der Sparte.
+  sparte_schutzdienst: { label: 'Schutzdienst',  icon: 'shield-outline',       route: '/unit/document?discipline=schutzdienst' },
+  sparte_obedience:    { label: 'Obedience',     icon: 'medal-outline',        route: '/ring?sport=obedience' },
+  sparte_agility:      { label: 'Agility',       icon: 'stopwatch-outline',    route: '/agility' },
+  sparte_rally:        { label: 'Rally',         icon: 'flag-outline',         route: '/unit/document?discipline=rally' },
+  sparte_mondioring:   { label: 'Mondioring',    icon: 'ellipse-outline',      route: '/ring?sport=mondioring' },
+  sparte_mantrailing:  { label: 'Mantrailing',   icon: 'search-outline',       route: '/mantrail' },
+  sparte_zughund:      { label: 'Zughundesport', icon: 'bicycle-outline',      route: '/zughund' },
 };
 
 // FAB-Registry: Icon je Aktion. Route nur für die einfachen Routen-Aktionen;
@@ -267,7 +303,13 @@ export function sanitizeHomeScreenConfig(raw: unknown): HomeScreenConfig {
     }
   }
   if (quickActions.length === 0) quickActions = [...DEFAULT_HOME_CONFIG.quickActions];
-  const limitedQuickActions = quickActions.slice(0, MAX_QUICK_ACTIONS);
+  // Höchstens MAX_QUICK_ACTIONS allgemeine Kacheln; Sparten bleiben alle erhalten.
+  let generalSeen = 0;
+  const limitedQuickActions = quickActions.filter(entry => {
+    if (isSparteQuickAction(entry)) return true;
+    generalSeen += 1;
+    return generalSeen <= MAX_QUICK_ACTIONS;
+  });
 
   const widgetOrder = dedupeValid<HomeWidgetId>(r.widgetOrder, ALL_HOME_WIDGETS);
   // Widgets, die beim erstmaligen Einsetzen ausgeblendet starten (bestehende
@@ -405,13 +447,31 @@ export function actionIdOf(entry: HomeQuickActionEntry): HomeQuickActionId {
 
 export function toggleQuickAction(cfg: HomeScreenConfig, id: HomeQuickActionId): HomeScreenConfig {
   if (cfg.quickActions.some(a => actionIdOf(a) === id)) return { ...cfg, quickActions: cfg.quickActions.filter(a => actionIdOf(a) !== id) };
-  if (cfg.quickActions.length >= MAX_QUICK_ACTIONS) return cfg;   // blockiert bei 6
+  // Allgemeine Kacheln blockieren bei 6; Sparten zählen nicht mit.
+  if (!sparteOfQuickAction(id) && generalQuickActionCount(cfg.quickActions) >= MAX_QUICK_ACTIONS) return cfg;
   return { ...cfg, quickActions: [...cfg.quickActions, id] };
+}
+
+// Eine Aktion innerhalb ihrer Gruppe (allgemeine Kacheln bzw. Sparten) um eine
+// Stelle verschieben. Die beiden Gruppen stehen in einer gemeinsamen Liste,
+// werden aber getrennt angezeigt: getauscht wird mit dem nächsten Eintrag
+// derselben Gruppe, damit jeder Pfeil-Tipp sichtbar etwas bewirkt.
+export function moveQuickActionInGroup(cfg: HomeScreenConfig, entry: HomeQuickActionEntry, dir: -1 | 1): HomeScreenConfig {
+  const list = cfg.quickActions;
+  const from = list.indexOf(entry);
+  if (from < 0) return cfg;
+  const sparte = isSparteQuickAction(entry);
+  let to = from + dir;
+  while (to >= 0 && to < list.length && isSparteQuickAction(list[to]) !== sparte) to += dir;
+  if (to < 0 || to >= list.length) return cfg;
+  const copy = [...list];
+  [copy[from], copy[to]] = [copy[to], copy[from]];
+  return { ...cfg, quickActions: copy };
 }
 
 export function addDogBackpackQuickAction(cfg: HomeScreenConfig, dogId: string): HomeScreenConfig {
   const normalizedDogId = dogId.trim();
-  if (!normalizedDogId || cfg.quickActions.length >= MAX_QUICK_ACTIONS) return cfg;
+  if (!normalizedDogId || generalQuickActionCount(cfg.quickActions) >= MAX_QUICK_ACTIONS) return cfg;
   const instanceId = `dog_backpack-${normalizedDogId}-${Date.now()}`;
   return {
     ...cfg,
