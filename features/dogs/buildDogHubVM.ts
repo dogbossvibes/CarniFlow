@@ -51,7 +51,7 @@ export function buildDogHubVM(dog: Dog, feed: FeedItem[], extras?: DogHubExtras,
   const lastTrainingLabel = last ? `${disciplineOf(last)} · ${relativeDate(last.session_date)}` : null;
 
   const recentTrainings: DogTrainingItem[] = feed.slice(0, 5).map(it => ({
-    id: it.id, source: it.source, discipline: disciplineOf(it),
+    id: it.id, source: it.source, discipline: disciplineOf(it), sessionType: it.sessionType ?? null,
     dateLabel: relativeDate(it.session_date), points: pointsOf(it),
   }));
 

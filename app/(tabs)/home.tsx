@@ -25,7 +25,10 @@ import { TrackWeatherCard } from "@/features/track-weather/components";
 import { useWeatherSportsForHome } from "@/features/track-weather/lastSparten";
 import { HomeBadgesWidget } from "@/features/badges/HomeBadgesWidget";
 import { GassiHomeCard } from "@/features/gassi/GassiHomeCard";
+import { isWalkFeedItem, walkRoute } from "@/features/gassi/feedGuard";
 import { QuickActionsWidget } from "@/components/home/QuickActionsWidget";
+import { selectableSparteQuickActions } from "@/lib/availableSparten";
+import { DEFAULT_SPARTEN } from "@/constants/sparten";
 import { DogBackpackWidget } from "@/components/home/DogBackpackWidget";
 import { HelpButton } from "@/components/help/HelpButton";
 import { toISODate } from "@/features/dogs/dateInput";
@@ -126,13 +129,15 @@ export default function HomeScreen() {
   const openFeedItem = (item: FeedItem) => {
     if      (item.source === 'unit')  router.push({ pathname: '/unit/detail', params: { id: item.id } });
     else if (item.source === 'track') router.push(`/track/${item.id}` as never);
+    else if (isWalkFeedItem(item))     router.push(walkRoute(item.id) as never);
     else                              router.push(`/training/${item.id}` as never);
   };
 
   // Schnellmenü (langer Druck) für «Letzte Einheiten»: nur Abkürzungen zu
   // bestehenden Wegen. Bearbeiten nutzt dieselben Routen wie das Logbuch
   // (Fährten haben kein Bearbeiten); Löschen zeigt dieselbe Rückfrage wie
-  // das Wischen und ruft danach denselben Löschweg.
+  // das Wischen und ruft danach denselben Löschweg. Spaziergänge («Als Training
+  // zählen») nur öffnen: Ändern und Löschen gibt es auf der Spaziergang-Seite.
   const [menuItem, setMenuItem] = useState<FeedItem | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const feedItemActions = (item: FeedItem): AnyvoMenuAction[] => [
@@ -151,7 +156,7 @@ export default function HomeScreen() {
         { text: t("common.delete"), style: "destructive", onPress: () => { void deleteItem(item); } },
       ]),
     },
-  ];
+  ].filter(a => a.key === "open" || !isWalkFeedItem(item)) as AnyvoMenuAction[];
   const feedItemTitle = (item: FeedItem) => {
     const [y, mo, day] = item.session_date.split("-");
     const date = y && mo && day ? `${day}.${mo}.${y}` : item.session_date;
@@ -164,6 +169,13 @@ export default function HomeScreen() {
   // Sparten-Teile der Wetter-Karte nur für Sparten, die unter «Meine Sparten» aktiv sind.
   // Solange das Profil lädt, keine Teile; ohne ladbares Profil die zuletzt gemerkte Wahl (siehe lastSparten.ts).
   const weatherSportList = useWeatherSportsForHome(user?.id, homeProfile, profileLoading);
+  // Sparten-Schnellzugriffe nur für Sparten, die im Profil aktiv sind. Ohne geladenes
+  // Profil (lädt noch / offline) bleibt alles Gewählte sichtbar, damit nichts verschwindet.
+  const homeSpartenKey = homeProfile ? JSON.stringify(homeProfile.aktive_sparten ?? DEFAULT_SPARTEN) : null;
+  const quickSparten = useMemo(
+    () => (homeSpartenKey ? selectableSparteQuickActions(JSON.parse(homeSpartenKey) as string[]) : undefined),
+    [homeSpartenKey],
+  );
   const dogIds = useMemo(() => dogs.map((d) => d.id), [dogs]);
   const dueSoon = due.soonCount;
   const nextDueDays = due.items.length ? Math.max(0, due.items[0].days) : null;
@@ -217,6 +229,7 @@ export default function HomeScreen() {
             actions={config.quickActions}
             layout={config.layout}
             dogs={dogs}
+            availableSparten={quickSparten}
           />
         );
       case "recent_sessions":
@@ -230,6 +243,7 @@ export default function HomeScreen() {
               <SwipeableTrainingItem
                 key={`${item.source}-${item.id}`}
                 trainingId={item.id}
+                enabled={!isWalkFeedItem(item)}
                 onDelete={() => deleteItem(item)}
               >
                 <UnitListCard unit={item} onPress={() => openFeedItem(item)}

@@ -56,4 +56,27 @@ describe('QuickActionsWidget – Gruppen (Idee 2)', () => {
     expect(t.indexOf('home.actionTrackGps')).toBeLessThan(t.indexOf('home.actionDocumentTraining'));
     expect(letters(node)).toEqual(['faehrte', 'unterordnung']);
   });
+
+  it('neue Sparten (z. B. Zughundesport) erscheinen im Sparten-Block und öffnen ihre Seite', () => {
+    let node!: ReactTestRenderer;
+    act(() => {
+      node = TestRenderer.create(
+        <QuickActionsWidget actions={['add_dog', 'track_gps', 'sparte_zughund', 'sparte_agility']} layout="grid" dogs={[]} />,
+      );
+    });
+    expect(letters(node)).toEqual(['faehrte', 'zughund', 'agility']);
+    const btn = node.root.findAll((n: ReactTestInstance) => n.props.accessibilityLabel === 'home.actionSparteZughund' && typeof n.props.onPress === 'function')[0];
+    act(() => { btn.props.onPress(); });
+    expect(mockPush).toHaveBeenCalledWith('/zughund');
+  });
+
+  it('gewählte Sparte, die im Profil nicht mehr aktiv ist, wird ausgeblendet (nicht gelöscht)', () => {
+    let node!: ReactTestRenderer;
+    act(() => {
+      node = TestRenderer.create(
+        <QuickActionsWidget actions={['add_dog', 'track_gps', 'sparte_zughund']} layout="grid" dogs={[]} availableSparten={['track_gps', 'start_obedience']} />,
+      );
+    });
+    expect(letters(node)).toEqual(['faehrte']);
+  });
 });

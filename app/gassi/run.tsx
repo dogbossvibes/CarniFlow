@@ -141,10 +141,20 @@ export default function GassiRunScreen() {
     booted.current = true;
     void (async () => {
       const inMemory = getActiveWalk();
-      if (inMemory && inMemory.userId === uid) { setPhase('live'); return; }
+      // Beendet, aber noch nicht gespeichert (z. B. Zurück-Taste, App geschlossen): wieder zum Abschluss.
+      const reopenEnd = async () => {
+        const done = await finishWalk();
+        if (!done) { router.replace('/gassi' as never); return; }
+        setFinished(done); setZones(await loadHomeZones().catch(() => [])); setPhase('end');
+      };
+      if (inMemory && inMemory.userId === uid) {
+        if (inMemory.endedAt != null) { await reopenEnd(); return; }
+        setPhase('live'); return;
+      }
       const stored = await loadStoredWalk();
       if (stored && stored.userId === uid) {
         await adoptStoredWalk(stored);
+        if (stored.endedAt != null) { await reopenEnd(); return; }
         const lastT = stored.points[stored.points.length - 1]?.t ?? stored.startedAt;
         // Seit Stunden liegengeblieben (Akku leer, Absturz): gleich zum Rückblick, nichts geht verloren.
         if (Date.now() - lastT > 6 * 3_600_000) {
@@ -175,9 +185,20 @@ export default function GassiRunScreen() {
     return () => clearInterval(id);
   }, [phase]);
 
-  usePreventRemove(phase === 'live' || phase === 'saving', useCallback(() => {
-    Alert.alert(t('holdToEnd'), t('noBack'), [{ text: tc('common.ok'), style: 'cancel' }]);
-  }, [t, tc]));
+  // Verlassen nur bewusst: während der Aufnahme gar nicht, auf dem Abschluss (Android-Zurück)
+  // nur mit «Speichern» oder «Verwerfen». Nach dem Speichern/Verwerfen gibt leave() den Weg frei.
+  const saveRef = useRef<(force?: boolean) => Promise<void>>(async () => {});
+  const allowLeave = usePreventRemove(phase === 'live' || phase === 'saving' || phase === 'end', useCallback(({ repeat }: { repeat: () => void }) => {
+    if (phase !== 'end') {
+      Alert.alert(t('holdToEnd'), t('noBack'), [{ text: tc('common.ok'), style: 'cancel' }]);
+      return;
+    }
+    Alert.alert(t('leaveEndTitle'), t('leaveEndBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveWalk().then(() => { setPhase('saved'); repeat(); }); } },
+      { text: t('save'), onPress: () => { void saveRef.current(); } },
+    ]);
+  }, [phase, t, tc]));
 
   const distanceM = useMemo(() => walkDistanceM((finished?.walk ?? walk)?.points ?? []), [finished, walk]);
   const livePlan = useLivePlan(walk?.routePlan, walk?.points[walk.points.length - 1] ?? null, distanceM, tp, comma);
@@ -221,11 +242,11 @@ export default function GassiRunScreen() {
   // ── Aktionen ─────────────────────────────────────────────────────────────
   const stop = useCallback(async () => {
     const done = await finishWalk();
-    if (!done) { router.back(); return; }
+    if (!done) { allowLeave(); router.back(); return; }
     setFinished(done);
     setZones(await loadHomeZones().catch(() => []));
     setPhase('end');
-  }, [router]);
+  }, [router, allowLeave]);
 
   const mark = useCallback((kind: MarkKind) => {
     hapticMarker();
@@ -235,9 +256,9 @@ export default function GassiRunScreen() {
   const discard = useCallback(() => {
     Alert.alert(t('discardTitle'), t('discardBody'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveWalk().then(() => { setPhase('saved'); router.back(); }); } },
+      { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveWalk().then(() => { setPhase('saved'); allowLeave(); router.back(); }); } },
     ]);
-  }, [t, router]);
+  }, [t, router, allowLeave]);
 
   // ── Sprachsteuerung: «Pipi», «Kot», «Pause», «Weiter», «Wie weit?», «Stopp» + «Ja». ──
   // Jeder Befehl ruft dieselbe Funktion wie die Taste. Erkannter Text wird nicht gespeichert.
@@ -283,7 +304,6 @@ export default function GassiRunScreen() {
 
   // ── Speichern ────────────────────────────────────────────────────────────
   // «Trotzdem speichern» im Hinweis ruft save erneut auf (über die Referenz, immer die aktuelle Fassung).
-  const saveRef = useRef<(force?: boolean) => Promise<void>>(async () => {});
   const save = useCallback(async (force = false) => {
     if (!finished || !uid) return;
     const { walk: w, endedAt } = finished;
@@ -292,14 +312,17 @@ export default function GassiRunScreen() {
       Alert.alert(t('tooShortTitle'), t('tooShortBody'), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('saveAnyway'), onPress: () => { void saveRef.current(true); } },
-        { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveWalk().then(() => { setPhase('saved'); router.back(); }); } },
+        { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveWalk().then(() => { setPhase('saved'); allowLeave(); router.back(); }); } },
       ]);
       return;
     }
     setPhase('saving');
-    // Heimzone frisch lesen: geschützt wird immer mit dem aktuellen Stand.
-    let zonesNow: HomeZone[];
-    try { zonesNow = await loadHomeZones(); } catch { setPhase('end'); Alert.alert(t('saveFailed')); return; }
+    // Seit 17.12. wird immer die ganze Route gespeichert (routeMode 'full' oder 'none'); die Heimzone
+    // braucht es nur noch für den Altwert 'noHome' und darf das Speichern sonst nie blockieren.
+    let zonesNow: HomeZone[] = [];
+    if (w.routeMode === 'noHome') {
+      try { zonesNow = await loadHomeZones(); } catch { setPhase('end'); Alert.alert(t('saveFailed')); return; }
+    }
     const { route, homeCut } = routeForStorage(w.points, w.startedAt, w.routeMode, zonesNow);
     const data: GassiData = {
       version: GASSI_DATA_VERSION, dogIds: w.dogIds, distanceM: walkDistanceM(w.points), durationS,
@@ -324,8 +347,9 @@ export default function GassiRunScreen() {
     void refreshGoalReminder(uid, dogs, t, comma).catch(() => {});
     hapticSuccess();
     setPhase('saved');
+    allowLeave();
     router.replace('/gassi' as never);
-  }, [finished, uid, note, t, router, dogs, comma]);
+  }, [finished, uid, note, t, router, dogs, comma, allowLeave]);
   useEffect(() => { saveRef.current = save; });
 
   // ── Darstellung: Start ───────────────────────────────────────────────────

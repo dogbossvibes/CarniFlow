@@ -144,7 +144,9 @@ describe('Trainingsbericht — PDF', () => {
 describe('Trainingsbericht — Verdrahtung', () => {
   it('Tagebuch berichtet über den ganzen Filter und schreibt nichts', () => {
     const screen = readFileSync('app/training-journal.tsx', 'utf8');
-    expect(screen).toContain('const model = buildReportModel(filtered, {');
+    // Ganzer Filter, aber ohne Spaziergänge, die nicht als Training zählen (17.12.).
+    expect(screen).toContain('const reportItems = useMemo(() => filtered.filter(countsAsTraining)');
+    expect(screen).toContain('const model = buildReportModel(reportItems, {');
     // Keine neue Abhängigkeit: sonst wertet die Release-Prüfung die Änderung als nativen Build.
     // pdf-lib ist auf der iOS-60-Linie bereits vorhanden (Fährtenbericht); der
     // Trainingsbericht nutzt es trotzdem nicht, sondern den eigenen Writer.

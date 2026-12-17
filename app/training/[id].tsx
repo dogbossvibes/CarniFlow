@@ -32,6 +32,8 @@ import { PhotoPicker } from '@/components/ui/PhotoPicker';
 import { VideoUpload } from '@/components/ui/VideoUpload';
 import { AudioRecorder } from '@/components/ui/AudioRecorder';
 import { ShareSheet } from '@/components/ShareSheet';
+import { walkRoute } from '@/features/gassi/feedGuard';
+import { isGassiSessionType } from '@/features/gassi/model';
 import { gpsCaptureScope } from '@/features/tracking/storage/gpsCaptureScope';
 import type { AudioNote, TrainingCategory, TrainingSession, TrainingType } from '@/types';
 import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
@@ -142,12 +144,17 @@ export default function TrainingDetailScreen() {
     if (!id) return;
     setLaden(true);
     const { data, error } = await getTrainingSessionById(id);
+    // Spaziergang («Als Training zählen»): nie hier bearbeiten, teilen oder löschen.
+    if (!error && data && isGassiSessionType((data as { type?: string | null }).type)) {
+      router.replace(walkRoute(id) as never);
+      return;
+    }
     setLaden(false);
     if (error || !data) return;
     const d = data as TrainingSession;
     setEinheit(d);
     felderSetzen(d);
-  }, [id]);
+  }, [id, router]);
 
   function felderSetzen(d: TrainingSession) {
     setTitel(d.title ?? '');

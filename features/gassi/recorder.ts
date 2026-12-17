@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
 import { watchWalkPosition } from './androidStart';
 import {
-  GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, ROUTE_MODES,
+  GASSI_LOCATION_TASK, ingestWalkFixes, MAX_DOGS_PER_WALK, MAX_MARKS, parseDogIds, effectiveRouteMode,
   type Fix, type MarkKind, type RouteMode, type WalkMark,
 } from './model';
 
@@ -43,6 +43,8 @@ export interface ActiveWalk {
   jumpCandidates: Fix[];
   /** Freiwillig gewählte geplante Strecke (Kopie, nur Anzeige). Ältere Puffer: fehlt. Nie gespeichert. */
   routePlan?: RoutePlanSnapshot | null;
+  /** Gesetzt, sobald «Beenden» getippt wurde, aber noch nicht gespeichert (17.12.). Ältere Puffer: fehlt = läuft noch. */
+  endedAt?: number | null;
 }
 
 export type NewWalk = Pick<ActiveWalk, 'walkId' | 'userId' | 'dogIds' | 'routeMode' | 'tempC' | 'startedAt' | 'routePlan'>;
@@ -66,7 +68,8 @@ export function parseActiveWalk(raw: unknown): ActiveWalk | null {
   return {
     version: 1, walkId: r.walkId, userId: r.userId,
     dogIds: parseDogIds(r.dogIds).slice(0, MAX_DOGS_PER_WALK),
-    routeMode: ROUTE_MODES.includes(r.routeMode as RouteMode) ? r.routeMode as RouteMode : 'noHome',
+    // Auch eine vor dem Update mit «Ohne Heimzone» gestartete Aufnahme speichert die ganze Route.
+    routeMode: effectiveRouteMode(r.routeMode),
     tempC: finite(r.tempC) ? r.tempC : null,
     startedAt: r.startedAt,
     points: fixList(r.points, MAX_ACTIVE_POINTS),
@@ -76,6 +79,7 @@ export function parseActiveWalk(raw: unknown): ActiveWalk | null {
     lastAccuracy: finite(r.lastAccuracy) ? r.lastAccuracy : null,
     jumpCandidates: fixList(r.jumpCandidates, 20),
     routePlan: parseSnapshot(r.routePlan),
+    endedAt: finite(r.endedAt) && r.endedAt >= r.startedAt ? r.endedAt : null,
   };
 }
 
@@ -83,7 +87,7 @@ export function parseActiveWalk(raw: unknown): ActiveWalk | null {
 export function applyFixes(walk: ActiveWalk, fixes: readonly Fix[]): ActiveWalk {
   let lastAccuracy = walk.lastAccuracy;
   for (const f of fixes) if (f.accuracy != null) lastAccuracy = Math.round(f.accuracy);
-  const usable = walk.pausedAt != null ? [] : fixes.filter(f => f.t >= walk.startedAt - 5000);
+  const usable = walk.pausedAt != null || walk.endedAt != null ? [] : fixes.filter(f => f.t >= walk.startedAt - 5000);
   if (!usable.length) return lastAccuracy === walk.lastAccuracy ? walk : { ...walk, lastAccuracy };
   const r = ingestWalkFixes(walk.points, walk.jumpCandidates, usable, MAX_ACTIVE_POINTS);
   if (!r.accepted && r.candidates.length === walk.jumpCandidates.length && lastAccuracy === walk.lastAccuracy) return walk;
@@ -275,8 +279,11 @@ export async function finishWalk(interrupted = false): Promise<{ walk: ActiveWal
   return serialize(async () => {
     if (!state) state = await loadStoredWalk();
     if (!state) return null;
-    const endedAt = walkEndMs(state, Date.now(), interrupted);
+    // Schon beendet (z. B. App dazwischen geschlossen): dieselbe Endzeit behalten.
+    const endedAt = state.endedAt ?? walkEndMs(state, Date.now(), interrupted);
     if (state.pausedAt != null) state = { ...state, pausedMs: pausedMsAt(state, Math.max(endedAt, state.pausedAt)), pausedAt: null };
+    // Endzeit mitsichern: Öffnet man die Aufnahme wieder, erscheint der Abschluss statt einer laufenden Aufnahme.
+    state = { ...state, endedAt };
     await persistNow().catch(() => {});
     emit();
     return { walk: state, endedAt };

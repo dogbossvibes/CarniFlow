@@ -1,11 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import { getLocalDb } from '@/lib/localDb/client';
-import { createLocalTrainingSession, getLocalTrainingSessions } from '@/features/training/repositories/localTrainingRepository';
+import { createLocalTrainingSession, getLocalTrainingSessionById, getLocalTrainingSessions } from '@/features/training/repositories/localTrainingRepository';
 import { enqueueSyncOperation } from '@/features/sync/repositories/syncQueueRepository';
 import {
   countMarks, GASSI_CATEGORY, GASSI_SESSION_TYPE, parseDogIds, parseGassiData, parseMarks,
-  type GassiData, type MarkKind, type WalkLite,
+  ROUTE_MODES, parseGassiTraining, type GassiData, type GassiTraining, type MarkKind, type RouteMode, type RouteTuple, type WalkLite,
 } from './model';
+import { thinRoute } from './thumb';
 
 // Speicher für Spaziergänge. Nutzt die bestehende Tabelle local_training_sessions und
 // den bestehenden Sync (training_session/create, idempotenter Upsert), wie Zughund.
@@ -259,7 +260,16 @@ export async function deleteLocalWalk(localId: string, userId: string): Promise<
 export interface WalkSummary extends WalkLite {
   marks: Record<MarkKind, number>;
   source: 'local' | 'remote';
+  /** Wie viel Route gespeichert wurde (fehlt bei sehr alten Serverzeilen). */
+  routeMode?: RouteMode;
+  /** Ausgedünnte Route für die kleine Vorschau in der Liste (nur, wenn sie auf dem Gerät liegt). */
+  preview?: RouteTuple[][];
+  /** «Als Training zählen» (17.12.): Sparte und was geübt wurde. */
+  training?: GassiTraining;
 }
+
+/** Höchstens so viele Punkte je Vorschau in der Liste. */
+export const PREVIEW_POINTS = 60;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null);
@@ -274,6 +284,9 @@ export function summarizeLocalWalk(row: { local_id: string; dog_id: string | nul
     dogIds: d?.dogIds.length ? d.dogIds : row.dog_id ? [row.dog_id] : [],
     distanceM: d?.distanceM ?? 0, durationS: d?.durationS ?? 0, marks: countMarks(d?.marks ?? []),
     ...(d?.manual ? { manual: true } : {}),
+    ...(d ? { routeMode: d.routeMode } : {}),
+    ...(d?.route.some(seg => seg.length >= 2) ? { preview: thinRoute(d.route, PREVIEW_POINTS) } : {}),
+    ...(d?.training ? { training: d.training } : {}),
   };
 }
 
@@ -287,6 +300,8 @@ export function summarizeRemoteWalk(row: Obj): WalkSummary | null {
     dogIds: dogIds.length ? dogIds : typeof row.dog_id === 'string' ? [row.dog_id] : [],
     distanceM: num(row.distance_meters), durationS: num(row.duration_seconds), marks: countMarks(parseMarks(row.marks)),
     ...(row.manual === true ? { manual: true } : {}),
+    ...(ROUTE_MODES.includes(row.route_mode as RouteMode) ? { routeMode: row.route_mode as RouteMode } : {}),
+    ...(() => { const training = parseGassiTraining(row.training); return training ? { training } : {}; })(),
   };
 }
 
@@ -333,7 +348,7 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   try {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const { data, error } = await supabase.from('training_sessions')
-      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks, manual:track_data->gassi->manual')
+      .select('id, dog_id, type, started_at, created_at, distance_meters, duration_seconds, dog_ids:track_data->gassi->dogIds, marks:track_data->gassi->marks, manual:track_data->gassi->manual, route_mode:track_data->gassi->routeMode, training:track_data->gassi->training')
       .eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).gte('started_at', since)
       .order('started_at', { ascending: false }).limit(1000);
     if (!error && Array.isArray(data)) remote = data.map(r => summarizeRemoteWalk(r as unknown as Obj)).filter((s): s is WalkSummary => !!s);
@@ -345,4 +360,84 @@ export async function listWalks(userId: string, days = 400): Promise<WalkSummary
   const missing = local.filter(l => l.manual && settled.has(l.id) && !onServer.has(l.id)).map(l => l.id);
   const deletedElsewhere = missing.length ? await remoteDeletedWalkIds(userId, missing) : new Set<string>();
   return mergeWalks(local, remote, deleted, settled, deletedElsewhere);
+}
+
+export interface WalkDetail {
+  id: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  data: GassiData;
+  source: 'local' | 'remote';
+}
+
+/**
+ * Einen eigenen Spaziergang mit Route zum Ansehen laden (17.12.). Nur lesend.
+ * Lokal zuerst (kann Ungesichertes enthalten), sonst aus dem Konto (z. B. anderes Gerät).
+ * Lokal gelöscht → null (der Server folgt). Fremde oder andere Sitzungen → null.
+ */
+export async function loadWalkDetail(userId: string, id: string): Promise<WalkDetail | null> {
+  if (!userId || !id) return null;
+  const local = await getLocalTrainingSessionById(id).catch(() => null);
+  if (local && local.type === GASSI_SESSION_TYPE && local.deleted_at) return null;
+  if (local && local.type === GASSI_SESSION_TYPE && local.user_id === userId) {
+    const data = parseGassiData(parseJson(local.payload_json).gassi);
+    if (data) return { id, startedAt: local.started_at ?? local.created_at ?? null, endedAt: local.ended_at ?? null, data, source: 'local' };
+  }
+  try {
+    const { data, error } = await supabase.from('training_sessions')
+      .select('id, owner_id, type, started_at, ended_at, created_at, gassi:track_data->gassi')
+      .eq('id', id).eq('owner_id', userId).eq('type', GASSI_SESSION_TYPE).maybeSingle();
+    const row = obj(data);
+    if (error || !row) return null;
+    const parsed = parseGassiData(row.gassi);
+    if (!parsed) return null;
+    const str = (v: unknown) => (typeof v === 'string' ? v : null);
+    return { id, startedAt: str(row.started_at) ?? str(row.created_at), endedAt: str(row.ended_at), data: parsed, source: 'remote' };
+  } catch { return null; }
+}
+
+/**
+ * «Als Training zählen» setzen oder entfernen (17.12.). Ändert NUR das Feld
+ * payload_json.gassi.training einer eigenen Zeile mit type = 'gassi' und merkt den
+ * Upload vor (idempotenter Upsert der ganzen Zeile, wie beim Speichern). Route, Zeiten,
+ * Pipi/Kot und alle anderen Sitzungen bleiben unverändert.
+ * Liegt der Spaziergang nur im Konto (anderes Gerät), wird er unter derselben id mit den
+ * frisch geladenen Daten lokal angelegt, damit der Upload nichts verliert.
+ */
+export async function setWalkTraining(localId: string, userId: string, training: GassiTraining | null): Promise<boolean> {
+  if (!localId || !userId) return false;
+  const clean = training ? parseGassiTraining(training) : null;
+  if (training && !clean) return false;
+  const db = await getLocalDb();
+  const row = await db.getFirstAsync<{ type: string | null; user_id: string | null; deleted_at: string | null; payload_json: string | null }>(
+    'select type, user_id, deleted_at, payload_json from local_training_sessions where local_id = ?', localId);
+  if (row && (row.type !== GASSI_SESSION_TYPE || row.user_id !== userId || row.deleted_at)) return false;
+  // Auf einem anderen Gerät gelöscht und hier nichts offen: nicht per Upload neu entstehen lassen.
+  if (row && await isDeletedElsewhere(userId, localId)) return false;
+  // Ohne lesbare Gassi-Daten (nur im Konto, oder ein früheres Holen brach ab): Stand aus dem Konto holen.
+  if (!row || !parseGassiData(parseJson(row.payload_json).gassi)) {
+    const remote = await loadWalkDetail(userId, localId);
+    if (!remote || remote.source !== 'remote') return false;
+    if (!row) await createLocalTrainingSession({
+      local_id: localId, user_id: userId, dog_id: remote.data.dogIds[0] ?? null,
+      type: GASSI_SESSION_TYPE, category: GASSI_CATEGORY, title: 'Gassi', status: 'completed',
+      started_at: remote.startedAt ?? new Date().toISOString(), ended_at: remote.endedAt, duration_seconds: remote.data.durationS,
+      temperature: remote.data.tempC, notes: remote.data.note,
+    });
+    await db.runAsync(
+      `update local_training_sessions
+          set payload_json = json_set(json_set(case when json_valid(payload_json) then payload_json else '{}' end, '$.gassi', json(?)), '$.distanceMeters', ?)
+        where local_id = ? and type = ? and user_id = ? and deleted_at is null`,
+      JSON.stringify(remote.data), remote.data.distanceM, localId, GASSI_SESSION_TYPE, userId);
+  }
+  const res = await db.runAsync(
+    `update local_training_sessions
+        set payload_json = ${clean ? "json_set(payload_json, '$.gassi.training', json(?))" : "json_remove(payload_json, '$.gassi.training')"},
+            sync_status = 'pending', updated_at = ?
+      where local_id = ? and type = ? and user_id = ? and deleted_at is null
+        and json_valid(payload_json) and json_type(payload_json, '$.gassi') = 'object'`,
+    ...(clean ? [JSON.stringify(clean)] : []), new Date().toISOString(), localId, GASSI_SESSION_TYPE, userId);
+  if (!res.changes) return false;
+  await enqueueSyncOperation({ entityType: 'training_session', entityLocalId: localId, operation: 'create', priority: 1 });
+  return true;
 }

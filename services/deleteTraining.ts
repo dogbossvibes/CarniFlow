@@ -1,6 +1,7 @@
 import { deleteTrainingUnit } from '@/services/trainingUnitService';
 import { deleteTrainingSession } from '@/services/training';
 import { deleteTrackSession } from '@/features/tracking/services/trackService';
+import { isWalkFeedItem } from '@/features/gassi/feedGuard';
 import type { FeedItem } from '@/services/trainingFeed';
 
 // Löscht einen Eintrag der vereinheitlichten Trainings-Zeitleiste, je nach
@@ -9,6 +10,9 @@ import type { FeedItem } from '@/services/trainingFeed';
 // Rückgabe: { error } — null = erfolgreich.
 export async function deleteFeedItem(item: FeedItem): Promise<{ error: string | null }> {
   try {
+    // Spaziergang («Als Training zählen»): «Training löschen» würde die ganze Route entfernen.
+    // Gelöscht wird nur auf der Spaziergang-Seite (deleteLocalWalk).
+    if (isWalkFeedItem(item)) return { error: 'GASSI_NOT_DELETABLE_HERE' };
     if (item.source === 'track') {
       const r = await deleteTrackSession(item.id);          // Result<null>
       return { error: r.error };

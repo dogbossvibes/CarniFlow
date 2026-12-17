@@ -3,11 +3,11 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
-import { DISCIPLINES, type Discipline } from '@/constants/disciplines';
+import { type Discipline } from '@/constants/disciplines';
 import { DEFAULT_SPARTEN } from '@/constants/sparten';
 import { sparteStil } from '@/constants/spartenStil';
 import { SparteBadge } from '@/components/training/SparteBadge';
-import { MANTRAIL_CATEGORY } from '@/features/mantrailing/model';
+import { availableSparten } from '@/lib/availableSparten';
 import { useProfile } from '@/hooks/useProfile';
 import { useSession } from '@/hooks/useSession';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -37,13 +37,7 @@ type Item = { key: string; disc: Discipline; name: string };
 type DragHandlers = { start: (k: string) => void; move: (k: string, dy: number) => void; end: (k: string) => void };
 
 /** Sichtbare Standard-Reihenfolge: Fährte immer, sonst nach Profil-Sparten, «Eigene» zuletzt. */
-export function availableSparten(aktive: readonly string[]): Discipline[] {
-  return DISCIPLINES.filter(d => {
-    if (d.key === 'faehrte' || d.key === 'eigene') return true;
-    if (d.key === 'mantrailing') return aktive.includes(MANTRAIL_CATEGORY);
-    return aktive.includes(d.label);
-  });
-}
+export { availableSparten };
 
 export function SpartenList({ onDragChange }: { onDragChange?: (dragging: boolean) => void }) {
   const router = useRouter();
