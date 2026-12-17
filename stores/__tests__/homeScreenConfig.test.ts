@@ -200,6 +200,12 @@ describe('homeScreenConfig — Startbildschirm-Konfiguration', () => {
     expect(moveQuickActionInGroup(cfg, 'document_training', 1)).toBe(cfg);
   });
 
+  it('11c2) Layout «Liste»: Pfeile tauschen mit dem direkten Nachbarn, auch über die Gruppen', () => {
+    const cfg: HomeScreenConfig = { ...DEFAULT_HOME_CONFIG, layout: 'list', quickActions: ['add_dog', 'track_gps', 'document_training'] };
+    expect(moveQuickActionInGroup(cfg, 'track_gps', -1).quickActions).toEqual(['track_gps', 'add_dog', 'document_training']);
+    expect(moveQuickActionInGroup(cfg, 'add_dog', -1)).toBe(cfg);
+  });
+
   it('11d) jede Sparte mit Schnellzugriff hat ein Ziel wie im Training-Tab', () => {
     expect(HOME_QUICK_ACTIONS_META.sparte_zughund.route).toBe('/zughund');
     expect(HOME_QUICK_ACTIONS_META.sparte_agility.route).toBe('/agility');
