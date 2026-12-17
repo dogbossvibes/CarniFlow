@@ -82,11 +82,16 @@ export default function HomeCustomizeScreen() {
 
   // Allgemeine Kacheln (max. MAX_QUICK_ACTIONS) und Sparten (alle aus dem Profil
   // wählbar, ohne Höchstzahl) stehen in einer Liste, werden aber getrennt gezeigt.
-  const activeActions = config.quickActions.filter(entry => !isSparteQuickAction(entry));
+  // Im Layout «Liste» mischt die Startseite beide; dann auch hier eine gemeinsame Liste.
+  const mixed = config.layout === 'list';
+  const activeActions = config.quickActions.filter(entry => mixed || !isSparteQuickAction(entry));
   const inactiveActions = ALL_QUICK_ACTIONS.filter((a) => a !== 'dog_backpack' && !sparteOfQuickAction(a) && !config.quickActions.some(entry => actionIdOf(entry) === a));
   const atMax = generalQuickActionCount(config.quickActions) >= MAX_QUICK_ACTIONS;
   const selectableSparten = selectableSparteQuickActions(profile?.aktive_sparten ?? DEFAULT_SPARTEN);
-  const activeSparten = config.quickActions.filter(isSparteQuickAction);
+  const activeSparten = mixed ? [] : config.quickActions.filter(isSparteQuickAction);
+  // Nur mit geladenem Profil wissen wir, was dort aktiv ist (lädt noch / offline: kein Hinweis).
+  const notInProfile = (id: HomeQuickActionId) =>
+    !!profile && isSparteQuickAction(id) && !selectableSparten.includes(id === 'lay_track' ? 'track_gps' : id);
   const inactiveSparten = selectableSparten.filter(a => !config.quickActions.some(entry => actionIdOf(entry) === a || (a === 'track_gps' && actionIdOf(entry) === 'lay_track')));
 
   // Schnellbutton (global): aktivierte Aktionen in Nutzer-Reihenfolge.
@@ -314,10 +319,17 @@ export default function HomeCustomizeScreen() {
                     <Ionicons name="chevron-down" size={18} color={i === activeActions.length - 1 ? C.border : C.muted} />
                   </TouchableOpacity>
                 </View>
-                <View style={s.zeileIcon}>
-                  <Ionicons name={meta.icon as IconName} size={18} color={C.accent} />
+                {sparteOfQuickAction(id) ? (
+                  <SparteBadge sparteKey={sparteOfQuickAction(id)!} size={36} />
+                ) : (
+                  <View style={s.zeileIcon}>
+                    <Ionicons name={meta.icon as IconName} size={18} color={C.accent} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={s.zeileLabel}>{label}</Text>
+                  {notInProfile(id) && <Text style={s.zeileSub}>{t('home.quickSparteNotInProfile')}</Text>}
                 </View>
-                <Text style={[s.zeileLabel, { flex: 1 }]}>{label}</Text>
                 <Switch
                   value
                   onValueChange={() => toggleAction(entry)}
@@ -383,70 +395,73 @@ export default function HomeCustomizeScreen() {
         )}
 
         {/* ── SPARTEN (eigene Liste im Widget «Schnell starten») ── */}
-        <Text style={[s.hint, { marginTop: 16 }]}>{t('home.quickSpartenHint')}</Text>
-        <View style={s.karte}>
-          {activeSparten.map((entry, i) => {
-            const id = actionIdOf(entry);
-            const sparte = sparteOfQuickAction(id) ?? 'eigene';
-            const label = t(quickActionLabelKey(id));
-            const notInProfile = !selectableSparten.includes(id === 'lay_track' ? 'track_gps' : id);
-            const entryKey = typeof entry === 'string' ? entry : entry.instanceId;
-            const last = i === activeSparten.length - 1 && inactiveSparten.length === 0;
-            return (
-              <View key={entryKey} style={[s.zeile, !last && s.zeileTrenner]}>
-                <View style={s.reorder}>
-                  <TouchableOpacity
-                    onPress={() => moveAction(entry, -1)}
-                    disabled={i === 0}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.moveUp', { label })}
-                  >
-                    <Ionicons name="chevron-up" size={18} color={i === 0 ? C.border : C.muted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => moveAction(entry, 1)}
-                    disabled={i === activeSparten.length - 1}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.moveDown', { label })}
-                  >
-                    <Ionicons name="chevron-down" size={18} color={i === activeSparten.length - 1 ? C.border : C.muted} />
-                  </TouchableOpacity>
-                </View>
-                <SparteBadge sparteKey={sparte} size={36} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.zeileLabel}>{label}</Text>
-                  {notInProfile && <Text style={s.zeileSub}>{t('home.quickSparteNotInProfile')}</Text>}
-                </View>
-                <Switch
-                  value
-                  onValueChange={() => toggleAction(entry)}
-                  trackColor={{ false: C.cardAlt, true: C.accent }}
-                  thumbColor={C.white}
-                  accessibilityLabel={t('home.quickActionLabel', { label })}
-                />
-              </View>
-            );
-          })}
-          {inactiveSparten.map((id, i) => {
-            const label = t(quickActionLabelKey(id));
-            return (
-              <View key={id} style={[s.zeile, i < inactiveSparten.length - 1 && s.zeileTrenner]}>
-                <View style={[s.reorder, { width: 18 }]} />
-                <SparteBadge sparteKey={sparteOfQuickAction(id) ?? 'eigene'} size={36} />
-                <Text style={[s.zeileLabel, { flex: 1 }]}>{label}</Text>
-                <Switch
-                  value={false}
-                  onValueChange={() => toggleAction(id)}
-                  trackColor={{ false: C.cardAlt, true: C.accent }}
-                  thumbColor={C.white}
-                  accessibilityLabel={t('home.quickActionAddLabel', { label })}
-                />
-              </View>
-            );
-          })}
-        </View>
+        {(activeSparten.length > 0 || inactiveSparten.length > 0) && (
+          <>
+            <Text style={[s.hint, { marginTop: 16 }]}>{t('home.quickSpartenHint')}</Text>
+            <View style={s.karte}>
+              {activeSparten.map((entry, i) => {
+                const id = actionIdOf(entry);
+                const sparte = sparteOfQuickAction(id) ?? 'eigene';
+                const label = t(quickActionLabelKey(id));
+                const entryKey = typeof entry === 'string' ? entry : entry.instanceId;
+                const last = i === activeSparten.length - 1 && inactiveSparten.length === 0;
+                return (
+                  <View key={entryKey} style={[s.zeile, !last && s.zeileTrenner]}>
+                    <View style={s.reorder}>
+                      <TouchableOpacity
+                        onPress={() => moveAction(entry, -1)}
+                        disabled={i === 0}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('home.moveUp', { label })}
+                      >
+                        <Ionicons name="chevron-up" size={18} color={i === 0 ? C.border : C.muted} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => moveAction(entry, 1)}
+                        disabled={i === activeSparten.length - 1}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('home.moveDown', { label })}
+                      >
+                        <Ionicons name="chevron-down" size={18} color={i === activeSparten.length - 1 ? C.border : C.muted} />
+                      </TouchableOpacity>
+                    </View>
+                    <SparteBadge sparteKey={sparte} size={36} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.zeileLabel}>{label}</Text>
+                      {notInProfile(id) && <Text style={s.zeileSub}>{t('home.quickSparteNotInProfile')}</Text>}
+                    </View>
+                    <Switch
+                      value
+                      onValueChange={() => toggleAction(entry)}
+                      trackColor={{ false: C.cardAlt, true: C.accent }}
+                      thumbColor={C.white}
+                      accessibilityLabel={t('home.quickActionLabel', { label })}
+                    />
+                  </View>
+                );
+              })}
+              {inactiveSparten.map((id, i) => {
+                const label = t(quickActionLabelKey(id));
+                return (
+                  <View key={id} style={[s.zeile, i < inactiveSparten.length - 1 && s.zeileTrenner]}>
+                    <View style={[s.reorder, { width: 18 }]} />
+                    <SparteBadge sparteKey={sparteOfQuickAction(id) ?? 'eigene'} size={36} />
+                    <Text style={[s.zeileLabel, { flex: 1 }]}>{label}</Text>
+                    <Switch
+                      value={false}
+                      onValueChange={() => toggleAction(id)}
+                      trackColor={{ false: C.cardAlt, true: C.accent }}
+                      thumbColor={C.white}
+                      accessibilityLabel={t('home.quickActionAddLabel', { label })}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        )}
 
         {/* ── SCHNELLBUTTON (global, alle Hauptseiten) ── */}
         <Text style={s.sectionLabel}>{t('quickButton.title')}</Text>

@@ -19,9 +19,14 @@ export function availableSparten(aktive: readonly string[]): Discipline[] {
  * Sparten-Schnellzugriffe, die auf der Startseite wählbar sind: eine Aktion je
  * Sparte aus dem Profil (Reihenfolge wie im Training-Tab). «Eigene» hat keinen
  * Schnellzugriff. Ohne geladenes Profil gilt der Standard (DEFAULT_SPARTEN).
+ * «Unterordnung» ist wie «Fährten» immer dabei: Die Kachel gab es schon vor den
+ * Sparten-Schnellzugriffen, unabhängig vom Profil. Wer z. B. nur «IGP» oder
+ * «Begleithund» aktiv hat, soll sie nicht verlieren.
  */
 export function selectableSparteQuickActions(aktive: readonly string[]): HomeQuickActionId[] {
-  return availableSparten(aktive)
+  const available = new Set(availableSparten(aktive).map(d => d.key));
+  return DISCIPLINES
+    .filter(d => d.key === 'unterordnung' || available.has(d.key))
     .map(d => SPARTE_QUICK_ACTION[d.key])
     .filter((id): id is HomeQuickActionId => !!id);
 }

@@ -456,13 +456,16 @@ export function toggleQuickAction(cfg: HomeScreenConfig, id: HomeQuickActionId):
 // Stelle verschieben. Die beiden Gruppen stehen in einer gemeinsamen Liste,
 // werden aber getrennt angezeigt: getauscht wird mit dem nächsten Eintrag
 // derselben Gruppe, damit jeder Pfeil-Tipp sichtbar etwas bewirkt.
+// Ausnahme Layout «Liste»: dort stehen beide Gruppen gemischt untereinander, also
+// wird mit dem direkten Nachbarn getauscht.
 export function moveQuickActionInGroup(cfg: HomeScreenConfig, entry: HomeQuickActionEntry, dir: -1 | 1): HomeScreenConfig {
   const list = cfg.quickActions;
   const from = list.indexOf(entry);
   if (from < 0) return cfg;
+  const mixed = cfg.layout === 'list';
   const sparte = isSparteQuickAction(entry);
   let to = from + dir;
-  while (to >= 0 && to < list.length && isSparteQuickAction(list[to]) !== sparte) to += dir;
+  while (!mixed && to >= 0 && to < list.length && isSparteQuickAction(list[to]) !== sparte) to += dir;
   if (to < 0 || to >= list.length) return cfg;
   const copy = [...list];
   [copy[from], copy[to]] = [copy[to], copy[from]];
