@@ -7,7 +7,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 let mockProfile: { aktive_sparten: string[] } | null = null;
 let mockConfig: HomeScreenConfig;
-jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string, p?: { label?: string }) => (p?.label ? `${k}:${p.label}` : k) }) }));
+jest.mock('@/i18n', () => ({ useT: () => ({ t: (k: string, p?: { label?: string; active?: number }) => (p?.label ? `${k}:${p.label}` : p?.active !== undefined ? `${k}:${p.active}` : k) }) }));
 jest.mock('@/hooks/useProfile', () => ({ useProfile: () => ({ profile: mockProfile }) }));
 jest.mock('@/hooks/useSession', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
 jest.mock('@/hooks/useDogs', () => ({ useDogs: () => ({ dogs: [] }) }));
@@ -47,5 +47,11 @@ describe('Startbildschirm anpassen: Sparten', () => {
     const up = render().root.findAll(n => n.props.accessibilityLabel === 'home.moveUp:home.actionSparteZughund' && typeof n.props.onPress === 'function');
     expect(up.length).toBeGreaterThan(0);
     expect(!!up[0].props.disabled).toBe(locked);
+  });
+  it.each(['list', 'grid'] as const)('Layout %s: Zähler zählt nur allgemeine Kacheln, keine Sparten', layout => {
+    mockProfile = { aktive_sparten: ['Zughundesport'] };
+    mockConfig = { ...mockConfig, layout };
+    const texts = render().root.findAllByType(Text).map(t => t.props.children);
+    expect(texts).toContain('home.quickActionsHint:1');
   });
 });

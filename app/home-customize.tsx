@@ -286,7 +286,7 @@ export default function HomeCustomizeScreen() {
         {/* ── SCHNELLZUGRIFFE ── */}
         <Text style={s.sectionLabel}>{t('home.quickActions')}</Text>
         <Text style={s.hint}>
-          {t('home.quickActionsHint', { active: activeActions.length, max: MAX_QUICK_ACTIONS })}
+          {t('home.quickActionsHint', { active: generalQuickActionCount(config.quickActions), max: MAX_QUICK_ACTIONS })}
         </Text>
 
         {/* Aktive (mit Reihenfolge) */}
