@@ -29,4 +29,3 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingVertical: 4 },
   txt: { flex: 1, color: C.textMuted, fontSize: 12.5 },
 });
-
