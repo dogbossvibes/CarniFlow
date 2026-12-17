@@ -12,7 +12,7 @@ export interface LegalSection { title: string; body: string }
 
 export const LEGAL_EN_NOTE = 'This English version is provided for your convenience. If the versions differ, the German version applies.';
 
-export const PRIVACY_EN_UPDATED = '14 December 2026';
+export const PRIVACY_EN_UPDATED = '17 December 2026';
 export const PRIVACY_EN: LegalSection[] = [
   {
     title: '1. Controller',

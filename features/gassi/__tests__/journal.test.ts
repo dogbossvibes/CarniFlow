@@ -132,7 +132,20 @@ describe('Journal: Spaziergänge als Einträge', () => {
 });
 
 describe('setWalkTraining: nur eigener, nicht gelöschter Spaziergang', () => {
-  const own: Row = { type: 'gassi', user_id: 'u1', deleted_at: null, payload_json: '{}' };
+  const own: Row = { type: 'gassi', user_id: 'u1', deleted_at: null, payload_json: JSON.stringify({ gassi: gassi() }) };
+  it('abgebrochenes Holen (lokale Zeile ohne Gassi-Daten): wird aus dem Konto ergänzt, nicht neu angelegt', async () => {
+    mockDb.row = { ...own, payload_json: null };
+    mockMaybeSingle.mockResolvedValue({ data: { id: 'w1', type: 'gassi', owner_id: 'u1', started_at: '2026-12-16T08:00:00Z', ended_at: null, gassi: gassi({ note: 'Wald' }) }, error: null });
+    expect(await setWalkTraining('w1', 'u1', { discipline: 'UO', note: null })).toBe(true);
+    expect(mockCreateLocal).not.toHaveBeenCalled();
+    expect(JSON.parse(mockDb.runs[0].args[0] as string)).toMatchObject({ distanceM: 2400, note: 'Wald' });
+  });
+  it('ohne Gassi-Daten und ohne Konto-Stand: nichts schreiben, kein Upload', async () => {
+    mockDb.row = { ...own, payload_json: null };
+    mockMaybeSingle.mockResolvedValue({ data: null, error: { message: 'offline' } });
+    expect(await setWalkTraining('w1', 'u1', { discipline: 'UO', note: null })).toBe(false);
+    expect(mockDb.runs).toHaveLength(0); expect(mockEnqueue).not.toHaveBeenCalled();
+  });
   it('setzt die Angabe und merkt den Upload vor', async () => {
     mockDb.row = own;
     expect(await setWalkTraining('w1', 'u1', { discipline: 'UO', note: null })).toBe(true);

@@ -30,6 +30,12 @@ const item = (source: FeedItem['source'], id = 'id-1'): FeedItem =>
 beforeEach(() => jest.clearAllMocks());
 
 describe('deleteFeedItem — Routing je Quelle', () => {
+  it('Spaziergang («Als Training zählen») wird hier nie gelöscht', async () => {
+    const res = await deleteFeedItem({ ...item('session', 'walk-1'), sessionType: 'gassi' } as FeedItem);
+    expect(res.error).toBeTruthy();
+    expect(sessDel).not.toHaveBeenCalled();
+  });
+
   it('Fährte (track) → deleteTrackSession mit exakter ID, Erfolg', async () => {
     const res = await deleteFeedItem(item('track', 'track-42'));
     expect(trackDel).toHaveBeenCalledWith('track-42');
