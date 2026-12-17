@@ -56,4 +56,19 @@ const s = StyleSheet.create({
   box: { height: HEIGHT, borderRadius: 18, overflow: 'hidden', backgroundColor: '#10201d', borderWidth: 1, borderColor: '#1f3a35' },
   chip: { position: 'absolute', left: 10, top: 10, backgroundColor: 'rgba(12,16,17,0.82)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   chipText: { color: '#fff', fontSize: 11.5, fontWeight: '700' },
+  mini: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#10201d', borderWidth: 1, borderColor: '#1f3a35' },
+});
+
+/** Ganz kleine Vorschau für die Liste (54 × 54). Ohne Karte, ohne Netz, nur Anzeige. */
+export const MiniRouteThumb = memo(function MiniRouteThumb({ route, size = 54 }: { route: readonly (readonly RouteTuple[])[]; size?: number }) {
+  const plan = useMemo(() => planThumb(route, [], [], size, size, 8), [route, size]);
+  return (
+    <View style={[s.mini, { width: size, height: size }]} accessible={false}>
+      <Svg width={size} height={size}>
+        {plan.paths.map((d, i) => (
+          <Path key={i} d={d} stroke={ACCENT} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+      </Svg>
+    </View>
+  );
 });

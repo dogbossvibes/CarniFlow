@@ -220,7 +220,9 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
     return () => { alive = false; };
   }, [uid]));
 
-  const running = (active && active.userId === uid) ? active : null;
+  // Beendet, aber noch nicht gespeichert: nicht als «läuft» zeigen, sondern «Zum Spaziergang».
+  const mine = (active && active.userId === uid) ? active : null;
+  const running = mine && mine.endedAt == null ? mine : null;
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -332,7 +334,7 @@ export function GassiHomeCard({ dogs, showOverviewLink = true, style }: { dogs: 
         </TouchableOpacity>
       </View>
 
-      {running || storedActive ? (
+      {running || mine || storedActive ? (
         <TouchableOpacity style={s.startBtn} onPress={() => router.push('/gassi/run' as never)} accessibilityRole="button" testID="gassi-home-open">
           <Text style={s.startText}>
             {running ? t('running', { time: formatClock((now - running.startedAt - pausedMsAt(running, now)) / 1000) }) : t('openWalk')}
