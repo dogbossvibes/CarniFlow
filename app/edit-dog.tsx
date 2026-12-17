@@ -1,3 +1,4 @@
+import { PartnerFoodHint } from '@/features/partners/components/PartnerFoodHint';
 import { KeyboardAwareScrollView as ScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useEffect, useState } from 'react';
 import {
@@ -418,6 +419,8 @@ export default function HundBearbeitenScreen() {
             <Input label={t('dog.vet')} placeholder={t('dog.vetPlaceholder')} value={tierarzt} onChangeText={setTierarzt} autoCapitalize="words" />
             <Input label={t('dog.vaccination')} placeholder={t('dog.vaccinationPlaceholder')} value={impfung} onChangeText={setImpfung} />
             <Input label={t('dog.food')} placeholder={t('dog.foodPlaceholder')} value={futter} onChangeText={setFutter} autoCapitalize="words" />
+            {/* Partnerangebot unter «Futter» (Pokusa, 17.12.2026), nur auf der eigenen Bearbeiten-Seite. */}
+            <PartnerFoodHint />
           </View>
 
           {fehler ? (

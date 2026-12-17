@@ -9,6 +9,7 @@ const mockPush = jest.fn();
 let mockPreventing = false;
 const mockReplace = jest.fn((_href: string) => { if (mockPreventing) throw new Error('replace blockiert durch usePreventRemove'); });
 let mockParams: Record<string, string> = {};
+jest.mock('@/features/partners/components/PartnerSportTip', () => ({ PartnerSportTip: 'PartnerSportTip' }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,

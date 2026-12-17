@@ -942,3 +942,21 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .module-media .shot { padding: 18px; }
   .screen-card img { height: 390px; }
 }
+
+/* Partner (Kooperation Pokusa, 17.12.2026). Immer als Werbung gekennzeichnet. */
+.partner-band { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.partner-band .partner-text { flex: 1; min-width: 260px; }
+.partner-logo { width: 120px; height: 120px; border-radius: 18px; flex: none; }
+.partner-logo-sm { width: 96px; height: 96px; border-radius: 14px; flex: none; }
+.partner-pair { display: flex; gap: 18px; justify-content: center; align-items: center; margin: 12px 0 18px; }
+.partner-pair strong { font-size: 2rem; letter-spacing: 0.08em; }
+.partner-x { font-size: 1.6rem; color: var(--muted); }
+.partner-center { text-align: center; }
+.partner-code { font-size: clamp(2rem, 7vw, 2.8rem); font-weight: 900; letter-spacing: 0.12em; color: var(--mint); margin: 8px 0 0; }
+.partner-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
+.partner-steps ol { margin: 16px 0 20px; padding-left: 20px; display: grid; gap: 8px; color: rgba(255,255,255,0.72); }
+.partner-legal { margin-top: 22px; }
+@media (max-width: 820px) { .partner-steps { grid-template-columns: 1fr; } }
+.about-band .partner-code { color: var(--mint); max-width: none; margin: 8px auto 0; }
+.about-band.partner-center p { margin-left: auto; margin-right: auto; }
+.partner-band h2 { font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.15; }

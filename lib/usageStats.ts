@@ -22,7 +22,7 @@ export type UsageEvent =
 /** Tabs, die als Bereich gezählt werden (Routenname = Kennwort). */
 export const USAGE_AREAS = ['home', 'dogs', 'training', 'analytics', 'connect', 'profile', 'clients', 'activity'] as const;
 /** Funktionen, deren Nutzung gezählt wird. Neue Werte hier und in der Datenschutzerklärung ergänzen. */
-export const USAGE_FEATURES = ['track_lay', 'track_search'] as const;
+export const USAGE_FEATURES = ['track_lay', 'track_search', 'partner_copy', 'partner_shop', 'partner_product', 'offer_code'] as const;
 
 export type UsageConsent = 'yes' | 'no' | null;
 

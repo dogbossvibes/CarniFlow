@@ -21,7 +21,9 @@ import { useNotificationSetting } from "@/hooks/useNotificationSetting";
 import { useAppLockSetting } from "@/hooks/useAppLockSetting";
 import { getInstalledBuild, getInstalledVersion, getStoreUpdateStatus, subscribeStoreUpdateStatus } from "@/features/updates/storeVersion";
 import { formatStartDiagnosis, loadStartDiagnosis, type StartDiagnosis } from "@/lib/otaStartDiagnosis";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { usePartnerT } from '@/features/partners/i18n';
+import { activeOffers } from '@/features/partners/offers';
 // expo-local-authentication defensiv laden (nativ; ohne Modul kein Crash).
 const LocalAuth: typeof import("expo-local-authentication") | null =
   (() => { try { return require("expo-local-authentication"); } catch { return null; } })();
@@ -208,6 +210,8 @@ export default function ProfilScreen() {
   };
 
   const { t, locale } = useT();
+  const pt = usePartnerT();
+  const hasPartnerOffer = useMemo(() => activeOffers().length > 0, []);
   const tClub = useClubHubT();
   const { t: homeZoneText } = useTranslation(HOME_ZONE_NS);
   const { t: dataExportText } = useTranslation(DATA_EXPORT_NS);
@@ -580,6 +584,14 @@ export default function ProfilScreen() {
                 <Text style={s.trialCancelTxt}>{t('premium.cancelTrialLink')}</Text>
               </TouchableOpacity>
             )}
+          </View>
+        )}
+
+        {/* Partner-Vorteile (17.12.2026, Mockup pokusa/mockup-pokusa.png A): nur solange ein Angebot läuft, für alle Angemeldeten. */}
+        {hasPartnerOffer && (
+          <View style={[s.karte, isGlass && s.glassTransparent]}>{isGlass && <Glass style={s.glassBg} />}
+            <EinstellungZeile icon="gift-outline" label={pt('profileEntry')} sub={pt('profileEntrySub')}
+              onPress={() => router.push('/partner-vorteile' as never)} />
           </View>
         )}
 

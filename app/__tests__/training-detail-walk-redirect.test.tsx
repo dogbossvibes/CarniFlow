@@ -21,6 +21,7 @@ jest.mock('@/components/ui/KeyboardAwareScrollView', () => ({ KeyboardAwareScrol
 for (const name of ['DateField', 'AnimatedPressable', 'DogIcon', 'DurationDrumPicker', 'PhotoPicker', 'VideoUpload', 'AudioRecorder']) {
   jest.doMock(`@/components/ui/${name}`, () => ({ [name]: name }));
 }
+jest.mock('@/features/partners/components/PartnerSportTip', () => ({ PartnerSportTip: 'PartnerSportTip' }));
 jest.mock('@/components/ShareSheet', () => ({ ShareSheet: 'ShareSheet' }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Screen = require('@/app/training/[id]').default;

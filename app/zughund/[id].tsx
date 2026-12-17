@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { C } from '@/constants/colors';
+import { PartnerSportTip } from '@/features/partners/components/PartnerSportTip';
 import { useT } from '@/i18n';
 import { useSession } from '@/hooks/useSession';
 import { useDogs } from '@/hooks/useDogs';
@@ -332,6 +333,8 @@ export default function ZughundDetailScreen() {
               ].join(' · ')}
             </Text>
           )}
+          {/* Partner-Tipp (Pokusa, 17.12.2026): nie neben einem Befund aus dem Gesundheits-Check. */}
+          {!d.checks.some(c => checkIssues(c).length > 0) && <View style={{ marginTop: 14 }}><PartnerSportTip context="zughund" /></View>}
           {detail?.source === 'remote' && <Text style={s.meta}>{t('fromServer')}</Text>}
         </ScrollView>
       )}

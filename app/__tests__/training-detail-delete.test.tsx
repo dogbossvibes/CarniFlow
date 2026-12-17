@@ -5,6 +5,7 @@ import { setGpsCaptureAccount } from '@/features/tracking/storage/gpsCaptureScop
 
 const mockDelete = jest.fn();
 const mockRouter = { back: jest.fn() };
+jest.mock('@/features/partners/components/PartnerSportTip', () => ({ PartnerSportTip: 'PartnerSportTip' }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({ id: 'session' }) }));
 jest.mock('@/services/training', () => ({
   getTrainingSessionById: async () => ({ data: { id: 'session', category: 'IGP', training_type: 'privat', session_date: '2026-11-01', photo_urls: [], audio_urls: [] }, error: null }),

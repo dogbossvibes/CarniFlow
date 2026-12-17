@@ -39,6 +39,7 @@ import { HomeHeatCard } from "@/components/dogs/HomeHeatCard";
 import { OfflineBanner } from "@/features/sync/components/OfflineBanner";
 import { UsageConsentCard } from "@/components/UsageConsentCard";
 import { YearlyOfferCard } from "@/features/subscription/components/YearlyOfferCard";
+import { PartnerHomeCard } from "@/features/partners/components/PartnerHomeCard";
 import { HomeDueCard } from "@/components/home/HomeDueCard";
 import { useHomeDue } from "@/features/home/useHomeDue";
 import { useDogLifestyle } from "@/stores/dogLifestyle";
@@ -527,6 +528,9 @@ export default function HomeScreen() {
 
         {/* Einmaliger Hinweis «Neu: Active jährlich» nur für Active monatlich (09.12.2026). */}
         <YearlyOfferCard />
+
+        {/* Einmaliger Hinweis «Neu: Partner-Vorteile» (Pokusa, 17.12.2026). */}
+        <PartnerHomeCard />
 
         {/* Läufigkeit und «Du betreust …» sind seit 12.12.2026 normale Widgets
             (heat/caring): standardmässig ganz oben, aber verschieb- und ausblendbar. */}
