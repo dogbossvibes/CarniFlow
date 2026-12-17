@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -10,7 +10,7 @@ import { STACK_SCREEN_EDGES } from '@/lib/safeAreaEdges';
 import { useSession } from '@/lib/session-context';
 import { useToast } from '@/components/ui/Toast';
 import { usePartnerT } from './i18n';
-import { activeOffers } from './offers';
+import { useActiveOffers } from './useActiveOffers';
 import { copyPartnerCode, openPartnerLink } from './actions';
 import { arePartnerTipsEnabled, markHomeNoticeSeen, setPartnerTipsEnabled } from './storage';
 import { PartnerOfferCard } from './components/PartnerOfferCard';
@@ -25,17 +25,18 @@ export default function PartnerBenefitsScreen() {
   const { user } = useSession();
   const uid = user?.id ?? null;
   const { showToast, toast } = useToast();
-  const offers = useMemo(() => activeOffers(), []);
+  const offers = useActiveOffers();
+  const hasOffers = offers.length > 0;
   const [tipsOn, setTipsOn] = useState(true);
 
   useEffect(() => {
     if (!uid) return;
-    // Wer die Seite gesehen hat, braucht den Start-Hinweis nicht mehr.
-    void markHomeNoticeSeen(uid);
+    // Wer die Seite mit Angeboten gesehen hat, braucht den Start-Hinweis nicht mehr.
+    if (hasOffers) void markHomeNoticeSeen(uid);
     let alive = true;
     void arePartnerTipsEnabled(uid).then(on => { if (alive) setTipsOn(on); });
     return () => { alive = false; };
-  }, [uid]);
+  }, [uid, hasOffers]);
 
   const toggleTips = (on: boolean) => {
     setTipsOn(on);

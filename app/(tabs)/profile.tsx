@@ -21,9 +21,9 @@ import { useNotificationSetting } from "@/hooks/useNotificationSetting";
 import { useAppLockSetting } from "@/hooks/useAppLockSetting";
 import { getInstalledBuild, getInstalledVersion, getStoreUpdateStatus, subscribeStoreUpdateStatus } from "@/features/updates/storeVersion";
 import { formatStartDiagnosis, loadStartDiagnosis, type StartDiagnosis } from "@/lib/otaStartDiagnosis";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { usePartnerT } from '@/features/partners/i18n';
-import { activeOffers } from '@/features/partners/offers';
+import { useActiveOffers } from '@/features/partners/useActiveOffers';
 // expo-local-authentication defensiv laden (nativ; ohne Modul kein Crash).
 const LocalAuth: typeof import("expo-local-authentication") | null =
   (() => { try { return require("expo-local-authentication"); } catch { return null; } })();
@@ -211,7 +211,7 @@ export default function ProfilScreen() {
 
   const { t, locale } = useT();
   const pt = usePartnerT();
-  const hasPartnerOffer = useMemo(() => activeOffers().length > 0, []);
+  const hasPartnerOffer = useActiveOffers().length > 0;
   const tClub = useClubHubT();
   const { t: homeZoneText } = useTranslation(HOME_ZONE_NS);
   const { t: dataExportText } = useTranslation(DATA_EXPORT_NS);

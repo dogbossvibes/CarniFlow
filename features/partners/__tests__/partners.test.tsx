@@ -1,11 +1,12 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import {
   PARTNER_OFFERS, PARTNER_UTM, SPORT_TIP_INTERVAL_MS, activeOffers, isOfferActive, localDayKey, primaryOffer,
   shouldShowSportTip, withUtm,
 } from '../offers';
+import { msUntilNextOfferStart } from '../useActiveOffers';
 import { partnerResources } from '../i18n';
 import { partnerKeys, readSportTipState, setPartnerTipsEnabled } from '../storage';
 import { PartnerHomeCard } from '../components/PartnerHomeCard';
@@ -118,6 +119,29 @@ describe('Startseiten-Hinweis und Sport-Tipp', () => {
     act(() => tree.unmount());
     await act(async () => { tree = TestRenderer.create(<PartnerHomeCard />); });
     expect(tree.toJSON()).toBeNull();
+  });
+
+  it('Startseite: erscheint zum Startzeitpunkt und beim Zurückkehren ohne Neustart der App', async () => {
+    const start = Date.parse('2026-12-18T12:00:00+01:00');
+    expect(msUntilNextOfferStart(start - 60_000)).toBe(60_000);
+    expect(msUntilNextOfferStart(start)).toBeNull();
+    expect(msUntilNextOfferStart(start - 2 * 86_400_000)).toBeNull();
+    // offen gelassen: der Zeitpunkt wird im Vordergrund erreicht
+    jest.setSystemTime(start - 60_000);
+    await act(async () => { tree = TestRenderer.create(<PartnerHomeCard />); });
+    expect(tree.toJSON()).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(61_000); });
+    expect(byLabel('close')).toBeDefined();
+    act(() => tree.unmount());
+    // aus dem Hintergrund zurückgeholt (Timer ruhen dort)
+    let front: (s: string) => void = () => {};
+    jest.spyOn(AppState, 'addEventListener').mockImplementationOnce(((_e: string, cb: (s: string) => void) => { front = cb; return { remove: jest.fn() }; }) as never);
+    jest.setSystemTime(start - 3 * 86_400_000);
+    await act(async () => { tree = TestRenderer.create(<PartnerHomeCard />); });
+    expect(tree.toJSON()).toBeNull();
+    jest.setSystemTime(start + 60_000);
+    await act(async () => { front('active'); });
+    expect(byLabel('close')).toBeDefined();
   });
 
   it('Startseite: «Ansehen» öffnet Partner-Vorteile', async () => {
