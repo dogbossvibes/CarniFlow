@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '@/constants/colors';
+import { PartnerFoodHint } from '@/features/partners/components/PartnerFoodHint';
 import { AnyvoButton } from '@/components/ui/AnyvoButton';
 import { AnyvoBottomSheet } from '@/components/ui/AnyvoBottomSheet';
 import { AnyvoCard } from '@/components/ui/AnyvoCard';
@@ -125,6 +126,8 @@ export default function DogCareProfileRoute() {
           <Input label={t(field.label)} placeholder={t(field.placeholder)} value={values[field.key]} multiline maxLength={CARE_FIELD_LIMITS[field.key]}
             autoCapitalize="sentences" autoCorrect style={s.multiline} textAlignVertical="top"
             onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />
+          {/* Partnerangebot unter «Fütterung» (Pokusa, 17.12.2026): Seite ist nur für die Halter:in (notOwner). */}
+          {field.key === 'feeding' ? <PartnerFoodHint /> : null}
         </AnyvoCard>)}
         <AnyvoButton label={t('care.save')} icon="checkmark" onPress={() => void save()} loading={saving} />
       </KeyboardAwareScrollView>}

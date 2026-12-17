@@ -12,7 +12,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { supabase } from '@/lib/supabase';
 import { trackUsage } from '@/lib/usageStats';
 import { queryClient } from '@/lib/queryClient';
-import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
+import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, presentOfferCodeRedemption, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
 import {
   activatePlan, getFounderSlots, claimFounderSlot, getPlanSubscription, cancelTrial, type PlanSubscription,
 } from '@/services/subscriptionService';
@@ -21,6 +21,8 @@ import {
   activeProductForPeriod, yearlyFreeMonths, type ActivePeriod, type SubscriptionPlan,
 } from '@/features/subscription/plans';
 import { useT } from '@/i18n';
+import { usePartnerT } from '@/features/partners/i18n';
+import { OfferCodeRedeemBox } from '@/features/partners/components/OfferCodeRedeemBox';
 import type { TranslationKey } from '@/i18n/de-CH';
 
 import { useAccess } from '@/hooks/useAccess';
@@ -64,6 +66,7 @@ const MONTH_MS = 30 * 86400000;
 export default function PremiumScreen() {
   const router = useRouter();
   const { t } = useT();
+  const pt = usePartnerT();
   // Nutzungsstatistik: Abo-Seite gesehen (nur mit Einwilligung, 1× pro Tag).
   useEffect(() => { void trackUsage('paywall_viewed', 'active', { oncePerDay: true }); }, []);
   const [laden, setLaden] = useState<SubscriptionPlan | null>(null);
@@ -317,6 +320,15 @@ export default function PremiumScreen() {
     );
   };
 
+  const handleRedeemCode = async () => {
+    void trackUsage('feature_used', 'offer_code');
+    if (Platform.OS === 'android') { Alert.alert(pt('redeemAndroidTitle'), pt('redeemAndroidBody')); return; }
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
+    if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
+    if (!await presentOfferCodeRedemption(user.id)) Alert.alert(t('common.notice'), pt('redeemUnavailable'));
+  };
+
   const handleRestore = async () => {
     setLaden('active');
     try {
@@ -524,6 +536,8 @@ export default function PremiumScreen() {
           );
         })}
 
+        {/* Partner-Codes (Pokusa, 17.12.2026): iPhone = Apple-Einlösefenster, Android = Hinweis aufs Google-Kauffenster. */}
+        {Platform.OS !== 'web' && <OfferCodeRedeemBox onPress={() => { void handleRedeemCode(); }} disabled={laden !== null} />}
         <TouchableOpacity onPress={handleRestore} disabled={laden !== null} style={S.restoreBtn} activeOpacity={0.7}>
           <Text style={S.restoreTxt}>{t('premium.restore')}</Text>
         </TouchableOpacity>

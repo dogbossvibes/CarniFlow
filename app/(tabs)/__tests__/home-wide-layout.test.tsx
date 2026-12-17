@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import HomeScreen from '../home';
 
+jest.mock('@/features/partners/components/PartnerHomeCard', () => ({ PartnerHomeCard: 'PartnerHomeCard' }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));

@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C } from '@/constants/colors';
+import { PartnerSportTip } from '@/features/partners/components/PartnerSportTip';
 import { DateField } from '@/components/ui/DateField';
 import { parseDay, toISODate } from '@/features/dogs/dateInput';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -394,6 +395,9 @@ export default function TrainingDetailScreen() {
               />
             </>
           ) : null}
+
+          {/* Partner-Tipp nach dem Training (Pokusa, 17.12.2026): höchstens 1× pro Woche, wegtippbar. */}
+          <PartnerSportTip context="training" />
 
           {/* Teilen */}
           <TouchableOpacity style={s.teilenBtn} onPress={() => setShareVisible(true)} activeOpacity={0.8}>
