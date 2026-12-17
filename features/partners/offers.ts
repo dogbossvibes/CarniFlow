@@ -60,7 +60,8 @@ export const PARTNER_OFFERS: readonly PartnerOffer[] = [
     code: 'ANYVO',
     percent: 15,
     shopUrl: 'https://pokusaforhealth.com/',
-    startsOn: '2026-12-17',
+    // Freischaltung durch die Nutzerin: 18.12.2026, 12:00 Uhr Zürich.
+    startsOn: '2026-12-18T12:00:00+01:00',
     endsOn: '2027-12-31',
     logo: require('@/assets/images/partners/pokusa.png'),
     icon: require('@/assets/images/partners/pokusa-icon.png'),
@@ -84,7 +85,12 @@ export function localDayKey(now: Date): string {
 
 export function isOfferActive(offer: Pick<PartnerOffer, 'startsOn' | 'endsOn'>, now: Date = new Date()): boolean {
   const day = localDayKey(now);
-  return day >= offer.startsOn && day <= offer.endsOn;
+  // startsOn darf ein Tag (YYYY-MM-DD, ab Tagesbeginn lokal) oder ein Zeitpunkt mit Zeitzone sein
+  // (z. B. 2026-12-18T12:00:00+01:00), damit ein Angebot zu einer bestimmten Uhrzeit erscheint.
+  const started = offer.startsOn.includes('T')
+    ? now.getTime() >= Date.parse(offer.startsOn)
+    : day >= offer.startsOn;
+  return started && day <= offer.endsOn;
 }
 
 export function activeOffers(now: Date = new Date(), offers: readonly PartnerOffer[] = PARTNER_OFFERS): PartnerOffer[] {
