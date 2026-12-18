@@ -331,9 +331,14 @@ export default function PremiumScreen() {
     );
   };
 
+  // Schutz vor Doppeltippen: solange das Einlöse-Fenster vorbereitet wird, nicht ein zweites Mal öffnen.
+  const redeemOpening = useRef(false);
   const handleRedeemCode = async () => {
+    if (redeemOpening.current) return;
     void trackUsage('feature_used', 'offer_code');
     if (Platform.OS === 'android') { Alert.alert(pt('redeemAndroidTitle'), pt('redeemAndroidBody')); return; }
+    redeemOpening.current = true;
+    try {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
     if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
@@ -344,6 +349,7 @@ export default function PremiumScreen() {
       redeemSync.disarm();
       Alert.alert(t('common.notice'), pt('redeemUnavailable'));
     }
+    } finally { redeemOpening.current = false; }
   };
 
   const handleRestore = async () => {

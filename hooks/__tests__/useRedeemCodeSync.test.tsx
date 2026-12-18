@@ -78,14 +78,28 @@ it('abgebrochen, aber Abo verlängert sich (neues Ablaufdatum): keine Erfolgsmel
   expect(mockActivate).not.toHaveBeenCalled();
   expect(onConfirmed).not.toHaveBeenCalled();
 });
-it('nach Rückkehr ohne neuen Stand und einer Nachfrage ist Schluss', async () => {
+it('nach Rückkehr ohne neuen Stand: keine weiteren Rückkehr-Nachfragen, späte Store-Meldung zählt noch', async () => {
   api.arm('u1', none as never);
   await front(); await act(async () => { jest.advanceTimersByTime(REDEEM_RETRY_MS); });
   expect(mockStore).toHaveBeenCalledTimes(2);
-  mockStore.mockResolvedValue(active);
-  await act(async () => { mockStoreEvent(); }); await front();
+  await front();
   expect(mockStore).toHaveBeenCalledTimes(2);
-  expect(mockActivate).not.toHaveBeenCalled();
+  mockStore.mockResolvedValue(active);
+  await act(async () => { mockStoreEvent(); });
+  expect(mockActivate).toHaveBeenCalledTimes(1);
+  expect(onConfirmed).toHaveBeenCalledWith('active');
+});
+it('Store-Meldung während laufender Nachfrage wird nachgeholt', async () => {
+  api.arm('u1', none as never);
+  let release!: (v: unknown) => void;
+  mockStore.mockImplementationOnce(() => new Promise(r => { release = r; }));
+  await act(async () => { appState('active'); });
+  mockStore.mockResolvedValue(active);
+  await act(async () => { mockStoreEvent(); });
+  expect(mockStore).toHaveBeenCalledTimes(1);
+  await act(async () => { release(none); });
+  expect(mockStore).toHaveBeenCalledTimes(2);
+  expect(onConfirmed).toHaveBeenCalledTimes(1);
 });
 it('Trainer statt Active ist ein neuer Plan', async () => {
   api.arm('u1', active as never);
