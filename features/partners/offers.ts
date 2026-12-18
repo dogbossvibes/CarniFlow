@@ -9,6 +9,7 @@
 // (Apple/Google), eingelöst über «Code einlösen» auf der Abo-Seite.
 
 import type { ImageSourcePropType } from 'react-native';
+import { isPartnerReleased } from './release';
 
 export type PartnerId = 'pokusa';
 
@@ -94,7 +95,7 @@ export function isOfferActive(offer: Pick<PartnerOffer, 'startsOn' | 'endsOn'>, 
 }
 
 export function activeOffers(now: Date = new Date(), offers: readonly PartnerOffer[] = PARTNER_OFFERS): PartnerOffer[] {
-  return offers.filter(o => isOfferActive(o, now));
+  return offers.filter(o => isPartnerReleased(o.id) && isOfferActive(o, now));
 }
 
 /** Das Angebot für die Futter-Zeile und den Sport-Tipp (heute nur Pokusa). */
