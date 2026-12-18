@@ -25,21 +25,30 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
   onConfirmed: (plan: SubscriptionPlan) => void;
   onPending: () => void;
 }) {
-  const armed = useRef<{ uid: string; before: Store; checks: number } | null>(null);
+  // quiet: Rückkehr-Nachfragen sind vorbei; eine späte Meldung des Stores wird weiterhin geprüft.
+  const armed = useRef<{ uid: string; before: Store; checks: number; quiet: boolean } | null>(null);
   const busy = useRef(false);
+  // Kommt während einer laufenden Nachfrage ein neuer Anlass, wird er danach nachgeholt (nicht verworfen).
+  const queued = useRef<'return' | 'event' | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handlers = useRef({ onConfirmed, onPending });
   useEffect(() => { handlers.current = { onConfirmed, onPending }; });
 
   const disarm = useCallback(() => {
     armed.current = null;
+    queued.current = null;
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
   }, []);
 
   // 'return' = App wieder vorne, 'last' = letzte Nachfrage danach, 'event' = Store meldet etwas.
   const check = useCallback(async function run(mode: 'return' | 'last' | 'event'): Promise<void> {
     const job = armed.current;
-    if (!job || busy.current) return;
+    if (!job) return;
+    if (mode === 'return' && job.quiet) return;
+    if (busy.current) {
+      if (mode !== 'last' && queued.current !== 'return') queued.current = mode;
+      return;
+    }
     if (job.checks >= REDEEM_MAX_CHECKS) { disarm(); return; }
     job.checks += 1;
     busy.current = true;
@@ -50,9 +59,11 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
       // Verlängerung (in TestFlight alle paar Minuten) und darf nach «Abbrechen» keine Erfolgsmeldung geben.
       const changed = now.ok && !!now.plan && now.plan !== job.before?.plan;
       if (!changed) {
-        // Zurück in der App ohne neuen Stand: noch einmal kurz warten, dann aufhören.
-        if (mode === 'return') timer.current = setTimeout(() => { timer.current = null; void run('last'); }, REDEEM_RETRY_MS);
-        else if (mode === 'last') disarm();
+        // Zurück in der App ohne neuen Stand: noch einmal kurz warten, danach nur noch auf den Store hören.
+        if (mode === 'return') {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => { timer.current = null; void run('last'); }, REDEEM_RETRY_MS);
+        } else if (mode === 'last') job.quiet = true;
         return;
       }
       const plan = now.plan as SubscriptionPlan;
@@ -63,7 +74,12 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
       else if (res.pending) handlers.current.onPending();
     } catch {
       // Ohne Netz o. ä.: still bleiben; beim nächsten Zurückkehren wird nochmals gefragt.
-    } finally { busy.current = false; }
+    } finally {
+      busy.current = false;
+      const next = queued.current;
+      queued.current = null;
+      if (next && armed.current) void run(next);
+    }
   }, [disarm]);
 
   useEffect(() => {
@@ -75,7 +91,7 @@ export function useRedeemCodeSync({ uid, onConfirmed, onPending }: {
   /** Direkt vor dem Öffnen des Einlöse-Fensters aufrufen; `before` = bisheriger Store-Stand. */
   const arm = useCallback((userId: string, before: Store) => {
     disarm();
-    armed.current = { uid: userId, before, checks: 0 };
+    armed.current = { uid: userId, before, checks: 0, quiet: false };
   }, [disarm]);
 
   return { arm, disarm };
