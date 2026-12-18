@@ -24,7 +24,12 @@ jest.mock('expo-location', () => ({
   stopLocationUpdatesAsync: async (...a: unknown[]) => { mockStarted = false; return mockStopUpdates(...a); },
 }));
 
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+// Beim Import meldet sich der Recorder für App-Wechsel an; den Zuhörer hier festhalten.
+let mockAppStateListener: ((s: string) => void) | null = null;
+jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, cb: (s: string) => void) => {
+  mockAppStateListener = cb; return { remove: () => {} };
+}) as never);
 import type { ActiveRun } from '../recorder';
 
 // Erst nach den Mock-Variablen laden (defineTask läuft beim Import).
@@ -32,7 +37,7 @@ import type { ActiveRun } from '../recorder';
 const rec = require('../recorder') as typeof import('../recorder');
 const {
   beginRun, clearActiveRun, finishRun, getActiveRun, ingestFixes, loadStoredRun, parseActiveRun, pausedMsAt, setPaused,
-  startWatchers, ZUGHUND_LOCATION_TASK,
+  startWatchers, ZUGHUND_LOCATION_TASK, flushActiveRun,
 } = rec;
 
 const M = 111_195;
@@ -61,8 +66,40 @@ it('nimmt Punkte aus Vordergrund und Hintergrund auf, verwirft Doppelte und sich
   await mockTask!({ data: { locations: [loc(0, 1_001_000), loc(1, 1_004_000), loc(2, 1_007_000)] }, error: null });
   await flush();
   expect(getActiveRun()!.points).toHaveLength(3);
+  await flushActiveRun();
   const stored = await loadStoredRun();
   expect(stored!.points).toHaveLength(3);
+});
+
+it('Akku: Hintergrund-Punkte schreiben nicht jedes Mal die ganze Strecke, der Nachlauf sichert spätestens nach 5 s', async () => {
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+  try {
+    await beginRun(meta);
+    await startWatchers({ notificationTitle: 'x', notificationBody: 'y', allowBackground: true });
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    const before = setItem.mock.calls.length;
+    const writes = () => setItem.mock.calls.length - before;
+    for (let i = 0; i < 4; i++) await mockTask!({ data: { locations: [loc(i, 1_001_000 + i * 1000)] }, error: null });
+    await flush();
+    expect(getActiveRun()!.points).toHaveLength(4);
+    expect(writes()).toBe(0);          // früher: 4 Schreibvorgänge
+    expect((await loadStoredRun())!.points).toHaveLength(0);
+    jest.advanceTimersByTime(5000);
+    await flush();
+    expect(writes()).toBe(1);
+    expect((await loadStoredRun())!.points).toHaveLength(4);
+  } finally { jest.useRealTimers(); }
+});
+
+it('Akku: beim Wechsel in den Hintergrund wird sofort gesichert', async () => {
+  await beginRun(meta);
+  await startWatchers({ notificationTitle: 'x', notificationBody: 'y', allowBackground: true });
+  await mockTask!({ data: { locations: [loc(0, 1_001_000), loc(1, 1_004_000)] }, error: null });
+  await flush();
+  expect((await loadStoredRun())!.points).toHaveLength(0);
+  mockAppStateListener!('background');
+  await flush();
+  expect((await loadStoredRun())!.points).toHaveLength(2);
 });
 
 it('ohne Hintergrund-Freigabe nur Vordergrund', async () => {

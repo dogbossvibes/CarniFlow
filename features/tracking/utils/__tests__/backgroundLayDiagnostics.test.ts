@@ -1,8 +1,8 @@
 import * as access from '@/lib/diagnosticsAccessState';
 import { assertSupportPrivacy } from '../supportDiagnostics';
 import {
-  activeBackgroundLaySessionId, beginBackgroundLayDiagnostics, endBackgroundLayDiagnostics,
-  loadBackgroundLayDiagnostics, recordActiveBackgroundLayEvent, recordBackgroundLayEvent,
+  activeBackgroundLaySessionId, beginBackgroundLayDiagnostics, compactBackgroundLayDiagnostics, endBackgroundLayDiagnostics,
+  flushBackgroundLayDiagnostics, loadBackgroundLayDiagnostics, recordActiveBackgroundLayEvent, recordBackgroundLayEvent,
 } from '../backgroundLayDiagnostics';
 
 const mockData = new Map<string, string>();
@@ -13,6 +13,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: (key: string) => { mockData.delete(key); return Promise.resolve(); },
   getAllKeys: () => Promise.resolve([...mockData.keys()]),
   multiGet: (keys: string[]) => Promise.resolve(keys.map(key => [key, mockData.get(key) ?? null])),
+  multiRemove: (keys: string[]) => { for (const key of keys) mockData.delete(key); return Promise.resolve(); },
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `event-${++mockId}` }));
 
@@ -109,4 +110,88 @@ it('rechecks personal QA authority after async storage access', async () => {
   access.setDiagnosticsSession('other');
   expect((await pending)?.runtimeDropReasons).toBeUndefined();
   access.revokeDiagnosticsAccess(); access.setDiagnosticsSession(null);
+});
+
+// ── Akku: gesammelte Zähler (2026-12-18) ─────────────────────────────────────
+const eventKeys = (sessionId: string) => [...mockData.keys()].filter(k => k.startsWith(`anyvo.bgLayDiag.v1::${sessionId}::event::`));
+
+it('Akku: Zähler pro GPS-Punkt landen gesammelt in wenigen Einträgen statt einem je Ereignis', async () => {
+  await beginBackgroundLayDiagnostics('s');
+  for (let i = 0; i < 300; i++) {
+    await recordBackgroundLayEvent('s', 'onFixReceived');
+    await recordBackgroundLayEvent('s', i % 3 ? 'onFixAccepted' : 'onFixRejected', 1, i % 3 ? undefined : 'accuracy');
+    await recordBackgroundLayEvent('s', 'taskCallback');
+  }
+  await recordBackgroundLayEvent('s', 'background');            // seltener Übergang: sofort einzeln
+  expect(eventKeys('s')).toHaveLength(1);
+  await flushBackgroundLayDiagnostics();
+  expect(eventKeys('s')).toHaveLength(2);                        // früher: 901
+  const d = await loadBackgroundLayDiagnostics('s');
+  expect(d?.counts.onFixReceived).toBe(300);
+  expect(d?.counts.onFixAccepted).toBe(200);
+  expect(d?.rejectReasons).toEqual({ accuracy: 100 });
+  expect(d?.counts.taskCallback).toBe(300);
+  expect(d?.counts.background).toBe(1);
+});
+
+it('Akku: Auswertung schreibt noch Gesammeltes vorher, Ende der Aufnahme ebenfalls', async () => {
+  await beginBackgroundLayDiagnostics('s');
+  await recordBackgroundLayEvent('s', 'onFixReceived', 3);
+  expect((await loadBackgroundLayDiagnostics('s'))?.counts.onFixReceived).toBe(3);
+  await recordBackgroundLayEvent('s', 'onFixReceived', 2);
+  await endBackgroundLayDiagnostics('s');
+  expect(eventKeys('s')).toHaveLength(2);
+  expect((await loadBackgroundLayDiagnostics('s'))?.counts.onFixReceived).toBe(5);
+});
+
+// Ereignisse im alten Format (ein Eintrag je Ereignis) direkt schreiben, wie es frühere Versionen taten.
+function writeLegacy(sessionId: string, startedAt: number, events: { name: string; at: number; count: number; reason?: string }[]) {
+  mockData.set(`anyvo.bgLayDiag.v1::${sessionId}::meta`, JSON.stringify({ startedAt }));
+  events.forEach((e, i) => mockData.set(`anyvo.bgLayDiag.v1::${sessionId}::event::legacy-${i}`, JSON.stringify(e)));
+}
+const legacyEvents = (t0: number) => {
+  const out: { name: string; at: number; count: number; reason?: string }[] = [
+    { name: 'taskStartAttempt', at: t0 + 1, count: 1 }, { name: 'taskStartSuccess', at: t0 + 2, count: 1 },
+    { name: 'taskRegistered', at: t0 + 3, count: 1, reason: 'true' }, { name: 'backgroundPermission', at: t0 + 4, count: 1, reason: 'granted' },
+  ];
+  for (let i = 0; i < 200; i++) {
+    out.push({ name: 'onFixReceived', at: t0 + 1000 + i * 1000, count: 1 });
+    out.push(i % 4 ? { name: 'onFixAccepted', at: t0 + 1000 + i * 1000, count: 1 } : { name: 'onFixRejected', at: t0 + 1000 + i * 1000, count: 1, reason: i % 8 ? 'accuracy' : 'jump' });
+    out.push({ name: 'locationsReceived', at: t0 + 1000 + i * 1000, count: 2 });
+    if (i % 50 === 0) out.push({ name: 'backgroundSessionMismatch', at: t0 + 1000 + i * 1000, count: 1, reason: 'dog_mismatch' });
+    if (i === 100) out.push({ name: 'background', at: t0 + 101_000, count: 1 }, { name: 'foreground', at: t0 + 140_000, count: 1 });
+  }
+  out.push({ name: 'taskStopSuccess', at: t0 + 300_000, count: 1 });
+  return out;
+};
+
+it('Zusammenfassen alter Diagnosen ändert die Auswertung nicht und entfernt die Einzeleinträge', async () => {
+  const token = jest.spyOn(access, 'diagnosticsAccessToken').mockReturnValue('qa');
+  try {
+    writeLegacy('old', 1_700_000_000_000, legacyEvents(1_700_000_000_000));
+    const opts = { includeTimeline: true, includeRuntimeDropReasons: true };
+    const before = await loadBackgroundLayDiagnostics('old', opts);
+    const keysBefore = eventKeys('old').length;
+    const removed = await compactBackgroundLayDiagnostics();
+    expect(removed).toBeGreaterThan(600);
+    expect(eventKeys('old').length).toBeLessThan(15);              // 1 Sammeleintrag + seltene Übergänge
+    expect(eventKeys('old').length + removed - 1).toBe(keysBefore);
+    expect(await loadBackgroundLayDiagnostics('old', opts)).toEqual(before);
+    expect(await compactBackgroundLayDiagnostics()).toBe(0);      // zweiter Lauf: nichts mehr zu tun
+  } finally { token.mockRestore(); }
+});
+
+it('Zusammenfassen lässt die laufende Aufnahme, kleine Diagnosen und Unlesbares unangetastet', async () => {
+  writeLegacy('running', 1_700_000_000_000, legacyEvents(1_700_000_000_000));
+  mockData.set('anyvo.bgLayDiag.v1::active', JSON.stringify({ sessionId: 'running', startedAt: 1_700_000_000_000 }));
+  writeLegacy('small', 1_700_000_000_000, legacyEvents(1_700_000_000_000).slice(0, 20));
+  writeLegacy('broken', 1_700_000_000_000, legacyEvents(1_700_000_000_000));
+  mockData.set('anyvo.bgLayDiag.v1::broken::event::legacy-0', '{kaputt');
+  const running = eventKeys('running').length;
+  const small = eventKeys('small').length;
+  await compactBackgroundLayDiagnostics();
+  expect(eventKeys('running')).toHaveLength(running);
+  expect(eventKeys('small')).toHaveLength(small);
+  expect(mockData.get('anyvo.bgLayDiag.v1::broken::event::legacy-0')).toBe('{kaputt');
+  expect(mockData.has('anyvo.bgLayDiag.v1::running::meta')).toBe(true);
 });

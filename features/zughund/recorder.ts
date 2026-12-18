@@ -2,7 +2,7 @@ import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/mo
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { watchWalkPosition } from '@/features/gassi/androidStart';
 import {
   HEAT_LEVELS, judgeFix, MAX_DOGS_PER_RUN, PULL_DISCIPLINES, PULL_GEAR, PULL_SURFACES, SKI_TECHNIQUES,
@@ -177,6 +177,8 @@ export function locationToFix(loc: Location.LocationObject): Fix {
 // ── Zustand ──────────────────────────────────────────────────────────────────
 let state: ActiveRun | null = null;
 let lastPersist = 0;
+let dirty = false;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
 let foreground: { remove: () => void } | null = null;
@@ -197,8 +199,26 @@ export function isRecording(): boolean { return foreground != null || background
 
 async function persistNow(): Promise<void> {
   lastPersist = Date.now();
+  dirty = false;
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
   if (state) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
+
+// Akku: Die ganze Strecke wird höchstens alle PERSIST_EVERY_MS neu geschrieben, auch wenn
+// der Hintergrund jeden Punkt einzeln liefert (iOS: jede Sekunde). Ungesicherte Punkte
+// schreibt spätestens der Nachlauf-Timer, und sofort beim Wechsel in den Hintergrund.
+function scheduleFlush(): void {
+  if (flushTimer || !dirty) return;
+  const wait = Math.max(0, PERSIST_EVERY_MS - (Date.now() - lastPersist));
+  flushTimer = setTimeout(() => { flushTimer = null; void flushActiveRun(); }, wait);
+}
+
+/** Ungesicherte Punkte jetzt schreiben (z. B. beim Wechsel in den Hintergrund). Idempotent. */
+export function flushActiveRun(): Promise<void> {
+  return serialize(async () => { if (dirty && state) await persistNow().catch(() => {}); });
+}
+
+AppState.addEventListener?.('change', next => { if (next !== 'active') void flushActiveRun(); });
 
 /** Gespeicherten (z. B. unterbrochenen) Lauf lesen. */
 export async function loadStoredRun(): Promise<ActiveRun | null> {
@@ -213,8 +233,9 @@ function deliver(fixes: Fix[], forcePersist: boolean): Promise<void> {
     if (!state) state = await loadStoredRun();     // Hintergrund nach Neustart des JS-Kontexts
     if (!state) return;
     const { run } = ingestFixes(state, fixes);
-    if (run !== state) { state = run; emit(); }
+    if (run !== state) { state = run; dirty = true; emit(); }
     if (forcePersist || Date.now() - lastPersist >= PERSIST_EVERY_MS) await persistNow().catch(() => {});
+    else scheduleFlush();
   });
 }
 
@@ -224,7 +245,8 @@ define(ZUGHUND_LOCATION_TASK, async ({ data, error }: { data?: { locations?: Loc
   if (error) { console.warn('[zughund-bg]', error.message); return; }
   const locations = data?.locations;
   if (!locations?.length) return;
-  try { await deliver(locations.map(locationToFix), true); } catch (e) { console.warn('[zughund-bg] deliver', e); }
+  // Nicht jedes Mal sichern: gedrosselt wie im Vordergrund (siehe scheduleFlush).
+  try { await deliver(locations.map(locationToFix), false); } catch (e) { console.warn('[zughund-bg] deliver', e); }
 });
 
 // ── Steuerung ────────────────────────────────────────────────────────────────
@@ -311,6 +333,8 @@ export async function clearActiveRun(): Promise<void> {
   await stopWatchers();
   await serialize(async () => {
     state = null;
+    dirty = false;
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     emit();
     await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   });
