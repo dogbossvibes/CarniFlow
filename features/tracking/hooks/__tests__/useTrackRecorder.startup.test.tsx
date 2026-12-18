@@ -9,6 +9,7 @@ import { createLocalTrainingSession, finalizeLocalTrainingSession } from '@/feat
 import { createLocalTrackMarker, createLocalTrackPointsBatch } from '@/features/tracking/repositories/localTrackRepository';
 import * as Speech from 'expo-speech';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { flushBackgroundLayDiagnostics } from '@/features/tracking/utils/backgroundLayDiagnostics';
 import { AppState } from 'react-native';
 import { motionClient } from '../../native/motionClient';
 import { markMotionSample } from '../../utils/trackingWarmupState';
@@ -141,10 +142,12 @@ beforeEach(() => {
   state.startLockActive = false;
   resetVoiceEvents(clockMs);
 });
-function diagnosticEvents(): { name: string; count: number; reason?: string }[] {
+// Häufige Zähler werden gesammelt geschrieben (ein Eintrag als Liste): erst schreiben, dann lesen.
+async function diagnosticEvents(): Promise<{ name: string; count: number; reason?: string }[]> {
+  await flushBackgroundLayDiagnostics();
   return (AsyncStorage.setItem as jest.Mock).mock.calls
     .filter(([key]) => typeof key === 'string' && key.includes('::event::'))
-    .map(([, value]) => JSON.parse(value));
+    .flatMap(([, value]) => { const v = JSON.parse(value); return Array.isArray(v) ? v : [v]; });
 }
 
 it('adds one recording-start metadata snapshot without enabling internal QA', async () => {
@@ -164,7 +167,7 @@ it('counts accepted fixes, existing rejects and successful point flush without c
   feed(1500, 5, 10); feed(2500, 5, 12);
   feed(3000, 70, 13);
   await act(async () => { current.finish(); await Promise.resolve(); });
-  const events = diagnosticEvents();
+  const events = await diagnosticEvents();
   expect(events.some(e => e.name === 'onFixAccepted')).toBe(true);
   expect(events.some(e => e.name === 'onFixRejected' && e.reason === 'accuracy')).toBe(true);
   expect(events.some(e => e.name === 'persistAttempt' && e.count > 0)).toBe(true);
@@ -183,7 +186,7 @@ it('counts a failed existing flush and AppState background/foreground resume wit
   feed(1500, 5, 10); feed(2500, 5, 12);
   (createLocalTrackPointsBatch as jest.Mock).mockRejectedValueOnce(new Error('disk failure'));
   await act(async () => { appState?.('inactive'); appState?.('background'); appState?.('active'); current.finish(); await Promise.resolve(); });
-  const events = diagnosticEvents();
+  const events = await diagnosticEvents();
   expect(events.some(e => e.name === 'inactive')).toBe(true);
   expect(events.some(e => e.name === 'background')).toBe(true);
   expect(events.some(e => e.name === 'foreground')).toBe(true);

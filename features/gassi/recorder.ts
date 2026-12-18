@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { parseSnapshot, type RoutePlanSnapshot } from '@/features/route-plans/model';
 import { watchWalkPosition } from './androidStart';
 import {
@@ -120,6 +120,8 @@ export function locationToFix(loc: Location.LocationObject): Fix {
 // ── Zustand ──────────────────────────────────────────────────────────────────
 let state: ActiveWalk | null = null;
 let lastPersist = 0;
+let dirty = false;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
 let foreground: { remove: () => void } | null = null;
@@ -139,8 +141,26 @@ export function isWalkRecording(): boolean { return foreground != null || backgr
 
 async function persistNow(): Promise<void> {
   lastPersist = Date.now();
+  dirty = false;
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
   if (state) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
+
+// Akku: Die ganze Strecke wird höchstens alle PERSIST_EVERY_MS neu geschrieben, auch wenn
+// der Hintergrund jeden Punkt einzeln liefert (iOS: jede Sekunde). Ungesicherte Punkte
+// schreibt spätestens der Nachlauf-Timer, und sofort beim Wechsel in den Hintergrund.
+function scheduleFlush(): void {
+  if (flushTimer || !dirty) return;
+  const wait = Math.max(0, PERSIST_EVERY_MS - (Date.now() - lastPersist));
+  flushTimer = setTimeout(() => { flushTimer = null; void flushActiveWalk(); }, wait);
+}
+
+/** Ungesicherte Punkte jetzt schreiben (z. B. beim Wechsel in den Hintergrund). Idempotent. */
+export function flushActiveWalk(): Promise<void> {
+  return serialize(async () => { if (dirty && state) await persistNow().catch(() => {}); });
+}
+
+AppState.addEventListener?.('change', next => { if (next !== 'active') void flushActiveWalk(); });
 
 /** Gespeicherten (z. B. unterbrochenen) Spaziergang lesen. */
 export async function loadStoredWalk(): Promise<ActiveWalk | null> {
@@ -155,8 +175,9 @@ function deliver(fixes: Fix[], forcePersist: boolean): Promise<void> {
     if (!state) state = await loadStoredWalk();     // Hintergrund nach Neustart des JS-Kontexts
     if (!state) return;
     const next = applyFixes(state, fixes);
-    if (next !== state) { state = next; emit(); }
+    if (next !== state) { state = next; dirty = true; emit(); }
     if (forcePersist || Date.now() - lastPersist >= PERSIST_EVERY_MS) await persistNow().catch(() => {});
+    else scheduleFlush();
   });
 }
 
@@ -166,7 +187,8 @@ define(GASSI_LOCATION_TASK, async ({ data, error }: { data?: { locations?: Locat
   if (error) { console.warn('[gassi-bg]', error.message); return; }
   const locations = data?.locations;
   if (!locations?.length) return;
-  try { await deliver(locations.map(locationToFix), true); } catch (e) { console.warn('[gassi-bg] deliver', e); }
+  // Nicht jedes Mal sichern: gedrosselt wie im Vordergrund (siehe scheduleFlush).
+  try { await deliver(locations.map(locationToFix), false); } catch (e) { console.warn('[gassi-bg] deliver', e); }
 });
 
 // ── Steuerung ────────────────────────────────────────────────────────────────
@@ -295,6 +317,8 @@ export async function clearActiveWalk(): Promise<void> {
   await stopWalkWatchers();
   await serialize(async () => {
     state = null;
+    dirty = false;
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     emit();
     await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   });

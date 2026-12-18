@@ -34,6 +34,7 @@ import { DailyWidgetSync } from '@/features/widgets/DailyWidgetSync';
 import { OtaStartGate } from '@/components/OtaStartGate';
 import { UndoToastHost } from '@/components/ui/UndoToast';
 import { registerCareCommandsSync } from '@/features/dogs/careCommandsSync';
+import { compactBackgroundLayDiagnostics } from '@/features/tracking/utils/backgroundLayDiagnostics';
 import { useT } from '@/i18n';
 import { WebRoot } from '@/features/web/WebRoot';
 
@@ -58,6 +59,11 @@ if (!IS_WEB) void noteFirstLaunch();
 
 // Kommando-Kopie im Betreuungs-Steckbrief nach lokalen Änderungen nachführen.
 if (!IS_WEB) registerCareCommandsSync();
+
+// Akku/Speicher: ältere Fährten-Diagnosen (früher ein Eintrag je GPS-Ereignis) einmal je
+// App-Start zusammenfassen, verzögert, damit der Start nicht leidet. Rein lokal; die
+// laufende Aufnahme wird nie angefasst, Fährtendaten auch nicht.
+if (!IS_WEB) setTimeout(() => { void compactBackgroundLayDiagnostics().catch(() => {}); }, 30_000);
 
 // Globaler Fehler-Fallback: fängt Render-Fehler im gesamten Baum ab,
 // meldet sie und bietet einen Neustart-Button (statt Blank-Crash).

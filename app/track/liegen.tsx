@@ -9,7 +9,7 @@ import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useKeepAwake } from 'expo-keep-awake';
+import { LIEGEZEIT_KEEP_AWAKE_MS, useKeepAwakeBriefly } from '@/features/tracking/hooks/useKeepAwakeBriefly';
 import { FT } from '@/constants/colors';
 import { useT } from '@/i18n';
 import { useTrackingStore, type MarkerMaterial } from '@/features/tracking/store/trackingStore';
@@ -125,7 +125,9 @@ function RestingIdentityMissing() {
 function TrackLiegenContent({ id, dogId }: { id?: string; dogId: string }) {
   const router = useRouter();
   const { t } = useT();
-  useKeepAwake();   // Timer/Anzeige während der Liegezeit anlassen (Bildschirm nicht sperren)
+  // Bildschirm nur die ersten 2 Minuten wach halten (Akku). Die Liegezeit zählt über Zeitstempel
+  // weiter, auch gesperrt; Sperrbildschirm-Anzeige und Liegezeit-Erinnerung bleiben (Entscheid 18.12.).
+  useKeepAwakeBriefly('liegezeit', LIEGEZEIT_KEEP_AWAKE_MS);
 
   // Offener Verlassen-Dialog mit der von Expo Router gelieferten repeat-Funktion
   // (null = zu). repeat() hebt die Sperre auf und wiederholt die blockierte Navigation.

@@ -1,8 +1,17 @@
 // Session-scoped, coordinate-free diagnostics for lay recording.
-// Each event has its own AsyncStorage key. Concurrent foreground and headless JS
+// Every write uses its own AsyncStorage key. Concurrent foreground and headless JS
 // writers therefore cannot overwrite a shared counter with read/modify/write.
+//
+// Akku (2026-12-18): Zähler, die pro GPS-Punkt anfallen (z. B. onFixReceived), werden im
+// Arbeitsspeicher je (Name, Grund) summiert und höchstens alle FLUSH_MS als EIN Eintrag
+// (Array) geschrieben. Früher war es ein eigener Eintrag je Ereignis: tausende pro Fährte,
+// nie aufgeräumt. Auf dem iPhone schreibt AsyncStorage bei jedem kleinen Eintrag eine
+// gemeinsame Datei mit allen kleinen Einträgen neu, das wurde mit jeder Fährte teurer.
+// Seltene Übergänge (TIMELINE_NAMES) werden wie bisher sofort einzeln geschrieben.
+// Die Auswertung (loadBackgroundLayDiagnostics) bleibt dabei inhaltlich gleich.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import { AppState } from 'react-native';
 import { diagnosticsAccessToken } from '@/lib/diagnosticsAccessState';
 
 const PREFIX = 'anyvo.bgLayDiag.v1::';
@@ -42,6 +51,7 @@ export async function activeBackgroundLaySessionId(): Promise<string | null> {
 }
 
 export async function endBackgroundLayDiagnostics(sessionId: string): Promise<void> {
+  await flushBackgroundLayDiagnostics();
   if (await activeBackgroundLaySessionId() === sessionId) await AsyncStorage.removeItem(ACTIVE);
 }
 
@@ -56,7 +66,89 @@ export async function recordBackgroundLayEvent(
 ): Promise<void> {
   if (!sessionId) return;
   const event: Event = { name, at: Date.now(), count, ...(reason ? { reason } : {}) };
-  await AsyncStorage.setItem(`${eventPrefix(sessionId)}${Crypto.randomUUID()}`, JSON.stringify(event));
+  if (TIMELINE_NAMES.has(name)) {
+    await AsyncStorage.setItem(`${eventPrefix(sessionId)}${Crypto.randomUUID()}`, JSON.stringify(event));
+    return;
+  }
+  const key = `${sessionId}\u0000${name}\u0000${reason ?? ''}`;
+  const current = pending.get(key);
+  if (current) { current.event.count += count; current.event.at = Math.max(current.event.at, event.at); }
+  else pending.set(key, { sessionId, event });
+  if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; void flushBackgroundLayDiagnostics().catch(() => {}); }, FLUSH_MS);
+}
+
+// ── Gesammelte Zähler ────────────────────────────────────────────────────────
+const FLUSH_MS = 15_000;
+const pending = new Map<string, { sessionId: string; event: Event }>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Gesammelte Zähler jetzt schreiben: je Fährte ein Eintrag. Idempotent. */
+export async function flushBackgroundLayDiagnostics(): Promise<void> {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+  if (!pending.size) return;
+  const bySession = new Map<string, Event[]>();
+  for (const { sessionId, event } of pending.values()) bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), event]);
+  pending.clear();
+  await Promise.all([...bySession].map(([sessionId, events]) =>
+    AsyncStorage.setItem(`${eventPrefix(sessionId)}agg-${Crypto.randomUUID()}`, JSON.stringify(events))));
+}
+
+// App geht in den Hintergrund / wird geschlossen: gesammelte Zähler nicht verlieren.
+AppState.addEventListener?.('change', next => { if (next !== 'active') void flushBackgroundLayDiagnostics().catch(() => {}); });
+
+function parseEvents(raw: string | null): Event[] | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    const list = Array.isArray(value) ? value : [value];
+    return list.every(e => e && typeof e === 'object' && typeof (e as Event).name === 'string') ? list as Event[] : null;
+  } catch { return null; }
+}
+
+const COMPACT_MIN_KEYS = 64;
+
+/**
+ * Ältere Diagnosen (vor 2026-12-18 ein Eintrag je Ereignis) zusammenfassen: je Fährte die
+ * häufigen Zähler in EINEN Eintrag summieren, seltene Übergänge bleiben unverändert stehen.
+ * Die Auswertung liefert danach dieselben Zahlen. Nie für die laufende Aufnahme, nie für
+ * fremde oder unlesbare Einträge. Betrifft nur Diagnosezähler (keine Koordinaten, keine
+ * Fährtendaten). Liefert die Zahl der entfernten Einzeleinträge.
+ */
+export async function compactBackgroundLayDiagnostics(): Promise<number> {
+  await flushBackgroundLayDiagnostics();
+  const active = await activeBackgroundLaySessionId();
+  const bySession = new Map<string, string[]>();
+  for (const key of await AsyncStorage.getAllKeys()) {
+    if (!key.startsWith(PREFIX)) continue;
+    const at = key.indexOf('::event::', PREFIX.length);
+    if (at < 0) continue;
+    const sessionId = key.slice(PREFIX.length, at);
+    if (!sessionId || sessionId === active) continue;
+    bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), key]);
+  }
+  let removed = 0;
+  for (const [sessionId, keys] of bySession) {
+    if (keys.length < COMPACT_MIN_KEYS) continue;
+    const merged = new Map<string, Event>();
+    const removable: string[] = [];
+    for (const [key, raw] of await AsyncStorage.multiGet(keys)) {
+      const events = parseEvents(raw);
+      if (!events || events.some(e => TIMELINE_NAMES.has(e.name))) continue;   // unverändert lassen
+      removable.push(key);
+      for (const e of events) {
+        const id = `${e.name}\u0000${e.reason ?? ''}`;
+        const m = merged.get(id);
+        if (m) { m.count += e.count; m.at = Math.max(m.at, e.at); }
+        else merged.set(id, { name: e.name, at: e.at, count: e.count, ...(e.reason ? { reason: e.reason } : {}) });
+      }
+    }
+    if (removable.length < 2) continue;
+    // Zuerst den Sammeleintrag schreiben, dann die Einzeleinträge entfernen.
+    await AsyncStorage.setItem(`${eventPrefix(sessionId)}agg-${Crypto.randomUUID()}`, JSON.stringify([...merged.values()]));
+    await AsyncStorage.multiRemove(removable);
+    removed += removable.length;
+  }
+  return removed;
 }
 
 export async function recordActiveBackgroundLayEvent(name: BackgroundLayEvent, count = 1, reason?: string): Promise<void> {
@@ -112,15 +204,14 @@ function runtimeDropReason(event: Event): RuntimeDropReason | null {
 /** Read only this exact session. No latest-session or latest-dog fallback. */
 export async function loadBackgroundLayDiagnostics(sessionId: string, options?: { includeTimeline?: boolean; includeRuntimeDropReasons?: boolean }): Promise<BackgroundLayDiagnostics | null> {
   const qaAccess = options?.includeRuntimeDropReasons ? diagnosticsAccessToken() : null;
+  await flushBackgroundLayDiagnostics().catch(() => {});
   const meta = await AsyncStorage.getItem(metaKey(sessionId));
   if (!meta) return null;
   const startedAt = (JSON.parse(meta) as { startedAt: number }).startedAt;
   const keys = (await AsyncStorage.getAllKeys()).filter(key => key.startsWith(eventPrefix(sessionId)));
   const pairs = await AsyncStorage.multiGet(keys);
-  const events = pairs.flatMap(([, raw]) => {
-    if (!raw) return [];
-    try { return [JSON.parse(raw) as Event]; } catch { return []; }
-  }).sort((a, b) => a.at - b.at);
+  // Ein Eintrag ist ein einzelnes Ereignis (älteres Format, seltene Übergänge) oder eine Liste.
+  const events = pairs.flatMap(([, raw]) => parseEvents(raw) ?? []).sort((a, b) => a.at - b.at);
   const counts = Object.fromEntries(COUNT_NAMES.map(name => [name, 0])) as BackgroundLayDiagnostics['counts'];
   const out: BackgroundLayDiagnostics = {
     schemaVersion: 1, timesMs: {}, counts, rejectReasons: {}, taskErrorReason: null,
