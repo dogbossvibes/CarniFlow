@@ -14,6 +14,9 @@ import { PartnerSportTip } from '../components/PartnerSportTip';
 
 const mockPush = jest.fn();
 const mockTrack = jest.fn();
+// Die echte Freigabe-Liste ist leer (Pokusa zurückgehalten); hier gilt alles als freigegeben,
+// damit Zeitraum und Anzeige geprüft werden. Die echte Liste prüft der eigene Test unten.
+jest.mock('../release', () => ({ isPartnerReleased: () => true }));
 jest.mock('@/lib/session-context', () => ({ useSession: () => ({ user: { id: 'U1' } }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -170,5 +173,13 @@ describe('Startseiten-Hinweis und Sport-Tipp', () => {
     await act(async () => byLabel('tipClose').props.onPress());
     expect(tree.toJSON()).toBeNull();
     expect((await readSportTipState('U1')).dismissed).toBe(true);
+  });
+});
+
+describe('Freigabe durch die Nutzerin', () => {
+  it('Pokusa ist zurückgehalten: ohne Eintrag in RELEASED_PARTNER_IDS kein Angebot, auch nach dem Startzeitpunkt', () => {
+    const real = jest.requireActual('../release') as typeof import('../release');
+    expect(real.RELEASED_PARTNER_IDS).not.toContain('pokusa');
+    expect(real.isPartnerReleased('pokusa')).toBe(false);
   });
 });
