@@ -48,6 +48,9 @@ export interface PlanSubscription {
   trial_ends_at:          string | null;
   current_period_ends_at: string | null;
   cancel_at_period_end:   boolean | null;
+  /** Store laut Server: 'app_store' | 'play_store' (fehlt im Fallback-Select). */
+  store?:                 string | null;
+  provider?:              string | null;
 }
 
 // Aktuelles Abo (plan/status) lesen — Quelle für hasCapability.
@@ -61,7 +64,7 @@ export async function getPlanSubscription(userId: string): Promise<PlanSubscript
 
   const full = await supabase
     .from('subscriptions')
-    .select('plan, status, trial_ends_at, current_period_ends_at, cancel_at_period_end')
+    .select('plan, status, trial_ends_at, current_period_ends_at, cancel_at_period_end, store, provider')
     .eq('user_id', userId).maybeSingle();
   if (!full.error) return norm((full.data as PlanSubscription) ?? null);
 
