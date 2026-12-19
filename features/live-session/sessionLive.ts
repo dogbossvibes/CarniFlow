@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { setWatchRecording, type WatchRecording } from '@/modules/anyvo-watch-bridge';
 import {
   endSessionActivity, isSessionActivitySupported, startSessionActivity, updateSessionActivity,
   type SessionActivityContent, type SessionActivityKind,
@@ -32,12 +33,25 @@ export function contentKey(c: SessionActivityContent): string {
     c.watchAction ?? '', c.watchActionLabel ?? ''].join('|');
 }
 
+/** Inhalt der Live-Anzeige → Anzeige in der ANYVO-Uhr-App (Paket B). Rein, getestet. */
+export function watchRecordingFrom(kind: SessionActivityKind, c: SessionActivityContent): WatchRecording {
+  return {
+    kind, title: c.title, value: c.value, unit: c.unit, side: c.side,
+    elapsedS: c.elapsedS, paused: c.paused, pausedLabel: c.pausedLabel,
+    buttons: c.watchAction && c.watchActionLabel ? [{ action: c.watchAction, label: c.watchActionLabel }] : [],
+  };
+}
+
 export function createSessionLive(kind: SessionActivityKind, deepLinkUrl: string, channelName: () => string): SessionLive {
   let id: string | null = null;
+  // Uhr-App bekommt den Zustand unabhängig davon, ob die Live-Aktivität erlaubt ist.
+  let watchActive = false;
   let lastSentAt = 0;
   let lastKey = '';
   return {
     start(sessionKey, content) {
+      watchActive = true;
+      setWatchRecording(watchRecordingFrom(kind, content));
       if (id) return true;
       try {
         if (!isSessionActivitySupported()) return false;
@@ -47,6 +61,7 @@ export function createSessionLive(kind: SessionActivityKind, deepLinkUrl: string
       return id != null;
     },
     update(content, force = false, now = Date.now()) {
+      if (watchActive) setWatchRecording(watchRecordingFrom(kind, content), now);
       if (!id) return;
       const key = contentKey(content);
       const pauseChanged = key.split('|')[6] !== lastKey.split('|')[6];
@@ -56,6 +71,7 @@ export function createSessionLive(kind: SessionActivityKind, deepLinkUrl: string
       void updateSessionActivity(id, content);
     },
     stop() {
+      if (watchActive) { watchActive = false; setWatchRecording(null); }
       const current = id;
       id = null;
       lastSentAt = 0;

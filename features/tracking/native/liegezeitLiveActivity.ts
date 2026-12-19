@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import {
   endRestingActivity, isRestingActivityModuleAvailable, isRestingActivitySupported, startRestingActivity,
 } from '@/modules/anyvo-resting-activity';
+import { setWatchResting } from '@/modules/anyvo-watch-bridge';
 
 // ──────────────────────────────────────────────────────────────────────────
 // iOS Live Activity für die LIEGEZEIT.
@@ -87,6 +88,8 @@ function fmtClock(ms: number): string {
 export function startLiegezeitActivity(meta: LiegezeitActivityMeta, labels: LiegezeitActivityLabels): void {
   if (Platform.OS !== 'ios' || !meta.dogId || !meta.sessionId || !(meta.startedAt > 0)) return;
   const dogName = meta.dogName?.trim() || labels.fallbackTitle;
+  // ANYVO-Uhr-App (Paket B): nur Anzeige, ohne Hunde-ID (Schlüssel bleibt auf dem iPhone).
+  setWatchResting(key(meta.dogId, meta.sessionId), { dogName, label: labels.lying, sinceLabel: labels.since, startedAtMs: meta.startedAt });
   if (hasV2()) {
     startRestingActivity({
       dogId: meta.dogId,
@@ -116,6 +119,7 @@ export function startLiegezeitActivity(meta: LiegezeitActivityMeta, labels: Lieg
 /** Activity GENAU dieser Fährte beenden (andere Hunde/Sessions bleiben). Idempotent. */
 export async function endLiegezeitActivity(identity: LiegezeitActivityIdentity): Promise<void> {
   if (Platform.OS !== 'ios' || !identity.dogId || !identity.sessionId) return;
+  setWatchResting(key(identity.dogId, identity.sessionId), null);
   if (hasV2()) { await endRestingActivity(identity.dogId, identity.sessionId); return; }
   const k = key(identity.dogId, identity.sessionId);
   const id = v1Ids.get(k);

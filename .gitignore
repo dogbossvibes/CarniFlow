@@ -97,3 +97,6 @@ _bmad/render/
 
 # Privates Lernjournal (Lernmodus): nie versionieren, Repo ist öffentlich
 /.lernjournal/
+
+# ANYVO-Uhr-App: von @bacons/apple-targets beim Prebuild erzeugt (Icon, Farben)
+/targets/*/Assets.xcassets

@@ -15,6 +15,7 @@ import { HoldToConfirmPill } from '@/components/ui/HoldToConfirmPill';
 import type { SheetDetent } from '@/components/ui/sheetDetents';
 import { hapticMarker, hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
 import { addWatchActionListener } from '@/modules/anyvo-session-activity';
+import { clearWatchRecording, setWatchRecording } from '@/modules/anyvo-watch-bridge';
 import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
@@ -225,9 +226,19 @@ export default function GassiRunScreen() {
   useEffect(() => {
     if (phase !== 'live' || !walk) return;
     const text = { title: liveTitle, subtitle: liveSubtitle };
+    // ANYVO-Uhr-App (Paket B): Zeit, Strecke und Tasten Pipi / Kot / Pause. Nie Beenden.
+    setWatchRecording({
+      kind: 'gassi', title: `${t('liveTitle')} · ${walk.dogIds.map(dogName).join(', ')}`,
+      value: formatKm(distanceM, comma), unit: 'km', side: '', elapsedS, paused: walk.pausedAt != null, pausedLabel: t('paused'),
+      buttons: [{ action: 'pee', label: t('pee') }, { action: 'poo', label: t('poo') },
+        { action: 'pauseToggle', label: walk.pausedAt != null ? t('resume') : t('pause') }],
+    });
     if (!liveStarted.current) { liveStarted.current = true; void startLiveStatus(text, t('liveChannel')); return; }
     void updateLiveStatus(text, t('liveChannel'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Uhr-Werte ändern sich mit denselben Werten wie der Text
   }, [phase, walk, liveTitle, liveSubtitle, t]);
+  useEffect(() => { if (phase !== 'live') clearWatchRecording('gassi'); }, [phase]);
+  useEffect(() => () => clearWatchRecording('gassi'), []);
   useEffect(() => {
     if (phase === 'live') return;
     if (liveStarted.current) { liveStarted.current = false; void stopLiveStatus(); }

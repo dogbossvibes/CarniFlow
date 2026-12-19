@@ -11,7 +11,7 @@ jest.mock('@/modules/anyvo-session-activity/src/AnyvoSessionActivityModule', () 
 }));
 
 import { addWatchActionListener, parseWatchActionEvent, sanitize, type SessionActivityContent } from '@/modules/anyvo-session-activity';
-import { contentKey } from '../sessionLive';
+import { contentKey, watchRecordingFrom } from '../sessionLive';
 import { layLiveContent } from '@/features/tracking/native/faehrteLiveActivity';
 import { zughundLiveContent } from '@/features/zughund/liveStatus';
 import { trackLiveResources } from '@/features/tracking/live/i18n';
@@ -76,5 +76,14 @@ describe('Apple Watch: Uhr-Taste der Live-Aktivität', () => {
     expect(zughundLiveContent({ ...v, paused: false, watchLabels: labels })).toMatchObject({ watchAction: 'pause', watchActionLabel: 'Pause' });
     expect(zughundLiveContent({ ...v, paused: true, watchLabels: labels })).toMatchObject({ watchAction: 'resume', watchActionLabel: 'Weiter' });
     expect(zughundLiveContent({ ...v, paused: false }).watchAction).toBeUndefined();
+  });
+});
+
+describe('ANYVO-Uhr-App: Inhalt der Live-Anzeige → Uhr', () => {
+  it('übernimmt Werte und die Uhr-Taste als einzige Taste', () => {
+    const r = watchRecordingFrom('legen', { ...base, value: '250', unit: 'm', watchAction: 'item', watchActionLabel: 'Gegenstand' });
+    expect(r).toMatchObject({ kind: 'legen', value: '250', unit: 'm', elapsedS: 1, paused: false });
+    expect(r.buttons).toEqual([{ action: 'item', label: 'Gegenstand' }]);
+    expect(watchRecordingFrom('suche', base).buttons).toEqual([]);
   });
 });
