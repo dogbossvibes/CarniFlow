@@ -39,15 +39,19 @@ describe.each([['premium',Premium,'premium.restore'],['membership',Membership,'m
   const alert=jest.spyOn(Alert,'alert').mockImplementation(()=>{});
   beforeEach(async()=>{alert.mockClear();await act(async()=>{tree=TestRenderer.create(<Screen/>) as Tree;});});
   afterEach(()=>{act(()=>tree.unmount());});
-  test.each([{error:'SUBSCRIPTION_SYNC_PENDING',pending:true},{error:'SERVER_FAILURE'}])('activation %p never announces success and releases loading',async activation=>{
+  test.each([{error:'SUBSCRIPTION_SYNC_PENDING',pending:true},{error:'SUBSCRIPTION_INACTIVE'},{error:'SUBSCRIPTION_ACCOUNT_CHANGED'}])('activation %p never announces success and releases loading',async activation=>{
     mockActivate.mockResolvedValue(activation);await act(async()=>{await button(tree,label).props.onPress();});
     expect(mockRestore).toHaveBeenCalledWith('A');expect(alert.mock.calls.some(x=>x[0]==='premium.restored')).toBe(false);expect(mockSuccess).not.toHaveBeenCalled();
-    expect(alert).toHaveBeenCalledWith('common.notice',activation.pending?'premium.syncPending':'premium.activationFailed');
+    expect(alert).toHaveBeenCalledWith('common.notice',activation.pending?'premium.syncPending':activation.error==='SUBSCRIPTION_ACCOUNT_CHANGED'?'premium.accountChanged':'premium.activationUnconfirmed');
     expect(button(tree,label).props.disabled).not.toBe(true);
   });
   test('native error even with a stale plan never reaches activatePlan',async()=>{
     mockRestore.mockResolvedValue({ok:false,plan:'active',error:'IAP_ACCOUNT_CHANGED'});await act(async()=>{await button(tree,label).props.onPress();});
     expect(mockActivate).not.toHaveBeenCalled();expect(alert).toHaveBeenCalledWith('common.notice','premium.accountChanged');
+  });
+  test.each([['offline','premium.offlineTitle','premium.storeOfflineBody'],['other','premium.restoreFailedTitle','premium.restoreFailedBody']])('Store-Fehler %s: klare Meldung, keine Aktivierung',async(reason,title,body)=>{
+    mockRestore.mockResolvedValue({ok:false,plan:null,error:'raw store text',reason});await act(async()=>{await button(tree,label).props.onPress();});
+    expect(mockActivate).not.toHaveBeenCalled();expect(alert).toHaveBeenCalledWith(title,body);
   });
   test('account switch before UI success suppresses restored alert',async()=>{
     mockActivate.mockImplementation(async()=>{mockCurrent=false;return{error:null};});await act(async()=>{await button(tree,label).props.onPress();});

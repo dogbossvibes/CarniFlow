@@ -295,7 +295,7 @@ export async function restorePurchases(userId: string): Promise<EntitlementResul
   try {
     return fromInfo(await purchaseAccount().run(userId, () => Purchases.restorePurchases()));
   } catch (e: any) {
-    return { ok: false, tier: null, plan: null, expiration: null, error: e?.message ?? 'Wiederherstellen fehlgeschlagen' };
+    return { ok: false, tier: null, plan: null, expiration: null, error: e?.message ?? 'Wiederherstellen fehlgeschlagen', reason: purchaseFailureReason(e?.code) };
   }
 }
 
@@ -390,17 +390,17 @@ export function freeTrialDaysFromProduct(product: any): number | null {
 }
 
 /** Gratis-Tage, die diese Person beim Kauf dieses Pakets wirklich bekommt; null = keine. Wirft nie.
- * iOS meldet zusätzlich, ob die Probezeit schon genutzt wurde. */
+ * iOS: nur wenn Apple die Berechtigung klar bestätigt, sonst lieber nichts versprechen
+ * (wer berechtigt ist, bekommt die Probezeit im Apple-Kauffenster trotzdem). */
 export async function trialDaysForPackage(pkg: PurchasePackage): Promise<number | null> {
   const days = freeTrialDaysFromProduct((pkg.raw as any)?.product);
   if (days == null) return null;
-  if (Platform.OS === 'ios' && Purchases?.checkTrialOrIntroductoryPriceEligibility) {
+  if (Platform.OS === 'ios') {
     try {
       const map = await Purchases.checkTrialOrIntroductoryPriceEligibility([pkg.productId]);
       // INTRO_ELIGIBILITY_STATUS: 0 unbekannt, 1 nicht berechtigt (schon genutzt), 2 berechtigt, 3 kein Angebot.
-      const status = map?.[pkg.productId]?.status;
-      if (status === 1 || status === 3) return null;
-    } catch { /* Eligibility unbekannt → nicht hart sperren */ }
+      if (map?.[pkg.productId]?.status !== 2) return null;
+    } catch { return null; }
   }
   return days;
 }

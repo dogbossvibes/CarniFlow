@@ -104,6 +104,7 @@ let renderer: ReactTestRenderer | null = null;
 let current: Recorder;
 let clockMs = 1_000_000;
 const metersToLatitude = (m: number) => m / 111_320;
+// eslint-disable-next-line react-hooks/globals -- Testsonde gibt den Hook-Wert nach aussen
 function Harness() { current = useTrackRecorder({ autoDetect: mockAutoDetect }); return null; }
 async function start(onSessionStarted?: () => void) {
   await act(async () => { renderer = TestRenderer.create(<Harness />); });

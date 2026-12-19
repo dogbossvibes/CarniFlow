@@ -117,6 +117,7 @@ describe('Fehlergrund und Probezeit', () => {
     on(I.INTRO_ELIGIBILITY_STATUS_INELIGIBLE); expect(await trialDaysForPackage(p)).toBeNull();
     on(I.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS); expect(await trialDaysForPackage(p)).toBeNull();
     on(I.INTRO_ELIGIBILITY_STATUS_ELIGIBLE); expect(await trialDaysForPackage(p)).toBe(3);
-    check.mockRejectedValueOnce(new Error('x')); expect(await trialDaysForPackage(p)).toBe(3);
+    on(I.INTRO_ELIGIBILITY_STATUS_UNKNOWN); expect(await trialDaysForPackage(p)).toBeNull();
+    check.mockRejectedValueOnce(new Error('x')); expect(await trialDaysForPackage(p)).toBeNull();
   });
 });

@@ -96,7 +96,8 @@ export function useActiveTrialOffer() {
       userId: uid, plan: 'active', status: 'active',
       periodEndsAt: res.expiration ?? null, providerProductId: PRODUCT_IDS.activeMonthly,
     });
-    if (activation.error) return { ok: false, error: activation.error, pending: activation.pending };
+    // Der Kauf ist schon erfolgt: nie «versuche es erneut», ausser das Konto hat gewechselt.
+    if (activation.error) return { ok: false, error: activation.error, pending: activation.error !== 'SUBSCRIPTION_ACCOUNT_CHANGED' };
     if (!isPurchaseAccountCurrent(uid)) return { ok: false, error: 'SUBSCRIPTION_ACCOUNT_CHANGED' };
     // Verified server reconciliation records the real Store trial start.
     logActiveTrialEvent(ACTIVE_TRIAL_EVENTS.started, { platform: Platform.OS });
