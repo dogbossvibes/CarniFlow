@@ -13,6 +13,7 @@ import { readCurrentAccount } from '@/lib/currentAccount';
 import { trackUsage } from '@/lib/usageStats';
 import { queryClient } from '@/lib/queryClient';
 import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, presentOfferCodeRedemption, trialDaysForPackage, type EntitlementResult, type PurchaseFailure, type PurchasePackage } from '@/lib/purchases';
+import { activationErrorKey, restoreErrorKeys } from '@/lib/subscriptionMessages';
 import {
   activatePlan, getFounderSlots, claimFounderSlot, getPlanSubscription, cancelTrial, type PlanSubscription,
 } from '@/services/subscriptionService';
@@ -329,7 +330,7 @@ export default function PremiumScreen() {
           return;
         }
         const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration, providerProductId: purchaseProductId });
-        if (activation.error) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
+        if (activation.error) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), t(activationErrorKey(activation))); return; }
         if (!isPurchaseAccountCurrent(user.id)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
         // Verschiebt der Store den Wechsel (bestätigter Plan ≠ gewählter), bleibt der bisherige Hinweis.
         const confirmedPlan = activation.plan ?? plan;
@@ -397,18 +398,18 @@ export default function PremiumScreen() {
       const user = await requireAccount();
       if (!user) return;
       const res = await restorePurchases(user.id);
-      if (!res.ok) { Alert.alert(t('common.notice'), t(res.error?.startsWith('IAP_ACCOUNT_') ? 'premium.accountChanged' : 'premium.activationFailed')); return; }
+      if (!res.ok) { const [titleKey, bodyKey] = restoreErrorKeys(res); Alert.alert(t(titleKey), t(bodyKey)); return; }
       const plan = restorePlanFromResult(res, currentPlan);
       if (!plan) { haptic.warning(); Alert.alert(t('premium.noneFound'), t('premium.noneFoundBody')); return; }
       const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration });
-      if (activation.error) { Alert.alert(t('common.notice'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
+      if (activation.error) { Alert.alert(t('common.notice'), t(activationErrorKey(activation))); return; }
       if (!isPurchaseAccountCurrent(user.id)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
       queryClient.invalidateQueries({ queryKey: ['capabilities', user.id] });
       queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
       queryClient.invalidateQueries({ queryKey: ['userAccess', user.id] });
       haptic.success();
       Alert.alert(t('premium.restored'), t('premium.restoredBody'), [{ text: 'OK', onPress: () => router.back() }]);
-    } catch { Alert.alert(t('common.notice'), t('premium.activationFailed')); }
+    } catch { Alert.alert(t('premium.restoreFailedTitle'), t('premium.restoreFailedBody')); }
     finally { setLaden(null); }
   };
 

@@ -10,6 +10,7 @@ import { useSession } from '@/hooks/useSession';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { queryClient } from '@/lib/queryClient';
 import { getPackages, restorePurchases, restorePlanFromResult, getManagementURL, isPurchaseAccountCurrent, type PurchasePackage } from '@/lib/purchases';
+import { activationErrorKey, restoreErrorKeys } from '@/lib/subscriptionMessages';
 import { getPlanSubscription, getFounderSlots, activatePlan } from '@/services/subscriptionService';
 import { newbieQuotaStatus } from '@/services/quotaService';
 import { PLAN_META, FOUNDER_SLOT_LIMIT, canSwitchPlanInApp, isPremiumPlan, type SubscriptionPlan } from '@/features/subscription/plans';
@@ -150,17 +151,17 @@ export default function MembershipScreen() {
     setBusy(true);
     try {
       const res = await restorePurchases(uid);
-      if (!res.ok) { Alert.alert(t('common.notice'), t(res.error?.startsWith('IAP_ACCOUNT_') ? 'premium.accountChanged' : 'premium.activationFailed')); return; }
+      if (!res.ok) { const [titleKey, bodyKey] = restoreErrorKeys(res); Alert.alert(t(titleKey), t(bodyKey)); return; }
       const plan = restorePlanFromResult(res, dbPlan);
       if (!plan) { Alert.alert(t('premium.noneFound'), t('premium.noneFoundBody')); return; }
       const activation = await activatePlan({ userId: uid, plan, periodEndsAt: res.expiration });
-      if (activation.error) { Alert.alert(t('common.notice'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
+      if (activation.error) { Alert.alert(t('common.notice'), t(activationErrorKey(activation))); return; }
       if (!isPurchaseAccountCurrent(uid)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
       queryClient.invalidateQueries({ queryKey: ['capabilities'] });
       queryClient.invalidateQueries({ queryKey: ['userAccess'] });
       Alert.alert(t('premium.restored'), t('premium.restoredBody'));
       await loadPlanState();
-    } catch { Alert.alert(t('common.notice'), t('premium.activationFailed')); }
+    } catch { Alert.alert(t('premium.restoreFailedTitle'), t('premium.restoreFailedBody')); }
     finally { setBusy(false); }
   };
 

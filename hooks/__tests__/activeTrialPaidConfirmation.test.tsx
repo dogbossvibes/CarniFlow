@@ -34,3 +34,6 @@ test('signed-out trial starts no native purchase',async()=>{
 test('Zahlung wartet auf Freigabe: als offen gemeldet, nicht als «erneut versuchen»',async()=>{
   mockBuy.mockResolvedValue({ok:false,error:'x',reason:'pending'});await expect(trial.startTrial()).resolves.toEqual({ok:false,error:'x',pending:true});expect(mockActivate).not.toHaveBeenCalled();
 });
+test.each([['SUBSCRIPTION_INACTIVE',true],['SUBSCRIPTION_ACCOUNT_CHANGED',false]])('nach dem Kauf: %s meldet «nicht erneut kaufen» = %s',async(error,pending)=>{
+  mockActivate.mockResolvedValue({error});await expect(trial.startTrial()).resolves.toEqual({ok:false,error,pending});
+});
