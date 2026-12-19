@@ -1,26 +1,59 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { purgeAccountFiles } from '../_shared/account-files.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-// Löscht das Konto + alle eigenen Daten des EINGELOGGTEN Users (DSGVO / App-Store
-// 5.1.1(v)). DB-Daten gehen über `on delete cascade` (auth.users) automatisch mit;
-// Storage-Dateien (Pfad-Präfix = User-ID) werden zusätzlich best-effort entfernt.
-const USER_BUCKETS = ['training-photos', 'training-videos', 'training-audio', 'dog-avatars', 'dog-documents', 'profile-photos']
+// Löscht das Konto + alle eigenen Daten des EINGELOGGTEN Users (DSGVO / App-Store 5.1.1(v)).
+//
+// Reihenfolge: Gruppen übergeben → Konto löschen → Dateien entfernen. Das Löschen des Kontos
+// nimmt alle eigenen Zeilen per `on delete cascade` in EINER Datenbank-Transaktion mit: Scheitert
+// es, bleibt alles erhalten, und die Person kann es erneut versuchen. Vorher wurden Daten und
+// Dateien zuerst gelöscht; ein Fehler am Schluss hinterliess ein leeres, aber noch offenes Konto.
+// Voraussetzung: Migration 20270102120000_account_delete_cascade.sql.
 
-async function purgeFolder(admin: any, bucket: string, prefix: string) {
-  const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 })
-  if (!data?.length) return
-  const files: string[] = []
-  for (const item of data) {
-    const path = `${prefix}/${item.name}`
-    if (item.id === null) await purgeFolder(admin, bucket, path)   // Unterordner
-    else files.push(path)
+const chunks = <T>(list: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
+// Alle Zeilen seitenweise lesen; ein Fehler bricht ab (vor dem Löschen des Kontos).
+async function readAll(page: (from: number, to: number) => any): Promise<any[]> {
+  const rows: any[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) return rows
   }
-  if (files.length) await admin.storage.from(bucket).remove(files)
+}
+
+// Chat-Bilder aus offenen Meldungen bleiben für die Moderation.
+async function reportedChatImages(admin: any, userId: string): Promise<Set<string>> {
+  const messages = await readAll((from, to) => admin.from('group_chat_messages').select('id, images')
+    .eq('sender_id', userId).not('images', 'is', null).order('id').range(from, to))
+  const keep = new Set<string>()
+  for (const part of chunks(messages, 100)) {
+    const { data, error } = await admin.from('community_reports').select('message_id')
+      .eq('source', 'group_message').in('message_id', part.map((m: any) => m.id)).or('resolved_at.is.null,keep.is.true')
+    if (error) throw error
+    const reported = new Set((data ?? []).map((r: any) => r.message_id))
+    for (const m of part) if (reported.has(m.id)) for (const img of m.images ?? []) if (img?.path) keep.add(img.path)
+  }
+  return keep
+}
+
+// Termine zu den eigenen Hunden verlieren beim Löschen nur den Hund (on delete set null).
+// Darum vorher merken und danach entfernen (wie bisher).
+async function dogCalendarEvents(admin: any, userId: string): Promise<string[]> {
+  const dogs = await readAll((from, to) => admin.from('dogs').select('id').eq('owner_id', userId).order('id').range(from, to))
+  const ids: string[] = []
+  for (const part of chunks(dogs.map((d: any) => d.id), 100)) {
+    const events = await readAll((from, to) => admin.from('calendar_events').select('id').in('dog_id', part).order('id').range(from, to))
+    ids.push(...events.map((e: any) => e.id))
+  }
+  return ids
 }
 
 serve(async (req) => {
@@ -58,37 +91,26 @@ serve(async (req) => {
     const handover = await admin.rpc('training_private_handover_owned_groups', { p_user: user.id })
     if (handover.error && handover.error.code !== 'PGRST202') throw handover.error
 
-    // 3) Storage best-effort leeren (eigener User-Ordner je Bucket).
-    for (const bucket of USER_BUCKETS) {
-      try { await purgeFolder(admin, bucket, user.id) } catch { /* best-effort */ }
-    }
+    // 3) Vorher lesen, was sich nach dem Löschen nicht mehr zuordnen lässt. Fehler brechen hier
+    // ab, solange noch nichts gelöscht ist.
+    const keepImages = await reportedChatImages(admin, user.id)
+    const calendarEvents = await dogCalendarEvents(admin, user.id)
 
-    // 4) Eigene DB-Daten best-effort entfernen (falls FKs nicht alle cascaden).
-    const del = async (table: string, col: string) => {
-      try { await admin.from(table).delete().eq(col, user.id) } catch { /* ignore */ }
-    }
-    // Hunde + abhängige Daten zuerst (per dog_id), dann die Hunde selbst.
-    try {
-      const { data: dogs } = await admin.from('dogs').select('id').eq('owner_id', user.id)
-      const dogIds = (dogs ?? []).map((d: any) => d.id)
-      if (dogIds.length) {
-        for (const t of ['training_recommendations', 'training_embeddings', 'ai_insights', 'training_analysis',
-                          'shared_trainings', 'calendar_events', 'training_units', 'training_sessions',
-                          'dog_goals', 'dog_documents', 'dog_health_entries', 'dog_vet_appointments']) {
-          try { await admin.from(t).delete().in('dog_id', dogIds) } catch { /* ignore */ }
-        }
-        try { await admin.from('dogs').delete().eq('owner_id', user.id) } catch { /* ignore */ }
-      }
-    } catch { /* ignore */ }
-    // Direkt user-/trainer-gebundene Tabellen.
-    await del('subscriptions', 'user_id'); await del('user_capabilities', 'user_id')
-    await del('founder_slots', 'user_id'); await del('user_entitlements', 'user_id')
-    await del('training_plans', 'trainer_id'); await del('trainer_umfragen', 'trainer_id')
-    try { await admin.from('connections').delete().or(`owner_user_id.eq.${user.id},connected_user_id.eq.${user.id}`) } catch { /* ignore */ }
-
-    // 5) Auth-User löschen → restliche Daten cascaden über FK auf auth.users(id).
+    // 4) Konto löschen: alle eigenen Zeilen gehen in derselben Transaktion mit.
     const { error } = await admin.auth.admin.deleteUser(user.id)
     if (error) throw error
+
+    // 5) Nacharbeit. Das Konto ist weg; Reste werden gemeldet (nur Namen, keine IDs), aber die
+    // Löschung gilt. supabase-js wirft nicht, sondern liefert { error }.
+    const leftovers: string[] = []
+    const cleanup = async (name: string, run: () => any) => {
+      try { const { error } = await run(); if (error) leftovers.push(name) } catch { leftovers.push(name) }
+    }
+    for (const part of chunks(calendarEvents, 100)) await cleanup('calendar_events', () => admin.from('calendar_events').delete().in('id', part))
+    // Alte Tabelle ohne Fremdschlüssel auf das Konto.
+    await cleanup('trainings', () => admin.from('trainings').delete().eq('user_id', user.id))
+    leftovers.push(...await purgeAccountFiles(admin.storage, user.id, keepImages))
+    if (leftovers.length) console.error('[delete-account] Reste nach Löschung', [...new Set(leftovers)].join(', '))
 
     return new Response(JSON.stringify({ success: true }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
