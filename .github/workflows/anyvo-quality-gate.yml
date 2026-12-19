@@ -7,6 +7,11 @@
 # Any other file (code, SQL, config, workflow, package files, docs/agent/*.json)
 # runs the full gate. No workflow-level `paths:` filter on purpose: the required
 # status check "ANYVO Quality Gate" would otherwise stay pending and block merges.
+# Runs on the owner's own Mac (self-hosted runner, labels self-hosted + macOS):
+# GitHub-hosted minutes for this private repo ran out on 2026-12-17 and the owner
+# wants no running costs. Self-hosted runner usage is free. If the Mac is off or
+# asleep, jobs wait in the queue until the runner is back online. Setup guide:
+# docs/agent/SELF_HOSTED_RUNNER.md
 name: ANYVO Quality Gate
 
 on:
@@ -25,11 +30,13 @@ concurrency:
 jobs:
   quality-gate:
     name: ANYVO Quality Gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 35
     env:
       CI: 'true'
       EXPO_NO_TELEMETRY: '1'
+      # Same time zone as the former Ubuntu runner, so date tests behave alike.
+      TZ: UTC
 
     steps:
       - name: Checkout exact triggering revision without stored credentials
