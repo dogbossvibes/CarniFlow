@@ -71,7 +71,21 @@ export interface EntitlementResult {
   plan:       RestorablePlan | null;
   expiration: string | null;
   error?:     string;
+  /** Grund eines fehlgeschlagenen Kaufs für verständliche Meldungen (nie den Store-Text zeigen). */
+  reason?:    PurchaseFailure;
   cancelled?: boolean;
+}
+
+export type PurchaseFailure = 'pending' | 'offline' | 'owned' | 'other';
+
+/** RevenueCat-Fehlercode → Grund (PURCHASES_ERROR_CODE). Rein, getestet. */
+export function purchaseFailureReason(code: unknown): PurchaseFailure {
+  switch (String(code ?? '')) {
+    case '20': return 'pending';            // PAYMENT_PENDING_ERROR (z. B. Freigabe durch Eltern)
+    case '10': case '35': return 'offline'; // NETWORK_ERROR, OFFLINE_CONNECTION_ERROR
+    case '6':  return 'owned';              // PRODUCT_ALREADY_PURCHASED_ERROR
+    default:   return 'other';
+  }
 }
 
 export function hasStorePackageForProduct(packages: PurchasePackage[], productId: string | null | undefined): boolean {
@@ -272,7 +286,7 @@ export async function buyPackage(
         message: e?.message ?? null,
       });
     }
-    return { ok: false, tier: null, plan: null, expiration: null, error: e?.message ?? 'Kauf fehlgeschlagen' };
+    return { ok: false, tier: null, plan: null, expiration: null, error: e?.message ?? 'Kauf fehlgeschlagen', reason: purchaseFailureReason(e?.code) };
   }
 }
 
@@ -367,11 +381,28 @@ export function freeTrialDaysFromProduct(product: any): number | null {
     return unitCountToDays(intro.periodUnit, intro.periodNumberOfUnits)
       ?? iso8601PeriodToDays(intro.period ?? intro.periodISO8601);
   }
-  const options: any[] = product?.subscriptionOptions ?? [];
-  const freePhase = product?.defaultOption?.freePhase
-    ?? options.map(o => o?.freePhase).find(Boolean);
+  // Gekauft wird immer die defaultOption. Eine Gratisphase in einer anderen Option
+  // (z. B. Partner-Angebot) darf deshalb nicht versprochen werden.
+  const options: any[] = product?.defaultOption ? [product.defaultOption] : product?.subscriptionOptions ?? [];
+  const freePhase = options.map(o => o?.freePhase).find(Boolean);
   const iso = freePhase?.billingPeriod?.iso8601 ?? freePhase?.billingPeriod;
   return iso8601PeriodToDays(typeof iso === 'string' ? iso : null);
+}
+
+/** Gratis-Tage, die diese Person beim Kauf dieses Pakets wirklich bekommt; null = keine. Wirft nie.
+ * iOS meldet zusätzlich, ob die Probezeit schon genutzt wurde. */
+export async function trialDaysForPackage(pkg: PurchasePackage): Promise<number | null> {
+  const days = freeTrialDaysFromProduct((pkg.raw as any)?.product);
+  if (days == null) return null;
+  if (Platform.OS === 'ios' && Purchases?.checkTrialOrIntroductoryPriceEligibility) {
+    try {
+      const map = await Purchases.checkTrialOrIntroductoryPriceEligibility([pkg.productId]);
+      // INTRO_ELIGIBILITY_STATUS: 0 unbekannt, 1 nicht berechtigt (schon genutzt), 2 berechtigt, 3 kein Angebot.
+      const status = map?.[pkg.productId]?.status;
+      if (status === 1 || status === 3) return null;
+    } catch { /* Eligibility unbekannt → nicht hart sperren */ }
+  }
+  return days;
 }
 
 // Store-Trial-Angebot für ACTIVE. available=true nur, wenn ein Free-Trial-Phase
@@ -386,20 +417,11 @@ export async function getActiveTrialOffer(): Promise<StoreTrialOffer> {
     const pkg = pkgs.find(p => p.productId === PRODUCT_IDS.activeMonthly) ?? pkgs.find(p => p.tier === 'pro');
     if (!pkg) return empty;
     const product = (pkg.raw as any)?.product;
-    const freeTrialDays = freeTrialDaysFromProduct(product);
-
-    let eligible = true;
-    if (Platform.OS === 'ios' && Purchases?.checkTrialOrIntroductoryPriceEligibility) {
-      try {
-        const map = await Purchases.checkTrialOrIntroductoryPriceEligibility([pkg.productId]);
-        // INTRO_ELIGIBILITY_STATUS_INELIGIBLE === 3 → Trial bereits genutzt.
-        if (map?.[pkg.productId]?.status === 3) eligible = false;
-      } catch { /* Eligibility unbekannt → nicht hart sperren */ }
-    }
+    const freeTrialDays = await trialDaysForPackage(pkg);
 
     const periodIso = product?.subscriptionPeriod ?? product?.defaultOption?.pricingPhases?.slice(-1)?.[0]?.billingPeriod?.iso8601 ?? null;
     return {
-      available:     eligible && freeTrialDays != null,
+      available:     freeTrialDays != null,
       productId:     pkg.productId,
       priceString:   pkg.priceString || null,
       period:        coarsePeriodLabel(periodIso) ?? 'month',

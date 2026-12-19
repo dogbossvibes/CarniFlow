@@ -6,7 +6,7 @@ jest.mock('@/lib/supabase', () => ({supabase:{auth:{getSession:async()=>({data:{
 process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY = 'appl_synthetic';
 process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY = 'goog_synthetic';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- keys set before isolated SDK module load.
-const {buyPackage} = require('@/lib/purchases') as typeof import('@/lib/purchases');
+const {buyPackage, purchaseFailureReason, trialDaysForPackage} = require('@/lib/purchases') as typeof import('@/lib/purchases');
 
 // react-native-purchases mocken → lib/purchases.ts erhält diese Default-Instanz.
 jest.mock('react-native-purchases', () => ({
@@ -88,5 +88,35 @@ describe('buyPackage — Android Product-Change Wiring', () => {
     mockPP.mockRejectedValueOnce({ userCancelled: true });
     const res = await buyPackage(pkg, { userId: 'A' });
     expect(res.cancelled).toBe(true);
+  });
+});
+
+describe('Fehlergrund und Probezeit', () => {
+  it('Codes stimmen mit dem RevenueCat-Paket überein', () => {
+    // Echte Werte aus dem SDK, damit ein Update mit anderen Nummern hier auffällt.
+    const { PURCHASES_ERROR_CODE: E } = jest.requireActual('@revenuecat/purchases-typescript-internal');
+    expect(purchaseFailureReason(E.PAYMENT_PENDING_ERROR)).toBe('pending');
+    expect(purchaseFailureReason(E.NETWORK_ERROR)).toBe('offline');
+    expect(purchaseFailureReason(E.OFFLINE_CONNECTION_ERROR)).toBe('offline');
+    expect(purchaseFailureReason(E.PRODUCT_ALREADY_PURCHASED_ERROR)).toBe('owned');
+    expect(purchaseFailureReason(E.STORE_PROBLEM_ERROR)).toBe('other');
+    expect(purchaseFailureReason(undefined)).toBe('other');
+  });
+  it('buyPackage gibt den Grund weiter, Abbruch bleibt Abbruch', async () => {
+    mockPP.mockRejectedValueOnce({ code: '20', message: 'x' });
+    expect(await buyPackage(pkg, { userId: 'A' })).toMatchObject({ ok: false, reason: 'pending' });
+    mockPP.mockRejectedValueOnce({ userCancelled: true, code: '1' });
+    expect(await buyPackage(pkg, { userId: 'A' })).toMatchObject({ ok: false, cancelled: true });
+  });
+  it('iOS: schon genutzte Probezeit wird nicht versprochen', async () => {
+    const { INTRO_ELIGIBILITY_STATUS: I } = jest.requireActual('@revenuecat/purchases-typescript-internal');
+    const check = jest.fn();
+    (Purchases as unknown as Record<string, unknown>).checkTrialOrIntroductoryPriceEligibility = check;
+    const p = { ...pkg, raw: { product: { introPrice: { price: 0, periodUnit: 'DAY', periodNumberOfUnits: 3 } } } };
+    const on = (status: number) => check.mockResolvedValueOnce({ [pkg.productId]: { status } });
+    on(I.INTRO_ELIGIBILITY_STATUS_INELIGIBLE); expect(await trialDaysForPackage(p)).toBeNull();
+    on(I.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS); expect(await trialDaysForPackage(p)).toBeNull();
+    on(I.INTRO_ELIGIBILITY_STATUS_ELIGIBLE); expect(await trialDaysForPackage(p)).toBe(3);
+    check.mockRejectedValueOnce(new Error('x')); expect(await trialDaysForPackage(p)).toBe(3);
   });
 });
