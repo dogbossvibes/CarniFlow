@@ -3,12 +3,12 @@ import TestRenderer,{act} from 'react-test-renderer';
 import {Alert,Platform} from 'react-native';
 import PremiumScreen from '../premium';
 const mockBuy=jest.fn(),mockActivate=jest.fn(),mockStore=jest.fn(),mockGetOld=jest.fn(),mockGetUser=jest.fn();
-let mockUid='A',mockCurrent=true,mockLifetime=false,mockFullLifetime=false;
+let mockUid='A',mockCurrent=true,mockLifetime=false,mockFullLifetime=false,mockSource='none',mockTester=false;
 let mockSub:Record<string,unknown>;
 jest.mock('@/lib/supabase',()=>({supabase:{auth:{getUser:()=>mockGetUser()}}}));
 jest.mock('@/hooks/useSession',()=>({useSession:()=>({session:{user:{id:mockUid}}})}));
-jest.mock('@/hooks/useAccess',()=>({useAccess:()=>({access:{isLifetime:mockLifetime||mockFullLifetime,planType:mockLifetime?'active_lifetime':null,hasActiveAccess:mockLifetime||mockFullLifetime,hasTrainerAccess:mockFullLifetime}})}));
-jest.mock('@/hooks/useInternalTester',()=>({useInternalTester:()=>({isInternalTester:false})}));
+jest.mock('@/hooks/useAccess',()=>({useAccess:()=>({access:{source:mockSource,isLifetime:mockLifetime||mockFullLifetime,planType:mockLifetime?'active_lifetime':null,hasActiveAccess:mockLifetime||mockFullLifetime,hasTrainerAccess:mockFullLifetime}})}));
+jest.mock('@/hooks/useInternalTester',()=>({useInternalTester:()=>({isInternalTester:mockTester})}));
 jest.mock('@/lib/queryClient',()=>({queryClient:{invalidateQueries:jest.fn().mockResolvedValue(undefined)}}));
 jest.mock('@/lib/haptics',()=>({haptic:{success:jest.fn(),warning:jest.fn(),error:jest.fn()}}));
 jest.mock('@/i18n',()=>({useT:()=>({t:(key:string,vars?:{plan?:string})=>vars?.plan?key+':'+vars.plan:key})}));
@@ -23,7 +23,7 @@ jest.mock('@/lib/purchases',()=>({getPackages:async()=>['active','trainer'].map(
 jest.mock('@/services/subscriptionService',()=>({getPlanSubscription:async()=>mockSub,getFounderSlots:async()=>({used:11,remaining:0}),activatePlan:(...args:unknown[])=>mockActivate(...args),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
 let tree:ReturnType<typeof TestRenderer.create>,alertSpy:jest.SpyInstance;
 const none=()=>({ok:true,plan:null,tier:null,expiration:null});
-beforeEach(()=>{mockUid='A';mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);mockReplace.mockReset();alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
+beforeEach(()=>{mockUid='A';mockSource='none';mockTester=false;mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);mockReplace.mockReset();alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
 afterEach(()=>{act(()=>tree?.unmount());alertSpy.mockRestore()});
 async function mount(){await act(async()=>{tree=TestRenderer.create(<PremiumScreen/>)});}
 function button(plan:string){return tree.root.findAll(n=>n.props.accessibilityLabel==='premium.choosePlan:'+plan)[0]}
@@ -39,3 +39,26 @@ test('conflicting active DB period and empty SDK cannot create a parallel subscr
 test('offline paywall load remains controlled',async()=>{mockGetUser.mockRejectedValue(new Error('offline'));await mount();expect(mockBuy).not.toHaveBeenCalled();expect(mockStore).not.toHaveBeenCalled()});
 
 test('success names the verified current plan when a Store change is deferred',async()=>{mockActivate.mockResolvedValue({error:null,plan:'trainer'});await mount();await act(async()=>button('Active').props.onPress());expect(alertSpy).toHaveBeenCalledWith('premium.activeTitle:Trainer','premium.unlocked',expect.any(Array));expect(mockReplace).not.toHaveBeenCalled()});
+
+describe('Zugang über Verein Plus oder als interner Tester',()=>{
+  const shows=(key:string)=>tree.root.findAll(n=>n.props.children===key).length>0;
+  beforeEach(()=>{mockSub={plan:'newbie',status:'active',current_period_ends_at:null,trial_ends_at:null,cancel_at_period_end:false};});
+  test('Verein Plus: kein Active-Kauf, Trainer bleibt kaufbar',async()=>{
+    mockSource='club';await mount();
+    expect(shows('premium.clubTitle')).toBe(true);expect(shows('premium.clubCovered')).toBe(true);
+    expect(button('Active')).toBeUndefined();expect(button('Trainer')).toBeDefined();
+    expect(shows('premium.newbieFreeNotice')).toBe(false);
+  });
+  test('Verein Plus mit eigenem Store-Abo: normale Ansicht',async()=>{
+    mockSource='club';mockStore.mockResolvedValue({ok:true,plan:'active'});await mount();
+    expect(shows('premium.clubTitle')).toBe(false);expect(shows('premium.current')).toBe(true);
+  });
+  test('interner Tester: Hinweis sichtbar, Antippen löst keinen Kauf aus',async()=>{
+    mockSource='tester';mockTester=true;await mount();
+    expect(shows('premium.testerTitle')).toBe(true);expect(shows('premium.clubTitle')).toBe(false);
+    await act(async()=>button('Active').props.onPress());expect(mockBuy).not.toHaveBeenCalled();
+  });
+  test('ohne Verein und Testzugang: keine Zusatzkarte',async()=>{
+    await mount();expect(shows('premium.clubTitle')).toBe(false);expect(shows('premium.testerTitle')).toBe(false);expect(button('Active')).toBeDefined();
+  });
+});

@@ -91,6 +91,9 @@ export default function PremiumScreen() {
   const { access } = useAccess();
   const activeLifetime = access.planType === 'active_lifetime';
   const { isInternalTester } = useInternalTester();
+  // Active kommt vom Verein (Verein Plus) und es gibt kein eigenes Abo: kein zweites Active anbieten.
+  // Trainer bleibt kaufbar. Meldet der Store doch ein eigenes Abo, gilt die normale Ansicht.
+  const coveredByClub = access.source === 'club' && !isInternalTester && (!currentPlan || currentPlan === 'newbie');
 
   const [iapLoading, setIapLoading] = useState(true);
 
@@ -154,7 +157,7 @@ export default function PremiumScreen() {
   const recommendedPlan: SubscriptionPlan = 'active';
   // Newbie-Trial-Karte nur ohne bestehendes Abo. Founder ist nicht in CARDS und
   // wird daher nirgends als Kaufkarte gerendert.
-  const visibleCards = CARDS.filter(c => activeLifetime ? c.plan === 'trainer' : c.plan === 'newbie' ? !currentPlan : true);
+  const visibleCards = CARDS.filter(c => activeLifetime ? c.plan === 'trainer' : c.plan === 'newbie' ? !currentPlan && !coveredByClub : true);
   const switchSourcePlan = activeLifetime && !(currentPlan === 'trainer' && (subStatus === 'active' || trialing)) ? 'active' : currentPlan;
   // Preis-Anker für die Founder-Ersparnis: echter Active-Preis aus dem Store
   // (gleiche Währung wie die angezeigten Preise), sonst Fallback auf die CHF-Angabe.
@@ -202,7 +205,7 @@ export default function PremiumScreen() {
   const choose = async (plan: SubscriptionPlan) => {
     redeemSync.disarm();
     // Permanent ACTIVE needs no second ACTIVE purchase; TRAINER remains optional.
-    if (activeLifetime && plan !== 'trainer') return;
+    if ((activeLifetime || coveredByClub) && plan !== 'trainer') return;
     // Interner Tester: Premium ist bereits über die Berechtigungslogik
     // freigeschaltet — keine echte Kaufabwicklung, RevenueCat wird nicht berührt.
     if (isInternalTester) {
@@ -391,7 +394,7 @@ export default function PremiumScreen() {
           <Text style={S.headerSub}>
             {trialing
               ? t('premium.chooseBeforeTrialEnds')
-              : currentPlan === 'newbie'
+              : currentPlan === 'newbie' && !coveredByClub
                 ? t('premium.newbieFreeNotice')
                 : t(hasYearly ? 'premium.monthlyOrYearlyCancelable' : 'premium.monthlyCancelable')}
           </Text>
@@ -442,6 +445,16 @@ export default function PremiumScreen() {
             </View>
           </View>
         )}
+        {(coveredByClub || (access.source === 'tester' && !access.isLifetime)) && (
+          <View style={[S.card, S.cardCurrent]}>
+            <View style={S.nameRow}>
+              <Ionicons name={coveredByClub ? 'people' : 'flask'} size={18} color={C.accent} />
+              <Text style={S.cardName}>{t(coveredByClub ? 'premium.clubTitle' : 'premium.testerTitle')}</Text>
+            </View>
+            <Text style={S.accessBody}>{t(coveredByClub ? 'premium.clubBody' : 'premium.testerBody')}</Text>
+          </View>
+        )}
+
         {(!access.isLifetime || activeLifetime) && (<>
         {/* Echter Lade-/Fehlerzustand, statt sofort „—"/„nicht geladen" zu zeigen. */}
         {iapLoading && (
@@ -457,14 +470,15 @@ export default function PremiumScreen() {
           const meta = PLAN_META[card.plan];
           const isCurrentPlan = currentPlan === card.plan && (!activeLifetime || subStatus === 'active' || trialing);
           // Laufzeitwahl auf der Active-Karte; bei bestehendem Active nur mit bekannter Laufzeit.
-          const showPeriods = card.plan === 'active' && hasYearly && (!isCurrentPlan || currentActivePeriod !== null);
+          const clubCard = card.plan === 'active' && coveredByClub;
+          const showPeriods = card.plan === 'active' && !clubCard && hasYearly && (!isCurrentPlan || currentActivePeriod !== null);
           const periodSwitchCard = card.plan === 'active' && isCurrentPlan && activePeriodSwitch;
           const isCurrent = isCurrentPlan && !periodSwitchCard;
           const soldOut = card.founder && !founderAvailable;
           const busy = laden === card.plan;
           const pkg = packageForPlan(card.plan);
           const pkgPrice = pkg?.priceString;
-          const isRec = card.plan === recommendedPlan && !isCurrent && !soldOut;
+          const isRec = card.plan === recommendedPlan && !isCurrent && !soldOut && !clubCard;
           const filled = card.founder || card.plan === 'trainer' || isRec;   // Gradient-CTA
           const missingStorePackage = card.plan !== 'newbie' && purchasesReady() && !pkg && !iapLoading;
           // Gesperrter Wechsel (Downgrade / nicht erlaubt) → nicht kaufbar, Hinweis auf Store.
@@ -490,7 +504,7 @@ export default function PremiumScreen() {
                     <Text style={S.cardName}>{meta.name}</Text>
                     {card.badgeKey && <View style={[S.badge, card.founder && S.badgeFounder]}><Text style={[S.badgeTxt, card.founder && { color: '#04201b' }]}>{t(card.badgeKey, { limit: FOUNDER_SLOT_LIMIT })}</Text></View>}
                   </View>
-                  {!showPeriods && <View style={S.priceRow}>
+                  {!showPeriods && !clubCard && <View style={S.priceRow}>
                     <Text style={S.cardPrice}>{pkgPrice ?? (iapLoading ? '…' : meta.priceLabel)}</Text>
                     {/* Ersparnis ggü. Active hervorheben (Conversion-Anker für Trial-Nutzer). */}
                     {card.founder && founderAvailable && <Text style={S.savings}>{t('premium.instead', { price: activePriceStr })}</Text>}
@@ -533,7 +547,9 @@ export default function PremiumScreen() {
                 ))}
               </View>
 
-              {isCurrent ? (
+              {clubCard ? (
+                <View style={S.currentTag}><Ionicons name="checkmark" size={15} color={C.accent} /><Text style={S.currentTxt}>{t('premium.clubCovered')}</Text></View>
+              ) : isCurrent ? (
                 <View style={S.currentTag}><Ionicons name="checkmark" size={15} color={C.accent} /><Text style={S.currentTxt}>{t('premium.current')}</Text></View>
               ) : soldOut ? (
                 <View style={S.soldOut}><Text style={S.soldOutTxt}>{t('premium.founderSoldOut')}</Text></View>
@@ -625,6 +641,7 @@ const S = StyleSheet.create({
 
   featureList: { marginTop: 12, gap: 7 },
   featureRow:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  accessBody:  { fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.82)', marginTop: 6 },
   featureTxt:  { fontSize: 13, color: 'rgba(255,255,255,0.82)' },
 
   cta:    { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginTop: 14 },
