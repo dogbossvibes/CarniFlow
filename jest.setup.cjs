@@ -59,3 +59,5 @@ jest.mock('@sentry/react-native', () => ({
 // Grosse Live-Anzeige / Kamera-Prüfung (natives Modul erst ab dem nächsten Build): in Tests
 // standardmässig «nicht im Build», damit 'expo' nicht geladen wird. Tests können überschreiben.
 jest.mock('@/modules/anyvo-session-activity/src/AnyvoSessionActivityModule', () => ({ __esModule: true, default: null }));
+// ANYVO-Uhr-App (Paket B): natives Modul gibt es in Tests nicht; Tests der Brücke mocken es selbst.
+jest.mock('@/modules/anyvo-watch-bridge/src/AnyvoWatchBridgeModule', () => ({ __esModule: true, default: null }));
