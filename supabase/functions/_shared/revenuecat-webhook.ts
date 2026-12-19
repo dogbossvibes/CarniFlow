@@ -1,3 +1,8 @@
+/**
+ * ALTCODE, NICHT IM EINSATZ. Beide Webhook-Functions (revenuecat-webhook und
+ * revenuecat-webhook-google) nutzen `webhookHandler` aus ./handlers.ts. Diese Datei wird nur noch
+ * von Tests importiert. Änderungen am Abo-Abgleich gehören nach handlers.ts, provider.ts und reconcile.ts.
+ */
 import { isClubProduct } from './club-products.ts'
 
 type Store = 'app_store' | 'play_store'
