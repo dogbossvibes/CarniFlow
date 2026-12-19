@@ -19,7 +19,7 @@ jest.mock('expo-linear-gradient',()=>({LinearGradient:({children}:{children:Reac
 function mockPurchaseButton({children,...props}:{children:React.ReactNode}){return React.createElement('purchase-button',props,children)}
 jest.mock('@/components/ui/AnimatedPressable',()=>({AnimatedPressable:mockPurchaseButton}));
 jest.mock('@/features/club-hub/ClubPlansCard',()=>({ClubPlansCard:()=>null}));
-jest.mock('@/lib/purchases',()=>({getPackages:async()=>['active','trainer'].map(plan=>({productId:plan==='active'?'anyvo_active_monthly_10':'anyvo_trainer_monthly_30.00',id:plan,priceString:'Store price',raw:{}})),purchasesReady:()=>true,onStoreSubscriptionUpdate:()=>()=>{},ensurePurchasesConfigured:async()=>true,getCurrentStoreSubscription:()=>mockStore(),isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:()=>true,getActiveStoreProductId:()=>mockGetOld(),buyPackage:(...args:unknown[])=>mockBuy(...args),restorePurchases:jest.fn(),restorePlanFromResult:jest.fn()}));
+jest.mock('@/lib/purchases',()=>({trialDaysForPackage:async()=>null,getPackages:async()=>['active','trainer'].map(plan=>({productId:plan==='active'?'anyvo_active_monthly_10':'anyvo_trainer_monthly_30.00',id:plan,priceString:'Store price',raw:{}})),purchasesReady:()=>true,onStoreSubscriptionUpdate:()=>()=>{},ensurePurchasesConfigured:async()=>true,getCurrentStoreSubscription:()=>mockStore(),isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:()=>true,getActiveStoreProductId:()=>mockGetOld(),buyPackage:(...args:unknown[])=>mockBuy(...args),restorePurchases:jest.fn(),restorePlanFromResult:jest.fn()}));
 jest.mock('@/services/subscriptionService',()=>({getPlanSubscription:async()=>mockSub,getFounderSlots:async()=>({used:11,remaining:0}),activatePlan:(...args:unknown[])=>mockActivate(...args),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
 let tree:ReturnType<typeof TestRenderer.create>,alertSpy:jest.SpyInstance;
 const none=()=>({ok:true,plan:null,tier:null,expiration:null});
@@ -61,4 +61,41 @@ describe('Zugang über Verein Plus oder als interner Tester',()=>{
   test('ohne Verein und Testzugang: keine Zusatzkarte',async()=>{
     await mount();expect(shows('premium.clubTitle')).toBe(false);expect(shows('premium.testerTitle')).toBe(false);expect(button('Active')).toBeDefined();
   });
+});
+
+describe('Verständliche Kaufmeldungen und Offline',()=>{
+  const shows=(key:string)=>tree.root.findAll(n=>n.props.children===key).length>0;
+  const offlineUser={data:{user:null},error:{name:'AuthRetryableFetchError'}};
+  test.each([['pending','paymentPending'],['offline','storeOffline'],['owned','alreadyOwned'],['other','purchaseFailed'],[undefined,'purchaseFailed']])('Grund %s zeigt %s, nie den Store-Text',async(reason,key)=>{
+    mockBuy.mockResolvedValue({ok:false,plan:null,error:'RAW STORE TEXT',reason});await mount();
+    await act(async()=>button('Active').props.onPress());
+    expect(JSON.stringify(alertSpy.mock.calls)).not.toContain('RAW STORE TEXT');
+    expect(alertSpy.mock.calls[0][1]).toContain(`premium.${key}Body`);
+    expect(mockActivate).not.toHaveBeenCalled();expect(mockReplace).not.toHaveBeenCalled();
+  });
+  test('Kontowechsel während des Kaufs behält seinen eigenen Hinweis',async()=>{
+    mockBuy.mockResolvedValue({ok:false,plan:null,error:'IAP_ACCOUNT_CHANGED',reason:'other'});await mount();
+    await act(async()=>button('Active').props.onPress());expect(alertSpy).toHaveBeenCalledWith('common.notice','premium.accountChanged');
+  });
+  test('offline geladen: Hinweis statt Anmelden, Erneut lädt nach',async()=>{
+    mockGetUser.mockResolvedValue(offlineUser);await mount();
+    expect(shows('premium.offlineTitle')).toBe(true);expect(mockStore).not.toHaveBeenCalled();
+    expect(button('Active')).toBeUndefined();
+    await act(async()=>tree.root.findAll(n=>n.props.accessibilityLabel==='premium.startFree')[0].props.onPress());
+    expect(alertSpy).toHaveBeenCalledWith('premium.offlineTitle','premium.offlineBody');expect(mockBuy).not.toHaveBeenCalled();
+    mockGetUser.mockResolvedValue({data:{user:{id:'A'}}});
+    const retry=tree.root.findAll(n=>typeof n.props.onPress==='function'&&n.findAll(c=>c.props.children==='connect.retry').length>0).at(-1)!;
+    await act(async()=>retry.props.onPress());
+    expect(shows('premium.offlineTitle')).toBe(false);expect(mockStore).toHaveBeenCalled();
+  });
+  test('Netz fällt erst beim Antippen aus: auch ein geworfener Fehler bleibt abgefangen',async()=>{
+    await mount();mockGetUser.mockRejectedValue(new Error('Network request failed'));
+    await act(async()=>button('Active').props.onPress());
+    expect(alertSpy).toHaveBeenCalledWith('premium.offlineTitle','premium.offlineBody');expect(mockBuy).not.toHaveBeenCalled();
+  });
+  test('wirklich abgemeldet: weiterhin «Bitte anmelden»',async()=>{
+    await mount();mockGetUser.mockResolvedValue({data:{user:null},error:{name:'AuthSessionMissingError'}});
+    await act(async()=>button('Active').props.onPress());expect(alertSpy).toHaveBeenCalledWith('common.notice','premium.loginRequired');
+  });
+  test('Preis ohne Laufzeitwahl trägt «pro Monat»',async()=>{await mount();expect(shows('premium.perMonth')).toBe(true);});
 });

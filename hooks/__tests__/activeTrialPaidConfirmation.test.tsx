@@ -11,6 +11,7 @@ jest.mock('@/lib/purchases',()=>({getActiveTrialOffer:jest.fn(),buyActiveTrial:(
 jest.mock('@/services/subscriptionService',()=>({activatePlan:(...a:unknown[])=>mockActivate(...a)}));
 jest.mock('@/services/activeTrialService',()=>({getActiveTrialStatus:jest.fn(),markActiveTrialOffered:jest.fn(),markActiveTrialStarted:()=>mockStarted(),logActiveTrialEvent:(...a:unknown[])=>mockLog(...a)}));
 let trial:ReturnType<typeof useActiveTrialOffer>,tree:ReturnType<typeof TestRenderer.create>;
+// eslint-disable-next-line react-hooks/globals -- Testsonde gibt den Hook-Wert nach aussen
 function Probe(){trial=useActiveTrialOffer();return null;}
 beforeEach(()=>{mockUid='A';mockCurrent=true;mockBuy.mockReset().mockResolvedValue({ok:true,expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockRefresh.mockReset();mockStarted.mockClear();mockLog.mockClear();mockInvalidate.mockClear();act(()=>{tree=TestRenderer.create(<Probe/>);});});
 afterEach(()=>act(()=>tree.unmount()));
@@ -29,4 +30,7 @@ test('switch during server confirmation prevents success refresh',async()=>{
 });
 test('signed-out trial starts no native purchase',async()=>{
   mockUid=null;act(()=>{tree.update(<Probe/>);});await expect(trial.startTrial()).resolves.toEqual({ok:false,error:'no_user'});expect(mockBuy).not.toHaveBeenCalled();
+});
+test('Zahlung wartet auf Freigabe: als offen gemeldet, nicht als «erneut versuchen»',async()=>{
+  mockBuy.mockResolvedValue({ok:false,error:'x',reason:'pending'});await expect(trial.startTrial()).resolves.toEqual({ok:false,error:'x',pending:true});expect(mockActivate).not.toHaveBeenCalled();
 });

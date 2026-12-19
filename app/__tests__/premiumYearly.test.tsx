@@ -3,7 +3,7 @@ import TestRenderer,{act} from 'react-test-renderer';
 import {Alert,Platform} from 'react-native';
 import PremiumScreen from '../premium';
 // Active-Jahresabo (Entscheid 08.12.2026): Laufzeitwahl auf der Active-Karte.
-const mockBuy=jest.fn(),mockActivate=jest.fn(),mockStore=jest.fn(),mockGetOld=jest.fn(),mockGetUser=jest.fn();
+const mockBuy=jest.fn(),mockActivate=jest.fn(),mockStore=jest.fn(),mockGetOld=jest.fn(),mockGetUser=jest.fn(),mockTrialDays=jest.fn();
 let mockUid='A',mockCurrent=true,mockLifetime=false,mockFullLifetime=false;
 let mockSub:Record<string,unknown>;
 jest.mock('@/lib/supabase',()=>({supabase:{auth:{getUser:()=>mockGetUser()}}}));
@@ -20,11 +20,11 @@ jest.mock('expo-linear-gradient',()=>({LinearGradient:({children}:{children:Reac
 function mockPurchaseButton({children,...props}:{children:React.ReactNode}){return React.createElement('purchase-button',props,children)}
 jest.mock('@/components/ui/AnimatedPressable',()=>({AnimatedPressable:mockPurchaseButton}));
 jest.mock('@/features/club-hub/ClubPlansCard',()=>({ClubPlansCard:()=>null}));
-jest.mock('@/lib/purchases',()=>({getPackages:async()=>[{productId:'anyvo_active_monthly_10',id:'$rc_monthly',priceString:'CHF 5.00',raw:{product:{price:5}}},{productId:'anyvo_active_yearly',id:'$rc_annual',priceString:'CHF 55.00',raw:{product:{price:55}}},{productId:'anyvo_trainer_monthly_30.00',id:'trainer',priceString:'Store price',raw:{}}],canonicalStoreProduct:(id:string)=>({'anyvo_active_monthly_10:anyvo-active-monthly-400':'anyvo_active_monthly_10','anyvo_active_monthly_10:yearly':'anyvo_active_yearly'} as Record<string,string>)[id]??id,purchasesReady:()=>true,onStoreSubscriptionUpdate:()=>()=>{},ensurePurchasesConfigured:async()=>true,getCurrentStoreSubscription:()=>mockStore(),isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:()=>true,getActiveStoreProductId:()=>mockGetOld(),buyPackage:(...args:unknown[])=>mockBuy(...args),restorePurchases:jest.fn(),restorePlanFromResult:jest.fn()}));
+jest.mock('@/lib/purchases',()=>({trialDaysForPackage:()=>mockTrialDays(),getPackages:async()=>[{productId:'anyvo_active_monthly_10',id:'$rc_monthly',priceString:'CHF 5.00',raw:{product:{price:5}}},{productId:'anyvo_active_yearly',id:'$rc_annual',priceString:'CHF 55.00',raw:{product:{price:55}}},{productId:'anyvo_trainer_monthly_30.00',id:'trainer',priceString:'Store price',raw:{}}],canonicalStoreProduct:(id:string)=>({'anyvo_active_monthly_10:anyvo-active-monthly-400':'anyvo_active_monthly_10','anyvo_active_monthly_10:yearly':'anyvo_active_yearly'} as Record<string,string>)[id]??id,purchasesReady:()=>true,onStoreSubscriptionUpdate:()=>()=>{},ensurePurchasesConfigured:async()=>true,getCurrentStoreSubscription:()=>mockStore(),isPurchaseAccountCurrent:()=>mockCurrent,hasStorePackageForProduct:()=>true,getActiveStoreProductId:()=>mockGetOld(),buyPackage:(...args:unknown[])=>mockBuy(...args),restorePurchases:jest.fn(),restorePlanFromResult:jest.fn()}));
 jest.mock('@/services/subscriptionService',()=>({getPlanSubscription:async()=>mockSub,getFounderSlots:async()=>({used:11,remaining:0}),activatePlan:(...args:unknown[])=>mockActivate(...args),claimFounderSlot:jest.fn(),cancelTrial:jest.fn()}));
 let tree:ReturnType<typeof TestRenderer.create>,alertSpy:jest.SpyInstance;
 const none=()=>({ok:true,plan:null,tier:null,expiration:null});
-beforeEach(()=>{mockUid='A';mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);mockReplace.mockReset();alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
+beforeEach(()=>{mockTrialDays.mockReset().mockResolvedValue(null);mockUid='A';mockCurrent=true;mockLifetime=false;mockFullLifetime=false;mockSub={plan:'active',status:'expired',current_period_ends_at:'2020-01-01',trial_ends_at:null,cancel_at_period_end:false};mockGetUser.mockReset().mockImplementation(async()=>({data:{user:{id:mockUid}}}));mockStore.mockReset().mockResolvedValue(none());mockBuy.mockReset().mockResolvedValue({ok:true,plan:'active',expiration:'2099-01-01'});mockActivate.mockReset().mockResolvedValue({error:null});mockGetOld.mockReset().mockResolvedValue(null);mockReplace.mockReset();alertSpy=jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
 afterEach(()=>{act(()=>tree?.unmount());alertSpy.mockRestore()});
 async function mount(){await act(async()=>{tree=TestRenderer.create(<PremiumScreen/>)});}
 function button(plan:string){return tree.root.findAll(n=>n.props.accessibilityLabel==='premium.choosePlan:'+plan)[0]}
@@ -84,5 +84,29 @@ describe('Active monatlich / jährlich auf der Abo-Seite', () => {
     await mount();
     expect(radios()).toHaveLength(0);
     expect(mockBuy).not.toHaveBeenCalled();
+  });
+});
+
+describe('Probezeit beim Monatsabo',()=>{
+  beforeEach(()=>{setOS('ios');mockTrialDays.mockResolvedValue(3);});
+  const pickMonthly=async()=>act(async()=>radios()[0].props.onPress());
+  test('vom Store bestätigt: Hinweis bei Monatlich, Taste und Preis danach',async()=>{
+    await mount();expect(texts()).toContain('premium.daysFree');
+    // Jährlich ist vorausgewählt und hat keine Probezeit: keine Gratis-Taste.
+    expect(byLabel('premium.tryFreeDays')).toBeUndefined();expect(texts()).not.toContain('premium.trialThenMonthly');
+    await pickMonthly();expect(texts()).toContain('premium.trialThenMonthly');
+    await act(async()=>byLabel('premium.tryFreeDays').props.onPress());
+    expect(mockBuy.mock.calls[0][0].productId).toBe('anyvo_active_monthly_10');
+  });
+  test('Store bestätigt keine Probezeit: kein Versprechen',async()=>{
+    mockTrialDays.mockResolvedValue(null);await mount();await pickMonthly();
+    expect(texts()).not.toContain('premium.daysFree');expect(byLabel('premium.tryFreeDays')).toBeUndefined();expect(byLabel('premium.choosePlan:Active')).toBeDefined();
+  });
+  test('laufendes Active: keine Probezeit',async()=>{
+    mockStore.mockResolvedValue({ok:true,plan:'active'});mockGetOld.mockResolvedValue('anyvo_active_monthly_10');
+    await mount();expect(texts()).not.toContain('premium.daysFree');
+  });
+  test('laufender Trainer: keine Probezeit',async()=>{
+    mockStore.mockResolvedValue({ok:true,plan:'trainer'});await mount();expect(texts()).not.toContain('premium.daysFree');
   });
 });

@@ -9,10 +9,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C } from '@/constants/colors';
 import { haptic } from '@/lib/haptics';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { supabase } from '@/lib/supabase';
+import { readCurrentAccount } from '@/lib/currentAccount';
 import { trackUsage } from '@/lib/usageStats';
 import { queryClient } from '@/lib/queryClient';
-import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, presentOfferCodeRedemption, type EntitlementResult, type PurchasePackage } from '@/lib/purchases';
+import { getPackages, buyPackage, restorePurchases, purchasesReady, hasStorePackageForProduct, restorePlanFromResult, getActiveStoreProductId, ensurePurchasesConfigured, isPurchaseAccountCurrent, getCurrentStoreSubscription, canonicalStoreProduct, presentOfferCodeRedemption, trialDaysForPackage, type EntitlementResult, type PurchaseFailure, type PurchasePackage } from '@/lib/purchases';
 import {
   activatePlan, getFounderSlots, claimFounderSlot, getPlanSubscription, cancelTrial, type PlanSubscription,
 } from '@/services/subscriptionService';
@@ -64,6 +64,14 @@ const CARDS: CardDef[] = [
   { plan: 'trainer', badgeKey: 'premium.badgePro', features: ['premium.featureAllActive', 'premium.featureGroupTools', 'premium.featureTrainerCode', 'premium.featureClientPlans', 'premium.featurePollsFeedback', 'premium.featureTrainerDashboard'] },
 ];
 
+// Verständliche Kaufmeldungen je Grund; der rohe Store-Text wird nie gezeigt.
+const PURCHASE_ERROR_KEYS: Record<PurchaseFailure, [title: TranslationKey, body: TranslationKey]> = {
+  pending: ['premium.paymentPendingTitle', 'premium.paymentPendingBody'],
+  offline: ['premium.offlineTitle', 'premium.storeOfflineBody'],
+  owned:   ['premium.alreadyOwnedTitle', 'premium.alreadyOwnedBody'],
+  other:   ['premium.purchaseFailedTitle', 'premium.purchaseFailedBody'],
+};
+
 const MONTH_MS = 30 * 86400000;
 export default function PremiumScreen() {
   const router = useRouter();
@@ -96,6 +104,9 @@ export default function PremiumScreen() {
   const coveredByClub = access.source === 'club' && !isInternalTester && (!currentPlan || currentPlan === 'newbie');
 
   const [iapLoading, setIapLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
+  // Gratis-Tage beim Monatsabo, vom Store für diese Person bestätigt (null = keine Probezeit zeigen).
+  const [monthlyTrialDays, setMonthlyTrialDays] = useState<number | null>(null);
 
   // ROOT FIX (Apple 2.1b): RevenueCat GARANTIERT initialisieren, BEVOR Offerings
   // geladen werden — sonst „no singleton" / leere Paywall. Danach erst getOfferings.
@@ -106,22 +117,29 @@ export default function PremiumScreen() {
     setStoreRead(null);
     setStoredSubscription(null);
     setCurrentStoreProduct(null);
+    setMonthlyTrialDays(null);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || user.id !== uid) return;
-      await ensurePurchasesConfigured(user.id);
+      const account = await readCurrentAccount();
+      if (generation !== loadGeneration.current) return;
+      setOffline(account.status === 'offline');
+      if (account.status !== 'ok' || account.userId !== uid) return;
+      const userId = account.userId;
+      await ensurePurchasesConfigured(userId);
       const [pkgs, founderSlots, sub, native] = await Promise.all([
-        getPackages(), getFounderSlots(), getPlanSubscription(user.id), getCurrentStoreSubscription(user.id),
+        getPackages(), getFounderSlots(), getPlanSubscription(userId), getCurrentStoreSubscription(userId),
       ]);
       // Laufzeit des eigenen Active nur lesen, wenn der Store wirklich Active meldet.
-      const storeProduct = native.ok && native.plan === 'active' ? await getActiveStoreProductId(user.id) : null;
-      if (generation !== loadGeneration.current || !isPurchaseAccountCurrent(user.id)) return;
+      const storeProduct = native.ok && native.plan === 'active' ? await getActiveStoreProductId(userId) : null;
+      if (generation !== loadGeneration.current || !isPurchaseAccountCurrent(userId)) return;
       setPackages(pkgs);
       setSlots(founderSlots);
       setStoredSubscription(sub);
       setStoreRead(native);
       setCurrentStoreProduct(storeProduct ? canonicalStoreProduct(storeProduct) : null);
       setCancelAtPeriodEnd(sub?.cancel_at_period_end === true);
+      // Nebenbei, damit die Preise nicht auf die Probezeit-Prüfung warten.
+      const monthly = pkgs.find(p => p.productId === PRODUCT_IDS.activeMonthly);
+      if (monthly) void trialDaysForPackage(monthly).then(days => { if (generation === loadGeneration.current) setMonthlyTrialDays(days); });
     } catch {
       // Preserve the existing error/retry view; never leave an unhandled load.
     } finally { if (generation === loadGeneration.current) setIapLoading(false); }
@@ -136,7 +154,7 @@ export default function PremiumScreen() {
 
   const iapReady = purchasesReady() && packages.length > 0;
   // Nach dem Laden konfiguriert, aber keine Produkte → echter Ladefehler (Retry anbieten).
-  const iapLoadError = !iapLoading && purchasesReady() && packages.length === 0;
+  const iapLoadError = !iapLoading && !offline && purchasesReady() && packages.length === 0;
   const founderAvailable = slots.remaining > 0 || currentPlan === 'founder_active';
 
   // Trial-Status: Restlaufzeit + Enddatum für das Countdown-Banner. „trialing"
@@ -174,6 +192,10 @@ export default function PremiumScreen() {
   );
   // Laufzeitwechsel einer bestehenden Active-Zahler:in (Auswahl ≠ aktuelle Laufzeit).
   const activePeriodSwitch = hasYearly && currentActivePeriod !== null && activePeriod !== currentActivePeriod;
+  // Probezeit nur für Personen ohne laufendes Abo und nur beim Monatsabo.
+  const trialOffer = monthlyTrialDays != null && (!currentPlan || currentPlan === 'newbie') && !coveredByClub && !activeLifetime
+    && monthlyActivePkg?.priceString ? { days: monthlyTrialDays, price: monthlyActivePkg.priceString } : null;
+  const trialDaysLabel = trialOffer ? `${trialOffer.days} ${t(trialOffer.days === 1 ? 'premium.day' : 'premium.days')}` : '';
   const productIdForPlan = (plan: SubscriptionPlan) => plan === 'active' ? selectedActiveProduct : PLAN_META[plan].productId;
   const packageForPlan = (plan: SubscriptionPlan) => {
     const productId = productIdForPlan(plan);
@@ -202,6 +224,15 @@ export default function PremiumScreen() {
     onPending: () => Alert.alert(t('common.notice'), t('premium.syncPending')),
   });
 
+  /** Angemeldetes Konto oder null, nachdem der passende Hinweis gezeigt wurde. */
+  const requireAccount = async (): Promise<{ id: string } | null> => {
+    const account = await readCurrentAccount();
+    if (account.status === 'offline') { Alert.alert(t('premium.offlineTitle'), t('premium.offlineBody')); return null; }
+    if (account.status === 'signedOut') { Alert.alert(t('common.notice'), t('premium.loginRequired')); return null; }
+    if (account.userId !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return null; }
+    return { id: account.userId };
+  };
+
   const choose = async (plan: SubscriptionPlan) => {
     redeemSync.disarm();
     // Permanent ACTIVE needs no second ACTIVE purchase; TRAINER remains optional.
@@ -212,9 +243,8 @@ export default function PremiumScreen() {
       Alert.alert(t('premium.internalTester'), t('premium.internalTesterBody'));
       return;
     }
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { Alert.alert(t('trainer.connectHintTitle'), t('premium.loginRequired')); return; }
-    if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
+    const user = await requireAccount();
+    if (!user) return;
     let switchFrom = switchSourcePlan;
     let storeFrom = storeRead?.ok ? storeRead.plan : null;
     if (plan !== 'newbie' && purchasesReady()) {
@@ -290,7 +320,14 @@ export default function PremiumScreen() {
         }
         const res = await buyPackage(pkg, { oldProductIdentifier, userId: user.id });
         if (res.cancelled) return;
-        if (!res.ok) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), res.error?.startsWith('IAP_ACCOUNT_') ? t('premium.accountChanged') : (res.error ?? t('premium.purchaseIncomplete'))); return; }
+        if (!res.ok) {
+          if (res.error?.startsWith('IAP_ACCOUNT_')) { haptic.error(); Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
+          const reason = res.reason ?? 'other';
+          if (reason === 'pending') haptic.warning(); else haptic.error();
+          const [titleKey, bodyKey] = PURCHASE_ERROR_KEYS[reason];
+          Alert.alert(t(titleKey), t(bodyKey, { plan: meta.name }));
+          return;
+        }
         const activation = await activatePlan({ userId: user.id, plan, periodEndsAt: res.expiration, providerProductId: purchaseProductId });
         if (activation.error) { haptic.error(); Alert.alert(t('trainer.connectHintTitle'), t(activation.pending ? 'premium.syncPending' : 'premium.activationFailed')); return; }
         if (!isPurchaseAccountCurrent(user.id)) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
@@ -321,9 +358,8 @@ export default function PremiumScreen() {
       [
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('premium.cancel'), style: 'destructive', onPress: async () => {
-          const { data: { user } } = await supabase.auth.getUser();
+          const user = await requireAccount();
           if (!user) return;
-          if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
           const { error } = await cancelTrial(user.id);
           if (error) { Alert.alert(t('trainer.connectHintTitle'), t('premium.cancelError')); return; }
           setCancelAtPeriodEnd(true);
@@ -342,9 +378,8 @@ export default function PremiumScreen() {
     if (Platform.OS === 'android') { Alert.alert(pt('redeemAndroidTitle'), pt('redeemAndroidBody')); return; }
     redeemOpening.current = true;
     try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
-    if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
+    const user = await requireAccount();
+    if (!user) return;
     // Mit dem frischen Stand direkt vor dem Öffnen vergleichen, sonst gäbe es nach «Abbrechen» eine falsche Erfolgsmeldung.
     const before = await getCurrentStoreSubscription(user.id);
     if (before.ok) redeemSync.arm(user.id, before);
@@ -359,9 +394,8 @@ export default function PremiumScreen() {
     redeemSync.disarm();
     setLaden('active');
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { Alert.alert(t('common.notice'), t('premium.loginRequired')); return; }
-      if (user.id !== uid) { Alert.alert(t('common.notice'), t('premium.accountChanged')); return; }
+      const user = await requireAccount();
+      if (!user) return;
       const res = await restorePurchases(user.id);
       if (!res.ok) { Alert.alert(t('common.notice'), t(res.error?.startsWith('IAP_ACCOUNT_') ? 'premium.accountChanged' : 'premium.activationFailed')); return; }
       const plan = restorePlanFromResult(res, currentPlan);
@@ -460,6 +494,18 @@ export default function PremiumScreen() {
         {iapLoading && (
           <View style={S.loadingRow}><ActivityIndicator color={C.accent} /><Text style={S.loadingTxt}>{t('auth.recoveryChecking')}</Text></View>
         )}
+        {offline && !iapLoading && (
+          <View style={[S.card, S.offlineRow]}>
+            <Ionicons name="cloud-offline-outline" size={20} color={C.warning} />
+            <View style={{ flex: 1 }}>
+              <Text style={S.periodName}>{t('premium.offlineTitle')}</Text>
+              <Text style={S.periodHint}>{t('premium.offlineBody')}</Text>
+            </View>
+            <TouchableOpacity onPress={loadIap} accessibilityRole="button" hitSlop={12} activeOpacity={0.7}>
+              <Text style={S.offlineRetry}>{t('connect.retry')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {iapLoadError && (
           <TouchableOpacity onPress={loadIap} style={S.retryRow} activeOpacity={0.8}>
             <Ionicons name="refresh" size={16} color={C.accent} />
@@ -485,9 +531,11 @@ export default function PremiumScreen() {
           const blockedSwitch = card.plan !== 'newbie' && !isCurrent && !soldOut && (periodSwitchCard
             ? !canSwitchActivePeriodInApp(currentActivePeriod, activePeriod, Platform.OS)
             : !canSwitchPlanInApp(switchSourcePlan, card.plan, { founderAvailable, platform: Platform.OS }));
+          const trialCard = card.plan === 'active' && !isCurrentPlan && (!showPeriods || activePeriod === 'monthly') ? trialOffer : null;
           const ctaLabel = card.plan === 'newbie' ? t('premium.startFree')
             : periodSwitchCard ? t(activePeriod === 'yearly' ? 'premium.switchToYearly' : 'premium.switchToMonthly')
             : trialing ? t('premium.switchToPlan', { plan: meta.name })
+            : trialCard ? t('premium.tryFreeDays', { days: trialDaysLabel })
             : showPeriods && activePeriod === 'yearly' ? t('premium.choosePlanYearly', { plan: meta.name })
             : t('premium.choosePlan', { plan: meta.name });
           return (
@@ -506,6 +554,7 @@ export default function PremiumScreen() {
                   </View>
                   {!showPeriods && !clubCard && <View style={S.priceRow}>
                     <Text style={S.cardPrice}>{pkgPrice ?? (iapLoading ? '…' : meta.priceLabel)}</Text>
+                    {pkgPrice && <Text style={S.perMonth}>{t('premium.perMonth')}</Text>}
                     {/* Ersparnis ggü. Active hervorheben (Conversion-Anker für Trial-Nutzer). */}
                     {card.founder && founderAvailable && <Text style={S.savings}>{t('premium.instead', { price: activePriceStr })}</Text>}
                   </View>}
@@ -521,6 +570,9 @@ export default function PremiumScreen() {
                         <View style={{ flex: 1 }}>
                           <View style={S.nameRow}>
                             <Text style={S.periodName}>{t(period === 'yearly' ? 'premium.periodYearly' : 'premium.periodMonthly')}</Text>
+                            {period === 'monthly' && trialOffer && !isCurrentPlan && (
+                              <View style={S.giftBadge}><Text style={S.giftTxt}>{t('premium.daysFree', { days: trialDaysLabel })}</Text></View>
+                            )}
                             {period === 'yearly' && freeMonths != null && freeMonths >= 1 && (
                               <View style={S.giftBadge}><Text style={S.giftTxt}>{freeMonths === 1 ? t('premium.oneMonthFree') : t('premium.monthsFree', { months: freeMonths })}</Text></View>
                             )}
@@ -568,6 +620,9 @@ export default function PremiumScreen() {
                     </Text>
                   )}
                 </AnimatedPressable>
+              )}
+              {trialCard && (
+                <Text style={S.periodLegal}>{t('premium.trialThenMonthly', { days: trialDaysLabel, price: trialCard.price })}</Text>
               )}
               {showPeriods && activePeriod === 'yearly' && !isCurrent && yearlyActivePkg?.priceString && (
                 <Text style={S.periodLegal}>{t('premium.yearlyRenewNotice', { price: yearlyActivePkg.priceString })}</Text>
@@ -636,6 +691,9 @@ const S = StyleSheet.create({
   badge:       { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.border },
   badgeFounder:{ backgroundColor: C.accent, borderColor: C.accent },
   badgeTxt:    { fontSize: 10, color: C.muted, fontWeight: '800', letterSpacing: 0.5 },
+  perMonth:    { fontSize: 12, color: C.muted },
+  offlineRow:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  offlineRetry:{ fontSize: 14, color: C.accent, fontWeight: '800' },
   cardPrice:   { fontSize: 15, color: C.white, fontWeight: '700' },
   founderSlots:{ fontSize: 12, color: C.accent, fontWeight: '700', marginTop: 3 },
 

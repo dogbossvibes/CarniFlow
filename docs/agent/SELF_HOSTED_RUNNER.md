@@ -7,6 +7,10 @@ seit 17.12. startete GitHub keine Prüfung mehr. Prüfungen auf dem eigenen Comp
 GitHub gratis und zählen nicht gegen das Guthaben
 (https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
+**Nachtrag 2026-12-19:** Der Workflow wählt selbst. Ist das Repo öffentlich, läuft die Prüfung
+gratis auf GitHub-Servern; ist es privat, auf dem Mac. Der Runner darf nur registriert sein,
+solange das Repo privat ist.
+
 ## Was das heisst
 
 - Ist der Mac aus oder im Ruhezustand, wartet die Prüfung am PR («Queued»), bis er wieder läuft.
@@ -51,5 +55,5 @@ Node.js 22 lädt der Workflow selbst. Git ist durch die Xcode-Befehlszeilenwerkz
 
 ## Zurück auf GitHub-Server
 
-In `.github/workflows/anyvo-quality-gate.yml` `runs-on: [self-hosted, macOS]` wieder auf
-`runs-on: ubuntu-24.04` setzen. Das kostet nach dem Gratisguthaben Geld.
+Im Workflow `runs-on` fest auf `ubuntu-24.04` setzen. Bei privatem Repo kostet das nach dem
+Gratisguthaben Geld.

@@ -44,6 +44,7 @@ export function useActiveTrialOffer() {
   const status = statusQ.data ?? { offeredAt: null, startedAt: null, platform: null, offerCount: 0 };
 
   const effectivePlan: SubscriptionPlan = caps.isTrainerModule ? 'trainer' : caps.isPro ? 'active' : 'newbie';
+  // eslint-disable-next-line react-hooks/purity -- vorbestehend; Logik bewusst unverändert
   const accountAgeMs = createdAt ? Date.now() - new Date(createdAt).getTime() : 0;
 
   const eligibility = evaluateActiveTrialEligibility({
@@ -61,6 +62,7 @@ export function useActiveTrialOffer() {
     eligible:        eligibility.eligible,
     offerCount:      status.offerCount,
     lastOfferedAtMs: status.offeredAt ? new Date(status.offeredAt).getTime() : null,
+    // eslint-disable-next-line react-hooks/purity -- vorbestehend; Logik bewusst unverändert
     nowMs:           Date.now(),
   });
 
@@ -87,7 +89,8 @@ export function useActiveTrialOffer() {
     if (res.cancelled) return { ok: false, cancelled: true };
     if (!res.ok) {
       logActiveTrialEvent(ACTIVE_TRIAL_EVENTS.purchaseFailed, { error: res.error ?? null });
-      return { ok: false, error: res.error };
+      // Zahlung wartet auf Freigabe: «noch offen, nicht erneut kaufen» statt «versuche es erneut».
+      return { ok: false, error: res.error, ...(res.reason === 'pending' ? { pending: true } : {}) };
     }
     const activation = await activatePlan({
       userId: uid, plan: 'active', status: 'active',

@@ -55,4 +55,7 @@ describe('freeTrialDaysFromProduct', () => {
     expect(freeTrialDaysFromProduct({})).toBeNull();
     expect(freeTrialDaysFromProduct(null)).toBeNull();
   });
+  it('Android: Gratisphase nur in einer anderen Option als der gekauften → null', () => {
+    expect(freeTrialDaysFromProduct({ defaultOption: { freePhase: null }, subscriptionOptions: [{ freePhase: { billingPeriod: { iso8601: 'P3M' } } }] })).toBeNull();
+  });
 });

@@ -7,11 +7,11 @@
 # Any other file (code, SQL, config, workflow, package files, docs/agent/*.json)
 # runs the full gate. No workflow-level `paths:` filter on purpose: the required
 # status check "ANYVO Quality Gate" would otherwise stay pending and block merges.
-# Runs on the owner's own Mac (self-hosted runner, labels self-hosted + macOS):
-# GitHub-hosted minutes for this private repo ran out on 2026-12-17 and the owner
-# wants no running costs. Self-hosted runner usage is free. If the Mac is off or
-# asleep, jobs wait in the queue until the runner is back online. Setup guide:
-# docs/agent/SELF_HOSTED_RUNNER.md
+# Runner follows the repository visibility: public = GitHub-hosted (free for public
+# repositories, and outside PRs can never run code on the owner's Mac); private = the
+# owner's own Mac (self-hosted, free; GitHub-hosted minutes ran out on 2026-12-17).
+# If the Mac is off or asleep, private jobs wait in the queue.
+# Setup guide: docs/agent/SELF_HOSTED_RUNNER.md
 name: ANYVO Quality Gate
 
 on:
@@ -30,7 +30,7 @@ concurrency:
 jobs:
   quality-gate:
     name: ANYVO Quality Gate
-    runs-on: [self-hosted, macOS]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "macOS"]') || 'ubuntu-24.04' }}
     timeout-minutes: 35
     env:
       CI: 'true'
