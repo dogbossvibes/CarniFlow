@@ -420,15 +420,18 @@ export default function ZughundRunScreen() {
     ]);
   }, [t, router]);
 
-  // ── Apple Watch (nächster nativer Build, iOS 18+): Doppeltippen / Uhr-Taste = Pause bzw. Weiter. ──
+  // ── Apple Watch (nächster nativer Build, iOS 18+): Doppeltippen / Uhr-Taste / Steuerelement = Pause bzw. Weiter. ──
   // Dieselbe Funktion wie die Taste (setPaused). Nie Beenden. Nur für den Lauf, zu dem die Taste gehört.
   useEffect(() => {
     if (phase !== 'live') return undefined;
     return addWatchActionListener(event => {
       const r = getActiveRun();
       if (!r || (event.sessionKey && event.sessionKey !== String(r.startedAt))) return;
-      if (event.action === 'pause' && r.pausedAt == null) { hapticTap(); void setPaused(true); }
-      else if (event.action === 'resume' && r.pausedAt != null) { hapticTap(); void setPaused(false); }
+      // pauseToggle = Steuerelement (Kontrollzentrum / Action-Taste), kennt den Zustand nicht.
+      const wantPause = event.action === 'pause' || (event.action === 'pauseToggle' && r.pausedAt == null);
+      const wantResume = event.action === 'resume' || (event.action === 'pauseToggle' && r.pausedAt != null);
+      if (wantPause && r.pausedAt == null) { hapticTap(); void setPaused(true); }
+      else if (wantResume && r.pausedAt != null) { hapticTap(); void setPaused(false); }
     });
   }, [phase]);
 

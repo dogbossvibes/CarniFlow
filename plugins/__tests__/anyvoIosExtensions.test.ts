@@ -24,6 +24,7 @@ describe('Target-Zuordnung (Source of Truth im Repo)', () => {
     expect(plugin.WIDGET_SOURCES.map((p: string) => p.split('/').pop())).toEqual([
       'AnyvoRestingActivityAttributes.swift', 'AnyvoRestingActivityWidget.swift', 'AnyvoQuickStartWidget.swift',
       'AnyvoSessionActivityAttributes.swift', 'AnyvoSessionActivityWidget.swift', 'AnyvoWatchActionIntent.swift',
+      'AnyvoWatchControls.swift',
     ]);
     expect(plugin.WIDGET_RESOURCES.map((p: string) => p.split('/').pop())).toEqual(['Localizable.xcstrings']);
     expect(plugin.APP_SOURCES.map((p: string) => p.split('/').pop())).toEqual(['AnyvoAppIntents.swift', 'AnyvoWatchActionIntent.swift']);
@@ -41,7 +42,8 @@ describe('Target-Zuordnung (Source of Truth im Repo)', () => {
     const src = readFileSync('node_modules/expo-live-activity/ios-files/LiveActivityWidgetBundle.swift', 'utf8');
     const once = plugin.patchWidgetBundle(src);
     expect(plugin.patchWidgetBundle(once)).toBe(once);
-    for (const w of ['LiveActivityWidget()', 'AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()']) {
+    for (const w of ['LiveActivityWidget()', 'AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()',
+      'if #available(iOS 18.0, *) { AnyvoControlsBundle().body }']) {
       expect(once.split(w).length - 1).toBe(1);
     }
     expect(() => plugin.patchWidgetBundle('struct X {}')).toThrow(/nicht gefunden/);
@@ -204,8 +206,8 @@ describe('Apple Watch: Uhr-Ansicht + Doppeltippen-Taste der grossen Live-Aktivit
   it('Intent: LiveActivityIntent (läuft im App-Prozess), nicht in Kurzbefehlen, nur feste Befehle, nie Beenden', () => {
     expect(watchIntent).toMatch(/@available\(iOS 17\.0, \*\)\nstruct AnyvoWatchActionIntent: LiveActivityIntent/);
     expect(watchIntent).toMatch(/static var isDiscoverable: Bool = false/);
-    expect(watchIntent).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume"\]/);
-    expect(sessionModule).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume"\]/);
+    expect(watchIntent).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume", "pauseToggle", "pee", "poo"\]/);
+    expect(sessionModule).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume", "pauseToggle", "pee", "poo"\]/);
     expect(code(watchIntent)).not.toMatch(/finish|stop|end"|UserDefaults|URLSession|suiteName|CLLocation|openAppWhenRun/);
     // gleicher Benachrichtigungsname in App-Target und Modul
     expect(watchIntent).toMatch(/Notification\.Name\("anyvo\.watchAction"\)/);
@@ -233,5 +235,23 @@ describe('Apple Watch: Uhr-Ansicht + Doppeltippen-Taste der grossen Live-Aktivit
   it('Liegezeit: Uhr-Ansicht (.small) ab iOS 18, ohne Taste', () => {
     expect(restingWidget).toMatch(/\.supplementalActivityFamilies\(\[\.small\]\)/);
     expect(restingWidget).not.toMatch(/Button\(intent/);
+  });
+});
+
+describe('Steuerelemente (Kontrollzentrum, Smart Stack, Action-Taste)', () => {
+  const controls = readFileSync('plugins/ios/widget/AnyvoWatchControls.swift', 'utf8');
+  const widgetCatalog = catalog('plugins/ios/widget/Localizable.xcstrings');
+
+  it('vier Knöpfe ab iOS 18, je ein fester Befehl, kein Beenden/Start, öffnet die App nicht', () => {
+    const actions = [...controls.matchAll(/AnyvoWatchActionIntent\(action: "(\w+)", sessionKey: ""\)/g)].map(m => m[1]);
+    expect(actions).toEqual(['item', 'pauseToggle', 'pee', 'poo']);
+    expect((controls.match(/@available\(iOS 18\.0, \*\)\nstruct \w+: Control(Widget|WidgetBundle)/g) ?? []).length).toBe(4);
+    expect(code(controls)).not.toMatch(/openAppWhenRun|OpenURLIntent|widgetURL|UserDefaults|URLSession|finish|stop/);
+  });
+
+  it('alle Texte im Widget-Katalog für de/en/fr/it', () => {
+    const keys = [...new Set([...controls.matchAll(/"(ctl\.[a-zA-Z]+)"/g)].map(m => m[1]))].sort();
+    expect(keys).toEqual(['ctl.item', 'ctl.itemDescription', 'ctl.pause', 'ctl.pauseDescription', 'ctl.pee', 'ctl.peeDescription', 'ctl.poo', 'ctl.pooDescription']);
+    for (const k of keys) expect(Object.keys(widgetCatalog[k].localizations).sort()).toEqual(['de', 'en', 'fr', 'it']);
   });
 });

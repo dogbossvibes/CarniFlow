@@ -44,7 +44,7 @@ export async function endSessionActivity(id: string): Promise<boolean> {
   try { return await Native.end(id); } catch { return false; }
 }
 
-const WATCH_ACTIONS: readonly WatchAction[] = ['item', 'pause', 'resume'];
+const WATCH_ACTIONS: readonly WatchAction[] = ['item', 'pause', 'resume', 'pauseToggle', 'pee', 'poo'];
 
 /** Prüft ein Roh-Ereignis von der nativen Seite; alles Unbekannte → null. Rein, getestet. */
 export function parseWatchActionEvent(raw: unknown): WatchActionEvent | null {

@@ -14,6 +14,7 @@ import { GlassDetentSheet } from '@/components/ui/GlassDetentSheet';
 import { HoldToConfirmPill } from '@/components/ui/HoldToConfirmPill';
 import type { SheetDetent } from '@/components/ui/sheetDetents';
 import { hapticMarker, hapticSuccess, hapticTap } from '@/features/tracking/utils/haptics';
+import { addWatchActionListener } from '@/modules/anyvo-session-activity';
 import { speechLanguage } from '@/features/tracking/hooks/useTrackVoiceGuidance';
 import { syncNow } from '@/features/sync/services/syncEngine';
 import { fetchCurrentWeather } from '@/services/weatherService';
@@ -252,6 +253,18 @@ export default function GassiRunScreen() {
     hapticMarker();
     void addWalkMark(kind);
   }, []);
+
+  // Apple Watch / Kontrollzentrum (nächster nativer Build, iOS 18+): Steuerelemente Pipi, Kot,
+  // Pause/Weiter. Dieselben Funktionen wie die Tasten hier. Nie Beenden, nur während des Gassi.
+  useEffect(() => {
+    if (phase !== 'live') return undefined;
+    return addWatchActionListener(event => {
+      const w = getActiveWalk();
+      if (!w) return;
+      if (event.action === 'pee' || event.action === 'poo') mark(event.action);
+      else if (event.action === 'pauseToggle') { hapticTap(); void setWalkPaused(w.pausedAt == null); }
+    });
+  }, [phase, mark]);
 
   const discard = useCallback(() => {
     Alert.alert(t('discardTitle'), t('discardBody'), [
