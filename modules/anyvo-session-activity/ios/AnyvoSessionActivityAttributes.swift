@@ -29,6 +29,11 @@ struct AnyvoSessionActivityAttributes: ActivityAttributes {
     var progressStart: String
     var progressEnd: String
     var points: [Double]
+    /// Nur Apple Watch (Smart Stack, ab iOS 18): Befehl der Doppeltippen-Taste, "item" | "pause" | "resume".
+    /// nil = keine Taste. Optional, damit ältere Zustände ohne diese Felder weiter lesbar sind.
+    var watchAction: String?
+    /// Übersetzte Beschriftung der Uhr-Taste, z. B. «Gegenstand».
+    var watchActionLabel: String?
   }
 
   /// "lauf" | "legen" | "suche"

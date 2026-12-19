@@ -28,7 +28,8 @@ export interface SessionLive {
 /** Inhalt ohne laufende Sekunden: nur ein geänderter Wert löst ein Update aus. */
 export function contentKey(c: SessionActivityContent): string {
   return [c.title, c.value, c.unit, c.side, c.detail, c.chip, c.paused ? 'p' : 'r', c.paused ? c.elapsedText : '',
-    c.progress < 0 ? '-' : Math.round(c.progress * 100), c.progressStart, c.progressEnd, c.points.map(p => Math.round(p * 100)).join(',')].join('|');
+    c.progress < 0 ? '-' : Math.round(c.progress * 100), c.progressStart, c.progressEnd, c.points.map(p => Math.round(p * 100)).join(','),
+    c.watchAction ?? '', c.watchActionLabel ?? ''].join('|');
 }
 
 export function createSessionLive(kind: SessionActivityKind, deepLinkUrl: string, channelName: () => string): SessionLive {

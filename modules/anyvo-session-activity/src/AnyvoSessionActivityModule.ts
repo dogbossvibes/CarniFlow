@@ -1,7 +1,9 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
-import type { SessionActivityContent, SessionActivityStartInput } from './AnyvoSessionActivity.types';
+import type { SessionActivityContent, SessionActivityStartInput, WatchActionEvent } from './AnyvoSessionActivity.types';
 
-declare class AnyvoSessionActivityModule extends NativeModule {
+type Events = { onWatchAction: (event: WatchActionEvent) => void };
+
+declare class AnyvoSessionActivityModule extends NativeModule<Events> {
   isSupported(): boolean;
   hasCameraUsage(): boolean;
   start(input: SessionActivityStartInput, content: SessionActivityContent): string | null;

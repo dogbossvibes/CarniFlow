@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -21,6 +22,14 @@ private enum SessionStyle {
   static let compactFontSize: CGFloat = 12
   static let compactTimerWidth: CGFloat = 48
   static let compactChipWidth: CGFloat = 58
+
+  static func watchSymbol(_ action: String) -> String {
+    switch action {
+    case "pause": return "pause.fill"
+    case "resume": return "play.fill"
+    default: return "diamond.fill"
+    }
+  }
 
   static func symbol(_ kind: String) -> String {
     switch kind {
@@ -163,11 +172,112 @@ private struct SessionLockScreenView: View {
   }
 }
 
+// Apple Watch (Smart Stack, ab iOS 18 / watchOS 11): Titel / grosse Zahl / Zeit · Tempo / Taste.
+// Die Taste ist die Hauptaktion für Doppeltippen (Daumen + Zeigefinger, Series 9 / Ultra 2+).
+// Sie gibt nur einen festen Befehl ans iPhone (Gegenstand, Pause, Weiter), nie «Beenden».
+// Sperrbildschirm und Dynamic Island auf dem iPhone bleiben ohne Knopf (Entscheid #466).
+@available(iOS 18.0, *)
+private struct SessionWatchView: View {
+  let attributes: AnyvoSessionActivityAttributes
+  let state: AnyvoSessionActivityAttributes.ContentState
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 4) {
+        Image(systemName: state.paused ? "pause.fill" : SessionStyle.symbol(attributes.kind))
+          .foregroundStyle(SessionStyle.mint)
+          .accessibilityHidden(true)
+        Text(state.paused ? state.pausedLabel : state.title)
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(.white.opacity(0.75))
+          .lineLimit(1)
+      }
+      HStack(alignment: .lastTextBaseline, spacing: 6) {
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+          Text(state.value)
+            .font(.system(.title3, design: .rounded).weight(.heavy))
+            .monospacedDigit()
+          Text(state.unit)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.6))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        Spacer(minLength: 4)
+        SessionClock(state: state)
+          .font(.system(.caption, design: .rounded).weight(.bold))
+          .multilineTextAlignment(.trailing)
+          .frame(maxWidth: 70, alignment: .trailing)
+          .lineLimit(1)
+      }
+      .foregroundStyle(.white)
+      if let action = state.watchAction, let label = state.watchActionLabel {
+        Button(intent: AnyvoWatchActionIntent(action: action, sessionKey: attributes.sessionKey)) {
+          Label(label, systemImage: SessionStyle.watchSymbol(action))
+            .font(.caption.weight(.bold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+        }
+        .tint(action == "item" ? SessionStyle.mint : Color.white.opacity(0.25))
+        .handGestureShortcut(.primaryAction)
+      } else if !state.side.isEmpty {
+        Text(state.side)
+          .font(.caption2)
+          .foregroundStyle(.white.opacity(0.6))
+          .lineLimit(1)
+      }
+    }
+  }
+}
+
+/// iOS 18+: Uhr bekommt die eigene Ansicht, alles andere die bisherige Sperrbildschirm-Ansicht.
+@available(iOS 18.0, *)
+private struct SessionFamilyView: View {
+  @Environment(\.activityFamily) private var family
+  let attributes: AnyvoSessionActivityAttributes
+  let state: AnyvoSessionActivityAttributes.ContentState
+
+  var body: some View {
+    switch family {
+    case .small:
+      SessionWatchView(attributes: attributes, state: state)
+    default:
+      SessionLockScreenView(attributes: attributes, state: state)
+    }
+  }
+}
+
+@available(iOS 16.2, *)
+private struct SessionContentView: View {
+  let attributes: AnyvoSessionActivityAttributes
+  let state: AnyvoSessionActivityAttributes.ContentState
+
+  var body: some View {
+    if #available(iOS 18.0, *) {
+      SessionFamilyView(attributes: attributes, state: state)
+    } else {
+      SessionLockScreenView(attributes: attributes, state: state)
+    }
+  }
+}
+
+@available(iOS 16.2, *)
+private extension WidgetConfiguration {
+  /// Uhr-Ansicht im Smart Stack der Apple Watch melden (ab iOS 18, sonst unverändert).
+  func anyvoWatchFamilies() -> some WidgetConfiguration {
+    if #available(iOS 18.0, *) {
+      return self.supplementalActivityFamilies([.small])
+    } else {
+      return self
+    }
+  }
+}
+
 @available(iOS 16.2, *)
 struct AnyvoSessionActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: AnyvoSessionActivityAttributes.self) { context in
-      SessionLockScreenView(attributes: context.attributes, state: context.state)
+      SessionContentView(attributes: context.attributes, state: context.state)
         .activityBackgroundTint(SessionStyle.background)
         .activitySystemActionForegroundColor(SessionStyle.mint)
         .widgetURL(context.attributes.url)
@@ -243,5 +353,6 @@ struct AnyvoSessionActivityWidget: Widget {
       .widgetURL(attributes.url)
       .keylineTint(SessionStyle.mint)
     }
+    .anyvoWatchFamilies()
   }
 }

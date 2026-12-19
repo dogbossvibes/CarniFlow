@@ -24,6 +24,9 @@ struct SessionActivityContentInput: Record {
   @Field var progressStart: String = ""
   @Field var progressEnd: String = ""
   @Field var points: [Double] = []
+  /// Uhr-Taste (nur Smart Stack der Apple Watch): "" = keine.
+  @Field var watchAction: String = ""
+  @Field var watchActionLabel: String = ""
 }
 
 @available(iOS 16.1, *)
@@ -34,15 +37,47 @@ extension SessionActivityContentInput {
       timerStart: paused ? nil : now.addingTimeInterval(-max(0, elapsedS)),
       elapsedText: elapsedText, paused: paused, pausedLabel: pausedLabel,
       progress: progress, progressStart: progressStart, progressEnd: progressEnd,
-      points: Array(points.prefix(20))
+      points: Array(points.prefix(20)),
+      watchAction: AnyvoWatchActionNames.allowed.contains(watchAction) && !watchActionLabel.isEmpty ? watchAction : nil,
+      watchActionLabel: watchActionLabel.isEmpty ? nil : String(watchActionLabel.prefix(24))
     )
   }
 }
 
+/// Gleiche Namen wie in plugins/ios/shared/AnyvoWatchActionIntent.swift (anderes Target, deshalb doppelt).
+enum AnyvoWatchActionNames {
+  static let notification = Notification.Name("anyvo.watchAction")
+  static let allowed: Set<String> = ["item", "pause", "resume"]
+}
+
 // Dünne Expo-Brücke. Wird nur bei Start, gedrosselten Updates (≥ 5 s) und Ende aufgerufen.
+// Dazu ein Ereignis zurück an die App: Doppeltippen/Taste auf der Apple Watch (onWatchAction).
 public class AnyvoSessionActivityModule: Module {
+  private var watchObserver: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("AnyvoSessionActivity")
+
+    Events("onWatchAction")
+
+    // Der Intent der Uhr-Taste läuft im App-Prozess und meldet sich per NotificationCenter.
+    // Nur feste Befehle und die Kennung der Aufnahme werden weitergegeben, nie Ortsdaten.
+    OnStartObserving {
+      guard self.watchObserver == nil else { return }
+      self.watchObserver = NotificationCenter.default.addObserver(
+        forName: AnyvoWatchActionNames.notification, object: nil, queue: .main
+      ) { [weak self] note in
+        guard let action = note.userInfo?["action"] as? String,
+              AnyvoWatchActionNames.allowed.contains(action) else { return }
+        let sessionKey = note.userInfo?["sessionKey"] as? String ?? ""
+        self?.sendEvent("onWatchAction", ["action": action, "sessionKey": sessionKey])
+      }
+    }
+
+    OnStopObserving {
+      if let observer = self.watchObserver { NotificationCenter.default.removeObserver(observer) }
+      self.watchObserver = nil
+    }
 
     Function("isSupported") { () -> Bool in
       guard #available(iOS 16.2, *) else { return false }

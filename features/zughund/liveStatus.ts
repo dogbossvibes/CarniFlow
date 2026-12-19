@@ -129,6 +129,8 @@ export async function stopLiveStatus(finalText?: LiveStatusText): Promise<void> 
 export function zughundLiveContent(v: {
   title: string; distanceM: number; elapsedS: number; paused: boolean; comma: boolean; side: string;
   pausedLabel: string; kmRunningLabel: (n: number) => string;
+  /** Apple Watch: Beschriftung der Uhr-Taste (Doppeltippen = Pause bzw. Weiter). Ohne → keine Taste. */
+  watchLabels?: { pause: string; resume: string };
 }): SessionActivityContent {
   const m = Math.max(0, Number.isFinite(v.distanceM) ? v.distanceM : 0);
   const km = (m / 1000).toFixed(2);
@@ -138,5 +140,8 @@ export function zughundLiveContent(v: {
     title: v.title, value, unit: 'km', side: v.side, detail: v.kmRunningLabel(current), chip: `${value} km`,
     elapsedS: v.elapsedS, elapsedText: formatElapsed(v.elapsedS), paused: v.paused, pausedLabel: v.pausedLabel,
     progress: (m % 1000) / 1000, progressStart: v.kmRunningLabel(current), progressEnd: `${current} km`, points: [],
+    ...(v.watchLabels
+      ? { watchAction: v.paused ? 'resume' as const : 'pause' as const, watchActionLabel: v.paused ? v.watchLabels.resume : v.watchLabels.pause }
+      : {}),
   };
 }

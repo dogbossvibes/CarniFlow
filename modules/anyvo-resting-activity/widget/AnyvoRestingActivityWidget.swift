@@ -95,11 +95,85 @@ private struct RestingLockScreenView: View {
   }
 }
 
+// Apple Watch (Smart Stack, ab iOS 18 / watchOS 11): Hourglass · Name / grosse Zeit / «seit 11:10».
+// Nur Anzeige, keine Taste. Die Zeit zählt die Uhr selbst weiter (keine Updates nötig).
+@available(iOS 18.0, *)
+private struct RestingWatchView: View {
+  let attributes: AnyvoRestingActivityAttributes
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 4) {
+        Image(systemName: RestingStyle.symbol)
+          .foregroundStyle(RestingStyle.mint)
+          .accessibilityHidden(true)
+        Text(attributes.dogName + " · " + attributes.lyingLabel)
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
+      .font(.caption2.weight(.semibold))
+      .foregroundStyle(.white.opacity(0.75))
+
+      RestingTimerText(attributes: attributes)
+        .font(.system(.title2, design: .rounded).weight(.bold))
+        .foregroundStyle(RestingStyle.mint)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+
+      RestingSinceText(attributes: attributes)
+        .font(.caption2)
+        .foregroundStyle(.white.opacity(0.6))
+        .lineLimit(1)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+@available(iOS 18.0, *)
+private struct RestingFamilyView: View {
+  @Environment(\.activityFamily) private var family
+  let attributes: AnyvoRestingActivityAttributes
+
+  var body: some View {
+    switch family {
+    case .small:
+      RestingWatchView(attributes: attributes)
+    default:
+      RestingLockScreenView(attributes: attributes)
+    }
+  }
+}
+
+@available(iOS 16.2, *)
+private struct RestingContentView: View {
+  let attributes: AnyvoRestingActivityAttributes
+
+  var body: some View {
+    if #available(iOS 18.0, *) {
+      RestingFamilyView(attributes: attributes)
+    } else {
+      RestingLockScreenView(attributes: attributes)
+    }
+  }
+}
+
+@available(iOS 16.2, *)
+private extension WidgetConfiguration {
+  /// Uhr-Ansicht im Smart Stack der Apple Watch melden (ab iOS 18, sonst unverändert).
+  func anyvoRestingWatchFamilies() -> some WidgetConfiguration {
+    if #available(iOS 18.0, *) {
+      return self.supplementalActivityFamilies([.small])
+    } else {
+      return self
+    }
+  }
+}
+
 @available(iOS 16.2, *)
 struct AnyvoRestingActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: AnyvoRestingActivityAttributes.self) { context in
-      RestingLockScreenView(attributes: context.attributes)
+      RestingContentView(attributes: context.attributes)
         .activityBackgroundTint(RestingStyle.background)
         .activitySystemActionForegroundColor(RestingStyle.mint)
         .widgetURL(context.attributes.url)
@@ -162,5 +236,6 @@ struct AnyvoRestingActivityWidget: Widget {
       .widgetURL(attributes.url)
       .keylineTint(RestingStyle.mint)
     }
+    .anyvoRestingWatchFamilies()
   }
 }

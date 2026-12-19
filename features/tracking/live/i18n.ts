@@ -31,6 +31,7 @@ const de = {
   bigStart: 'Ansatz',
   bigPaused: 'Pausiert',
   bigChannel: 'Fährte live',
+  bigWatchItem: 'Gegenstand',
 };
 type Dict = typeof de;
 
@@ -44,6 +45,7 @@ const gsw: Dict = {
   searchTitleNoDog: '🐾 Absuechi lauft',
   bigLayTitle: 'Fährte lege',
   bigSearchTitle: '{dog} suecht',
+  bigWatchItem: 'Gegestand',
 };
 
 const en: Dict = {
@@ -70,6 +72,7 @@ const en: Dict = {
   bigStart: 'Start',
   bigPaused: 'Paused',
   bigChannel: 'Track live',
+  bigWatchItem: 'Article',
 };
 
 const fr: Dict = {
@@ -97,6 +100,7 @@ const fr: Dict = {
   bigStart: 'Départ',
   bigPaused: 'En pause',
   bigChannel: 'Piste en direct',
+  bigWatchItem: 'Objet',
 };
 
 const it: Dict = {
@@ -124,6 +128,7 @@ const it: Dict = {
   bigStart: 'Partenza',
   bigPaused: 'In pausa',
   bigChannel: 'Traccia in diretta',
+  bigWatchItem: 'Oggetto',
 };
 
 export const TRACK_LIVE_NS = 'trackLive';
