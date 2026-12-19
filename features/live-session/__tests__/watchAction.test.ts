@@ -28,6 +28,7 @@ describe('Apple Watch: Uhr-Taste der Live-Aktivität', () => {
   it('nimmt nur feste Befehle an (nie Beenden)', () => {
     expect(parseWatchActionEvent({ action: 'item', sessionKey: 'k' })).toEqual({ action: 'item', sessionKey: 'k' });
     expect(parseWatchActionEvent({ action: 'pause' })).toEqual({ action: 'pause', sessionKey: '' });
+    for (const a of ['pauseToggle', 'pee', 'poo']) expect(parseWatchActionEvent({ action: a })?.action).toBe(a);
     for (const bad of [null, 'item', {}, { action: 'finish' }, { action: 'stop' }, { action: 1 }]) {
       expect(parseWatchActionEvent(bad)).toBeNull();
     }

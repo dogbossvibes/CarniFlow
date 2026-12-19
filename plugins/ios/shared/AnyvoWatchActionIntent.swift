@@ -2,13 +2,16 @@ import AppIntents
 import Foundation
 
 // ─────────────────────────────────────────────────────────────────────────
-// Uhr-Taste der grossen Live-Aktivität (Apple Watch, Smart Stack, ab iOS 18 / watchOS 11).
+// Uhr-Taste der grossen Live-Aktivität (Apple Watch, Smart Stack, ab iOS 18 / watchOS 11)
+// und Befehl der Steuerelemente (Kontrollzentrum, Smart Stack, Action-Taste der Ultra; ab
+// watchOS 26 auch ohne Uhr-App, ausgeführt auf dem iPhone; plugins/ios/widget/AnyvoWatchControls.swift).
 // Liegt im App-Target UND im Widget-Target `LiveActivity` (plugins/withAnyvoRestingLiveActivity.js):
 // Das Widget braucht den Typ für Button(intent:), ausgeführt wird perform() als
 // LiveActivityIntent im App-Prozess, also dort, wo die Aufnahme läuft.
 //
-// perform() gibt nur einen festen Befehl ("item" | "pause" | "resume") und die Kennung der
-// Aufnahme weiter (NotificationCenter → Modul anyvo-session-activity → Ereignis onWatchAction
+// perform() gibt nur einen festen Befehl ("item" | "pause" | "resume" | "pauseToggle" | "pee" | "poo")
+// und die Kennung der
+// Aufnahme (bei Steuerelementen leer) weiter (NotificationCenter → Modul anyvo-session-activity → Ereignis onWatchAction
 // → dieselbe Funktion wie die Taste in der App). Kein Beenden, keine Orts- oder Kontodaten,
 // nichts wird hier gespeichert. Unbekannte Befehle werden ignoriert.
 // ─────────────────────────────────────────────────────────────────────────
@@ -16,7 +19,7 @@ import Foundation
 enum AnyvoWatchAction {
   /// Gleicher Name wie AnyvoWatchActionNames im Modul (anderes Target).
   static let notification = Notification.Name("anyvo.watchAction")
-  static let allowed: Set<String> = ["item", "pause", "resume"]
+  static let allowed: Set<String> = ["item", "pause", "resume", "pauseToggle", "pee", "poo"]
 }
 
 @available(iOS 17.0, *)

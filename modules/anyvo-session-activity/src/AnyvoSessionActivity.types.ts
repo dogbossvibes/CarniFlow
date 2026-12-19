@@ -47,17 +47,20 @@ export interface SessionActivityContent {
    * Nur Apple Watch (Smart Stack, ab iOS 18): Befehl der Uhr-Taste (Doppeltippen).
    * Fehlt er, zeigt die Uhr keine Taste. Nie «Beenden». Android ignoriert beides.
    */
-  watchAction?: WatchAction;
+  watchAction?: Extract<WatchAction, 'item' | 'pause' | 'resume'>;
   /** Übersetzte Beschriftung der Uhr-Taste, z. B. «Gegenstand». */
   watchActionLabel?: string;
 }
 
-/** Feste Befehle der Uhr-Taste. */
-export type WatchAction = 'item' | 'pause' | 'resume';
+/**
+ * Feste Befehle der Uhr-Taste (Live-Aktivität) und der Steuerelemente (Kontrollzentrum,
+ * Smart Stack, Action-Taste). Nie Beenden.
+ */
+export type WatchAction = 'item' | 'pause' | 'resume' | 'pauseToggle' | 'pee' | 'poo';
 
 /** Ereignis, wenn auf der Apple Watch die Taste bzw. Doppeltippen ausgelöst wurde. */
 export interface WatchActionEvent {
   action: WatchAction;
-  /** Kennung der Aufnahme, zu der die Taste gehörte. */
+  /** Kennung der Aufnahme, zu der die Taste gehörte ('' bei Steuerelementen). */
   sessionKey: string;
 }

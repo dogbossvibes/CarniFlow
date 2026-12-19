@@ -9,6 +9,7 @@
 //   • AnyvoSessionActivityAttributes.swift   (grosse Live-Aktivität Lauf/Fährte — dieselbe Datei wie im App-Modul)
 //   • AnyvoSessionActivityWidget.swift       (grosse Live-Aktivität: Sperrbildschirm + Dynamic Island + Apple Watch)
 //   • AnyvoWatchActionIntent.swift           (Uhr-Taste der Live-Aktivität, auch im App-Target)
+//   • AnyvoWatchControls.swift               (Steuerelemente: Kontrollzentrum, Smart Stack, Action-Taste)
 //   • Localizable.xcstrings                  (Widget-Texte de/en/fr/it)
 //   • Registrierung der Widgets im WidgetBundle (LiveActivityWidgetBundle.swift)
 // App-Target (ANYVO):
@@ -44,6 +45,7 @@ const WIDGET_SOURCES = [
   path.join(SESSION_MODULE_DIR, 'ios', 'AnyvoSessionActivityAttributes.swift'),
   path.join(SESSION_MODULE_DIR, 'widget', 'AnyvoSessionActivityWidget.swift'),
   path.join(IOS_SRC, 'shared', 'AnyvoWatchActionIntent.swift'),
+  path.join(IOS_SRC, 'widget', 'AnyvoWatchControls.swift'),
 ];
 const WIDGET_RESOURCES = [path.join(IOS_SRC, 'widget', 'Localizable.xcstrings')];
 const APP_SOURCES = [path.join(IOS_SRC, 'app', 'AnyvoAppIntents.swift'), path.join(IOS_SRC, 'shared', 'AnyvoWatchActionIntent.swift')];
@@ -59,7 +61,11 @@ const APP_LOCALIZED_STRINGS = [{ name: 'AppShortcuts.strings', srcDir: path.join
 
 const BUNDLE_FILE = 'LiveActivityWidgetBundle.swift';
 const V1_WIDGET = 'LiveActivityWidget()';
-const BUNDLE_WIDGETS = ['AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()'];
+const BUNDLE_WIDGETS = [
+  'AnyvoRestingActivityWidget()', 'AnyvoQuickStartWidget()', 'AnyvoSessionActivityWidget()',
+  // Steuerelemente erst ab iOS 18 (WidgetBundleBuilder unterstützt if #available).
+  'if #available(iOS 18.0, *) { AnyvoControlsBundle().body }',
+];
 const SNAPSHOT = Symbol.for('anyvo.liveActivityPrebuildSnapshot');
 
 /** WidgetBundle um V2-, Schnellstart- und Lauf/Fährte-Widget ergänzen (idempotent). Exportiert für Tests. */

@@ -47,7 +47,7 @@ extension SessionActivityContentInput {
 /// Gleiche Namen wie in plugins/ios/shared/AnyvoWatchActionIntent.swift (anderes Target, deshalb doppelt).
 enum AnyvoWatchActionNames {
   static let notification = Notification.Name("anyvo.watchAction")
-  static let allowed: Set<String> = ["item", "pause", "resume"]
+  static let allowed: Set<String> = ["item", "pause", "resume", "pauseToggle", "pee", "poo"]
 }
 
 // Dünne Expo-Brücke. Wird nur bei Start, gedrosselten Updates (≥ 5 s) und Ende aufgerufen.
