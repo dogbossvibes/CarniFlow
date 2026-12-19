@@ -141,6 +141,7 @@
       "./plugins/withAnyvoRestingLiveActivity",
       "expo-live-activity",
       "./plugins/withAnyvoLiveActivityPrebuildGuard",
+      "@bacons/apple-targets",
       "@react-native-community/datetimepicker",
       [
         "expo-local-authentication",
