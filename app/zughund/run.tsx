@@ -47,6 +47,7 @@ import { MomentBanner } from '@/components/ui/MomentBanner';
 import { ZughundLiveMap } from '@/features/zughund/LiveMap';
 import { LiveSheet } from '@/features/zughund/LiveSheet';
 import { startLiveStatus, stopLiveStatus, updateLiveStatus, zughundLiveContent } from '@/features/zughund/liveStatus';
+import { addWatchActionListener } from '@/modules/anyvo-session-activity';
 import { HarnessInfoSheet } from '@/features/zughund/HarnessInfo';
 import { MusicButton } from '@/features/zughund/MusicButton';
 import { getDuckMusic, setDuckMusic, speakAnnouncement } from '@/features/zughund/music';
@@ -278,6 +279,7 @@ export default function ZughundRunScreen() {
     distanceM: stats.distanceM, elapsedS, paused: run.pausedAt != null, comma,
     side: showsSpeed(run.discipline) ? `${formatOneDecimal(speedKmh(stats.distanceM, elapsedS), comma)} km/h` : `${formatPace(paceSecPerKm(stats.distanceM, elapsedS))} /km`,
     pausedLabel: t('paused'), kmRunningLabel: n => t('liveKmRunning', { n }),
+    watchLabels: { pause: t('pause'), resume: t('resume') },
   }) : null;
   const liveStarted = useRef(false);
   useEffect(() => {
@@ -417,6 +419,18 @@ export default function ZughundRunScreen() {
       { text: t('discard'), style: 'destructive', onPress: () => { void clearActiveRun().then(() => { setPhase('setup'); router.back(); }); } },
     ]);
   }, [t, router]);
+
+  // ── Apple Watch (nächster nativer Build, iOS 18+): Doppeltippen / Uhr-Taste = Pause bzw. Weiter. ──
+  // Dieselbe Funktion wie die Taste (setPaused). Nie Beenden. Nur für den Lauf, zu dem die Taste gehört.
+  useEffect(() => {
+    if (phase !== 'live') return undefined;
+    return addWatchActionListener(event => {
+      const r = getActiveRun();
+      if (!r || (event.sessionKey && event.sessionKey !== String(r.startedAt))) return;
+      if (event.action === 'pause' && r.pausedAt == null) { hapticTap(); void setPaused(true); }
+      else if (event.action === 'resume' && r.pausedAt != null) { hapticTap(); void setPaused(false); }
+    });
+  }, [phase]);
 
   // ── Sprachsteuerung (12.12.2026): «Pause», «Weiter», «Wie weit?», «Stopp» + «Ja». ──
   // Jeder Befehl ruft dieselbe Funktion wie die Taste (setPaused, stop). Nur im Vordergrund;

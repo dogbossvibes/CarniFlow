@@ -7,11 +7,13 @@
 //   • AnyvoRestingActivityWidget.swift       (Liegezeit V2: Sperrbildschirm + Dynamic Island)
 //   • AnyvoQuickStartWidget.swift            (Schnellstart-Widget, reine App-Navigation)
 //   • AnyvoSessionActivityAttributes.swift   (grosse Live-Aktivität Lauf/Fährte — dieselbe Datei wie im App-Modul)
-//   • AnyvoSessionActivityWidget.swift       (grosse Live-Aktivität: Sperrbildschirm + Dynamic Island)
+//   • AnyvoSessionActivityWidget.swift       (grosse Live-Aktivität: Sperrbildschirm + Dynamic Island + Apple Watch)
+//   • AnyvoWatchActionIntent.swift           (Uhr-Taste der Live-Aktivität, auch im App-Target)
 //   • Localizable.xcstrings                  (Widget-Texte de/en/fr/it)
 //   • Registrierung der Widgets im WidgetBundle (LiveActivityWidgetBundle.swift)
 // App-Target (ANYVO):
 //   • AnyvoAppIntents.swift                  (App Intents + App Shortcuts, feste Routen)
+//   • AnyvoWatchActionIntent.swift           (Uhr-Taste: perform() läuft im App-Prozess)
 //   • <lang>.lproj/AppShortcuts.strings      (Siri-Phrasen de/fr/it; .xcstrings erst ab iOS 17,
 //                                             App-Deployment-Target ist 15.1)
 //   • Localizable.xcstrings                  (Intent-Titel/-Beschreibungen)
@@ -41,9 +43,10 @@ const WIDGET_SOURCES = [
   path.join(IOS_SRC, 'widget', 'AnyvoQuickStartWidget.swift'),
   path.join(SESSION_MODULE_DIR, 'ios', 'AnyvoSessionActivityAttributes.swift'),
   path.join(SESSION_MODULE_DIR, 'widget', 'AnyvoSessionActivityWidget.swift'),
+  path.join(IOS_SRC, 'shared', 'AnyvoWatchActionIntent.swift'),
 ];
 const WIDGET_RESOURCES = [path.join(IOS_SRC, 'widget', 'Localizable.xcstrings')];
-const APP_SOURCES = [path.join(IOS_SRC, 'app', 'AnyvoAppIntents.swift')];
+const APP_SOURCES = [path.join(IOS_SRC, 'app', 'AnyvoAppIntents.swift'), path.join(IOS_SRC, 'shared', 'AnyvoWatchActionIntent.swift')];
 const APP_RESOURCES = [path.join(IOS_SRC, 'app', 'Localizable.xcstrings')];
 /** Sprachen der String-Kataloge (Entwicklungssprache en). */
 const KNOWN_REGIONS = ['de', 'fr', 'it'];

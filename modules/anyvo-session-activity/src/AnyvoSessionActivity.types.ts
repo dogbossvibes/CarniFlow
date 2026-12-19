@@ -43,4 +43,21 @@ export interface SessionActivityContent {
   progressEnd: string;
   /** Markierungen auf dem Balken (0…1), z. B. km-Punkte oder Gegenstände. */
   points: number[];
+  /**
+   * Nur Apple Watch (Smart Stack, ab iOS 18): Befehl der Uhr-Taste (Doppeltippen).
+   * Fehlt er, zeigt die Uhr keine Taste. Nie «Beenden». Android ignoriert beides.
+   */
+  watchAction?: WatchAction;
+  /** Übersetzte Beschriftung der Uhr-Taste, z. B. «Gegenstand». */
+  watchActionLabel?: string;
+}
+
+/** Feste Befehle der Uhr-Taste. */
+export type WatchAction = 'item' | 'pause' | 'resume';
+
+/** Ereignis, wenn auf der Apple Watch die Taste bzw. Doppeltippen ausgelöst wurde. */
+export interface WatchActionEvent {
+  action: WatchAction;
+  /** Kennung der Aufnahme, zu der die Taste gehörte. */
+  sessionKey: string;
 }

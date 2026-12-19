@@ -34,6 +34,7 @@ import { useStepLengthSetting } from '@/hooks/useStepLengthSetting';
 import { useVolumeKeyArticleSetting } from '@/hooks/useVolumeKeyArticleSetting';
 import { subscribeQuickAddArticle } from '@/features/tracking/quickAddArticleBus';
 import { useTrackingStore } from '@/features/tracking/store/trackingStore';
+import { addWatchActionListener } from '@/modules/anyvo-session-activity';
 import { useActiveFaehrten } from '@/features/tracking/store/activeFaehrten';
 import { isResumeOfActiveFaehrte, reopenTarget, shouldShowActiveFaehrteConflict, type ActiveFaehrte } from '@/features/tracking/store/activeFaehrtenModel';
 import { clearPending } from '@/features/tracking/store/trackPersist';
@@ -329,6 +330,14 @@ export default function LegenScreen() {
     void rec.addMarker('gegenstand', { material: lastMaterialRef.current });
     announceEvent(objectEvent(lastMaterialRef.current), 'set');
   }, [rec, showToast, t, announceEvent]);
+
+  // Apple Watch (nächster nativer Build, iOS 18+): Doppeltippen / Uhr-Taste in der Live-Aktivität
+  // = Schnell-Gegenstand, dieselbe Funktion wie Hardware-Taste und Kurzbefehl. Nur während der Aufnahme.
+  const quickAddArticleRef = useRef(quickAddArticle);
+  useEffect(() => { quickAddArticleRef.current = quickAddArticle; }, [quickAddArticle]);
+  useEffect(() => addWatchActionListener(event => {
+    if (event.action === 'item') quickAddArticleRef.current();
+  }), []);
 
   // Manuell einen Fachwinkel (GW/OW/BW) ODER Abriss an der aktuellen Position setzen.
   // Nutzt dieselbe currentPosition/positionSource wie die Aufnahme (keine extra GPS-Abfrage).

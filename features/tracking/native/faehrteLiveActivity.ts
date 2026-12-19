@@ -27,6 +27,8 @@ export function layLiveContent(v: { elapsedS: number; distanceM: number; paused?
     title, value: String(m), unit: 'm', side: '', detail: '', chip: `${m} m`,
     elapsedS: v.elapsedS, elapsedText: formatElapsed(v.elapsedS), paused: !!v.paused, pausedLabel: trackLiveText('bigPaused'),
     progress: -1, progressStart: '', progressEnd: '', points: [],
+    // Apple Watch: Doppeltippen setzt einen Gegenstand (wie die Taste in der App).
+    watchAction: 'item', watchActionLabel: trackLiveText('bigWatchItem'),
   };
 }
 

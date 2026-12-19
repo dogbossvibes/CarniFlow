@@ -23,17 +23,18 @@ describe('Target-Zuordnung (Source of Truth im Repo)', () => {
   it('Widget-Target: Liegezeit V2 + Schnellstart + Widget-Katalog; App-Target: Intents + Kataloge', () => {
     expect(plugin.WIDGET_SOURCES.map((p: string) => p.split('/').pop())).toEqual([
       'AnyvoRestingActivityAttributes.swift', 'AnyvoRestingActivityWidget.swift', 'AnyvoQuickStartWidget.swift',
-      'AnyvoSessionActivityAttributes.swift', 'AnyvoSessionActivityWidget.swift',
+      'AnyvoSessionActivityAttributes.swift', 'AnyvoSessionActivityWidget.swift', 'AnyvoWatchActionIntent.swift',
     ]);
     expect(plugin.WIDGET_RESOURCES.map((p: string) => p.split('/').pop())).toEqual(['Localizable.xcstrings']);
-    expect(plugin.APP_SOURCES.map((p: string) => p.split('/').pop())).toEqual(['AnyvoAppIntents.swift']);
+    expect(plugin.APP_SOURCES.map((p: string) => p.split('/').pop())).toEqual(['AnyvoAppIntents.swift', 'AnyvoWatchActionIntent.swift']);
     expect(plugin.APP_RESOURCES.map((p: string) => p.split('/').pop())).toEqual(['Localizable.xcstrings']);
     for (const p of [...plugin.WIDGET_SOURCES, ...plugin.WIDGET_RESOURCES, ...plugin.APP_SOURCES, ...plugin.APP_RESOURCES]) expect(existsSync(p)).toBe(true);
     expect(plugin.APP_LOCALIZED_STRINGS).toEqual([{ name: 'AppShortcuts.strings', srcDir: 'plugins/ios/app', languages: ['de', 'fr', 'it'] }]);
     for (const lng of ['de', 'fr', 'it']) expect(existsSync(`plugins/ios/app/${lng}.lproj/AppShortcuts.strings`)).toBe(true);
-    // keine Widget-Datei im App-Target, keine Intent-Datei im Widget-Target
+    // keine Widget-Datei im App-Target; im Widget-Target nur der gemeinsame Uhr-Tasten-Intent
     expect(plugin.APP_SOURCES.some((p: string) => /Widget/.test(p))).toBe(false);
-    expect(plugin.WIDGET_SOURCES.some((p: string) => /Intent/.test(p))).toBe(false);
+    expect(plugin.WIDGET_SOURCES.filter((p: string) => /Intent/.test(p))).toEqual(['plugins/ios/shared/AnyvoWatchActionIntent.swift']);
+    expect(plugin.APP_SOURCES).toContain('plugins/ios/shared/AnyvoWatchActionIntent.swift');
   });
 
   it('WidgetBundle: V1 + Liegezeit V2 + Schnellstart + Lauf/Fährte, idempotent, je genau einmal', () => {
@@ -190,5 +191,47 @@ describe('App Intents / App Shortcuts (Swift-Vertrag)', () => {
     expect(keys).toHaveLength(6);
     const cat = catalog('plugins/ios/app/Localizable.xcstrings');
     for (const k of keys) expect(Object.keys(cat[k].localizations).sort()).toEqual(['de', 'en', 'fr', 'it']);
+  });
+});
+
+describe('Apple Watch: Uhr-Ansicht + Doppeltippen-Taste der grossen Live-Aktivität (Swift-Vertrag)', () => {
+  const watchIntent = readFileSync('plugins/ios/shared/AnyvoWatchActionIntent.swift', 'utf8');
+  const sessionWidget = readFileSync('modules/anyvo-session-activity/widget/AnyvoSessionActivityWidget.swift', 'utf8');
+  const sessionModule = readFileSync('modules/anyvo-session-activity/ios/AnyvoSessionActivityModule.swift', 'utf8');
+  const sessionAttrs = readFileSync('modules/anyvo-session-activity/ios/AnyvoSessionActivityAttributes.swift', 'utf8');
+  const restingWidget = readFileSync('modules/anyvo-resting-activity/widget/AnyvoRestingActivityWidget.swift', 'utf8');
+
+  it('Intent: LiveActivityIntent (läuft im App-Prozess), nicht in Kurzbefehlen, nur feste Befehle, nie Beenden', () => {
+    expect(watchIntent).toMatch(/@available\(iOS 17\.0, \*\)\nstruct AnyvoWatchActionIntent: LiveActivityIntent/);
+    expect(watchIntent).toMatch(/static var isDiscoverable: Bool = false/);
+    expect(watchIntent).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume"\]/);
+    expect(sessionModule).toMatch(/static let allowed: Set<String> = \["item", "pause", "resume"\]/);
+    expect(code(watchIntent)).not.toMatch(/finish|stop|end"|UserDefaults|URLSession|suiteName|CLLocation|openAppWhenRun/);
+    // gleicher Benachrichtigungsname in App-Target und Modul
+    expect(watchIntent).toMatch(/Notification\.Name\("anyvo\.watchAction"\)/);
+    expect(sessionModule).toMatch(/Notification\.Name\("anyvo\.watchAction"\)/);
+    expect(sessionModule).toMatch(/Events\("onWatchAction"\)/);
+  });
+
+  it('Uhr-Felder im Schema optional (alte Zustände bleiben lesbar)', () => {
+    expect(sessionAttrs).toMatch(/var watchAction: String\?/);
+    expect(sessionAttrs).toMatch(/var watchActionLabel: String\?/);
+  });
+
+  it('Lauf/Fährte: Uhr-Ansicht (.small) ab iOS 18, Taste mit Doppeltippen nur auf der Uhr', () => {
+    expect(sessionWidget).toMatch(/\.supplementalActivityFamilies\(\[\.small\]\)/);
+    expect(sessionWidget).toMatch(/@Environment\(\\\.activityFamily\)/);
+    expect(sessionWidget).toMatch(/Button\(intent: AnyvoWatchActionIntent\(/);
+    expect(sessionWidget).toMatch(/\.handGestureShortcut\(\.primaryAction\)/);
+    // Taste nur in der Uhr-Ansicht: Sperrbildschirm/Dynamic Island bleiben ohne Knopf (Entscheid #466)
+    const lock = sessionWidget.slice(sessionWidget.indexOf('struct SessionLockScreenView'), sessionWidget.indexOf('struct SessionWatchView'));
+    expect(lock).not.toMatch(/Button\(intent/);
+    const dyn = sessionWidget.slice(sessionWidget.indexOf('dynamicIsland:'));
+    expect(dyn).not.toMatch(/Button\(intent/);
+  });
+
+  it('Liegezeit: Uhr-Ansicht (.small) ab iOS 18, ohne Taste', () => {
+    expect(restingWidget).toMatch(/\.supplementalActivityFamilies\(\[\.small\]\)/);
+    expect(restingWidget).not.toMatch(/Button\(intent/);
   });
 });
